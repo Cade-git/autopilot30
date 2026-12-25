@@ -89,11 +89,11 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
           <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
         </Button>
         {order ? (
-          <Button variant="neutral" size="md" onClick={onUsePlanned}>My planned meal</Button>
+          <Button variant="neutral" size="md" className="whitespace-nowrap px-2 text-[13px] sm:px-4 sm:text-sm" onClick={onUsePlanned}>My planned meal</Button>
         ) : (
-          <Button variant="neutral" size="md" onClick={onSwap}><RefreshCw size={16} aria-hidden /> Swap Meal</Button>
+          <Button variant="neutral" size="md" className="whitespace-nowrap px-2 text-[13px] sm:px-4 sm:text-sm" onClick={onSwap}><RefreshCw size={16} aria-hidden /> Swap Meal</Button>
         )}
-        <Button variant="neutral" size="md" onClick={onEatingOut}><Store size={16} aria-hidden /> {order ? "Change order" : "Eating out?"}</Button>
+        <Button variant="neutral" size="md" className="whitespace-nowrap px-2 text-[13px] sm:px-4 sm:text-sm" onClick={onEatingOut}><Store size={16} aria-hidden /> {order ? "Change order" : "Eating out?"}</Button>
       </div>
     </Card>
   );

@@ -32,7 +32,8 @@ export function FilterPills({ value, onChange }: { value: MealFilter; onChange: 
         ariaLabel="Meal slot"
         role="group"
         scroll
-        className="-mx-4 max-w-none px-0"
+        className="max-w-none"
+        itemClassName="px-2.5 text-[13px] sm:px-3.5 sm:text-sm"
       />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Meal tags">
         {TAGS.map(([id, label]) => {

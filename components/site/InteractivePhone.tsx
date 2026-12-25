@@ -132,7 +132,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                     <p className="text-[22px] font-bold tracking-[-0.04em]">Day 7 of 30</p>
                     <p className="text-xs text-muted">Today · follow the screen</p>
                   </div>
-                  <p className="flex items-center gap-1 rounded-full bg-streak-tint px-2.5 py-1 text-[11px] font-semibold text-streak-dark">
+                  <p className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-streak-tint px-2.5 py-1 text-[11px] font-semibold text-streak-dark">
                     <Flame size={13} className="fill-streak text-streak" aria-hidden /> 6-day streak
                   </p>
                 </div>

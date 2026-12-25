@@ -20,10 +20,8 @@ export function Hero() {
         </div>
 
         <div id="try" className="relative scroll-mt-28">
-          <p className="mb-2 text-center text-sm font-semibold text-muted lg:text-left">A live peek of Today. Tap Mark Eaten.</p>
-          <div className="hero-phone-peek lg:max-h-none lg:overflow-visible">
-            <InteractivePhone />
-          </div>
+          <p className="mb-2 text-center text-sm font-semibold text-muted lg:text-left">A live Today screen. Tap Mark Eaten.</p>
+          <InteractivePhone />
         </div>
       </div>
     </section>

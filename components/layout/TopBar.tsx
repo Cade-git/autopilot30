@@ -14,10 +14,10 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_srgb,rgb(var(--surface))_90%,transparent)] pt-[env(safe-area-inset-top)] [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]">
       <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4 lg:max-w-6xl lg:px-10">
-        <p className="font-serif text-lg font-medium tracking-[-0.04em]">
-          <span className="lg:hidden">{APP_NAME}</span>
+        <p className="flex min-w-0 items-baseline gap-2 font-serif text-[17px] font-medium tracking-[-0.04em] sm:text-lg">
+          <span className="shrink-0 lg:hidden">{APP_NAME}</span>
           {!onToday && (
-            <span className="ml-2 font-sans text-sm font-normal tracking-normal text-muted lg:ml-0">
+            <span className="truncate font-sans text-xs font-normal tracking-normal text-muted sm:text-sm">
               Day {currentDayNumber(state.profile.startDate, today)} of 30
             </span>
           )}
@@ -27,9 +27,9 @@ export function TopBar() {
             type="button"
             onClick={() => updateSettings({ demoPillDismissed: true })}
             aria-label="Dismiss demo mode label"
-            className="-mr-1 flex min-h-11 items-center px-1"
+            className="-mr-1 flex min-h-11 shrink-0 items-center px-1"
           >
-            <span className="flex items-center gap-1 rounded-full bg-inset px-3 py-1 text-xs font-medium text-muted">
+            <span className="flex items-center gap-1 whitespace-nowrap rounded-full bg-inset px-2.5 py-1 text-xs font-medium text-muted sm:px-3">
               Demo mode <X size={12} aria-hidden />
             </span>
           </button>

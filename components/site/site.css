@@ -19,20 +19,6 @@
   box-shadow: inset 0 0 0 1.5px rgb(var(--accent) / 0.35);
 }
 
-.hero-phone-peek {
-  max-height: 318px;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 78%, transparent);
-}
-
-@media (min-width: 1024px) {
-  .hero-phone-peek {
-    max-height: none;
-    overflow: visible;
-    mask-image: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .landing * {
     scroll-behavior: auto;
