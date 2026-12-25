@@ -1,12 +1,14 @@
-import { randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
 
 /**
- * A code that opens a purchase on another device. It travels on the Stripe receipt and is kept
- * with the payment, so no accounts or email service are needed. 100 random bits: not guessable.
+ * A code that opens a subscription on another device. It is printed on Stripe's invoices and kept
+ * with the subscription, so no accounts or email service are needed. 100 secret bits: not guessable.
+ * Made from the checkout attempt, so a repeated request asks Stripe for exactly the same thing.
  */
 const LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // no I, L, O or U, which are easy to misread
 
-export const newRestoreCode = () => Array.from(randomBytes(20), (b) => LETTERS[b % 32]).join("");
+export const newRestoreCode = (attempt: string, secret: string) =>
+  Array.from(createHmac("sha256", secret).update(`restore:${attempt}`).digest().subarray(0, 20), (b) => LETTERS[b % 32]).join("");
 
 /** Forgives case, spaces, dashes and look-alike letters. Null when it cannot be a code. */
 export function readRestoreCode(typed: unknown): string | null {

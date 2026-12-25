@@ -6,7 +6,7 @@ import { readPlanInput } from "@/lib/planRequest";
 import { raiseProtein } from "@/lib/protein";
 import { ACCESS_COOKIE, checkAccess, TEST_PURCHASE } from "@/lib/server/access";
 import { fail, fromOurSite, limited, overLimit, readBody } from "@/lib/server/request";
-import { claim, getPurchase } from "@/lib/server/stripe";
+import { claim, getSubscription } from "@/lib/server/stripe";
 
 /** Personal plans are built here, for buyers only. Answers are used once and never stored. */
 export async function POST(req: Request) {
@@ -28,14 +28,14 @@ export async function POST(req: Request) {
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
   if (overLimit(`plan|${id}`, 10)) return fail(429, "slow_down");
-  // Ask Stripe every time, not just hourly: refunds stop new plans at once, and one purchase
+  // Ask Stripe every time, not just every few minutes: a cancelled one stops new plans at once, and one subscription
   // cannot supply a crowd by passing its cookie around.
   if (id !== TEST_PURCHASE) {
-    const purchase = await getPurchase(id);
-    if (purchase !== "unreachable") {
-      if (!purchase?.valid) return fail(402, "not_paid");
+    const sub = await getSubscription(id);
+    if (sub !== "unreachable") {
+      if (!sub?.valid) return fail(402, "not_paid");
       // A fault at Stripe is not the customer's problem: only a definite "none left" stops them.
-      if (purchase.paymentId && (await claim(purchase.paymentId, "plans", purchase.plansMade)) === false) return fail(403, "plan_limit");
+      if ((await claim(sub, "plans")) === false) return fail(403, "plan_limit");
     }
   }
   const targets = calcTargets(input);

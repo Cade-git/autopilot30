@@ -25,6 +25,7 @@ export default async function SuccessPage() {
           <span className="mt-1 block select-all text-base font-bold text-ink">{showRestoreCode(code)}</span>
         </p>
       )}
+      <Link href="/restore" className="mt-2 flex min-h-11 items-center justify-center text-sm font-semibold text-muted underline underline-offset-2">Manage or cancel subscription</Link>
     </main>
   );
 }

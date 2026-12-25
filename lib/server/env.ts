@@ -1,3 +1,5 @@
+import type { BillingPlan } from "../config";
+
 /** Server settings. Anything missing switches the feature off, never the check. */
 const text = (name: string) => process.env[name]?.trim() || null;
 
@@ -8,13 +10,13 @@ export function stripeKey(): string | null {
 }
 const isTestKey = (key: string) => /^[a-z]+_test_/.test(key);
 
-/** False for a test purchase on a live key, or the reverse. */
-export function purchaseMatchesKey(id: string): boolean {
+/** Whether the key works on Stripe's live side. Null without a key. */
+export function liveKey(): boolean | null {
   const key = stripeKey();
-  return !key || isTestKey(key) === id.startsWith("cs_test_");
+  return key ? !isTestKey(key) : null;
 }
 
-export const stripePriceId = () => text("STRIPE_PRICE_ID");
+export const stripePriceId = (plan: BillingPlan) => text(plan === "yearly" ? "STRIPE_PRICE_YEARLY" : "STRIPE_PRICE_MONTHLY");
 export const webhookSecret = () => text("STRIPE_WEBHOOK_SECRET");
 
 /** Signs the access cookie. Short secrets are refused because they can be guessed. */
