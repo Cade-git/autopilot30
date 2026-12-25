@@ -41,7 +41,7 @@ export function DailyChecklist({ rows }: { rows: ReturnType<typeof checklistRows
                   <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90" aria-hidden>
                     <circle cx="24" cy="24" r={R} fill="none" stroke="#EDEDF1" strokeWidth="6" />
                     {share > 0 && (
-                      <circle cx="24" cy="24" r={R} fill="none" stroke="#10B981" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${share * AROUND} ${AROUND}`} className="transition-[stroke-dasharray] duration-300" />
+                      <circle cx="24" cy="24" r={R} fill="none" stroke="#007AFF" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${share * AROUND} ${AROUND}`} className="transition-[stroke-dasharray] duration-300" />
                     )}
                   </svg>
                 )}

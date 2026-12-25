@@ -54,7 +54,7 @@ export function WeightChart({ points, goalKg, units }: Props) {
             <Tooltip content={ChartTooltip} cursor={{ stroke: "#C9C9D0" }} />
             {goalNear && <ReferenceLine y={toDisplayWeight(goalKg, units)} stroke="#F59E0B" strokeDasharray="6 4" />}
             <Line dataKey="weight" stroke="none" dot={{ r: 4, fill: "#A3A3AB", stroke: "none" }} activeDot={{ r: 5, fill: "#A3A3AB" }} isAnimationActive={false} />
-            <Line dataKey="avg" type="monotone" connectNulls stroke="#10B981" strokeWidth={2.5} strokeLinecap="round" dot={false} activeDot={{ r: 5, fill: "#10B981" }} isAnimationActive={false} />
+            <Line dataKey="avg" type="monotone" connectNulls stroke="#007AFF" strokeWidth={2.5} strokeLinecap="round" dot={false} activeDot={{ r: 5, fill: "#007AFF" }} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>

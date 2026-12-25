@@ -15,12 +15,11 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { Sheet } from "@/components/ui/Sheet";
-import { useToast } from "@/components/ui/Toast";
+import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
 import { weightSeries } from "@/lib/calc";
 import { targetsOn } from "@/lib/checkin";
-import { DEMO_MODE } from "@/lib/config";
 import { formatShortDate } from "@/lib/dates";
-import { DEMO_PROFILE_ID } from "@/lib/demoSeed";
+import { isDemo } from "@/lib/demo";
 import { adherence, missedDays, streak } from "@/lib/progress";
 import { useApp } from "@/lib/store";
 import { formatWeight, formatWeightChange } from "@/lib/units";
@@ -36,6 +35,7 @@ function Progress({ state }: { state: ReadyState }) {
   const { openGuide } = useInstall();
   const [confirming, setConfirming] = useState(false);
   const { profile, plan, logs } = state;
+  const demo = isDemo(state);
   const changes = state.adjustments.filter((a) => a.approved);
   const { today } = app;
 
@@ -93,18 +93,22 @@ function Progress({ state }: { state: ReadyState }) {
 
       <footer className="pt-3">
         <div className="mb-3 flex flex-wrap justify-center gap-x-6">
-          <Link href="/onboarding?edit=1" className={footerLink}>Edit my stats</Link>
-          {DEMO_MODE && profile.id === DEMO_PROFILE_ID && <button type="button" className={footerLink} onClick={() => { app.previewCheckIn(); router.push("/today"); }}>Preview a plan check-in</button>}
-          {DEMO_MODE && <button type="button" className={footerLink} onClick={() => setConfirming(true)}>Reset demo data</button>}
+          {demo ? (
+            <Link href={state.access === "paid" ? "/onboarding" : "/#price"} className={footerLink}>Get my own plan</Link>
+          ) : (
+            <Link href="/onboarding?edit=1" className={footerLink}>Edit my stats</Link>
+          )}
+          {demo && <button type="button" className={footerLink} onClick={async () => { if (await app.reloadDemo(16)) router.push("/today"); else toast(NO_CONNECTION); }}>Preview a plan check-in</button>}
+          {demo && <button type="button" className={footerLink} onClick={() => setConfirming(true)}>Reset demo data</button>}
         </div>
         <Disclaimer />
       </footer>
 
       {confirming && (
         <Sheet title="Reset demo data?" onClose={() => setConfirming(false)}>
-          <p className="mb-4 text-muted">This replaces everything on this device, including any plan you made, with the sample user on Day 7.</p>
+          <p className="mb-4 text-muted">This puts the sample user back on Day 7 and drops the changes you made to it.</p>
           <div className="space-y-2">
-            <Button onClick={() => { app.resetDemo(); setConfirming(false); window.scrollTo(0, 0); toast("Demo data reset."); }}>Reset demo data</Button>
+            <Button onClick={async () => { const ok = await app.reloadDemo(); setConfirming(false); window.scrollTo(0, 0); toast(ok ? "Demo data reset." : NO_CONNECTION); }}>Reset demo data</Button>
             <Button variant="neutral" onClick={() => setConfirming(false)}>Keep my data</Button>
           </div>
         </Sheet>

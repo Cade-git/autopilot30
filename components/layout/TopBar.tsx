@@ -2,7 +2,8 @@
 
 import { X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { APP_NAME, DEMO_MODE } from "@/lib/config";
+import { isDemo } from "@/lib/demo";
+import { APP_NAME } from "@/lib/config";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 
@@ -16,7 +17,7 @@ export function TopBar() {
         <span className="lg:hidden">{APP_NAME}</span>
         {!onToday && <span className="ml-2 text-sm font-normal tracking-normal text-muted lg:ml-0">Day {currentDayNumber(state.profile.startDate, today)} of 30</span>}
       </p>
-      {DEMO_MODE && !state.settings.demoPillDismissed && (
+      {isDemo(state) && !state.settings.demoPillDismissed && (
         <button
           type="button"
           onClick={() => updateSettings({ demoPillDismissed: true })}

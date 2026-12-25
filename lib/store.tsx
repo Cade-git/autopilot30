@@ -2,12 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { calcTargets } from "./calc";
+import { fetchDemo, fetchPaid, fetchPlan } from "./api";
+import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
-import { createDemoState, createStalledDemoState, DEMO_PROFILE_ID } from "./demoSeed";
+import { isDemo } from "./demo";
 import { checkKey } from "./groceries";
-import { findSwap, generatePlan, getMeal, recentMealIds, targetSlot } from "./plan";
+import { findSwap, getMeal, recentMealIds, targetSlot } from "./plan";
 import { missedDays } from "./progress";
 import { emptyState } from "./state";
 import { localStorageAdapter } from "./storage/localStorageAdapter";
@@ -35,6 +36,8 @@ function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState
 function useAppStore() {
   const [state, setState] = useState<AppState | null>(null);
   const [today, setToday] = useState("");
+  /** Whether the server has been asked about access (or could not be reached). */
+  const [checked, setChecked] = useState(false);
   const ref = useRef<AppState>(emptyState());
   /** Meals already offered per "date|slot", so repeated swaps cycle through options. */
   const offered = useRef(new Map<string, Set<string>>());
@@ -42,6 +45,19 @@ function useAppStore() {
   useEffect(() => {
     ref.current = storage.load() ?? emptyState();
     setState(ref.current);
+    void fetchPaid().then((paid) => {
+      // Offline: keep what the last check said.
+      if (paid !== null) {
+        const s = (paid && isDemo(ref.current) && storage.takeBack()) || ref.current;
+        const access = paid ? "paid" : isDemo(s) ? "demo" : "none";
+        if (s !== ref.current || s.access !== access) {
+          ref.current = { ...s, access };
+          storage.save(ref.current);
+          setState(ref.current);
+        }
+      }
+      setChecked(true);
+    });
 
     // An installed PWA can stay open overnight: re-read the date when it wakes.
     const refreshDate = () => setToday(todayKey());
@@ -62,25 +78,25 @@ function useAppStore() {
 
   const actions = useMemo(
     () => ({
-      setAccess: (access: AppState["access"]) => update((s) => ({ ...s, access })),
-
-      /** Keeps an existing profile; seeds the sample user only when there is none. */
-      startDemo: () =>
-        update((s) =>
-          s.profile
-            ? { ...s, access: s.access === "paid" ? "paid" : "demo" }
-            : createDemoState(todayKey()),
-        ),
-
-      resetDemo: () => {
-        offered.current.clear();
-        update(() => createDemoState(todayKey()));
+      /** Opens the sample user. Returns false when it could not be loaded. */
+      startDemo: async (): Promise<boolean> => {
+        const s = ref.current;
+        if (s.profile && s.access !== "none") return true;
+        const demo = await fetchDemo(todayKey(), 7);
+        if (!demo) return false;
+        if (s.profile) storage.setAside();
+        update(() => ({ ...demo, access: s.access === "paid" ? "paid" : "demo" }));
+        return true;
       },
 
-      /** Sample user on Day 16 whose weight has stopped moving. */
-      previewCheckIn: () => {
+      /** day 16: the sample user's weight has stopped moving. */
+      reloadDemo: async (day: 7 | 16 = 7): Promise<boolean> => {
+        if (!isDemo(ref.current)) return false;
+        const demo = await fetchDemo(todayKey(), day);
+        if (!demo) return false;
         offered.current.clear();
-        update(() => createStalledDemoState(todayKey()));
+        update((s) => ({ ...demo, access: s.access }));
+        return true;
       },
 
       /** Records the answer to the current check-in. An approved change starts tomorrow. */
@@ -95,41 +111,43 @@ function useAppStore() {
        * edit = true keeps the start date, logs, and everything before today.
        * Otherwise a new 30 days starts now (and sample demo logs are dropped).
        */
-      completeQuiz: (answers: QuizAnswers, edit: boolean) => {
+      completeQuiz: async (answers: QuizAnswers, edit: boolean): Promise<Failure | null> => {
+        const now = todayKey();
+        const keep = edit && !isDemo(ref.current) ? ref.current.profile : null;
+        const profile: UserProfile = {
+          ...answers,
+          id: keep?.id ?? `user-${Date.now()}`,
+          startDate: keep?.startDate ?? now,
+          createdAt: keep?.createdAt ?? new Date().toISOString(),
+        };
+        const made = await fetchPlan(profile);
+        if (typeof made === "string") return made;
         offered.current.clear();
-        update((s) => {
-          const now = todayKey();
-          const keep = edit ? s.profile : null;
-          const profile: UserProfile = {
-            ...answers,
-            id: keep?.id ?? `user-${Date.now()}`,
-            startDate: keep?.startDate ?? now,
-            createdAt: keep?.createdAt ?? new Date().toISOString(),
-          };
-          const targets = calcTargets(profile);
-          const fresh = generatePlan(profile);
-          return {
-            ...s,
-            profile,
-            targets,
-            plan: keep ? fresh.map((d, i) => (d.date < now ? s.plan[i] : d)) : fresh,
-            logs: !keep && s.profile?.id === DEMO_PROFILE_ID ? {} : s.logs,
-            groceryChecks: {},
-            // Approved changes still hold unless the new answers lead to a new target.
-            adjustments: keep && s.targets?.calorieTarget === targets.calorieTarget ? s.adjustments : [],
-          };
-        });
+        update((s) => ({
+          ...s,
+          access: "paid",
+          profile,
+          targets: made.targets,
+          plan: keep ? made.plan.map((d, i) => (d.date < now ? s.plan[i] : d)) : made.plan,
+          logs: isDemo(s) ? {} : s.logs,
+          groceryChecks: {},
+          // Approved changes still hold unless the new answers lead to a new target.
+          adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
+        }));
+        return null;
       },
 
-      startNewThirtyDays: () => {
+      startNewThirtyDays: async (): Promise<Failure | null> => {
+        const s = ref.current;
+        if (!s.profile || !s.targets) return "offline";
+        const profile = { ...s.profile, startDate: todayKey() };
+        const made = await fetchPlan(profile);
+        if (typeof made === "string") return made;
         offered.current.clear();
-        update((s) => {
-          if (!s.profile || !s.targets) return s;
-          const profile = { ...s.profile, startDate: todayKey() };
-          // Whatever was working at the end of the last 30 days is the new starting point.
-          const targets = targetsOn({ targets: s.targets, adjustments: s.adjustments }, todayKey());
-          return { ...s, profile, targets, plan: generatePlan(profile), groceryChecks: {}, adjustments: [] };
-        });
+        // Whatever was working at the end of the last 30 days is the new starting point.
+        const targets = targetsOn({ targets: s.targets, adjustments: s.adjustments }, todayKey());
+        update((cur) => ({ ...cur, profile, targets, plan: made.plan, groceryChecks: {}, adjustments: [] }));
+        return null;
       },
 
       toggleEaten: (date: string, slot: MealSlot) =>
@@ -211,7 +229,7 @@ function useAppStore() {
     [update],
   );
 
-  return useMemo(() => ({ state, today, ...actions }), [state, today, actions]);
+  return useMemo(() => ({ state, today, checked, ...actions }), [state, today, checked, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

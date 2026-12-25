@@ -14,7 +14,7 @@ export function OptionCard({ label, description, selected, onSelect }: Props) {
       role="radio"
       aria-checked={selected}
       onClick={onSelect}
-      className={`flex min-h-[60px] w-full items-center justify-between gap-3 rounded-card border-2 px-4 py-3 text-left transition-colors ${
+      className={`flex min-h-[60px] w-full items-center justify-between gap-3 rounded-card border-2 px-4 py-3 text-left press ${
         selected ? "border-action bg-brand-tint" : "border-line bg-white"
       }`}
     >

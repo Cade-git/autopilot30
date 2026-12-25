@@ -36,14 +36,14 @@ export function Close() {
         </div>
       </section>
 
-      <section className="bg-pine px-5 py-28 text-center text-white lg:py-40">
+      <section className="bg-white px-5 py-28 text-center lg:py-40">
         <h2 className="mx-auto max-w-[12ch] text-balance text-[clamp(2.8rem,8vw,7rem)] font-bold leading-[0.94] tracking-[-0.045em]">Day 1 is already planned.</h2>
-        <Ctas onDark className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch sm:max-w-none sm:items-center" />
+        <Ctas className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch sm:max-w-none sm:items-center" />
       </section>
-      <footer className="bg-pine px-5 pb-[calc(32px+env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-[1120px] border-t border-white/15 pt-8 text-white">
+      <footer className="border-t border-line px-5 pb-[calc(32px+env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-[1120px] pt-8">
           <p className="mb-3 text-lg font-bold tracking-[-0.04em]">{APP_NAME}</p>
-          <div className="max-w-3xl [&_p]:text-white/70"><Disclaimer /></div>
+          <div className="max-w-3xl"><Disclaimer /></div>
         </div>
       </footer>
     </>

@@ -14,8 +14,9 @@ import { StreakHeader } from "@/components/today/StreakHeader";
 import { WeighInCard } from "@/components/today/WeighInCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { useToast } from "@/components/ui/Toast";
+import { NO_CONNECTION, PLAN_LIMIT, useToast } from "@/components/ui/Toast";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
+import { isDemo } from "@/lib/demo";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
@@ -48,6 +49,13 @@ function Today({ state }: { state: ReadyState }) {
   const checklist = dayChecklist(day, log);
   const hasCompletedDay = plan.some((d) => d.date <= app.today && dayChecklist(d, logs[d.date]).complete);
 
+  async function startOver() {
+    const failure = isDemo(state) ? ((await app.reloadDemo()) ? null : "offline") : await app.startNewThirtyDays();
+    if (failure) return toast(failure === "limit" ? PLAN_LIMIT : NO_CONNECTION);
+    setViewed(null);
+    window.scrollTo(0, 0);
+  }
+
   function answerCheckIn(approved: boolean) {
     app.answerCheckIn(approved);
     if (checkIn && isProposal(checkIn)) toast(approved ? "Done. Your new plan starts tomorrow." : "No problem. Nothing changes.");
@@ -74,7 +82,7 @@ function Today({ state }: { state: ReadyState }) {
             <Card className="space-y-3 text-center">
               <p className="card-title">Day 30 of 30 · Plan complete</p>
               <p className="text-sm text-muted">Your weigh-in history carries over.</p>
-              <Button onClick={() => { app.startNewThirtyDays(); setViewed(null); window.scrollTo(0, 0); }}>Start a new 30 days</Button>
+              <Button onClick={startOver}>{isDemo(state) ? "Restart the demo" : "Start a new 30 days"}</Button>
             </Card>
           )}
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}

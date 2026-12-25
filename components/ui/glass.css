@@ -1,0 +1,203 @@
+/* Glass surfaces and touch motion, carried over from ConnecTable. */
+
+/* --- Buttons: lift under a mouse, sink under a finger --- */
+.press {
+  transition:
+    transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1),
+    box-shadow 0.28s,
+    background-color 0.22s,
+    border-color 0.22s,
+    color 0.22s,
+    filter 0.25s;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.972);
+  transition-duration: 80ms;
+}
+.glass {
+  border: 1px solid #dedee3;
+  background-color: #ffffffb8;
+  background-image: linear-gradient(145deg, #ffffffd9, #ffffff0a);
+  box-shadow:
+    inset 0 1px 1px #fff,
+    inset 0 -1px 2px #1d1d1f0f,
+    0 3px 10px #1d1d1f0d;
+}
+/* Only where something shows through; blur is costly in long lists. */
+.glass-blur {
+  -webkit-backdrop-filter: blur(19px) saturate(1.4);
+  backdrop-filter: blur(19px) saturate(1.4);
+}
+.glass-blue {
+  box-shadow:
+    inset 0 1px 1px #ffffff66,
+    inset 0 -1px 2px #00397a33,
+    0 3px 10px #006be026;
+}
+.glass-dark {
+  border: 1px solid #ffffff45;
+  background-image: linear-gradient(145deg, #ffffff2e, #ffffff08 75%, #ffffff1a);
+  box-shadow:
+    inset 0 1px 1px #ffffff5c,
+    inset 0 -1px 1px #ffffff1f;
+}
+@media (hover: hover) and (pointer: fine) {
+  .press:not(:disabled):not(:active):hover {
+    transform: translate3d(0, -2.5px, 0);
+    filter: saturate(1.12);
+  }
+  .glass.press:not(:disabled):hover {
+    box-shadow:
+      inset 0 1px 2px #fff,
+      0 8px 15px #1d1d1f1f;
+  }
+  .glass-blue.press:not(:disabled):hover {
+    box-shadow:
+      inset 0 1px 1px #ffffff80,
+      0 9px 20px #006be047;
+  }
+}
+
+/* --- Switch: the leading edge of the knob moves first, so it stretches --- */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 52px;
+  height: 30px;
+  border-radius: 20px;
+  background: #828288;
+  box-shadow: inset 0 1px 3px #1d1d1f2b;
+  transition: background-color 230ms ease;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: 4px 26px 4px 4px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow:
+    0 1px 3px #1d1d1f42,
+    inset 0 -1px 2px #1d1d1f1c;
+  transition:
+    left 300ms cubic-bezier(0.17, 0.83, 0.25, 1),
+    right 300ms cubic-bezier(0.55, 0, 0.6, 1);
+}
+[aria-checked="true"] > .switch {
+  background: #007aff;
+}
+[aria-checked="true"] > .switch::before {
+  left: 26px;
+  right: 4px;
+  transition-timing-function: cubic-bezier(0.55, 0, 0.6, 1), cubic-bezier(0.17, 0.83, 0.25, 1);
+}
+
+/* --- Highlight that slides between choices (see useSlidingPill.ts) --- */
+.sled {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.sled-white {
+  background: linear-gradient(156deg, #fff, #ffffffd9);
+  box-shadow:
+    inset 0 1px 1px #fff,
+    0 0 0 1px #1d1d1f0a,
+    0 2px 7px #1d1d1f1f;
+}
+
+/* --- Tab bar: the bar, its edge and the highlight move independently --- */
+.glass-nav {
+  isolation: isolate;
+}
+.nav-plate,
+.nav-rim {
+  position: absolute;
+  pointer-events: none;
+  top: -4px;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 14px);
+}
+.nav-plate {
+  background: linear-gradient(162deg, #ffffff82, transparent 58%), #ffffffda;
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+  clip-path: inset(4px 0 10px round 999px);
+}
+.nav-sled::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform: translateY(var(--dip, 0));
+  background: linear-gradient(156deg, #ffffff44, transparent 80%), #007aff20;
+  box-shadow:
+    inset 0 0 0 1px #007aff30,
+    inset 0 1px 1px #ffffffd1,
+    0 2px 6px #0000000a;
+}
+.nav-tab {
+  position: relative;
+  touch-action: manipulation;
+  transition: color 180ms;
+}
+.nav-tab > span {
+  transform: translateY(calc(5px * var(--press, 0))) scale(calc(1 - 0.055 * var(--press, 0)));
+}
+.nav-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  transform: translateY(5px);
+  opacity: var(--press, 0);
+  background: radial-gradient(ellipse at 50% 0%, #ffffffb3, transparent 83%);
+  box-shadow: inset 0 1px 1px #fff;
+}
+.nav-tab[aria-current] svg {
+  fill: #007aff24;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-tab svg {
+    transition: translate 0.16s ease-out;
+  }
+  .nav-tab:hover svg {
+    translate: 0 -1.5px;
+  }
+}
+@media (min-width: 1024px) {
+  .nav-plate,
+  .nav-rim {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .nav-plate,
+  .glass,
+  .glass-blur {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: #fff;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .press:not(:disabled):hover,
+  .press:active:not(:disabled),
+  .nav-tab:hover svg {
+    transform: none;
+    translate: none;
+  }
+}
+@media (forced-colors: active) {
+  .nav-plate {
+    background: Canvas;
+  }
+  .nav-tab[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

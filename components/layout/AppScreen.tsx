@@ -3,29 +3,27 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
-import { DEMO_MODE } from "@/lib/config";
-import { getCheckIn } from "@/lib/checkin";
 import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
-import { BottomNav } from "./BottomNav";
 import { TopBar } from "./TopBar";
 
 export type ReadyState = AppState & { profile: UserProfile; targets: Targets };
 
-const isReady = (s: AppState): s is ReadyState => !!s.profile && !!s.targets;
+export const isReady = (s: AppState): s is ReadyState => !!s.profile && !!s.targets;
 
-/** Shell for the four tab screens: access rules, loading skeleton, top bar, bottom nav. */
+/** Shell for the four tab screens: access rules, loading skeleton, top bar. The tab bar is in the root layout. */
 export function AppScreen({ children }: { children: (state: ReadyState) => ReactNode }) {
-  const { state, today } = useApp();
+  const { state, today, checked } = useApp();
   const router = useRouter();
 
-  const locked = !!state && !DEMO_MODE && state.access === "none";
+  const locked = state?.access === "none";
   const needsProfile = !!state && !isReady(state);
 
   useEffect(() => {
-    if (locked) router.replace("/");
+    if (!checked) return;
+    if (locked) router.replace("/#price");
     else if (needsProfile) router.replace("/onboarding");
-  }, [locked, needsProfile, router]);
+  }, [checked, locked, needsProfile, router]);
 
   if (!state || !today || locked || !isReady(state)) return <Skeleton />;
   return (
@@ -34,7 +32,6 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
       <main className="mx-auto max-w-xl animate-fade space-y-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] lg:max-w-6xl lg:px-10 lg:pb-16">
         {children(state)}
       </main>
-      <BottomNav alertOnToday={getCheckIn(state, today) !== null} />
     </div>
   );
 }

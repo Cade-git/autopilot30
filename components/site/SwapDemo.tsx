@@ -3,7 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Dish } from "@/components/meals/Dish";
-import { findSwap, generatePlan, getMeal } from "@/lib/plan";
+import { findSwap, getMeal } from "@/lib/plan";
 import type { DietPreference, MealSlot } from "@/lib/types";
 import { formatQty } from "@/lib/units";
 
@@ -11,18 +11,19 @@ const DIETS: [DietPreference, string][] = [["standard", "I eat anything"], ["no_
 const SLOTS: [MealSlot, string][] = [["breakfast", "Breakfast"], ["lunch", "Lunch"], ["dinner", "Dinner"], ["snack", "Snack"]];
 
 /** Runs the app's real swap logic, not a recording of it. */
-export function SwapDemo() {
+export type FirstMeals = Record<DietPreference, Record<MealSlot, string>>;
+
+export function SwapDemo({ firstMeals }: { firstMeals: FirstMeals }) {
   const [diet, setDiet] = useState<DietPreference>("standard");
   const [slot, setSlot] = useState<MealSlot>("dinner");
-  const [mealId, setMealId] = useState("m14");
+  const [mealId, setMealId] = useState(firstMeals.standard.dinner);
   const [seen, setSeen] = useState<string[]>([]);
   const meal = getMeal(mealId);
 
   function show(nextDiet: DietPreference, nextSlot: MealSlot) {
-    const day = generatePlan({ dietPreference: nextDiet, mealsPerDay: 3, startDate: "2027-01-01" })[0];
     setDiet(nextDiet);
     setSlot(nextSlot);
-    setMealId(day.meals.find((m) => m.slot === nextSlot)!.mealId);
+    setMealId(firstMeals[nextDiet][nextSlot]);
     setSeen([]);
   }
 
@@ -40,10 +41,10 @@ export function SwapDemo() {
   }
 
   const pill = (active: boolean) =>
-    `min-h-11 rounded-full px-4 text-[15px] font-semibold transition-colors ${active ? "bg-ink text-white" : "bg-canvas text-ink hover:bg-inset"}`;
+    `press min-h-11 rounded-full px-4 text-[15px] font-semibold ${active ? "glass-blue border border-action bg-action text-white" : "glass text-ink"}`;
 
   return (
-    <section className="bg-white">
+    <section>
       <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 py-24 lg:grid-cols-2 lg:gap-20 lg:px-10 lg:py-32">
         <div>
           <h2 className="text-balance text-[clamp(2.2rem,4.8vw,4rem)] font-bold leading-none tracking-[-0.04em]">Not in the mood? Tap once.</h2>
@@ -65,7 +66,7 @@ export function SwapDemo() {
           <p className="mt-2 line-clamp-2 min-h-[3rem] max-w-md text-[15px] text-muted">
             {meal.ingredients.map((i) => `${i.name} (${formatQty(i.qty, i.unit)})`).join(", ")}
           </p>
-          <button type="button" onClick={swap} className="mt-5 inline-flex min-h-14 items-center gap-2 rounded-full bg-action px-8 text-[17px] font-bold text-white transition-[background-color,transform] hover:bg-action-dark active:scale-[0.97]">
+          <button type="button" onClick={swap} className="mt-5 inline-flex min-h-14 items-center gap-2 rounded-full press glass-blue bg-action px-8 text-[17px] font-bold text-white">
             <RefreshCw size={19} aria-hidden /> Swap this meal
           </button>
         </div>

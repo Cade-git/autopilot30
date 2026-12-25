@@ -10,6 +10,8 @@ import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
+import { Segmented } from "@/components/ui/Segmented";
+import { SwitchRow } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { FAST_FOOD } from "@/lib/data/fastFood";
 import { MEALS } from "@/lib/data/meals";
@@ -28,20 +30,7 @@ function Meals({ state }: { state: ReadyState }) {
   return (
     <>
       <h1 className="screen-title">Meals</h1>
-      <div role="tablist" className="flex max-w-md rounded-full bg-inset p-1">
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`min-h-11 flex-1 rounded-full px-1 text-sm font-semibold transition-colors ${tab === id ? "bg-white shadow-card" : "text-muted"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Show" options={TABS} value={tab} onChange={setTab} className="max-w-md" />
       {tab === "library" ? <Library state={state} /> : <FastFood state={state} />}
     </>
   );
@@ -73,10 +62,7 @@ function Library({ state }: { state: ReadyState }) {
     <>
       <FilterPills value={filter} onChange={setFilter} />
       {hidesSome && (
-        <label className="flex min-h-11 max-w-md cursor-pointer items-center justify-between text-sm font-medium">
-          Show all meals
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-6 accent-brand" />
-        </label>
+        <SwitchRow label="Show all meals" checked={showAll} onChange={setShowAll} />
       )}
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
         {meals.map((m) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} onUse={() => handleUse(m.id)} />)}

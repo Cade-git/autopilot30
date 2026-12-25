@@ -1,12 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans } from "next/font/google";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { BottomNav } from "@/components/layout/BottomNav";
 import { InstallProvider } from "@/components/pwa/InstallProvider";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { ToastProvider } from "@/components/ui/Toast";
 import { APP_NAME, APP_TAGLINE } from "@/lib/config";
 import { AppProvider } from "@/lib/store";
 import "./globals.css";
+import "@/components/ui/glass.css";
 
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm", axes: ["opsz"] });
 
@@ -24,10 +27,11 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#10B981",
+  themeColor: "#F5F5F7",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  await connection(); // pages are built per request so each gets its own script code (see proxy.ts)
   return (
     <html lang="en" className={dmSans.variable}>
       <body>
@@ -35,6 +39,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <InstallProvider>
             <ToastProvider>
               {children}
+              <BottomNav />
             </ToastProvider>
           </InstallProvider>
         </AppProvider>

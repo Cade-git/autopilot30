@@ -106,7 +106,7 @@ export interface Adjustment {
 
 export interface AppState {
   version: number;
-  access: "none" | "demo" | "paid";
+  access: "none" | "demo" | "paid"; // a copy of the server's answer, for offline use
   profile: UserProfile | null;
   targets: Targets | null;
   plan: DailyPlan[];

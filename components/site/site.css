@@ -3,7 +3,7 @@
   --p: 0;
   --mx: 0;
   --my: 0;
-  /* Questions fly in over the first half, then the room lights up. */
+  /* Questions fly in over the first half, then the page clears. */
   --calm: clamp(0, (var(--p) - 0.3) / 0.22, 1);
   height: 240svh;
 }
@@ -13,13 +13,13 @@
   height: 100svh;
   min-height: 600px;
   overflow: hidden;
-  background: #0b2a20;
+  background: #f5f5f7;
   perspective: 1400px;
 }
 .hero-light {
   position: absolute;
   inset: 0;
-  background: #f5f5f7;
+  background: #ffffff;
   opacity: var(--calm);
 }
 .hero-glow {
@@ -29,7 +29,7 @@
   width: 900px;
   height: 900px;
   margin: -450px 0 0 -450px;
-  background: radial-gradient(closest-side, rgba(16, 185, 129, 0.34), transparent);
+  background: radial-gradient(closest-side, rgba(0, 122, 255, 0.13), transparent);
   opacity: calc(1 - var(--calm) * 0.45);
 }
 .hero-open,

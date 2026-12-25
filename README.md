@@ -1,6 +1,6 @@
 # Autopilot30
 
-30-Day Lazy Fat-Loss Autopilot: a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. All user data lives in `localStorage`; there is no backend yet.
+30-Day Lazy Fat-Loss Autopilot: a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. Personal data stays in `localStorage`. The server checks who has paid and builds the plans; it stores nothing.
 
 ## Run
 
@@ -8,29 +8,39 @@
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # production build (also type-checks)
-npm test           # formulas, plan, swaps, streaks, groceries
+npm test           # formulas, plan, swaps, streaks, groceries, paid access
 ```
 
 The sales site (`/`) and the app are both responsive: a floating tab bar on phones and tablets, a side rail and two columns from 1024 px. The service worker only registers in production (`npm run build && npm start`).
 
-## Demo mode
+## Free demo and paid access
 
-On by default. Set `NEXT_PUBLIC_DEMO_MODE=false` **at build time** to turn on the redirects that send visitors without access to `/`. "Try the free demo" loads a sample user on Day 7 of 30. At the bottom of Progress, "Preview a plan check-in" jumps the sample user to Day 16 with a flat weight, and "Reset demo data" starts over.
+"Try the free demo" loads one sample user on Day 7 of 30, from `app/api/demo`. It cannot build a personal plan. At the bottom of Progress, "Preview a plan check-in" jumps the sample user to Day 16 with a flat weight, and "Reset demo data" starts over.
+
+Everything personal needs a purchase:
+
+1. `POST /api/checkout` opens Stripe Checkout and gives the browser a one-time code. Its hash travels with the purchase.
+2. `GET /api/checkout/return` asks Stripe whether that purchase was paid and whether this browser made it, then sets a signed, HttpOnly access cookie.
+3. `POST /api/plan` builds plans only for a browser holding that cookie. It is checked with Stripe again every 24 hours, so a refund or dispute ends access. If Stripe is down, access holds for up to 7 days.
+
+To test buying locally, copy `.env.example` to `.env.local`, set `ACCESS_SECRET`, and set `TEST_CHECKOUT=true`. That switch is ignored on Vercel and whenever a Stripe key is set. Use `http://localhost`, where browsers accept secure cookies.
 
 ## Where things are
 
 | Path | What |
 | --- | --- |
-| `lib/config.ts` | App name, price, demo flag. The name is also in `public/manifest.json`. |
+| `lib/config.ts` | App name, price. The name is also in `public/manifest.json`. |
 | `lib/calc.ts`, `lib/plan.ts`, `lib/portions.ts`, `lib/progress.ts`, `lib/groceries.ts`, `lib/checkin.ts` | All formulas and rules, free of React |
 | `lib/data/` | 24 meals, 10 fast-food orders |
 | `components/site/` | The sales site |
 | `lib/store.tsx` | `AppProvider` / `useApp()`: all state changes |
+| `lib/server/`, `app/api/` | Paid access, Stripe, request checks |
+| `proxy.ts`, `next.config.ts` | Script policy and security headers |
 | `lib/storage/` | `StorageAdapter` interface and implementations |
 
 ## Colors
 
-60% calm neutral (`canvas`), 30% white surfaces with ink and `pine`, 10% emerald (`action`, `brand`) for actions and progress. Tokens are in `tailwind.config.ts`.
+60% light gray (`canvas`), 30% white surfaces with near-black text (`ink`), 10% blue (`action`, `brand`) for actions and progress. Tokens are in `tailwind.config.ts`.
 
 ## Plan check-ins
 
@@ -46,14 +56,17 @@ On by default. Set `NEXT_PUBLIC_DEMO_MODE=false` **at build time** to turn on th
 
 An approved change starts the next day, resizes portions and groceries from then on, and pauses check-ins for two weeks. "Not now" asks again after a week. The check-in shows when the app is opened; there are no push notifications.
 
-## Connecting Stripe (stubbed)
+## Going live with Stripe
 
-1. `app/api/checkout/route.ts`: create a Checkout Session and return its `url`. The client already follows it.
-2. `app/api/stripe/webhook/route.ts`: verify the signature, record the purchase.
-3. `app/success/page.tsx`: **currently grants access to anyone who opens it.** Verify the session server-side before calling `setAccess("paid")`.
-4. Decide what the "Try the free demo" button does in production. It sets `access = "demo"`, which the blueprint lets through the paywall, so a visitor could build a real plan for free.
+Set `ACCESS_SECRET`, `STRIPE_SECRET_KEY` and `SITE_URL` on the host (see `.env.example`). Until all are set, the buy button says checkout isn't open and nobody is charged. Checkout charges `PRICE_USD` unless `STRIPE_PRICE_ID` is set.
 
-Access is stored in the browser, so it can be edited by the user. Enforcing it needs accounts or a server check.
+- Access lives in the browser that paid. A second device, or cleared cookies, needs accounts (Supabase) or a restore-by-email step.
+- `app/api/stripe/webhook/route.ts` verifies Stripe's signature but only acknowledges events. Record purchases there once there is a database.
+- Changing `ACCESS_SECRET` signs every buyer out, with no way back in until accounts exist. Keep it safe and do not rotate it casually.
+- Stripe test keys (`sk_test_`) are refused on the Vercel production site, because anyone can pay with a public test card. Use them on preview deployments, with a different `ACCESS_SECRET`.
+- One purchase can make 30 plans. The count is kept in the payment's Stripe metadata, and refunds are checked on every new plan.
+- A buyer who pays but closes the tab before returning gets access by pressing the buy button again in the same browser within 30 days. They are not charged twice.
+- Rate limits need the visitor's address: automatic on Vercel, `CLIENT_IP_HEADER` elsewhere. They are per server instance. Add a firewall rule on the host for `/api/*`.
 
 ## Connecting Supabase (stubbed)
 

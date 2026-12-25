@@ -1,22 +1,16 @@
-"use client";
-
 import { Check } from "lucide-react";
+import { cookies } from "next/headers";
 import Link from "next/link";
-import { useEffect } from "react";
+import { redirect } from "next/navigation";
 import { buttonClass } from "@/components/ui/Button";
-import { useApp } from "@/lib/store";
+import { ACCESS_COOKIE, checkAccess } from "@/lib/server/access";
 
-export default function SuccessPage() {
-  const { state, setAccess } = useApp();
-  const access = state?.access;
-
-  // STUB: trusts the visit. With real payments, verify the Checkout Session first.
-  useEffect(() => {
-    if (access && access !== "paid") setAccess("paid");
-  }, [access, setAccess]);
-
+/** Only shows a purchase that is already recorded. Opening this page grants nothing. */
+export default async function SuccessPage() {
+  const { paid } = await checkAccess((await cookies()).get(ACCESS_COOKIE)?.value);
+  if (!paid) redirect("/#price");
   return (
-    <main className="mx-auto flex max-w-md min-h-dvh flex-col justify-center px-4 text-center">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 text-center">
       <span className="mx-auto grid size-16 animate-pop place-items-center rounded-full bg-action text-white">
         <Check size={32} strokeWidth={3} aria-hidden />
       </span>

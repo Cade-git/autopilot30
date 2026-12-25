@@ -54,13 +54,13 @@ export function Hero() {
         <div className="hero-glow" />
         <div className="hero-light" />
 
-        <div className="hero-open inset-x-5 top-24 text-white lg:inset-x-auto lg:left-[max(40px,calc(50vw-600px))] lg:top-1/2 lg:w-[min(560px,46vw)] lg:-translate-y-1/2">
+        <div className="hero-open inset-x-5 top-24 lg:inset-x-auto lg:left-[max(40px,calc(50vw-600px))] lg:top-1/2 lg:w-[min(560px,46vw)] lg:-translate-y-1/2">
           <div className="lg:-mt-[230px]">
             <h1 className="text-balance text-[clamp(2.2rem,11.4vw,2.9rem)] lg:text-[clamp(3.4rem,6.2vw,5.4rem)] font-bold leading-[0.96] tracking-[-0.042em]">Lose weight without thinking about it.</h1>
-            <p className="mt-4 max-w-[30rem] lg:mt-5 text-lg leading-snug text-white/80 lg:text-xl">
+            <p className="mt-4 max-w-[30rem] lg:mt-5 text-lg leading-snug text-muted lg:text-xl">
               {APP_NAME} picks your meals, writes your grocery list and sets your steps. No gym. No macro counting. Just follow the screen for 30 days.
             </p>
-            <Ctas onDark className="mt-6 lg:mt-7" />
+            <Ctas className="mt-6 lg:mt-7" />
           </div>
         </div>
 
@@ -71,7 +71,7 @@ export function Hero() {
               className={`worry ${w.behind ? "behind" : ""}`}
               style={{ "--x": w.x, "--y": w.y, "--s": w.s, "--z": w.behind ? 0.4 : w.s, "--d": w.d, "--blur": w.behind ? "1.5px" : "0px" } as CSSProperties}
             >
-              <span className="rounded-full border border-white/50 bg-white/90 px-5 py-3 text-[17px] font-semibold tracking-[-0.02em] text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.5)]">{w.text}</span>
+              <span className="glass glass-blur rounded-full px-5 py-3 text-[17px] font-semibold tracking-[-0.02em] text-ink">{w.text}</span>
             </div>
           ))}
         </div>
