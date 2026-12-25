@@ -80,7 +80,7 @@ export function Ctas({ className = "" }: { className?: string }) {
           {demoLabel(state, "Try Interactive Demo")}
         </motion.button>
       </div>
-      <p className="mt-3 text-sm text-muted">$24 once. No subscription.</p>
+      <p className="mt-3 text-sm text-muted">$24 once. No tracking. No subscription.</p>
     </div>
   );
 }

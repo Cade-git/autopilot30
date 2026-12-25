@@ -25,8 +25,8 @@
 }
 /* Only where something shows through; blur is costly in long lists. */
 .glass-blur {
-  -webkit-backdrop-filter: blur(19px) saturate(1.4);
-  backdrop-filter: blur(19px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
 }
 .glass-blue {
   box-shadow:
@@ -121,9 +121,7 @@
   height: calc(100% + 14px);
 }
 .nav-plate {
-  background: linear-gradient(162deg, #ffffff82, transparent 58%), #ffffffda;
-  -webkit-backdrop-filter: blur(24px) saturate(145%);
-  backdrop-filter: blur(24px) saturate(145%);
+  background: linear-gradient(162deg, #ffffff82, transparent 58%);
   clip-path: inset(4px 0 10px round 999px);
 }
 .nav-sled::before {

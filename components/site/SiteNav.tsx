@@ -1,12 +1,13 @@
 "use client";
 
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
+import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { APP_NAME, PRICE_USD } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { demoLabel, useCheckout, useStartDemo } from "./Ctas";
-import { pillSpring, pressSpring, tap } from "./springs";
+import { pressSpring, tap } from "./springs";
 
 const LINKS = [
   { id: "how", href: "#how", label: "How it works" },
@@ -24,9 +25,12 @@ export function SiteNav() {
   const [showBuy, setShowBuy] = useState(false);
   const [active, setActive] = useState<(typeof LINKS)[number]["id"] | "top">("top");
   const toast = useToast();
+  const nav = useSlidingPill<HTMLDivElement>("[data-nav-active='true']", active);
 
   useEffect(() => {
-    const onScroll = () => {
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
       const price = document.getElementById("price")?.getBoundingClientRect().top;
       if (price === undefined) return;
       const demoInThumbZone = DEMO_IDS.some((id) => {
@@ -34,19 +38,25 @@ export function SiteNav() {
         return !!rect && rect.bottom > window.innerHeight - 150 && rect.top < window.innerHeight;
       });
       const nextShow = window.scrollY > window.innerHeight * 0.9 && price > window.innerHeight * 0.7 && !demoInThumbZone;
-      setShowBuy(nextShow);
+      setShowBuy((current) => (current === nextShow ? current : nextShow));
       document.documentElement.style.setProperty("--buy-clearance", nextShow ? "88px" : "0px");
       const marks = LINKS.map((link) => {
         const el = document.getElementById(link.id);
         return { id: link.id, top: el ? Math.abs(el.getBoundingClientRect().top - 120) : Infinity };
       });
       const nearest = marks.sort((a, b) => a.top - b.top)[0];
-      setActive(window.scrollY < 80 ? "top" : nearest.id);
+      const nextActive = window.scrollY < 80 ? "top" : nearest.id;
+      setActive((current) => (current === nextActive ? current : nextActive));
     };
-    onScroll();
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(measure);
+    };
+    measure();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
       document.documentElement.style.setProperty("--buy-clearance", "0px");
@@ -72,28 +82,21 @@ export function SiteNav() {
           {APP_NAME}
         </a>
         <nav aria-label="Site" className="flex items-center gap-1 text-[15px] font-semibold">
-          <LayoutGroup id="site-nav">
-            <div className="hidden items-center md:flex">
-              {LINKS.map((link) => (
-                <a
-                  key={link.id}
-                  href={link.href}
-                  className={`relative hidden min-h-11 items-center px-3 ${link.id === "price" ? "md:flex" : "lg:flex"} ${
-                    active === link.id ? "text-link" : "text-ink"
-                  }`}
-                >
-                  {active === link.id && (
-                    <motion.span
-                      layoutId="site-nav-sled"
-                      className="nav-sled-pill absolute inset-0"
-                      transition={reduce ? { duration: 0.15 } : pillSpring}
-                    />
-                  )}
-                  <span className="relative z-10">{link.label}</span>
-                </a>
-              ))}
-            </div>
-          </LayoutGroup>
+          <div ref={nav} className="relative hidden items-center md:flex">
+            <span className="sled nav-sled-pill" aria-hidden />
+            {LINKS.map((link) => (
+              <a
+                key={link.id}
+                href={link.href}
+                data-nav-active={active === link.id ? "true" : undefined}
+                className={`relative z-10 hidden min-h-11 items-center px-3 ${link.id === "price" ? "md:flex" : "lg:flex"} ${
+                  active === link.id ? "text-link" : "text-ink"
+                }`}
+              >
+                {link.label}
+              </a>
+            ))}
+          </div>
           <motion.button
             type="button"
             onClick={startDemo}

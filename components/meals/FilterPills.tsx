@@ -3,7 +3,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import type { MealSlot, MealTag } from "@/lib/types";
-import { pillSpring } from "@/components/ui/springs";
 
 export interface MealFilter {
   slot: MealSlot | null;
@@ -47,7 +46,7 @@ export function FilterPills({ value, onChange }: { value: MealFilter; onChange: 
               onClick={() => onChange({ ...value, tags: active ? value.tags.filter((t) => t !== id) : [...value.tags, id] })}
               className={`relative min-h-11 rounded-full px-4 text-sm font-semibold ${active ? "text-link" : "btn-sheen border border-line text-ink"}`}
             >
-              {active && <motion.span layout className="nav-sled-pill absolute inset-0" transition={reduce ? { duration: 0.15 } : pillSpring} />}
+              {active && <span className="nav-sled-pill absolute inset-0" />}
               <span className="relative z-10">{label}</span>
             </motion.button>
           );

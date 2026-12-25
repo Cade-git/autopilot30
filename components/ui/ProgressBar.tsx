@@ -18,8 +18,8 @@ export function ProgressBar({ value, max, label, tone = "brand", className = "h-
       className={`overflow-hidden rounded-full bg-line ${className}`}
     >
       <div
-        className={`h-full rounded-full transition-[width] duration-300 ${tone === "brand" ? "bg-accent" : "bg-streak"}`}
-        style={{ width: `${pct}%` }}
+        className={`h-full w-full origin-left rounded-full transition-transform duration-300 ${tone === "brand" ? "bg-accent" : "bg-streak"}`}
+        style={{ transform: `translate3d(0,0,0) scaleX(${pct / 100})` }}
       />
     </div>
   );

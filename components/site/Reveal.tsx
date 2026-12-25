@@ -19,9 +19,9 @@ export function Reveal({
   return (
     <motion.div
       className={`min-w-0 ${className}`}
-      initial={reduce ? false : { opacity: 1, y }}
+      initial={reduce ? false : { opacity: 1, y: Math.min(y, 12) }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-80px" }}
+      viewport={{ once: true, margin: "-40px" }}
       transition={reduce ? { duration: 0 } : { ...gentle, delay }}
     >
       {children}
@@ -53,7 +53,7 @@ export function StaggerItem({ children, className = "" }: { children: ReactNode;
     <motion.div
       className={className}
       variants={{
-        hidden: reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 22 },
+        hidden: reduce ? { opacity: 1, y: 0 } : { opacity: 1, y: 12 },
         show: { opacity: 1, y: 0, transition: gentle },
       }}
     >

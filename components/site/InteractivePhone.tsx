@@ -1,10 +1,11 @@
 "use client";
 
 import { CalendarCheck, Check, Flame, RefreshCw, ShoppingCart, Store, TrendingDown } from "lucide-react";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useMemo, useState } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { SlidingPills } from "@/components/ui/SlidingPills";
+import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { FAST_FOOD, getFastFood } from "@/lib/data/fastFood";
 import { findSwap, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions, formatPortion } from "@/lib/portions";
@@ -26,7 +27,7 @@ import {
   STALL_SERIES,
 } from "./demo";
 import { PhoneFrame } from "./PhoneFrame";
-import { pillSpring, spring } from "./springs";
+import { spring } from "./springs";
 
 type Tab = "today" | "list" | "trend";
 type Overlay = "out" | null;
@@ -44,6 +45,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
   const reduce = useReducedMotion();
   const [plan, setPlan] = useState(() => clonePlan(BASE_PLAN));
   const [tab, setTab] = useState<Tab>("today");
+  const tabs = useSlidingPill<HTMLElement>("[aria-current='page']", tab);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [focus, setFocus] = useState<MealSlot>("lunch");
   const [seen, setSeen] = useState<string[]>([]);
@@ -135,10 +137,9 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                   </p>
                 </div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
-                  <motion.div
-                    className="h-full rounded-full bg-brand"
-                    animate={{ width: `${(7 / 30) * 100}%` }}
-                    transition={spring}
+                  <div
+                    className="h-full w-full origin-left rounded-full bg-brand"
+                    style={{ transform: `translate3d(0,0,0) scaleX(${7 / 30})` }}
                   />
                 </div>
 
@@ -278,8 +279,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                         <h3 className="text-sm font-semibold">{label}</h3>
                         <ul className="mt-1 divide-y divide-line">
                           {items.map((item) => (
-                            <motion.li
-                              layout={!reduce}
+                            <li
                               key={item.key}
                               className={`flex min-h-11 items-center justify-between gap-2 rounded-xl px-1 text-[13px] ${
                                 flash.includes(item.key) ? "grocery-flash bg-brand-tint" : ""
@@ -287,7 +287,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                             >
                               <span className="min-w-0 truncate">{item.name}</span>
                               <span className="shrink-0 tabular-nums text-muted">{formatQty(item.qty, item.unit)}</span>
-                            </motion.li>
+                            </li>
                           ))}
                         </ul>
                       </section>
@@ -341,8 +341,8 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
           </AnimatePresence>
         </div>
 
-        <LayoutGroup id="phone-tabs">
-          <nav aria-label="Preview screens" className="glass-nav mx-2.5 mb-2.5 flex p-[5px]">
+        <nav ref={tabs} aria-label="Preview screens" className="pill-track relative mx-2.5 mb-2.5 flex p-[5px]">
+            <span className="sled nav-sled-pill" aria-hidden />
             {TABS.map(({ id, label, Icon }) => {
               const active = tab === id;
               return (
@@ -354,24 +354,16 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                     setTab(id);
                     setOverlay(null);
                   }}
-                  className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold ${
+                  className={`relative z-10 flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold ${
                     active ? "text-link" : "text-[rgb(var(--tab-ink))]"
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="phone-tab-sled"
-                      className="nav-sled-pill absolute inset-0"
-                      transition={reduce ? { duration: 0.15 } : pillSpring}
-                    />
-                  )}
-                  <Icon size={18} strokeWidth={active ? 2.35 : 2} className="relative" aria-hidden />
-                  <span className="relative">{label}</span>
+                  <Icon size={18} strokeWidth={active ? 2.35 : 2} aria-hidden />
+                  <span>{label}</span>
                 </button>
               );
             })}
           </nav>
-        </LayoutGroup>
 
         <AnimatePresence>
           {overlay === "out" && (

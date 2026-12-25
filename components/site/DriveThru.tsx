@@ -18,10 +18,10 @@ export function DriveThru() {
       <div className="mx-auto max-w-[1200px] px-5 lg:px-10">
         <Reveal>
           <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.15rem,4.8vw,3.8rem)] font-medium leading-none tracking-[-0.04em]">
-            Stuck at the drive‑thru? Read this out loud.
+            Stuck at the drive‑thru? The order is already written.
           </h2>
           <p className="mt-4 max-w-[36rem] text-lg leading-snug text-muted lg:text-xl">
-            Ten word-for-word orders, all under 600 calories. Eating out doesn't break your plan. It's in the plan.
+            Ten word-for-word orders, all under 600 calories. Read one out loud. Eating out is already in the plan — no logging after.
           </p>
         </Reveal>
 

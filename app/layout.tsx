@@ -16,7 +16,7 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", axe
 
 export const metadata: Metadata = {
   title: `${APP_NAME}: ${APP_TAGLINE}`,
-  description: "No gym. No macro counting. Just follow the screen for 30 days.",
+  description: "Here's what to eat. Here's what to do. Just follow the screen for 30 days.",
   manifest: "/manifest.json",
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },

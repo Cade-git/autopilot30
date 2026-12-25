@@ -12,7 +12,7 @@ export function TopBar() {
   const onToday = usePathname() === "/today";
   if (!state?.profile) return null;
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_srgb,rgb(var(--surface))_90%,transparent)] pt-[env(safe-area-inset-top)] [-webkit-backdrop-filter:blur(22px)_saturate(1.4)] [backdrop-filter:blur(22px)_saturate(1.4)]">
+    <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_srgb,rgb(var(--surface))_90%,transparent)] pt-[env(safe-area-inset-top)] [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]">
       <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4 lg:max-w-6xl lg:px-10">
         <p className="font-serif text-lg font-medium tracking-[-0.04em]">
           <span className="lg:hidden">{APP_NAME}</span>

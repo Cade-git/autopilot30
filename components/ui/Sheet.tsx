@@ -32,7 +32,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="glass-strong mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none overflow-y-auto rounded-t-sheet p-0 text-ink backdrop:bg-ink/40 sm:max-w-md lg:!mb-auto lg:rounded-sheet"
+      className="mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none overflow-y-auto rounded-t-sheet bg-surface p-0 text-ink shadow-card backdrop:bg-ink/40 sm:max-w-md lg:!mb-auto lg:rounded-sheet"
     >
       <div className="px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-2">
         <div className="mx-auto h-1 w-10 rounded-full bg-line" />

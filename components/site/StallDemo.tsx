@@ -30,11 +30,11 @@ export function StallDemo() {
     <section id="stall" className="bg-pine text-white">
       <div className="mx-auto max-w-[1200px] px-5 py-24 lg:px-10 lg:py-36">
         <Reveal>
-          <h2 className="max-w-[15ch] text-balance font-serif text-[clamp(2.4rem,6.4vw,5.2rem)] font-medium leading-[0.96] tracking-[-0.042em]">
-            Scale stuck? It notices before you quit.
+          <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.4rem,6.4vw,5.2rem)] font-medium leading-[0.96] tracking-[-0.042em]">
+            Scale stuck? You don't have to guess the next move.
           </h2>
           <p className="mt-6 max-w-[38rem] text-lg leading-snug text-white/80 lg:text-xl">
-            Most plans leave you guessing when the number stops moving. This one checks whether you followed the plan, works out one small change, and asks you first.
+            Tracking apps leave that call to you. This one checks whether you followed the plan, works out one small change, and asks you first.
           </p>
         </Reveal>
 

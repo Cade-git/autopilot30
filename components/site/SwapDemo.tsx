@@ -69,7 +69,7 @@ export function SwapDemo() {
         <Reveal className="min-w-0">
           <h2 className="text-balance font-serif text-[clamp(2.15rem,4.8vw,3.8rem)] font-medium leading-none tracking-[-0.04em]">Not in the mood? Tap once.</h2>
           <p className="mt-4 max-w-[34rem] text-lg leading-snug text-muted lg:text-xl">
-            You get another meal with close to the same calories, and your grocery list updates itself. Go on, try it. This is the real thing.
+            Another meal is already sized to fit, and your grocery list updates itself. No food diary. No guessing. Go on, try it.
           </p>
           <div className="mt-8">
             <SlidingPills
@@ -132,14 +132,13 @@ export function SwapDemo() {
               </div>
               <ul className="mt-2 divide-y divide-line">
                 {groceries.map((item) => (
-                  <motion.li
-                    layout={!reduce}
+                  <li
                     key={item.key}
                     className={`flex min-h-11 items-center justify-between gap-3 text-[14px] ${flash.includes(item.key) ? "rounded-xl bg-brand-tint px-2" : ""}`}
                   >
                     <span className="min-w-0 truncate">{item.name}</span>
                     <span className="shrink-0 tabular-nums text-muted">{formatQty(item.qty, item.unit)}</span>
-                  </motion.li>
+                  </li>
                 ))}
               </ul>
             </div>

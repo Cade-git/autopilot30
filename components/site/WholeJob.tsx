@@ -1,44 +1,42 @@
 "use client";
 
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
-import { useRef } from "react";
+import { APP_NAME } from "@/lib/config";
 import { generatePlan, getMeal } from "@/lib/plan";
 import { Reveal, Stagger, StaggerItem } from "./Reveal";
 
 const DAY_ONE = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" })[0].meals.map((m) => getMeal(m.mealId));
 const MINUTES = DAY_ONE.reduce((sum, m) => sum + m.prepMinutes, 0);
+const DAY_SHARE = Math.max(4, (MINUTES / 1440) * 100);
 
 const JOB = [
-  { step: "01", title: "Step on the scale", text: "Type in one number. We show the 7-day trend, so one salty dinner doesn't ruin your morning." },
-  { step: "02", title: "Eat what's on the screen", text: `Four things on Day 1, ${MINUTES} minutes of making them in total. Tick them off as you go.` },
-  { step: "03", title: "Go for a walk", text: "One step goal, set to how active you already are. That's the workout." },
+  { step: "01", title: "Eat what's on the screen", text: "Breakfast, lunch, dinner, and a snack are already picked and sized. Tick them off. No weighing, no macros, no photos." },
+  { step: "02", title: "Shop the list it wrote", text: "Your grocery list is already built from those meals. Swap a dish and the list updates itself." },
+  { step: "03", title: "Walk the step goal", text: "One walking target, set to how active you already are. That's the workout. No gym plan to decode." },
 ];
 
 export function WholeJob() {
-  const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "center 0.45"] });
-  const fill = useTransform(scrollYProgress, [0, 1], [0, 1]);
-  const callout = useTransform(scrollYProgress, [0.45, 0.8], [0, 1]);
-
   return (
     <section id="how" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-20 lg:px-10 lg:py-32">
       <Reveal>
-        <h2 className="max-w-[14ch] text-balance font-serif text-[clamp(2.3rem,5.6vw,4.6rem)] font-medium leading-[0.98] tracking-[-0.042em]">This is the whole job.</h2>
+        <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.3rem,5.6vw,4.6rem)] font-medium leading-[0.98] tracking-[-0.042em]">
+          Here's what to eat. Here's what to do.
+        </h2>
+        <p className="mt-4 max-w-[38rem] text-lg leading-snug text-muted lg:text-xl">
+          {APP_NAME} handles everything. Zero tracking, zero calorie math, zero guessing, zero food logging. Just follow the screen and you're good.
+        </p>
       </Reveal>
 
-      <div ref={ref} className="mt-12 lg:mt-16">
-        <div className="surface-card relative h-16 overflow-hidden rounded-2xl lg:h-24">
-          <motion.div className="absolute inset-0 origin-left bg-ink" style={{ scaleX: reduce ? 1 : fill }} />
-          <div className="absolute inset-y-0 left-[50%] bg-brand" style={{ width: `${(MINUTES / 1440) * 100}%` }} />
+      <div className="surface-card mt-12 rounded-2xl p-5 lg:mt-16 lg:p-7">
+        <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+          <span>Day 1 in the kitchen</span>
+          <span className="tabular-nums text-action">{MINUTES} min</span>
         </div>
-        <motion.p
-          style={reduce ? undefined : { opacity: callout }}
-          className="relative mt-3 border-l-2 border-brand pl-3 text-lg font-semibold leading-snug tracking-[-0.02em] lg:ml-[50%] lg:text-2xl"
-        >
-          <span className="text-action">{MINUTES} minutes</span> in the kitchen on Day 1.
-          <span className="block text-base font-normal tracking-normal text-muted lg:text-lg">Drawn to scale against your full 24 hours.</span>
-        </motion.p>
+        <div className="relative mt-3 h-3 overflow-hidden rounded-full bg-inset" aria-hidden>
+          <div className="absolute inset-y-0 left-0 rounded-full bg-action" style={{ width: `${DAY_SHARE}%` }} />
+        </div>
+        <p className="mt-3 text-base leading-snug text-muted">
+          Drawn to scale against a full 24 hours. The rest of the day is already decided for you.
+        </p>
       </div>
 
       <Stagger className="mt-14 grid gap-8 md:grid-cols-3 lg:mt-20 lg:gap-12">

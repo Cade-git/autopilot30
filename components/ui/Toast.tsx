@@ -35,7 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               transition={spring}
               className="mx-auto max-w-md px-4"
             >
-              <p className="glass-nav rounded-full px-4 py-3 text-center text-sm font-medium text-ink">{toast.message}</p>
+              <p className="surface-card rounded-full px-4 py-3 text-center text-sm font-medium text-ink">{toast.message}</p>
             </motion.div>
           )}
         </AnimatePresence>
