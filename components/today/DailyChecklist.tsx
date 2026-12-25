@@ -29,7 +29,7 @@ const AROUND = 2 * Math.PI * R;
 export function DailyChecklist({ rows }: { rows: ReturnType<typeof checklistRows> }) {
   const reduce = useReducedMotion();
   return (
-    <ul className="surface-card grid grid-cols-3 rounded-card py-1">
+    <ul className="surface-card grid grid-cols-3 rounded-card py-0.5 sm:py-1">
       {rows.map((r) => {
         const share = r.done ? 1 : Math.min(r.share, 0.97);
         return (
@@ -37,7 +37,7 @@ export function DailyChecklist({ rows }: { rows: ReturnType<typeof checklistRows
             <button
               type="button"
               onClick={() => document.getElementById(r.id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              className="flex min-h-11 w-full flex-col items-center gap-1 px-1 py-3 text-center"
+              className="flex min-h-11 w-full flex-col items-center gap-1 px-1 py-2.5 text-center sm:py-3"
             >
               <span className={`relative grid size-12 place-items-center rounded-full transition-colors ${r.done ? "bg-action text-white" : ""}`}>
                 {r.done ? (

@@ -9,6 +9,8 @@ import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { MealCard, MealRow } from "@/components/today/MealCard";
+import { OptionalExtras } from "@/components/today/OptionalExtras";
+import { PaceCard } from "@/components/today/PaceCard";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
 import { WeighInCard } from "@/components/today/WeighInCard";
@@ -86,7 +88,9 @@ function Today({ state }: { state: ReadyState }) {
             </Card>
           )}
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}
+          <PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} />
+          <OptionalExtras date={day.date} />
           {checklist.complete && (
             <p className="flex animate-fade items-center justify-center gap-2 rounded-card bg-brand-tint p-5 text-lg font-semibold text-action">
               <CircleCheck size={24} aria-hidden /> Day {day.dayNumber} complete. Autopilot on.
