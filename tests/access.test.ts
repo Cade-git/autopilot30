@@ -14,7 +14,9 @@ import { POST as checkout } from "@/app/api/checkout/route";
 import { GET as comeBack } from "@/app/api/checkout/return/route";
 import { POST as makePlan } from "@/app/api/plan/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
-import { ACCESS_COOKIE, CHECKOUT_COOKIE, hashNonce, issueToken } from "@/lib/server/access";
+import { POST as restore } from "@/app/api/restore/route";
+import { ACCESS_COOKIE, CHECKOUT_COOKIE, hashNonce, issueToken, restoreCodeFor } from "@/lib/server/access";
+import { newRestoreCode, readRestoreCode, showRestoreCode } from "@/lib/server/restoreCode";
 import { network } from "@/lib/server/request";
 import { validSignature } from "@/lib/server/stripe";
 
@@ -43,6 +45,12 @@ beforeEach(() => {
   stripeStatus = 200;
   session = { mode: "payment", payment_status: "paid", metadata: { product: "autopilot30" }, payment_intent: { latest_charge: {} } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (url.includes("/payment_intents/search")) {
+      const pi = session.payment_intent as { id?: string; metadata?: { restore?: string } };
+      const code = /"restore"\]:"(\w+)"/.exec(new URL(url).searchParams.get("query")!)?.[1];
+      return Response.json({ data: pi.metadata?.restore === code ? [{ id: pi.id }] : [] }, { status: stripeStatus });
+    }
+    if (url.includes("payment_intent=")) return Response.json({ data: [{ id: ID }] }, { status: stripeStatus });
     if (url.includes("/payment_intents/")) {
       const key = new Headers(init.headers).get("Idempotency-Key")!;
       const repeat = usedKeys.has(key);
@@ -50,13 +58,16 @@ beforeEach(() => {
       await new Promise((r) => setTimeout(r, 5));
       if (!repeat) {
         const pi = session.payment_intent as Record<string, unknown>;
-        session = { ...session, payment_intent: { ...pi, metadata: { plans: (init.body as URLSearchParams).get("metadata[plans]") } } };
+        const [[field, value]] = [...(init.body as URLSearchParams)];
+        const metadata = { ...(pi.metadata as object), [field.slice(9, -1)]: value };
+        session = { ...session, payment_intent: { ...pi, metadata } };
       }
       return Response.json({}, { headers: repeat ? { "Idempotent-Replayed": "true" } : {} });
     }
     if (init.method !== "POST") return Response.json(session, { status: stripeStatus });
     const sent = init.body as URLSearchParams;
-    session = { ...session, metadata: { product: sent.get("metadata[product]"), browser: sent.get("metadata[browser]") } };
+    session = { ...session, metadata: { product: sent.get("metadata[product]"), browser: sent.get("metadata[browser]") },
+      payment_intent: { id: "pi_new", latest_charge: {}, metadata: { restore: sent.get("payment_intent_data[metadata][restore]") } } };
     return Response.json({ url: "https://checkout.stripe.com/c/x", id: ID });
   }));
 });
@@ -104,6 +115,23 @@ describe("buying", () => {
     }
   });
 
+  it("reuses an open payment page, and sells again once every plan is used", async () => {
+    const buy = async () => ((await (await checkout(post("/api/checkout"))).json()) as { url: string }).url;
+    const sold = () => vi.mocked(fetch).mock.calls.filter(([u, i]) => i?.method === "POST" && String(u).endsWith("/sessions")).length;
+    await buy();
+    session = { ...session, payment_status: "unpaid", status: "open", url: "https://checkout.stripe.com/c/open" };
+    expect(await buy()).toBe("https://checkout.stripe.com/c/open");
+    expect(sold()).toBe(1);
+
+    session = { ...session, payment_status: "paid", status: "complete", url: null };
+    expect(await buy()).toBe("/success");
+    expect(sold()).toBe(1);
+    const pi = session.payment_intent as object;
+    session = { ...session, payment_intent: { ...pi, metadata: { plans: "30" } } };
+    expect(await buy()).toBe("https://checkout.stripe.com/c/x");
+    expect(sold()).toBe(2);
+  });
+
   it("does not open without a signing secret or Stripe, and never charges a buyer twice", async () => {
     vi.stubEnv("ACCESS_SECRET", "short");
     expect((await checkout(post("/api/checkout"))).status).toBe(503);
@@ -144,7 +172,7 @@ describe("the access cookie", () => {
     expect(await paid()).toBe(false);
   });
 
-  it("is checked with Stripe daily, so a refund ends access", async () => {
+  it("is checked with Stripe hourly, so a refund ends access", async () => {
     const old = issueToken(ID, Math.floor(Date.now() / 1000) - 2 * 86_400)!;
     jar.set(ACCESS_COOKIE, old);
     expect(await paid()).toBe(true);
@@ -233,6 +261,85 @@ describe("holes found by the attack test", () => {
   });
 });
 
+describe("another device", () => {
+  const tryCode = (code: unknown) => restore(post("/api/restore", { code }));
+  const buy = async () => {
+    await checkout(post("/api/checkout"));
+    await back(ID);
+    return (await restoreCodeFor(jar.get(ACCESS_COOKIE)))!;
+  };
+
+  it("opens the purchase with the code on the receipt", async () => {
+    const code = await buy();
+    const sent = vi.mocked(fetch).mock.calls[0][1]!.body as URLSearchParams;
+    expect(sent.get("payment_intent_data[description]")).toContain(showRestoreCode(code));
+    jar.clear();
+    expect((await tryCode(showRestoreCode(code).toLowerCase())).status).toBe(200);
+    expect(await paid()).toBe(true);
+    expect((await makePlan(post("/api/plan", ANSWERS))).status).toBe(200);
+  });
+
+  it("refuses wrong, damaged, and hostile codes", async () => {
+    await buy();
+    jar.clear();
+    expect((await tryCode("A".repeat(20))).status).toBe(404);
+    for (const c of [null, 5, {}, "", "short", `${"A".repeat(19)}"`, `" OR metadata["product"]:"autopilot30`, "A".repeat(200)]) {
+      expect((await tryCode(c)).status).toBe(400);
+    }
+    expect((await restore(post("/api/restore", null))).status).toBe(400);
+    expect((await restore(post("/api/restore", {}, { origin: "https://evil.test" }))).status).toBe(403);
+    expect(await paid()).toBe(false);
+    expect(await restoreCodeFor(undefined)).toBeNull();
+  });
+
+  it("stops at ten devices, and at once after a refund", async () => {
+    const code = await buy();
+    for (let i = 0; i < 10; i++) {
+      jar.clear();
+      expect((await tryCode(code)).status).toBe(200);
+    }
+    jar.clear();
+    expect((await tryCode(code)).status).toBe(403);
+    const pi = session.payment_intent as object;
+    session = { ...session, payment_intent: { ...pi, metadata: { restore: code }, latest_charge: { refunded: true } } };
+    expect((await tryCode(code)).status).toBe(404);
+  });
+
+  it("switches to another purchase, and typing your own code again is free", async () => {
+    const code = await buy();
+    expect((await tryCode(code)).status).toBe(200);
+    expect((session.payment_intent as { metadata: Record<string, string> }).metadata.restores).toBeUndefined();
+    jar.set(ACCESS_COOKIE, issueToken("cs_test_anotherpurchase00")!);
+    session = { ...session, payment_intent: { ...(session.payment_intent as object), metadata: { restore: "B".repeat(20) } } };
+    expect((await tryCode("A".repeat(20))).status).toBe(404);
+  });
+
+  it("does not hand out restores that Stripe could not count", async () => {
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    const code = await buy();
+    jar.clear();
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      String(url).includes("/payment_intents/pi_new") ? new Response("{}", { status: 429 }) : real(url, init));
+    expect((await tryCode(code)).status).toBe(503);
+    expect(await paid()).toBe(false);
+  });
+
+  it("says to try again while Stripe is down", async () => {
+    const code = await buy();
+    jar.clear();
+    stripeStatus = 500;
+    expect((await tryCode(code)).status).toBe(503);
+  });
+
+  it("reads look-alike letters and never needs them", () => {
+    expect(readRestoreCode("oooo-iiii-llll-0000-1111")).toBe("00001111111100001111");
+    for (let i = 0; i < 200; i++) {
+      const code = newRestoreCode();
+      expect(readRestoreCode(showRestoreCode(code))).toBe(code);
+    }
+  });
+});
+
 describe("requests", () => {
   it("turns away other websites", async () => {
     const outside: Record<string, string>[] = [{ origin: "https://evil.test" }, { origin: "null" }, { "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }];
@@ -247,6 +354,23 @@ describe("requests", () => {
     const bad = [null, [], "x", { ...ANSWERS, age: 17 }, { ...ANSWERS, age: "35" }, { ...ANSWERS, startWeightKg: 1e9 }, { ...ANSWERS, sex: "__proto__" }, { ...ANSWERS, startDate: "2027-02-31" }, { ...ANSWERS, mealsPerDay: 99 }];
     for (const b of bad) expect((await makePlan(post("/api/plan", b))).status).toBe(400);
     expect((await makePlan(post("/api/plan", { ...ANSWERS, pad: "x".repeat(5000) }))).status).toBe(413);
+  });
+
+  it("keeps buyers signed in while the secret is changed, only if the old one is kept", async () => {
+    const old = process.env.ACCESS_SECRET!;
+    jar.set(ACCESS_COOKIE, issueToken(ID)!);
+    vi.stubEnv("ACCESS_SECRET", "n".repeat(40));
+    expect(await paid()).toBe(false);
+    vi.stubEnv("ACCESS_SECRET_PREVIOUS", old);
+    expect(await paid()).toBe(true);
+  });
+
+  it("never plans weight loss below a healthy weight", async () => {
+    jar.set(ACCESS_COOKIE, issueToken(`${ID}bmi`)!);
+    const plan = async (change: object) => (await makePlan(post("/api/plan", { ...ANSWERS, ...change }))).status;
+    expect(await plan({ goalWeightKg: 45 })).toBe(422);
+    expect(await plan({ startWeightKg: 48, goalWeightKg: 60 })).toBe(422);
+    expect(await plan({ goalWeightKg: 51 })).toBe(200);
   });
 
   it("accepts only events signed by Stripe", async () => {

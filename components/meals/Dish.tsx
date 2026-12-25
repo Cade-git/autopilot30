@@ -17,6 +17,8 @@ const LOOKS: [RegExp, Look][] = [
   [/berries/i, { shape: "round", base: "#5B4B8A", bits: ["#3F3A7A", "#C2334D", "#6D5BB0"] }],
   [/yogurt|cottage|milk|mayo/i, { shape: "cream", base: "#FBF9F4", bits: ["#EFEAE0", "#FFFFFF"] }],
   [/granola|oats/i, { shape: "grain", base: "#D9B27C", bits: ["#B98A4E", "#EBCD9C", "#A6763C"] }],
+  [/edamame/i, { shape: "round", base: "#8CC152", bits: ["#5FA03A", "#77B347"] }],
+  [/tofu/i, { shape: "slab", base: "#F3E6C8", bits: ["#FBF4E2", "#DDC48F"] }],
   [/chia/i, { shape: "round", base: "#8C8579", bits: ["#4A463F", "#6E685E"] }],
   [/egg/i, { shape: "egg", base: "#FCEFC4", bits: ["#FFF9E6", "#F6B93B"] }],
   [/sausage/i, { shape: "disc", base: "#C97F55", bits: ["#A85F3A", "#D99A72"] }],

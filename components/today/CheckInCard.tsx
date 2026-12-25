@@ -26,6 +26,11 @@ function copy(c: CheckIn): { title: string; body: string } {
         title: "You're losing faster than planned. Want more food?",
         body: `Slower is easier to keep up. I'd move your day from ${num(current.calorieTarget)} to ${num(proposed.calorieTarget)} calories. I'll resize your meals and grocery list.`,
       };
+    case "reached_goal":
+      return {
+        title: "You've reached your goal weight. Ready to hold steady?",
+        body: `There's no need to keep losing. I'd move your day from ${num(current.calorieTarget)} to ${num(proposed.calorieTarget)} calories, about what you use in a day. I'll resize your meals and grocery list.`,
+      };
     case "stay_course":
       return {
         title: "Your weight has held steady. No change needed yet.",

@@ -14,7 +14,7 @@ import { StreakHeader } from "@/components/today/StreakHeader";
 import { WeighInCard } from "@/components/today/WeighInCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { NO_CONNECTION, PLAN_LIMIT, useToast } from "@/components/ui/Toast";
+import { failureText, useToast } from "@/components/ui/Toast";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
@@ -51,7 +51,7 @@ function Today({ state }: { state: ReadyState }) {
 
   async function startOver() {
     const failure = isDemo(state) ? ((await app.reloadDemo()) ? null : "offline") : await app.startNewThirtyDays();
-    if (failure) return toast(failure === "limit" ? PLAN_LIMIT : NO_CONNECTION);
+    if (failure) return toast(failureText(failure));
     setViewed(null);
     window.scrollTo(0, 0);
   }

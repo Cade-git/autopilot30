@@ -2,7 +2,7 @@ import type { PlanInput } from "./planRequest";
 import type { AppState, DailyPlan, Targets } from "./types";
 
 /** Calls to our own server. */
-export type Failure = "unpaid" | "limit" | "offline";
+export type Failure = "unpaid" | "limit" | "unhealthy" | "offline";
 
 /** null when the server cannot be reached. */
 export async function fetchPaid(): Promise<boolean | null> {
@@ -32,6 +32,7 @@ export async function fetchPlan(input: PlanInput): Promise<{ targets: Targets; p
     });
     if (res.status === 402) return "unpaid";
     if (res.status === 403) return "limit";
+    if (res.status === 422) return "unhealthy";
     return res.ok ? await res.json() : "offline";
   } catch {
     return "offline";

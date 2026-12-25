@@ -22,6 +22,7 @@ export type CheckInKind =
   | "lower_calories"
   | "add_steps"
   | "raise_calories"
+  | "reached_goal" // at goal but still eating to lose: go up to holding steady
   | "stay_course" // stalled, but the plan was not really followed
   | "at_limit"; // stalled, and there is nothing safe left to change
 
@@ -76,8 +77,6 @@ export function getCheckIn(state: PlanState, today: string): CheckIn | null {
   const lastWeekKg = weekAverage(logs, addDays(end, -WINDOW));
   if (thisWeekKg === null || lastWeekKg === null) return null;
 
-  // Someone maintaining, gaining, or already at goal has nothing to un-stall.
-  if (profile.goalWeightKg >= profile.startWeightKg || thisWeekKg <= profile.goalWeightKg) return null;
 
   const start = addDays(end, -(WINDOW * 2 - 1));
   const days: DailyPlan[] = plan.filter((d) => d.date >= start && d.date <= end);
@@ -97,8 +96,15 @@ export function getCheckIn(state: PlanState, today: string): CheckIn | null {
     proposed: { ...current, ...change },
   });
 
+  const losing = profile.goalWeightKg < profile.startWeightKg;
+  if (losing && thisWeekKg <= profile.goalWeightKg) {
+    const steady = Math.round(state.targets.tdee / 10) * 10;
+    return calorieTarget < steady ? result("reached_goal", { calorieTarget: steady }) : null;
+  }
   const lost = lastWeekKg - thisWeekKg;
   if (lost > lastWeekKg * FAST_LOSS) return result("raise_calories", { calorieTarget: calorieTarget + CALORIE_STEP });
+  // Someone maintaining or gaining has nothing to un-stall.
+  if (!losing) return null;
   if (lost >= STALL_KG) return null;
   // Eating less is the wrong answer when the current plan has not been tried yet.
   if (mealsRate < MEALS_ON_TRACK || stepsRate < STEPS_ON_TRACK) return result("stay_course");
@@ -111,7 +117,7 @@ export function getCheckIn(state: PlanState, today: string): CheckIn | null {
 }
 
 export const isProposal = (c: CheckIn) =>
-  c.kind === "lower_calories" || c.kind === "add_steps" || c.kind === "raise_calories";
+  c.kind === "lower_calories" || c.kind === "add_steps" || c.kind === "raise_calories" || c.kind === "reached_goal";
 
 export function decide(checkIn: CheckIn, approved: boolean, today: string): Adjustment {
   return { decidedOn: today, startsOn: addDays(today, 1), approved, ...checkIn.proposed };

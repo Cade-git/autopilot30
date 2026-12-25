@@ -5,6 +5,7 @@ import { SiteNav } from "@/components/site/SiteNav";
 import { StallDemo } from "@/components/site/StallDemo";
 import { SwapDemo } from "@/components/site/SwapDemo";
 import { WholeJob } from "@/components/site/WholeJob";
+import { business } from "@/lib/server/business";
 import "@/components/site/site.css";
 
 export default function LandingPage() {
@@ -17,7 +18,7 @@ export default function LandingPage() {
         <SwapDemo />
         <DriveThru />
         <StallDemo />
-        <Close />
+        <Close legal={business() !== null} />
       </main>
     </div>
   );

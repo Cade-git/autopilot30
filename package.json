@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:launch": "node --env-file=.env.launch scripts/check-launch.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.96.0",

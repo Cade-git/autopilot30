@@ -23,6 +23,12 @@ export function accessSecret(): string | null {
   return secret && secret.length >= 32 ? secret : null;
 }
 
+/** Set to the old secret while changing ACCESS_SECRET, so buyers stay signed in. Never keep a leaked one here. */
+export function previousAccessSecret(): string | null {
+  const secret = text("ACCESS_SECRET_PREVIOUS");
+  return secret && secret.length >= 32 ? secret : null;
+}
+
 /** Pretend purchases for local testing. Impossible on Vercel or once Stripe is connected. */
 export const testCheckout = () => process.env.TEST_CHECKOUT === "true" && !process.env.VERCEL && !text("STRIPE_SECRET_KEY");
 

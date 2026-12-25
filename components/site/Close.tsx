@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { useState } from "react";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { APP_NAME, PRICE_USD } from "@/lib/config";
@@ -10,6 +11,7 @@ import { Reveal } from "./Reveal";
 import { spring } from "./springs";
 
 const FAQ = [
+  ["Who is it not for?", "Anyone under 18 or over 80, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them. If you're pregnant or breastfeeding, have a medical condition, or have had an eating disorder, talk to a doctor first."],
   ["Do I need a gym?", "No. The only exercise in the plan is walking."],
   ["Do I have to count calories or log food?", "No. Your meals are already planned and sized. You don't weigh food, count macros, or snap photos of every plate."],
   ["How is this different from tracking apps?", "Those apps wait for you to record what you ate. This one tells you what to eat and what to do, then you follow the screen."],
@@ -39,7 +41,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
   );
 }
 
-export function Close() {
+export function Close({ legal }: { legal: boolean }) {
   return (
     <>
       <section id="price" className="mx-auto grid max-w-[1200px] scroll-mt-20 gap-16 px-5 py-20 lg:grid-cols-[1.1fr_1fr] lg:gap-24 lg:px-10 lg:py-32">
@@ -75,6 +77,12 @@ export function Close() {
           <div className="max-w-3xl [&_p]:text-white/70">
             <Disclaimer />
           </div>
+          {legal && (
+            <p className="mt-3 flex gap-5 text-sm text-white/80">
+              <Link href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-2">Privacy</Link>
+              <Link href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-2">Terms</Link>
+            </p>
+          )}
         </div>
       </footer>
     </>

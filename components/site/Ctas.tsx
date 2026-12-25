@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
@@ -81,6 +82,9 @@ export function Ctas({ className = "" }: { className?: string }) {
         </motion.button>
       </div>
       <p className="mt-3 text-sm text-muted">$24 once. No tracking. No subscription.</p>
+      <p className="mt-1 text-sm">
+        <Link href="/restore" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">Already bought it?</Link>
+      </p>
     </div>
   );
 }

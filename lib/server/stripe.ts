@@ -1,12 +1,16 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { APP_NAME, PRICE_USD } from "../config";
+import { newRestoreCode, showRestoreCode } from "./restoreCode";
 import { purchaseMatchesKey, stripeKey, stripePriceId } from "./env";
 
 /** The few Stripe calls the app needs, over plain HTTPS. */
-const API = "https://api.stripe.com/v1/checkout/sessions";
+const STRIPE = "https://api.stripe.com/v1";
+const API = `${STRIPE}/checkout/sessions`;
 const PRODUCT = "autopilot30";
 /** New plans one purchase can make. Far more than one person needs, too few to share around. */
 export const MAX_PLANS = 30;
+/** Times one restore code can open the purchase on another device. */
+export const MAX_RESTORES = 10;
 
 async function call(url: string, init: RequestInit = {}): Promise<Response> {
   return fetch(url, {
@@ -20,6 +24,7 @@ async function call(url: string, init: RequestInit = {}): Promise<Response> {
 /** Creates a hosted checkout page and returns its address and id. */
 export async function createCheckout(site: string, nonceHash: string): Promise<{ url: string; id: string }> {
   const price = stripePriceId();
+  const code = newRestoreCode();
   const body = new URLSearchParams({
     mode: "payment",
     // Cards and wallets settle at once, so the return page can trust "paid".
@@ -34,6 +39,10 @@ export async function createCheckout(site: string, nonceHash: string): Promise<{
         }),
     "metadata[product]": PRODUCT,
     "metadata[browser]": nonceHash,
+    "payment_intent_data[metadata][product]": PRODUCT,
+    "payment_intent_data[metadata][restore]": code,
+    // Stripe prints this on the emailed receipt.
+    "payment_intent_data[description]": `${APP_NAME}. To use it on another device, open ${site}/restore and enter ${showRestoreCode(code)}`,
     success_url: `${site}/api/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${site}/#price`,
   });
@@ -55,9 +64,15 @@ export interface Purchase {
   /** Where the number of plans made is kept, since there is no database. */
   paymentId: string | null;
   plansMade: number;
+  restores: number;
+  restoreCode: string | null;
+  /** The payment page, while it is still waiting to be paid. */
+  openUrl: string | null;
 }
 
 interface Session {
+  status?: string;
+  url?: string | null;
   mode?: string;
   payment_status?: string;
   metadata?: Record<string, string> | null;
@@ -70,7 +85,7 @@ export async function getPurchase(id: string): Promise<Purchase | null | "unreac
   if (!stripeKey()) return "unreachable";
   try {
     const res = await call(`${API}/${id}?expand[]=payment_intent.latest_charge`);
-    if (res.status === 404 || res.status === 400) return null;
+    if (res.status === 404) return null;
     if (!res.ok) return "unreachable";
     const s = (await res.json()) as Session;
     const charge = s.payment_intent?.latest_charge;
@@ -84,34 +99,65 @@ export async function getPurchase(id: string): Promise<Purchase | null | "unreac
       browser: s.metadata?.browser ?? "",
       paymentId: s.payment_intent?.id ?? null,
       plansMade: Number(s.payment_intent?.metadata?.plans) || 0,
+      restores: Number(s.payment_intent?.metadata?.restores) || 0,
+      restoreCode: s.payment_intent?.metadata?.restore ?? null,
+      openUrl: s.status === "open" && s.url?.startsWith("https://") ? s.url : null,
     };
   } catch {
     return "unreachable";
   }
 }
 
+const BUSY_TRIES = 5;
+
 /**
- * Uses up one of a purchase's plans; false when none are left. Requests can arrive together and
- * read the same count, so each number is claimed with an idempotency key: Stripe lets one
- * request use a key and marks the rest as repeats, which then try the next number.
+ * Uses up one of a purchase's plans or restores; false when none are left. Requests can arrive
+ * together and read the same count, so each number is claimed with an idempotency key: Stripe lets
+ * one request use a key and marks the rest as repeats, which then try the next number.
+ * "busy" means Stripe could not count it, so the caller decides whether to go ahead.
  */
-export async function claimPlan(paymentId: string, plansMade: number): Promise<boolean> {
-  for (let n = plansMade + 1; n <= MAX_PLANS; n++) {
+export async function claim(paymentId: string, what: "plans" | "restores", used: number): Promise<boolean | "busy"> {
+  const max = what === "plans" ? MAX_PLANS : MAX_RESTORES;
+  let tries = 0;
+  for (let n = used + 1; n <= max; n++) {
     try {
-      const res = await call(`https://api.stripe.com/v1/payment_intents/${paymentId}`, {
+      const res = await call(`${STRIPE}/payment_intents/${paymentId}`, {
         method: "POST",
-        body: new URLSearchParams({ "metadata[plans]": String(n) }),
-        headers: { "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${paymentId}-plan-${n}` },
+        body: new URLSearchParams({ [`metadata[${what}]`]: String(n) }),
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${paymentId}-${what}-${n}` },
       });
-      const taken = res.status === 409 || res.headers.get("idempotent-replayed") === "true";
-      if (taken) continue;
-      if (!res.ok) console.error(`Could not save the plan count: ${res.status}`);
+      if (res.status === 409 || res.headers.get("idempotent-replayed") === "true") continue;
+      if (res.ok) return true;
+      // Many requests at once: Stripe has locked the payment. Wait a little, then ask for the same number.
+      if (res.status === 429 && ++tries < BUSY_TRIES) {
+        await new Promise((r) => setTimeout(r, tries * 100 + Math.random() * 100));
+        n--;
+        continue;
+      }
+      console.error(`Could not save the count of ${what}: ${res.status}`);
     } catch {
-      console.error("Could not save the plan count");
+      console.error(`Could not save the count of ${what}`);
     }
-    return true; // a fault at Stripe is not the customer's problem
+    return "busy";
   }
   return false;
+}
+
+/** The checkout behind a restore code. New payments take up to a minute to be found. */
+export async function findByRestoreCode(code: string): Promise<string | null | "unreachable"> {
+  if (!stripeKey()) return "unreachable";
+  try {
+    const query = `metadata["product"]:"${PRODUCT}" AND metadata["restore"]:"${code}"`;
+    const found = await call(`${STRIPE}/payment_intents/search?limit=1&query=${encodeURIComponent(query)}`);
+    if (!found.ok) return "unreachable";
+    const payment = ((await found.json()) as { data?: { id: string }[] }).data?.[0]?.id;
+    if (!payment) return null;
+    const sessions = await call(`${API}?limit=1&payment_intent=${encodeURIComponent(payment)}`);
+    if (!sessions.ok) return "unreachable";
+    return ((await sessions.json()) as { data?: { id: string }[] }).data?.[0]?.id ?? null;
+  } catch {
+    return "unreachable";
+  }
 }
 
 /** Checks a `Stripe-Signature` header against the raw request body. */

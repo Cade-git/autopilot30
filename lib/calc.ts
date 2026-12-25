@@ -27,6 +27,12 @@ type BodyInput = Pick<
   "sex" | "age" | "heightCm" | "startWeightKg" | "goalWeightKg" | "activityLevel"
 >;
 
+const HEALTHY_BMI = 18.5;
+/** Lowest weight in the usual healthy range for a height. The app won't help anyone go below it. */
+export const minHealthyKg = (heightCm: number) => HEALTHY_BMI * (heightCm / 100) ** 2;
+export const isHealthyPlan = (p: Pick<BodyInput, "heightCm" | "startWeightKg" | "goalWeightKg">) =>
+  Math.min(p.startWeightKg, p.goalWeightKg) >= minHealthyKg(p.heightCm);
+
 /** Mifflin-St Jeor, unrounded. */
 export function calcBmr(p: Pick<BodyInput, "sex" | "age" | "heightCm" | "startWeightKg">): number {
   return 10 * p.startWeightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === "female" ? -161 : 5);
@@ -35,7 +41,9 @@ export function calcBmr(p: Pick<BodyInput, "sex" | "age" | "heightCm" | "startWe
 export function calcTargets(p: BodyInput): Targets {
   const bmr = calcBmr(p);
   const tdee = bmr * ACTIVITY_MULTIPLIER[p.activityLevel];
-  const deficit = p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450;
+  // Already at (or below) the goal: hold steady instead of cutting.
+  const maintaining = p.goalWeightKg >= p.startWeightKg;
+  const deficit = maintaining ? 0 : p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450;
   const floor = CALORIE_FLOOR[p.sex];
   const referenceLb = Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg));
 

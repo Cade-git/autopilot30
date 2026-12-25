@@ -155,4 +155,29 @@ export const MEALS: Meal[] = [
     ingredients: [dairy("Low-fat cottage cheese", 0.75, "cup"), produce("Pineapple chunks", 0.5, "cup")],
     steps: ["Add the cottage cheese to a bowl.", "Top with pineapple.", "Eat — done in under 3 minutes."],
   },
+  // Higher-protein vegetarian meals. Figures are added up from standard values per ingredient.
+  {
+    id: "m25", name: "Edamame & Egg White Rice Bowl", slot: "lunch", alsoFits: ["dinner"], prepMinutes: 7, calories: 390, proteinG: 41, emoji: "🍚",
+    tags: ["vegetarian", "microwave_only", "high_protein"],
+    ingredients: [pantry("Frozen shelled edamame", 1, "cup"), dairy("Liquid egg whites", 0.75, "cup"), pantry("Microwave rice cup", 0.5), pantry("Soy sauce", 1, "tbsp")],
+    steps: ["Microwave the edamame and rice according to the package.", "Microwave the egg whites, stirring every 45 seconds, until set.", "Break up the eggs and mix everything together.", "Add the soy sauce."],
+  },
+  {
+    id: "m26", name: "Cheesy Marinara Egg Bake", slot: "dinner", alsoFits: ["lunch"], prepMinutes: 9, calories: 415, proteinG: 46, emoji: "🍅",
+    tags: ["vegetarian", "microwave_only", "high_protein"],
+    ingredients: [dairy("Low-fat cottage cheese", 1, "cup"), dairy("Liquid egg whites", 0.5, "cup"), pantry("Marinara sauce", 0.5, "cup"), dairy("Shredded cheese", 0.25, "cup")],
+    steps: ["Stir the cottage cheese and egg whites together in a microwave-safe bowl.", "Microwave 4–5 minutes, stirring once, until the eggs are set.", "Top with the marinara and cheese.", "Microwave 1 minute more, until the cheese melts."],
+  },
+  {
+    id: "m27", name: "Tofu, Edamame & Broccoli Stir-Fry", slot: "dinner", prepMinutes: 10, calories: 355, proteinG: 34, emoji: "🥦",
+    tags: ["vegetarian", "high_protein"],
+    ingredients: [produce("Extra-firm tofu", 7, "oz"), pantry("Frozen shelled edamame", 0.5, "cup"), pantry("Frozen broccoli", 1, "cup"), pantry("Soy sauce", 1, "tbsp")],
+    steps: ["Pat the tofu dry and cut it into cubes.", "Brown the tofu in a nonstick pan for 5 minutes.", "Add the edamame and broccoli and cook until hot.", "Stir in the soy sauce."],
+  },
+  {
+    id: "m28", name: "Egg White, Spinach & Feta Wrap", slot: "lunch", alsoFits: ["dinner"], prepMinutes: 6, calories: 370, proteinG: 37, emoji: "🌯",
+    tags: ["vegetarian", "microwave_only", "high_protein"],
+    ingredients: [dairy("Liquid egg whites", 1, "cup"), dairy("Feta", 0.25, "cup"), produce("Spinach", 1, "cup"), pantry("Whole-wheat tortilla", 1)],
+    steps: ["Microwave the egg whites and spinach, stirring every 45 seconds, until set.", "Drain any liquid.", "Fill the tortilla, add the feta, and roll it up."],
+  },
 ];
