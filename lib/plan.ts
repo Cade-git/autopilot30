@@ -1,0 +1,155 @@
+import { clamp } from "./calc";
+import { PLAN_DAYS } from "./config";
+import { MEALS } from "./data/meals";
+import { addDays, daysBetween } from "./dates";
+import type {
+  DailyPlan,
+  DietPreference,
+  FastFoodOrder,
+  Meal,
+  MealSlot,
+  PlannedMeal,
+  UserProfile,
+} from "./types";
+
+const MEALS_BY_ID = new Map(MEALS.map((m) => [m.id, m]));
+
+export function getMeal(id: string): Meal {
+  const meal = MEALS_BY_ID.get(id);
+  if (!meal) throw new Error(`Unknown meal id: ${id}`);
+  return meal;
+}
+
+export const SLOT_LABEL: Record<MealSlot, string> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  dinner: "Dinner",
+  snack: "Snack",
+};
+
+export function slotsFor(mealsPerDay: 2 | 3): MealSlot[] {
+  return mealsPerDay === 3 ? ["breakfast", "lunch", "dinner", "snack"] : ["lunch", "dinner", "snack"];
+}
+
+export function passesDietFilter(meal: Meal, diet: DietPreference): boolean {
+  switch (diet) {
+    case "standard":
+      return true;
+    case "no_pork":
+      return !meal.tags.includes("contains_pork");
+    case "vegetarian":
+      return meal.tags.includes("vegetarian");
+    case "microwave_only":
+      return meal.tags.includes("microwave_only");
+  }
+}
+
+/** Microwave-only users see everything: fast food is already prepared. */
+export function fastFoodAllowed(order: FastFoodOrder, diet: DietPreference): boolean {
+  if (diet === "vegetarian") return order.vegetarian;
+  if (diet === "no_pork") return !order.containsPork;
+  return true;
+}
+
+export const fitsSlot = (m: Meal, slot: MealSlot) => m.slot === slot || !!m.alsoFits?.includes(slot);
+
+export function generatePlan(
+  profile: Pick<UserProfile, "dietPreference" | "mealsPerDay" | "startDate">,
+  allMeals: Meal[] = MEALS,
+): DailyPlan[] {
+  const allowed = allMeals
+    .filter((m) => passesDietFilter(m, profile.dietPreference))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const slots = slotsFor(profile.mealsPerDay);
+  const candidates = slots.map((slot) => {
+    const fits = allowed.filter((m) => fitsSlot(m, slot));
+    return fits.length ? fits : allowed;
+  });
+
+  const days: DailyPlan[] = [];
+  for (let d = 1; d <= PLAN_DAYS; d++) {
+    const used = new Set<string>();
+    const meals = slots.map((slot, s): PlannedMeal => {
+      const pool = candidates[s];
+      const base = d - 1 + s * 2;
+      const at = (offset: number) => pool[(base + offset) % pool.length];
+      // Rotation from the blueprint. Meals that fit two slots can land twice on one
+      // day, so then look further along (next-door last: it is tomorrow's pick).
+      const offsets = [0, ...pool.map((_, i) => i).slice(2), 1];
+      const yesterday = days[d - 2]?.meals[s].mealId;
+      const pick =
+        offsets.map(at).find((m) => !used.has(m.id) && (pool.length < 2 || m.id !== yesterday)) ??
+        offsets.map(at).find((m) => !used.has(m.id)) ??
+        at(0);
+      used.add(pick.id);
+      return { slot, mealId: pick.id, originalMealId: pick.id, swapCount: 0, eaten: false };
+    });
+    days.push({ dayNumber: d, date: addDays(profile.startDate, d - 1), meals });
+  }
+  return days;
+}
+
+export function currentDayNumber(startDate: string, today: string): number {
+  return clamp(daysBetween(startDate, today) + 1, 1, PLAN_DAYS);
+}
+
+export const isPlanFinished = (startDate: string, today: string) =>
+  daysBetween(startDate, today) + 1 > PLAN_DAYS;
+
+interface SwapContext {
+  /** Meals planned in the previous 2 days; used only as a last resort. */
+  recentMealIds?: ReadonlySet<string>;
+  /** Meals already offered for this slot today. */
+  offeredMealIds?: ReadonlySet<string>;
+}
+
+/** Best replacement in the same slot and diet, within ±75 kcal, or null. */
+export function findSwap(
+  day: DailyPlan,
+  slot: MealSlot,
+  profile: Pick<UserProfile, "dietPreference">,
+  allMeals: Meal[] = MEALS,
+  { recentMealIds, offeredMealIds }: SwapContext = {},
+): Meal | null {
+  const planned = day.meals.find((m) => m.slot === slot);
+  if (!planned) return null;
+  const current = getMeal(planned.mealId);
+
+  const pool = allMeals.filter(
+    (m) =>
+      fitsSlot(m, slot) &&
+      passesDietFilter(m, profile.dietPreference) &&
+      m.id !== current.id &&
+      !day.meals.some((pm) => pm.mealId === m.id) &&
+      Math.abs(m.calories - current.calories) <= 75,
+  );
+  const fresh = pool.filter((m) => !offeredMealIds?.has(m.id));
+  // Everything has been shown: start the cycle over.
+  const options = fresh.length ? fresh : pool;
+
+  return (
+    [...options].sort(
+      (a, b) =>
+        Number(recentMealIds?.has(a.id) ?? false) - Number(recentMealIds?.has(b.id) ?? false) ||
+        b.proteinG - a.proteinG ||
+        Math.abs(a.calories - current.calories) - Math.abs(b.calories - current.calories) ||
+        a.id.localeCompare(b.id),
+    )[0] ?? null
+  );
+}
+
+export function recentMealIds(plan: DailyPlan[], dayNumber: number): Set<string> {
+  return new Set(
+    plan
+      .filter((d) => d.dayNumber < dayNumber && d.dayNumber >= dayNumber - 2)
+      .flatMap((d) => d.meals.map((m) => m.mealId)),
+  );
+}
+
+/** Which of a day's slots a library meal should replace. */
+export function targetSlot(day: DailyPlan, meal: Meal): MealSlot {
+  const slots = day.meals.map((m) => m.slot);
+  const own = [meal.slot, ...(meal.alsoFits ?? [])].find((s) => slots.includes(s));
+  // Only breakfast can be missing (2 meals + snack); lunch is the closest slot.
+  return own ?? slots[0];
+}

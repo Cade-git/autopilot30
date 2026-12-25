@@ -1,0 +1,33 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+
+const ToastContext = createContext<(message: string) => void>(() => {});
+export const useToast = () => useContext(ToastContext);
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const show = useCallback((message: string) => setToast({ id: Date.now(), message }), []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(80px+env(safe-area-inset-bottom))] z-40">
+        {toast && (
+          <div className="phone-width px-4">
+            <p key={toast.id} className="animate-fade rounded-control bg-ink px-4 py-3 text-center text-sm font-medium text-white shadow-phone">
+              {toast.message}
+            </p>
+          </div>
+        )}
+      </div>
+    </ToastContext.Provider>
+  );
+}

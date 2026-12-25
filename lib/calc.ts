@@ -1,0 +1,76 @@
+import { addDays, daysBetween } from "./dates";
+import type { ActivityLevel, DailyLog, Sex, Targets, UserProfile } from "./types";
+import { kgToLb } from "./units";
+
+const ACTIVITY_MULTIPLIER: Record<ActivityLevel, number> = {
+  sedentary: 1.2,
+  light: 1.375,
+  moderate: 1.55,
+  very: 1.725,
+};
+
+const STEP_TARGET: Record<ActivityLevel, number> = {
+  sedentary: 6500,
+  light: 8000,
+  moderate: 10000,
+  very: 10000,
+};
+
+const CALORIE_FLOOR: Record<Sex, number> = { female: 1350, male: 1600 };
+
+export const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
+const roundTo = (x: number, step: number) => Math.round(x / step) * step;
+
+type BodyInput = Pick<
+  UserProfile,
+  "sex" | "age" | "heightCm" | "startWeightKg" | "goalWeightKg" | "activityLevel"
+>;
+
+/** Mifflin-St Jeor, unrounded. */
+export function calcBmr(p: Pick<BodyInput, "sex" | "age" | "heightCm" | "startWeightKg">): number {
+  return 10 * p.startWeightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === "female" ? -161 : 5);
+}
+
+export function calcTargets(p: BodyInput): Targets {
+  const bmr = calcBmr(p);
+  const tdee = bmr * ACTIVITY_MULTIPLIER[p.activityLevel];
+  const deficit = p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450;
+  const floor = CALORIE_FLOOR[p.sex];
+  const referenceLb = Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg));
+
+  return {
+    bmr: Math.round(bmr),
+    tdee: Math.round(tdee),
+    calorieTarget: roundTo(Math.max(tdee - deficit, floor), 10),
+    proteinFloorG: roundTo(clamp(0.75 * referenceLb, 80, 180), 5),
+    stepTarget: STEP_TARGET[p.activityLevel],
+    floorApplied: tdee - deficit < floor,
+  };
+}
+
+type Logs = Record<string, DailyLog>;
+
+/** Mean of weigh-ins on D−6…D. Missing days are skipped, never treated as zero. */
+export function rollingAverage(logs: Logs, date: string): number | null {
+  const weights: number[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const w = logs[addDays(date, -i)]?.weightKg;
+    if (w !== undefined) weights.push(w);
+  }
+  return weights.length ? weights.reduce((a, b) => a + b, 0) / weights.length : null;
+}
+
+export interface WeightPoint {
+  date: string;
+  weightKg: number | null;
+  avgKg: number | null;
+}
+
+/** One point per calendar day from `start` to `end`, inclusive. */
+export function weightSeries(logs: Logs, start: string, end: string): WeightPoint[] {
+  const n = daysBetween(start, end);
+  return Array.from({ length: Math.max(n + 1, 0) }, (_, i) => {
+    const date = addDays(start, i);
+    return { date, weightKg: logs[date]?.weightKg ?? null, avgKg: rollingAverage(logs, date) };
+  });
+}

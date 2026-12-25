@@ -1,0 +1,39 @@
+import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { formatWeekday } from "@/lib/dates";
+import type { DailyPlan } from "@/lib/types";
+
+interface Props {
+  day: DailyPlan;
+  currentDay: number;
+  finished: boolean;
+  streak: number;
+  onChangeDay: (dayNumber: number) => void;
+}
+
+export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }: Props) {
+  const arrow = "grid size-11 shrink-0 place-items-center text-muted disabled:opacity-25";
+  const isCurrent = day.dayNumber === currentDay;
+  return (
+    <section>
+      <div className="flex items-center justify-between">
+        <div className="-ml-3 flex items-center">
+          <button type="button" aria-label="Previous day" className={arrow} disabled={day.dayNumber === 1} onClick={() => onChangeDay(day.dayNumber - 1)}>
+            <ChevronLeft size={22} aria-hidden />
+          </button>
+          <h1 className="screen-title whitespace-nowrap tabular-nums">Day {day.dayNumber} of 30</h1>
+          <button type="button" aria-label="Next day" className={arrow} disabled={isCurrent} onClick={() => onChangeDay(day.dayNumber + 1)}>
+            <ChevronRight size={22} aria-hidden />
+          </button>
+        </div>
+        <p className="flex items-center gap-1 whitespace-nowrap rounded-full bg-streak-tint px-3 py-1.5 text-sm font-semibold text-streak-dark">
+          <Flame size={16} className="fill-streak text-streak" aria-hidden /> {streak}-day streak
+        </p>
+      </div>
+      <p className="mb-2 text-sm text-muted">
+        {finished && isCurrent ? "Plan complete" : `${isCurrent ? "Today" : "Looking back"} · ${formatWeekday(day.date)}`}
+      </p>
+      <ProgressBar tone="amber" value={finished ? 30 : currentDay} max={30} label="Plan progress" />
+    </section>
+  );
+}

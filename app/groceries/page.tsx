@@ -1,0 +1,92 @@
+"use client";
+
+import { ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { useState } from "react";
+import { AisleGroup } from "@/components/groceries/AisleGroup";
+import { AppScreen } from "@/components/layout/AppScreen";
+import type { ReadyState } from "@/components/layout/AppScreen";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { Sheet } from "@/components/ui/Sheet";
+import { useToast } from "@/components/ui/Toast";
+import { AISLES, buildGroceryList, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { currentDayNumber } from "@/lib/plan";
+import { useApp } from "@/lib/store";
+import { formatQty } from "@/lib/units";
+
+export default function GroceriesPage() {
+  return <AppScreen>{(state) => <Groceries state={state} />}</AppScreen>;
+}
+
+function Groceries({ state }: { state: ReadyState }) {
+  const app = useApp();
+  const toast = useToast();
+  const [week, setWeek] = useState(() => weekIndexFor(currentDayNumber(state.profile.startDate, app.today)));
+  const [confirming, setConfirming] = useState(false);
+
+  const items = buildGroceryList(state.plan, week, state.groceryChecks, state.targets.calorieTarget);
+  const checked = items.filter((i) => i.checked).length;
+  const { from, to } = weekRange(week);
+  const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
+
+  async function copyList() {
+    const text = AISLES.map(({ id, label }) => {
+      const lines = items.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
+      return lines.length ? [label, ...lines].join("\n") : "";
+    }).filter(Boolean).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("List copied.");
+    } catch {
+      toast("Couldn't copy on this browser.");
+    }
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="screen-title">Week {week + 1} grocery list</h1>
+          <p className="text-sm text-muted">Days {from}–{to}</p>
+        </div>
+        <div className="-mr-2 flex">
+          <button type="button" aria-label="Previous week" className={arrow} disabled={week === 0} onClick={() => setWeek(week - 1)}><ChevronLeft size={22} aria-hidden /></button>
+          <button type="button" aria-label="Next week" className={arrow} disabled={week === WEEK_COUNT - 1} onClick={() => setWeek(week + 1)}><ChevronRight size={22} aria-hidden /></button>
+        </div>
+      </div>
+
+      {items.length ? (
+        <>
+          <div>
+            <p className="mb-1.5 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
+            <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
+          </div>
+          {AISLES.map(({ id, label }) => (
+            <AisleGroup key={`${week}-${id}`} label={label} items={items.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
+          ))}
+          <Button variant="outline" onClick={copyList}><Copy size={18} aria-hidden /> Copy list</Button>
+          <div>
+            <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="neutral" size="md" disabled={!checked} onClick={() => { app.clearGroceryWeek(week); toast("Checks reset."); }}>Reset checks</Button>
+              <Button variant="neutral" size="md" onClick={() => setConfirming(true)}>Regenerate Week</Button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <Card className="py-10 text-center text-muted">Your list builds itself from your meal plan.</Card>
+      )}
+
+      {confirming && (
+        <Sheet title={`Regenerate week ${week + 1}?`} onClose={() => setConfirming(false)}>
+          <p className="mb-4 text-muted">This rebuilds the list from your current meals and clears this week&apos;s checks.</p>
+          <div className="space-y-2">
+            <Button onClick={() => { app.clearGroceryWeek(week); setConfirming(false); toast("List rebuilt from your plan."); }}>Regenerate Week</Button>
+            <Button variant="neutral" onClick={() => setConfirming(false)}>Keep my list</Button>
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}
