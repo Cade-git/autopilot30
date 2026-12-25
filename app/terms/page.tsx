@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { LegalPage } from "@/components/legal/LegalPage";
-import { APP_NAME, PRICE_USD } from "@/lib/config";
+import { APP_NAME } from "@/lib/config";
 import { business } from "@/lib/server/business";
 
 export const metadata = { title: `Terms: ${APP_NAME}` };
@@ -12,7 +12,7 @@ export default function TermsPage() {
     <LegalPage
       title="Terms"
       sections={[
-        ["What you get", `One payment of $${PRICE_USD} opens ${APP_NAME} for one person. It is not a subscription. ${b.name} sells and supports it.`],
+        ["What you get", `${APP_NAME} is a subscription for one person: $39.99 a year or $12.99 a month. It renews at the same price until you cancel. You can cancel anytime in 1 tap. ${b.name} sells and supports it.`],
         ["Fair use", "One purchase can make 30 plans and be opened on 10 more devices with its restore code. Please don't share or resell it."],
         ["Refunds", b.refundDays
           ? `Ask within ${b.refundDays} days of paying by writing to ${b.email}, and we'll refund you. A refund ends your access. Any rights you have by law still apply.`

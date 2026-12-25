@@ -5,8 +5,9 @@ import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { Disclaimer } from "@/components/ui/Disclaimer";
-import { APP_NAME, PRICE_USD } from "@/lib/config";
-import { Ctas } from "./Ctas";
+import { APP_NAME } from "@/lib/config";
+import { CloseCtas } from "./Ctas";
+import { Pricing } from "./Pricing";
 import { Reveal } from "./Reveal";
 import { spring } from "./springs";
 
@@ -18,6 +19,7 @@ const FAQ = [
   ["What if I eat out?", "Use the Stuck Out / Fast Food list. The order is already written. Pick it and it takes the place of that meal."],
   ["What if I miss a day?", "Tap once to reset without guilt. Your weigh-ins stay, and you carry on from today."],
   ["Does it work on iPhone and Android?", "Yes, and on your computer. It runs in your browser and can be added to your home screen."],
+  ["How does billing work?", "Yearly is $39.99 and renews each year. Monthly is $12.99 and renews each month. Cancel anytime in 1 tap."],
 ];
 
 function FaqItem({ q, a }: { q: string; a: string }) {
@@ -45,16 +47,7 @@ export function Close({ legal }: { legal: boolean }) {
   return (
     <>
       <section id="price" className="mx-auto grid max-w-[1200px] scroll-mt-20 gap-16 px-5 py-20 lg:grid-cols-[1.1fr_1fr] lg:gap-24 lg:px-10 lg:py-32">
-        <Reveal>
-          <h2 className="font-serif text-[clamp(5.5rem,17vw,12rem)] font-medium leading-[0.8] tracking-[-0.075em]">
-            <span className="align-top text-[0.45em] tracking-normal">$</span>
-            {PRICE_USD}
-          </h2>
-          <p className="mt-8 max-w-[24ch] text-2xl font-semibold leading-tight tracking-[-0.03em] lg:text-3xl">
-            Once. 30 days of meals, lists, steps, and check-ins — already decided.
-          </p>
-          <Ctas className="mt-8" />
-        </Reveal>
+        <Pricing />
         <Reveal delay={0.08}>
           <h2 className="mb-2 font-serif text-2xl font-medium tracking-[-0.035em]">Questions</h2>
           <div className="border-t border-line">
@@ -68,7 +61,7 @@ export function Close({ legal }: { legal: boolean }) {
       <section className="bg-pine px-5 py-24 text-center text-white lg:py-36">
         <Reveal>
           <h2 className="mx-auto max-w-[14ch] text-balance font-serif text-[clamp(2.6rem,8vw,6.4rem)] font-medium leading-[0.94] tracking-[-0.045em]">Just follow the screen. You're good.</h2>
-          <Ctas className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch sm:max-w-none sm:items-center" />
+          <CloseCtas className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch sm:max-w-none sm:items-center" />
         </Reveal>
       </section>
       <footer className="bg-pine px-5 pb-[calc(32px+env(safe-area-inset-bottom))]">

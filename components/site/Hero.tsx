@@ -1,7 +1,7 @@
 "use client";
 
 import { APP_NAME } from "@/lib/config";
-import { Ctas } from "./Ctas";
+import { HeroCtas } from "./Ctas";
 import { InteractivePhone } from "./InteractivePhone";
 
 export function Hero() {
@@ -14,9 +14,9 @@ export function Hero() {
             No gym. No macro counting. Just follow the screen for 30 days.
           </h1>
           <p className="mt-3 max-w-[34rem] text-[17px] leading-snug text-muted lg:mt-5 lg:text-xl">
-            Here's what to eat. Here's what to do. {APP_NAME} handles everything — meals, grocery list, steps, and drive-thru orders. No food diary. No plate photos.
+            Here's what to eat. Here's what to do. {APP_NAME} handles everything — meals, grocery list, steps, and drive-thru orders.
           </p>
-          <Ctas className="mt-4 lg:mt-7" />
+          <HeroCtas className="mt-4 lg:mt-7" />
         </div>
 
         <div id="try" className="relative scroll-mt-28">

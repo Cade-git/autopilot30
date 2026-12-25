@@ -4,9 +4,9 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
-import { APP_NAME, PRICE_USD } from "@/lib/config";
+import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
-import { demoLabel, useCheckout, useStartDemo } from "./Ctas";
+import { demoLabel, scrollToPrice, useStartDemo } from "./Ctas";
 import { pressSpring, tap } from "./springs";
 
 const LINKS = [
@@ -20,7 +20,6 @@ const DEMO_IDS = ["try", "swap", "drive", "stall"];
 export function SiteNav() {
   const { state } = useApp();
   const startDemo = useStartDemo();
-  const { checkout, busy } = useCheckout();
   const reduce = useReducedMotion();
   const [showBuy, setShowBuy] = useState(false);
   const [active, setActive] = useState<(typeof LINKS)[number]["id"] | "top">("top");
@@ -119,11 +118,10 @@ export function SiteNav() {
         <div className="glass-nav p-[5px]">
           <button
             type="button"
-            onClick={checkout}
-            disabled={busy}
+            onClick={scrollToPrice}
             className="btn-action flex min-h-14 w-full items-center justify-center rounded-full text-[17px] font-bold"
           >
-            {busy ? "Opening…" : `Get Instant Access for $${PRICE_USD}`}
+            Start Your Plan
           </button>
         </div>
       </motion.div>
