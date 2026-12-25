@@ -63,7 +63,7 @@ describe("seed data", () => {
   });
   it("hides pork orders from no-pork users", () => {
     expect(FAST_FOOD.filter((f) => fastFoodAllowed(f, "no_pork")).map((f) => f.id)).not.toContain("f03");
-    expect(FAST_FOOD.filter((f) => fastFoodAllowed(f, "vegetarian"))).toHaveLength(0);
+    expect(FAST_FOOD.filter((f) => fastFoodAllowed(f, "vegetarian")).map((f) => f.id)).toEqual(["f06"]);
     expect(FAST_FOOD.filter((f) => fastFoodAllowed(f, "microwave_only"))).toHaveLength(10);
   });
 });
@@ -190,7 +190,7 @@ describe("portions", () => {
     const [day] = generatePlan({ dietPreference: "standard", mealsPerDay: 2, startDate: "2027-01-01" });
     const out = { ...day, meals: day.meals.map((m) => (m.slot === "lunch" ? { ...m, fastFoodOrderId: "f10" } : m)) };
     const lunch = getMeal(day.meals[0].mealId).calories * dayPortions(day, 2400).lunch.portion;
-    expect(dayPortions(out, 2400).lunch.shortfallKcal).toBe(Math.round(lunch - 330));
+    expect(dayPortions(out, 2400).lunch.shortfallKcal).toBe(Math.round(lunch - 310));
   });
 
   it("rounds ingredients to measurable amounts", () => {
