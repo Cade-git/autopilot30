@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
+import { targetsOn } from "@/lib/checkin";
 import { AISLES, buildGroceryList, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
@@ -25,7 +26,7 @@ function Groceries({ state }: { state: ReadyState }) {
   const [week, setWeek] = useState(() => weekIndexFor(currentDayNumber(state.profile.startDate, app.today)));
   const [confirming, setConfirming] = useState(false);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, state.targets.calorieTarget);
+  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
   const checked = items.filter((i) => i.checked).length;
   const { from, to } = weekRange(week);
   const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
@@ -62,9 +63,12 @@ function Groceries({ state }: { state: ReadyState }) {
             <p className="mb-1.5 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
             <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
           </div>
+          <div className="lg:columns-2 lg:gap-4">
           {AISLES.map(({ id, label }) => (
             <AisleGroup key={`${week}-${id}`} label={label} items={items.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
           ))}
+          </div>
+          <div className="space-y-4 lg:max-w-md">
           <Button variant="outline" onClick={copyList}><Copy size={18} aria-hidden /> Copy list</Button>
           <div>
             <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
@@ -72,6 +76,7 @@ function Groceries({ state }: { state: ReadyState }) {
               <Button variant="neutral" size="md" disabled={!checked} onClick={() => { app.clearGroceryWeek(week); toast("Checks reset."); }}>Reset checks</Button>
               <Button variant="neutral" size="md" onClick={() => setConfirming(true)}>Regenerate Week</Button>
             </div>
+          </div>
           </div>
         </>
       ) : (

@@ -11,13 +11,13 @@ export function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: ()
   return (
     <li className="flex items-start">
       <button type="button" role="checkbox" aria-checked={item.checked} aria-label={item.name} onClick={onToggle} className="-ml-2 grid size-12 shrink-0 place-items-center">
-        <span className={`grid size-7 place-items-center rounded-lg border-2 transition-colors ${item.checked ? "border-brand bg-brand text-white" : "border-slate-300 bg-white"}`}>
+        <span className={`grid size-7 place-items-center rounded-lg border-2 transition-colors ${item.checked ? "border-action bg-action text-white" : "border-disabled bg-white"}`}>
           {item.checked && <Check size={18} strokeWidth={3} className="animate-pop" aria-hidden />}
         </span>
       </button>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-12 flex-1 py-3 pl-1 text-left leading-6">
-        <span className={item.checked ? "text-slate-500 line-through" : ""}>
-          {item.name} <span className="whitespace-nowrap text-muted">— {formatQty(item.qty, item.unit)}</span>
+        <span className={item.checked ? "text-muted line-through" : ""}>
+          {item.name} <span className="whitespace-nowrap text-muted">{formatQty(item.qty, item.unit)}</span>
         </span>
         {open && <span className="block text-sm text-muted">Used in: {item.mealIds.map((id) => getMeal(id).name).join(", ")}</span>}
       </button>

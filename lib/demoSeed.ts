@@ -10,9 +10,8 @@ export const DEMO_PROFILE_ID = "demo";
 const WEIGH_INS_LB = [180.0, 179.2, 179.8, 178.9, 179.4, 178.6];
 const STEPS = [7200, 8450, 6100, 9030, 8100, 8800];
 
-/** The worked example from the blueprint, six days in, so today is Day 7 of 30. */
-export function createDemoState(today: string): AppState {
-  const profile: UserProfile = {
+function demoProfile(startDate: string): UserProfile {
+  return {
     id: DEMO_PROFILE_ID,
     units: "imperial",
     sex: "female",
@@ -23,9 +22,14 @@ export function createDemoState(today: string): AppState {
     activityLevel: "light",
     dietPreference: "standard",
     mealsPerDay: 3,
-    startDate: addDays(today, -6),
+    startDate,
     createdAt: new Date().toISOString(),
   };
+}
+
+/** The worked example from the blueprint, six days in, so today is Day 7 of 30. */
+export function createDemoState(today: string): AppState {
+  const profile = demoProfile(addDays(today, -6));
   const targets = calcTargets(profile);
 
   const plan = generatePlan(profile).map((day) =>
@@ -43,5 +47,22 @@ export function createDemoState(today: string): AppState {
     logs[date] = { date, steps: STEPS[i], stepsDone: STEPS[i] >= targets.stepTarget, weightKg: lbToKg(lb) };
   });
 
+  return { ...emptyState(), access: "demo", profile, targets, plan, logs };
+}
+
+const STALLED_LB = [180.0, 178.9, 178.6, 178.3, 178.7, 178.0, 178.5, 178.2, 178.6, 177.9, 178.3, 178.5, 177.8, 178.4, 178.1];
+
+/** Day 16, everything ticked off, weight flat for two weeks: shows the plan check-in. */
+export function createStalledDemoState(today: string): AppState {
+  const profile = demoProfile(addDays(today, -STALLED_LB.length));
+  const targets = calcTargets(profile);
+  const plan = generatePlan(profile).map((day) =>
+    day.date < today ? { ...day, meals: day.meals.map((m) => ({ ...m, eaten: true })) } : day,
+  );
+  const logs: Record<string, DailyLog> = {};
+  STALLED_LB.forEach((lb, i) => {
+    const date = addDays(profile.startDate, i);
+    logs[date] = { date, steps: 8000 + ((i * 370) % 1100), stepsDone: true, weightKg: lbToKg(lb) };
+  });
   return { ...emptyState(), access: "demo", profile, targets, plan, logs };
 }

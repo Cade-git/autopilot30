@@ -33,7 +33,7 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
       <p className="mb-2 text-sm text-muted">
         {finished && isCurrent ? "Plan complete" : `${isCurrent ? "Today" : "Looking back"} · ${formatWeekday(day.date)}`}
       </p>
-      <ProgressBar tone="amber" value={finished ? 30 : currentDay} max={30} label="Plan progress" />
+      <ProgressBar value={finished ? 30 : currentDay} max={30} label="Plan progress" />
     </section>
   );
 }

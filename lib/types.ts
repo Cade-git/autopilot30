@@ -95,6 +95,15 @@ export interface GroceryItem {
   mealIds: string[];
 }
 
+/** One answered plan check-in. */
+export interface Adjustment {
+  decidedOn: string;
+  startsOn: string; // the day after, so meals already eaten never change
+  approved: boolean;
+  calorieTarget: number;
+  stepTarget: number;
+}
+
 export interface AppState {
   version: number;
   access: "none" | "demo" | "paid";
@@ -103,5 +112,6 @@ export interface AppState {
   plan: DailyPlan[];
   logs: Record<string, DailyLog>; // keyed by date
   groceryChecks: Record<string, boolean>; // weekIndex + ":" + item.key
+  adjustments: Adjustment[]; // oldest first
   settings: { installBannerDismissed: boolean; demoPillDismissed: boolean };
 }

@@ -19,10 +19,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(80px+env(safe-area-inset-bottom))] z-40">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-40">
         {toast && (
-          <div className="phone-width px-4">
-            <p key={toast.id} className="animate-fade rounded-control bg-ink px-4 py-3 text-center text-sm font-medium text-white shadow-phone">
+          <div className="mx-auto max-w-md px-4">
+            <p key={toast.id} className="animate-fade rounded-full bg-ink px-4 py-3 text-center text-sm font-medium text-white shadow-phone">
               {toast.message}
             </p>
           </div>

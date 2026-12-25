@@ -11,23 +11,23 @@ import type { DayStatus } from "@/lib/progress";
 import type { DailyLog, DailyPlan, Targets, UnitSystem } from "@/lib/types";
 
 const DOT: Record<DayStatus, { className: string; label: string }> = {
-  complete: { className: "bg-brand text-white", label: "Complete" },
+  complete: { className: "bg-action text-white", label: "Complete" },
   partial: { className: "bg-streak text-ink", label: "Partial" },
-  missed: { className: "bg-slate-300 text-slate-700", label: "Missed" },
+  missed: { className: "bg-disabled text-muted", label: "Missed" },
   forgiven: { className: "border-2 border-streak bg-white text-streak-dark", label: "Fresh start" },
   today: { className: "border-2 border-ink bg-white text-ink", label: "Today" },
-  future: { className: "bg-slate-100 text-slate-400", label: "Coming up" },
+  future: { className: "bg-inset text-dot", label: "Coming up" },
 };
 
 interface Props {
   plan: DailyPlan[];
   logs: Record<string, DailyLog>;
   today: string;
-  targets: Targets;
+  targetsOn: (date: string) => Targets;
   units: UnitSystem;
 }
 
-export function AdherenceSummary({ plan, logs, today, targets, units }: Props) {
+export function AdherenceSummary({ plan, logs, today, targetsOn, units }: Props) {
   const [openDay, setOpenDay] = useState<DailyPlan | null>(null);
   return (
     <Card>
@@ -51,7 +51,7 @@ export function AdherenceSummary({ plan, logs, today, targets, units }: Props) {
         <Sheet title={`Day ${openDay.dayNumber}`} onClose={() => setOpenDay(null)}>
           <p className="mb-2 text-sm text-muted">{formatWeekday(openDay.date)}</p>
           <ul className="divide-y divide-line">
-            {checklistRows(dayChecklist(openDay, logs[openDay.date]), logs[openDay.date], targets, units).map((r) => (
+            {checklistRows(dayChecklist(openDay, logs[openDay.date]), logs[openDay.date], targetsOn(openDay.date), units).map((r) => (
               <li key={r.id} className="flex min-h-14 items-center gap-3">
                 <CheckCircle done={r.done} />
                 <span className="flex-1 font-medium">{r.label}</span>

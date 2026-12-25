@@ -1,4 +1,5 @@
 import { STORAGE_KEY, STORAGE_VERSION } from "../config";
+import { emptyState } from "../state";
 import type { AppState } from "../types";
 import type { StorageAdapter } from "./StorageAdapter";
 
@@ -25,7 +26,8 @@ export const localStorageAdapter: StorageAdapter = {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
       const parsed: unknown = JSON.parse(raw);
-      if (isAppState(parsed)) return parsed;
+      // Fields added since the data was saved get their defaults.
+      if (isAppState(parsed)) return { ...emptyState(), ...parsed };
     } catch {
       // Corrupt JSON or blocked storage: fall through and start fresh.
     }

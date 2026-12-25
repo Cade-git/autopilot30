@@ -30,14 +30,14 @@ export function buildGroceryList(
   plan: DailyPlan[],
   weekIndex: number,
   checks: Record<string, boolean>,
-  calorieTarget: number,
+  calorieTargetOn: (date: string) => number,
 ): GroceryItem[] {
   const { from, to } = weekRange(weekIndex);
   const items = new Map<string, GroceryItem>();
 
   for (const day of plan) {
     if (day.dayNumber < from || day.dayNumber > to) continue;
-    const portions = dayPortions(day, calorieTarget);
+    const portions = dayPortions(day, calorieTargetOn(day.date));
     for (const planned of day.meals) {
       if (planned.fastFoodOrderId) continue;
       const { portion } = portions[planned.slot];

@@ -20,7 +20,7 @@ export function QuizStep({ step, total, title, valid, onBack, onContinue, childr
         e.preventDefault();
         if (valid) onContinue();
       }}
-      className="flex min-h-dvh flex-col px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
+      className="mx-auto flex min-h-dvh max-w-md flex-col px-4 sm:min-h-0 sm:pt-10 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
     >
       <div className="flex min-h-14 items-center justify-between">
         <button type="button" onClick={onBack} aria-label="Back" className="-ml-3 grid size-11 place-items-center"><ArrowLeft size={22} aria-hidden /></button>

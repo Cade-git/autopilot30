@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/Button";
+import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
@@ -25,19 +26,19 @@ export function PlanReveal({ profile, targets, plan, today }: Props) {
     { label: "Daily steps", value: targets.stepTarget.toLocaleString("en-US") },
   ];
   return (
-    <main className="animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
+    <main className="mx-auto max-w-md animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
       <h1 className="text-balance text-[32px] font-extrabold leading-[1.1] tracking-tight">Your 30-day autopilot plan is ready.</h1>
       <div className="mt-6 grid grid-cols-3 gap-2">
         {stats.map((s) => (
           <div key={s.label} className="rounded-card bg-brand-tint px-1 py-4 text-center">
             <p className="text-[28px] font-bold leading-none tracking-tight tabular-nums">{s.value}</p>
-            <p className="mt-2 text-xs text-slate-600">{s.label}</p>
+            <p className="mt-2 text-xs text-muted">{s.label}</p>
           </div>
         ))}
       </div>
       <p className="mt-4">No counting needed — your meals are already picked to fit.</p>
       {targets.floorApplied && (
-        <p className="mt-3 rounded-control bg-slate-100 p-3 text-sm text-slate-600">
+        <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
           We set your target at a safe minimum so your plan stays balanced.
         </p>
       )}
@@ -47,7 +48,7 @@ export function PlanReveal({ profile, targets, plan, today }: Props) {
           const meal = getMeal(pm.mealId);
           return (
             <Card key={pm.slot} className="flex items-center gap-3 !p-3">
-              <span className="text-2xl" aria-hidden>{meal.emoji}</span>
+              <Dish meal={meal} className="size-14" />
               <div>
                 <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · {formatPortion(portions[pm.slot].portion)}</p>
                 <p className="font-semibold leading-snug">{meal.name}</p>

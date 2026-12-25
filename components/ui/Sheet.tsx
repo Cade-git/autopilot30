@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 /**
- * Bottom sheet on the native <dialog>, which handles focus trapping and Escape.
+ * Bottom sheet (a centered dialog on desktop) on the native <dialog>, which handles focus trapping and Escape.
  * Vertical margins are !important because a parent `space-y-*` would override them.
  */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -32,7 +32,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none min-[481px]:max-w-[430px] animate-slideup overflow-y-auto rounded-t-sheet bg-white p-0 text-ink backdrop:bg-ink/40"
+      className="mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none sm:max-w-md lg:!mb-auto lg:rounded-sheet animate-slideup overflow-y-auto rounded-t-sheet bg-white p-0 text-ink backdrop:bg-ink/40"
     >
       <div className="px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-2">
         <div className="mx-auto h-1 w-10 rounded-full bg-line" />

@@ -25,7 +25,7 @@ export function InstallGuideModal({ onClose, onInstall }: { onClose: () => void;
               <ol className="space-y-2">
                 {g.steps.map((s, i) => (
                   <li key={s} className="flex items-center gap-3 text-[15px]">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-tint text-sm font-bold text-emerald-700">{i + 1}</span>
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-tint text-sm font-bold text-action">{i + 1}</span>
                     {s}
                   </li>
                 ))}

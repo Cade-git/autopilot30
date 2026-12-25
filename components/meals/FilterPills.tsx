@@ -13,7 +13,7 @@ export function FilterPills({ value, onChange }: { value: MealFilter; onChange: 
     <button key={label} type="button" aria-pressed={active} onClick={() => onChange(next)} className="flex min-h-11 shrink-0 items-center">
       <span
         className={`flex h-9 items-center rounded-full border px-4 text-sm font-medium transition-colors ${
-          active ? "border-brand bg-brand text-white" : "border-line bg-white"
+          active ? "border-action bg-action text-white" : "border-line bg-white"
         }`}
       >
         {label}

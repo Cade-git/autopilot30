@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, ChevronDown, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, RefreshCw, Store } from "lucide-react";
 import { useState } from "react";
+import { Dish } from "@/components/meals/Dish";
 import { MealDetails } from "@/components/meals/MealDetails";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { MealTags } from "@/components/ui/Pill";
+import { CheckCircle } from "@/components/ui/CheckCircle";
 import { getFastFood } from "@/lib/data/fastFood";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import { formatPortion } from "@/lib/portions";
@@ -21,23 +22,25 @@ interface Props {
   onUsePlanned: () => void;
 }
 
+/** The meal to act on now: one big action, two quiet ones. */
 export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, onUsePlanned }: Props) {
   const [open, setOpen] = useState(false);
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
-  const link = "min-h-11 w-full text-sm text-muted underline decoration-slate-300 underline-offset-4";
 
   return (
-    <Card className="!pb-1">
+    <Card className="animate-fade !p-5">
+      <p className="text-sm font-semibold text-muted">
+        <span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · {order ? "eating out" : formatPortion(size.portion)}
+      </p>
       {order ? (
-        <div key={order.id} className="animate-fade">
-          <p className="text-xs font-medium text-muted">{SLOT_LABEL[planned.slot]} · eating out</p>
-          <h3 className="card-title mt-0.5">{order.chain}</h3>
-          <p className="mt-1 text-[15px] leading-snug">{order.order}</p>
+        <div key={order.id} className="mt-2 animate-fade">
+          <h3 className="text-2xl font-bold tracking-[-0.035em]">{order.chain}</h3>
+          <p className="mt-1 text-[17px] leading-snug">{order.order}</p>
           <p className="mt-2 text-sm text-muted">approx. {order.calories} kcal · {order.proteinG} g protein</p>
-          {order.tip && <p className="mt-1 text-sm text-emerald-700">Tip: {order.tip}</p>}
+          {order.tip && <p className="mt-1 text-sm text-action">Tip: {order.tip}</p>}
           {size.shortfallKcal >= 100 && (
-            <p className="mt-2 rounded-control bg-slate-100 p-3 text-sm text-slate-600">
+            <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
               This is about {Math.round(size.shortfallKcal / 10) * 10} kcal lighter than your planned {SLOT_LABEL[planned.slot].toLowerCase()}.
               Add a snack to stay on plan.
             </p>
@@ -45,37 +48,60 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
         </div>
       ) : (
         <>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-start gap-3 text-left">
-            <span key={meal.id} className="flex min-w-0 flex-1 animate-fade items-start gap-3">
-              <span className="text-3xl leading-none" aria-hidden>{meal.emoji}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-medium text-muted">{SLOT_LABEL[planned.slot]} · {formatPortion(size.portion)}</span>
-                <span className="card-title mt-0.5 block">{meal.name}</span>
-                <span className="mb-2 mt-1 block text-sm text-muted">
-                  {meal.prepMinutes} min · {Math.round(meal.calories * size.portion)} kcal · {Math.round(meal.proteinG * size.portion)} g protein
-                </span>
-                <MealTags tags={meal.tags} />
-              </span>
-            </span>
-            <ChevronDown size={20} className={`mt-1 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+          <div key={meal.id} className="mt-3 flex animate-fade items-center gap-4">
+            <Dish meal={meal} className="size-28 sm:size-36" />
+            <div className="min-w-0">
+              <h3 className="text-balance text-[22px] font-bold leading-[1.12] tracking-[-0.035em] sm:text-[28px]">{meal.name}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                {meal.prepMinutes} min to make
+                <br />
+                {Math.round(meal.calories * size.portion)} kcal · {Math.round(meal.proteinG * size.portion)} g protein
+              </p>
+            </div>
+          </div>
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action">
+            {open ? "Hide recipe" : "How to make it"}
+            <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
           </button>
-          {open && <div className="mt-3"><MealDetails meal={meal} portion={size.portion} /></div>}
+          {open && <div className="mb-4"><MealDetails meal={meal} portion={size.portion} /></div>}
         </>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className={`grid grid-cols-2 gap-2 ${order ? "mt-4" : ""}`}>
+        <Button className="col-span-2" variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
+          <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
+        </Button>
         {order ? (
-          <Button variant="neutral" size="md" onClick={onEatingOut}>Change order</Button>
+          <Button variant="neutral" size="md" onClick={onUsePlanned}>My planned meal</Button>
         ) : (
           <Button variant="neutral" size="md" onClick={onSwap}><RefreshCw size={16} aria-hidden /> Swap Meal</Button>
         )}
-        <Button variant={planned.eaten ? "primary" : "outline"} size="md" aria-pressed={planned.eaten} onClick={onToggleEaten}>
-          {planned.eaten && <Check size={16} strokeWidth={3} className="animate-pop" aria-hidden />}
-          {planned.eaten ? "Eaten" : "Mark Eaten"}
-        </Button>
+        <Button variant="neutral" size="md" onClick={onEatingOut}><Store size={16} aria-hidden /> {order ? "Change order" : "Eating out?"}</Button>
       </div>
-      <button type="button" className={link} onClick={order ? onUsePlanned : onEatingOut}>
-        {order ? "Go back to my planned meal" : "Eating out? Use a fast-food order"}
-      </button>
     </Card>
+  );
+}
+
+/** Every other meal of the day, one line each. */
+export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMeal; onOpen: () => void; onToggleEaten: () => void }) {
+  const meal = getMeal(planned.mealId);
+  const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
+  const name = order ? order.chain : meal.name;
+  return (
+    <li className="flex items-center gap-1">
+      <button type="button" onClick={onOpen} className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 text-left">
+        {order ? (
+          <span className="grid size-14 shrink-0 place-items-center rounded-full border border-line bg-white text-muted"><Store size={22} aria-hidden /></span>
+        ) : (
+          <Dish meal={meal} className="size-14" />
+        )}
+        <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
+          <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}</span>
+          <span className="block font-semibold leading-snug tracking-[-0.015em]">{name}</span>
+        </span>
+      </button>
+      <button type="button" aria-pressed={planned.eaten} aria-label={`${name} eaten`} onClick={onToggleEaten} className="-mr-2 grid size-12 shrink-0 place-items-center">
+        <CheckCircle done={planned.eaten} />
+      </button>
+    </li>
   );
 }

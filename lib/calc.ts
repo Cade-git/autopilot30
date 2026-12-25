@@ -16,7 +16,8 @@ const STEP_TARGET: Record<ActivityLevel, number> = {
   very: 10000,
 };
 
-const CALORIE_FLOOR: Record<Sex, number> = { female: 1350, male: 1600 };
+/** Nothing in the app may set a target below these. */
+export const CALORIE_FLOOR: Record<Sex, number> = { female: 1350, male: 1600 };
 
 export const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
 const roundTo = (x: number, step: number) => Math.round(x / step) * step;

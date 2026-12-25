@@ -4,17 +4,16 @@
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
-  body { @apply bg-desk font-sans text-base text-ink antialiased; }
+  body { @apply bg-canvas font-sans text-base text-ink antialiased; }
   button, summary, label { -webkit-tap-highlight-color: transparent; }
   :focus-visible { @apply outline outline-2 outline-offset-2 outline-ink; }
   summary::-webkit-details-marker { display: none; }
 }
 
 @layer components {
-  .screen-title { @apply text-2xl font-bold tracking-tight; }
-  .card-title { @apply text-[17px] font-semibold leading-snug; }
-  /* Fixed bars and sheets line up with the 430px desktop column. */
-  .phone-width { @apply mx-auto w-full min-[481px]:max-w-[430px]; }
+  .screen-title { @apply text-2xl font-bold tracking-[-0.035em]; }
+  .card-title { @apply text-[18px] font-semibold leading-snug tracking-[-0.02em]; }
+  .screen-title { @apply lg:text-[34px] lg:leading-tight; }
 }
 
 @media (prefers-reduced-motion: reduce) {

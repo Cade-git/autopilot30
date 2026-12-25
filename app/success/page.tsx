@@ -16,8 +16,8 @@ export default function SuccessPage() {
   }, [access, setAccess]);
 
   return (
-    <main className="flex min-h-dvh flex-col justify-center px-4 text-center">
-      <span className="mx-auto grid size-16 animate-pop place-items-center rounded-full bg-brand text-white">
+    <main className="mx-auto flex max-w-md min-h-dvh flex-col justify-center px-4 text-center">
+      <span className="mx-auto grid size-16 animate-pop place-items-center rounded-full bg-action text-white">
         <Check size={32} strokeWidth={3} aria-hidden />
       </span>
       <h1 className="mt-6 text-[32px] font-extrabold leading-tight">You&apos;re in!</h1>

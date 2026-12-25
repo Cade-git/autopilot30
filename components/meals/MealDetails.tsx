@@ -8,7 +8,7 @@ export function MealDetails({ meal, portion = 1 }: { meal: Meal; portion?: numbe
     <div className="animate-fade space-y-4 border-t border-line pt-3 text-[15px]">
       <div>
         <h4 className="mb-1 text-sm font-semibold">Ingredients ({formatPortion(portion)})</h4>
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-line">
           {meal.ingredients.map((i) => (
             <li key={i.name} className="flex justify-between gap-4 py-1.5">
               <span>{i.name}</span>

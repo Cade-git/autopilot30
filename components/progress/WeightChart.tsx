@@ -48,12 +48,12 @@ export function WeightChart({ points, goalKg, units }: Props) {
       <div className="h-56">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="#E2E8F0" />
-            <XAxis dataKey="date" tickFormatter={formatShortDate} tick={{ fontSize: 12, fill: "#64748B" }} tickLine={false} axisLine={false} minTickGap={24} padding={{ left: 8, right: 8 }} />
-            <YAxis domain={domain} allowDecimals={false} width={36} tick={{ fontSize: 12, fill: "#64748B" }} tickLine={false} axisLine={false} />
-            <Tooltip content={ChartTooltip} cursor={{ stroke: "#CBD5E1" }} />
+            <CartesianGrid vertical={false} stroke="#DEDEE3" />
+            <XAxis dataKey="date" tickFormatter={formatShortDate} tick={{ fontSize: 12, fill: "#606066" }} tickLine={false} axisLine={false} minTickGap={24} padding={{ left: 8, right: 8 }} />
+            <YAxis domain={domain} allowDecimals={false} width={36} tick={{ fontSize: 12, fill: "#606066" }} tickLine={false} axisLine={false} />
+            <Tooltip content={ChartTooltip} cursor={{ stroke: "#C9C9D0" }} />
             {goalNear && <ReferenceLine y={toDisplayWeight(goalKg, units)} stroke="#F59E0B" strokeDasharray="6 4" />}
-            <Line dataKey="weight" stroke="none" dot={{ r: 4, fill: "#94A3B8", stroke: "none" }} activeDot={{ r: 5, fill: "#94A3B8" }} isAnimationActive={false} />
+            <Line dataKey="weight" stroke="none" dot={{ r: 4, fill: "#A3A3AB", stroke: "none" }} activeDot={{ r: 5, fill: "#A3A3AB" }} isAnimationActive={false} />
             <Line dataKey="avg" type="monotone" connectNulls stroke="#10B981" strokeWidth={2.5} strokeLinecap="round" dot={false} activeDot={{ r: 5, fill: "#10B981" }} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>

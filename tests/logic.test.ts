@@ -136,14 +136,14 @@ describe("demo user", () => {
 });
 
 describe("groceries", () => {
-  const TARGET = 1630;
+  const TARGET = () => 1630;
   const plan = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" });
   it("sums a week, skips fast food, and scopes checks to the week", () => {
     const list = buildGroceryList(plan, 0, { "0:rotisserie chicken|oz": true }, TARGET);
     const servings = plan
       .slice(0, 7)
       .filter((d) => d.meals.some((m) => m.mealId === "m07"))
-      .reduce((sum, d) => sum + dayPortions(d, TARGET).lunch.portion, 0);
+      .reduce((sum, d) => sum + dayPortions(d, TARGET()).lunch.portion, 0);
     const chicken = list.find((i) => i.key === "rotisserie chicken|oz")!;
     expect(chicken).toMatchObject({ qty: Math.round(servings * 5), checked: true, mealIds: ["m07"] });
 

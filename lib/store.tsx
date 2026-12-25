@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { calcTargets } from "./calc";
+import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
-import { createDemoState, DEMO_PROFILE_ID } from "./demoSeed";
+import { createDemoState, createStalledDemoState, DEMO_PROFILE_ID } from "./demoSeed";
 import { checkKey } from "./groceries";
 import { findSwap, generatePlan, getMeal, recentMealIds, targetSlot } from "./plan";
 import { missedDays } from "./progress";
@@ -76,6 +77,20 @@ function useAppStore() {
         update(() => createDemoState(todayKey()));
       },
 
+      /** Sample user on Day 16 whose weight has stopped moving. */
+      previewCheckIn: () => {
+        offered.current.clear();
+        update(() => createStalledDemoState(todayKey()));
+      },
+
+      /** Records the answer to the current check-in. An approved change starts tomorrow. */
+      answerCheckIn: (approved: boolean) =>
+        update((s) => {
+          if (!s.profile || !s.targets) return s;
+          const checkIn = getCheckIn({ ...s, profile: s.profile, targets: s.targets }, todayKey());
+          return checkIn ? { ...s, adjustments: [...s.adjustments, decide(checkIn, approved, todayKey())] } : s;
+        }),
+
       /**
        * edit = true keeps the start date, logs, and everything before today.
        * Otherwise a new 30 days starts now (and sample demo logs are dropped).
@@ -100,6 +115,8 @@ function useAppStore() {
             plan: keep ? fresh.map((d, i) => (d.date < now ? s.plan[i] : d)) : fresh,
             logs: !keep && s.profile?.id === DEMO_PROFILE_ID ? {} : s.logs,
             groceryChecks: {},
+            // Approved changes still hold unless the new answers lead to a new target.
+            adjustments: keep && s.targets?.calorieTarget === targets.calorieTarget ? s.adjustments : [],
           };
         });
       },
@@ -107,9 +124,11 @@ function useAppStore() {
       startNewThirtyDays: () => {
         offered.current.clear();
         update((s) => {
-          if (!s.profile) return s;
+          if (!s.profile || !s.targets) return s;
           const profile = { ...s.profile, startDate: todayKey() };
-          return { ...s, profile, plan: generatePlan(profile), groceryChecks: {} };
+          // Whatever was working at the end of the last 30 days is the new starting point.
+          const targets = targetsOn({ targets: s.targets, adjustments: s.adjustments }, todayKey());
+          return { ...s, profile, targets, plan: generatePlan(profile), groceryChecks: {}, adjustments: [] };
         });
       },
 
@@ -155,7 +174,7 @@ function useAppStore() {
 
       setSteps: (date: string, steps: number | undefined) =>
         update((s) => {
-          const target = s.targets?.stepTarget ?? Infinity;
+          const target = s.targets ? targetsOn({ targets: s.targets, adjustments: s.adjustments }, date).stepTarget : Infinity;
           const prev = s.logs[date];
           // Editing the number must not undo a manual "Mark steps done".
           const markedByHand = !!prev?.stepsDone && (prev.steps ?? 0) < target;

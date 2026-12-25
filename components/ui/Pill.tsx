@@ -3,8 +3,8 @@ import type { MealTag } from "@/lib/types";
 
 export function Pill({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "brand" | "amber" }) {
   const tones = {
-    slate: "bg-slate-100 text-slate-600",
-    brand: "bg-brand-tint text-emerald-700",
+    slate: "bg-inset text-muted",
+    brand: "bg-brand-tint text-action",
     amber: "bg-streak-tint text-streak-dark",
   };
   return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${tones[tone]}`}>{children}</span>;

@@ -154,7 +154,7 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
     >
       {step === 1 && (
         <div className="space-y-5">
-          <div role="radiogroup" aria-label="Units" className="flex rounded-control bg-slate-200/70 p-1">
+          <div role="radiogroup" aria-label="Units" className="flex rounded-full bg-inset p-1">
             {(["imperial", "metric"] as const).map((u) => (
               <button
                 key={u}
@@ -162,7 +162,7 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
                 role="radio"
                 aria-checked={d.units === u}
                 onClick={() => setDraft((prev) => convertUnits(prev, u))}
-                className={`min-h-11 flex-1 rounded-[9px] text-sm font-semibold transition-colors ${d.units === u ? "bg-white shadow-card" : "text-muted"}`}
+                className={`min-h-11 flex-1 rounded-full text-sm font-semibold transition-colors ${d.units === u ? "bg-white shadow-card" : "text-muted"}`}
               >
                 {u === "imperial" ? "lb / ft" : "kg / cm"}
               </button>
@@ -197,7 +197,7 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
             <p className="rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
           )}
           {goalOk && heightOk && goalKg / (heightCm / 100) ** 2 < 18.5 && (
-            <p className="rounded-control bg-slate-100 p-3 text-sm text-slate-600">
+            <p className="rounded-control bg-inset p-3 text-sm text-muted">
               That&apos;s below the usual healthy range for your height. Please check with a doctor before aiming for it.
             </p>
           )}

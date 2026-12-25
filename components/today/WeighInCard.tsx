@@ -40,7 +40,7 @@ export function WeighInCard({ weightKg, units, onSave }: Props) {
         {saved && (
           <p className="text-sm text-muted">
             Logged. Daily jumps are normal — trust the 7-day trend.{" "}
-            <Link href="/progress" className="-my-3 inline-block py-3 font-semibold text-brand-dark">See my trend</Link>
+            <Link href="/progress" className="-my-3 inline-block py-3 font-semibold text-action">See my trend</Link>
           </p>
         )}
       </form>
