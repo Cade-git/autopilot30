@@ -1,0 +1,49 @@
+import { CALORIE_FLOOR } from "./calc";
+import { MEALS } from "./data/meals";
+import { fitsSlot, getMeal, passesDietFilter } from "./plan";
+import { dayPortions } from "./portions";
+import type { DailyPlan, Targets, UserProfile } from "./types";
+
+export function dayProteinG(day: DailyPlan, calorieTarget: number): number {
+  const portions = dayPortions(day, calorieTarget);
+  return day.meals.reduce((sum, m) => sum + getMeal(m.mealId).proteinG * portions[m.slot].portion, 0);
+}
+
+/**
+ * The rotation ignores protein, which leaves some days (mostly vegetarian ones) under the
+ * protein floor. Checked at today's calories and after the cut a check-in may make. Swaps as few meals as it can on those days, preferring the least used.
+ */
+export function raiseProtein(plan: DailyPlan[], { dietPreference, sex }: Pick<UserProfile, "dietPreference" | "sex">, targets: Targets): DailyPlan[] {
+  const allowed = MEALS.filter((m) => passesDietFilter(m, dietPreference));
+  const levels = [0, 100].map((cut) => Math.min(targets.calorieTarget, Math.max(CALORIE_FLOOR[sex], targets.calorieTarget - cut)));
+  const lowest = (day: DailyPlan) => Math.min(...levels.map((kcal) => dayProteinG(day, kcal)));
+  const uses = new Map<string, number>();
+  const count = (id: string, by: number) => uses.set(id, (uses.get(id) ?? 0) + by);
+  plan.forEach((d) => d.meals.forEach((m) => count(m.mealId, 1)));
+
+  return plan.map((day) => {
+    let best = day;
+    let protein = lowest(day);
+    for (let tries = 0; protein < targets.proteinFloorG && tries < day.meals.length; tries++) {
+      const options = best.meals.flatMap((planned, i) =>
+        allowed
+          .filter((m) => fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id))
+          .map((m) => {
+            const meals = best.meals.map((p, j) => (j === i ? { ...p, mealId: m.id, originalMealId: m.id } : p));
+            const next = { ...best, meals };
+            return { next, out: planned.mealId, in: m.id, protein: lowest(next) };
+          }),
+      );
+      const enough = options.filter((o) => o.protein >= targets.proteinFloorG);
+      const pick = enough.length
+        ? enough.sort((a, b) => (uses.get(a.in) ?? 0) - (uses.get(b.in) ?? 0) || b.protein - a.protein)[0]
+        : options.sort((a, b) => b.protein - a.protein)[0];
+      if (!pick || pick.protein <= protein) break;
+      count(pick.out, -1);
+      count(pick.in, 1);
+      best = pick.next;
+      protein = pick.protein;
+    }
+    return best;
+  });
+}

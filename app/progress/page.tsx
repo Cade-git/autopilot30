@@ -96,7 +96,10 @@ function Progress({ state }: { state: ReadyState }) {
           {demo ? (
             <Link href={state.access === "paid" ? "/onboarding" : "/#price"} className={footerLink}>Get my own plan</Link>
           ) : (
-            <Link href="/onboarding?edit=1" className={footerLink}>Edit my stats</Link>
+            <>
+              <Link href="/onboarding?edit=1" className={footerLink}>Edit my stats</Link>
+              <Link href="/restore" className={footerLink}>Use on another device</Link>
+            </>
           )}
           {demo && <button type="button" className={footerLink} onClick={async () => { if (await app.reloadDemo(16)) router.push("/today"); else toast(NO_CONNECTION); }}>Preview a plan check-in</button>}
           {demo && <button type="button" className={footerLink} onClick={() => setConfirming(true)}>Reset demo data</button>}

@@ -1,9 +1,11 @@
 import { Plus } from "lucide-react";
+import Link from "next/link";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { APP_NAME, PRICE_USD } from "@/lib/config";
 import { Ctas } from "./Ctas";
 
 const FAQ = [
+  ["Who is it not for?", "Anyone under 18 or over 80, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them. If you're pregnant or breastfeeding, have a medical condition, or have had an eating disorder, talk to a doctor first."],
   ["Do I need a gym?", "No. The only exercise in the plan is walking."],
   ["Do I have to count calories?", "No. Your targets are set for you and your meals are already planned and sized to fit."],
   ["What if I eat out?", "Use the Stuck Out / Fast Food list. Pick an order and it takes the place of that meal."],
@@ -11,7 +13,7 @@ const FAQ = [
   ["Does it work on iPhone and Android?", "Yes, and on your computer. It runs in your browser and can be added to your home screen."],
 ];
 
-export function Close() {
+export function Close({ legal }: { legal: boolean }) {
   return (
     <>
       <section id="price" className="mx-auto grid max-w-[1200px] scroll-mt-20 gap-16 px-5 py-24 lg:grid-cols-[1.1fr_1fr] lg:gap-24 lg:px-10 lg:py-36">
@@ -44,6 +46,12 @@ export function Close() {
         <div className="mx-auto max-w-[1120px] pt-8">
           <p className="mb-3 text-lg font-bold tracking-[-0.04em]">{APP_NAME}</p>
           <div className="max-w-3xl"><Disclaimer /></div>
+          {legal && (
+            <p className="mt-3 flex gap-5 text-sm">
+              <Link href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-2">Privacy</Link>
+              <Link href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-2">Terms</Link>
+            </p>
+          )}
         </div>
       </footer>
     </>

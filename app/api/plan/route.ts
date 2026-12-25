@@ -1,11 +1,12 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { calcTargets } from "@/lib/calc";
+import { calcTargets, isHealthyPlan } from "@/lib/calc";
 import { generatePlan } from "@/lib/plan";
 import { readPlanInput } from "@/lib/planRequest";
+import { raiseProtein } from "@/lib/protein";
 import { ACCESS_COOKIE, checkAccess, TEST_PURCHASE } from "@/lib/server/access";
 import { fail, fromOurSite, limited, overLimit, readBody } from "@/lib/server/request";
-import { claimPlan, getPurchase } from "@/lib/server/stripe";
+import { claim, getPurchase } from "@/lib/server/stripe";
 
 /** Personal plans are built here, for buyers only. Answers are used once and never stored. */
 export async function POST(req: Request) {
@@ -24,19 +25,22 @@ export async function POST(req: Request) {
   }
   const input = readPlanInput(json);
   if (!input) return fail(400, "bad_request");
+  if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
   if (overLimit(`plan|${id}`, 10)) return fail(429, "slow_down");
-  // Ask Stripe every time, not just daily: refunds stop new plans at once, and one purchase
+  // Ask Stripe every time, not just hourly: refunds stop new plans at once, and one purchase
   // cannot supply a crowd by passing its cookie around.
   if (id !== TEST_PURCHASE) {
     const purchase = await getPurchase(id);
     if (purchase !== "unreachable") {
       if (!purchase?.valid) return fail(402, "not_paid");
-      if (purchase.paymentId && !(await claimPlan(purchase.paymentId, purchase.plansMade))) return fail(403, "plan_limit");
+      // A fault at Stripe is not the customer's problem: only a definite "none left" stops them.
+      if (purchase.paymentId && (await claim(purchase.paymentId, "plans", purchase.plansMade)) === false) return fail(403, "plan_limit");
     }
   }
+  const targets = calcTargets(input);
   return NextResponse.json(
-    { targets: calcTargets(input), plan: generatePlan(input) },
+    { targets, plan: raiseProtein(generatePlan(input), input, targets) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

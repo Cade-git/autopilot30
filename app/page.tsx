@@ -7,6 +7,7 @@ import { SwapDemo } from "@/components/site/SwapDemo";
 import { WholeJob } from "@/components/site/WholeJob";
 import type { FirstMeals } from "@/components/site/SwapDemo";
 import type { StallSample } from "@/components/site/StallDemo";
+import { business } from "@/lib/server/business";
 import { getCheckIn } from "@/lib/checkin";
 import { createStalledDemoState } from "@/lib/demoSeed";
 import { generatePlan, getMeal } from "@/lib/plan";
@@ -44,7 +45,7 @@ export default function LandingPage() {
         <SwapDemo firstMeals={FIRST_MEALS} />
         <DriveThru />
         <StallDemo sample={STALL} />
-        <Close />
+        <Close legal={business() !== null} />
       </main>
     </div>
   );

@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
-  ACCESS_COOKIE, ACCESS_MAX_AGE, checkAccess, CHECKOUT_COOKIE, CHECKOUT_MAX_AGE, cookieOptions, hashNonce, newNonce,
-  readCheckout, redeem,
+  ACCESS_COOKIE, ACCESS_MAX_AGE, canMakePlans, checkAccess, CHECKOUT_COOKIE, CHECKOUT_MAX_AGE, cookieOptions, hashNonce, newNonce,
+  openCheckout, readCheckout, redeem,
 } from "@/lib/server/access";
 import { accessSecret, siteUrl, stripeKey, testCheckout } from "@/lib/server/env";
 import { fail, fromOurSite, limited } from "@/lib/server/request";
@@ -12,8 +12,10 @@ import { createCheckout } from "@/lib/server/stripe";
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
   const jar = await cookies();
-  if ((await checkAccess(jar.get(ACCESS_COOKIE)?.value)).paid) return NextResponse.json({ url: "/success" });
   if (limited(req, "checkout", 10)) return fail(429, "slow_down");
+  // Buying again is only for people whose purchase was refunded or has no plans left.
+  const { paid, purchase: owned } = await checkAccess(jar.get(ACCESS_COOKIE)?.value);
+  if (paid && owned && (await canMakePlans(owned))) return NextResponse.json({ url: "/success" });
 
   const site = siteUrl();
   const live = !!stripeKey() && !!site;
@@ -33,10 +35,13 @@ export async function POST(req: Request) {
     if (started?.id) {
       const earlier = await redeem(started.id, nonce);
       if (earlier === "retry") return fail(502, "checkout_failed");
-      if (earlier !== "unpaid") {
+      if (earlier !== "unpaid" && (await canMakePlans(started.id))) {
         jar.set(ACCESS_COOKIE, earlier.token, cookieOptions(ACCESS_MAX_AGE));
         return NextResponse.json({ url: "/success" });
       }
+      // One payment page per browser, so two tabs cannot both be paid.
+      const open = await openCheckout(started.id, nonce);
+      if (open) return NextResponse.json({ url: open });
     }
     const { url, id } = await createCheckout(site, hashNonce(nonce));
     remember(id);

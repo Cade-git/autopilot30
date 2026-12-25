@@ -1,22 +1,23 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { accessSecret, purchaseMatchesKey, testCheckout } from "./env";
-import { getPurchase } from "./stripe";
+import { accessSecret, previousAccessSecret, purchaseMatchesKey, testCheckout } from "./env";
+import { claim, findByRestoreCode, getPurchase, MAX_PLANS } from "./stripe";
 
 /**
  * Who has paid. Stripe holds the record; the browser holds a signed, HttpOnly cookie naming
- * the purchase. The cookie is re-checked with Stripe daily, so refunds end access.
+ * the purchase. The cookie is re-checked with Stripe hourly, so refunds end access.
  */
 export const ACCESS_COOKIE = "__Host-ap30_access";
 export const CHECKOUT_COOKIE = "__Host-ap30_checkout";
 
 const DAY = 86_400;
-const RECHECK_AFTER = DAY;
+const RECHECK_AFTER = 3_600;
 /** How long to trust a purchase while Stripe cannot be reached. */
 const GRACE = 7 * DAY;
 export const ACCESS_MAX_AGE = 400 * DAY; // the longest browsers allow
 export const CHECKOUT_MAX_AGE = 30 * DAY;
 
 export const TEST_PURCHASE = "test";
+const TEST_RESTORE_CODE = "TEST".repeat(5);
 
 interface Token {
   purchase: string;
@@ -39,8 +40,12 @@ function readToken(value: string | undefined): Token | null {
   const [body, mac, extra] = value.split(".");
   if (!body || !mac || extra !== undefined) return null;
   const given = Buffer.from(mac, "base64url");
-  const expected = sign(body, secret);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  const signedWith = (key: string | null) => {
+    if (!key) return false;
+    const expected = sign(body, key);
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  };
+  if (!signedWith(secret) && !signedWith(previousAccessSecret())) return null;
   try {
     const t = JSON.parse(Buffer.from(body, "base64url").toString()) as Partial<Token>;
     return typeof t.purchase === "string" && typeof t.checkedAt === "number" ? (t as Token) : null;
@@ -99,6 +104,46 @@ export async function redeem(id: string, nonce: string): Promise<{ token: string
   }
   const token = issueToken(id);
   return token ? { token } : "retry";
+}
+
+/** Whether a purchase can still make plans. If not, its owner may buy again. */
+export async function canMakePlans(id: string): Promise<boolean> {
+  if (id === TEST_PURCHASE) return testCheckout();
+  const purchase = await getPurchase(id);
+  return purchase === "unreachable" || (!!purchase?.valid && purchase.plansMade < MAX_PLANS);
+}
+
+/** The payment page this browser already opened, if it is still waiting to be paid. */
+export async function openCheckout(id: string, nonce: string): Promise<string | null> {
+  const purchase = await getPurchase(id);
+  return purchase && purchase !== "unreachable" && sameText(purchase.browser, hashNonce(nonce)) ? purchase.openUrl : null;
+}
+
+/** Opens a purchase on another device. */
+export async function restore(code: string): Promise<{ token: string } | "unknown" | "full" | "retry"> {
+  if (testCheckout()) {
+    const token = code === TEST_RESTORE_CODE && issueToken(TEST_PURCHASE);
+    return token ? { token } : "unknown";
+  }
+  const id = await findByRestoreCode(code);
+  if (id === "unreachable") return "retry";
+  const purchase = id ? await getPurchase(id) : null;
+  if (purchase === "unreachable") return "retry";
+  if (!id || !purchase?.valid || !purchase.paymentId || !sameText(purchase.restoreCode ?? "", code)) return "unknown";
+  const claimed = await claim(purchase.paymentId, "restores", purchase.restores);
+  if (claimed === "busy") return "retry";
+  if (!claimed) return "full";
+  const token = issueToken(id);
+  return token ? { token } : "retry";
+}
+
+/** The buyer's own restore code, or null for anyone else and while Stripe is down. */
+export async function restoreCodeFor(cookie: string | undefined): Promise<string | null> {
+  const { paid, purchase: id } = await checkAccess(cookie);
+  if (!paid || !id) return null;
+  if (id === TEST_PURCHASE) return TEST_RESTORE_CODE;
+  const purchase = await getPurchase(id);
+  return purchase && purchase !== "unreachable" && purchase.valid ? purchase.restoreCode : null;
 }
 
 export const cookieOptions = (maxAge: number) =>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
@@ -63,7 +64,7 @@ export function Ctas({ className = "" }: { className?: string }) {
           {demoLabel(state, "Try the free demo")}
         </button>
       </div>
-      <p className="mt-3 text-sm text-muted">One-time payment. No subscription.</p>
+      <p className="mt-3 text-sm text-muted">One-time payment. No subscription. <Link href="/restore" className="underline underline-offset-2">Already bought it?</Link></p>
     </div>
   );
 }

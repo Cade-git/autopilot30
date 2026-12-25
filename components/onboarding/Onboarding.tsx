@@ -8,7 +8,8 @@ import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
 import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
-import { NO_CONNECTION, PLAN_LIMIT, useToast } from "@/components/ui/Toast";
+import { failureText, useToast } from "@/components/ui/Toast";
+import { minHealthyKg } from "@/lib/calc";
 import { isDemo } from "@/lib/demo";
 import { useApp } from "@/lib/store";
 import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
@@ -120,7 +121,12 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
   const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
   const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);
-  const valid = [!!d.sex && ageOk && heightOk && weightOk, goalOk, !!d.activity, !!d.diet, !!d.meals][step - 1];
+  // The server refuses these too (see app/api/plan).
+  const tooLow = (kg: number | null) => heightOk && kg !== null && kg < minHealthyKg(heightCm);
+  const weightTooLow = weightOk && tooLow(weightKg);
+  const goalTooLow = goalOk && tooLow(goalKg);
+  const lowest = heightOk ? `${Math.ceil(toDisplayWeight(minHealthyKg(heightCm), d.units))} ${weightUnit(d.units)}` : "";
+  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, !!d.diet, !!d.meals][step - 1];
 
   const goTo = (n: number) => {
     setStep(n);
@@ -140,7 +146,7 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
     );
     setBusy(false);
     if (failure === "unpaid") return router.push("/#price");
-    if (failure) return toast(failure === "limit" ? PLAN_LIMIT : NO_CONNECTION);
+    if (failure) return toast(failureText(failure));
     goTo(TITLES.length + 1);
   }
 
@@ -183,19 +189,14 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
             )}
             {heightTyped && !heightOk && <p className="mt-1.5 text-sm text-streak-dark">Check your height.</p>}
           </div>
-          <NumberField label="Current weight" unit={weightUnit(d.units)} value={d.weight} onChange={(v) => set({ weight: v })} error={weightError(d.weight, weightOk)} />
+          <NumberField label="Current weight" unit={weightUnit(d.units)} value={d.weight} onChange={(v) => set({ weight: v })} error={weightTooLow ? "You're already below the healthy range for your height, so a weight-loss plan isn't right for you. Please talk to a doctor." : weightError(d.weight, weightOk)} />
         </div>
       )}
       {step === 2 && (
         <div className="space-y-4">
-          <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={weightError(d.goal, goalOk)} />
+          <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={goalTooLow ? `That's below the healthy range for your height. Choose ${lowest} or more.` : weightError(d.goal, goalOk)} />
           {goalOk && weightOk && goalKg >= weightKg && (
             <p className="rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
-          )}
-          {goalOk && heightOk && goalKg / (heightCm / 100) ** 2 < 18.5 && (
-            <p className="rounded-control bg-inset p-3 text-sm text-muted">
-              That&apos;s below the usual healthy range for your height. Please check with a doctor before aiming for it.
-            </p>
           )}
         </div>
       )}
