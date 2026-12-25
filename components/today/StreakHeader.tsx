@@ -24,12 +24,12 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
 
   return (
     <section>
-      <div className="flex items-center justify-between">
-        <div className="-ml-3 flex items-center">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="-ml-3 flex min-w-0 items-center">
           <button type="button" aria-label="Previous day" className={arrow} disabled={day.dayNumber === 1} onClick={() => onChangeDay(day.dayNumber - 1)}>
             <ChevronLeft size={22} aria-hidden />
           </button>
-          <h1 className="screen-title whitespace-nowrap tabular-nums">Day {day.dayNumber} of 30</h1>
+          <h1 className="screen-title whitespace-nowrap text-[22px] tabular-nums sm:text-2xl">Day {day.dayNumber} of 30</h1>
           <button type="button" aria-label="Next day" className={arrow} disabled={isCurrent} onClick={() => onChangeDay(day.dayNumber + 1)}>
             <ChevronRight size={22} aria-hidden />
           </button>
