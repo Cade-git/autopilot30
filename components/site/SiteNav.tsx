@@ -1,46 +1,115 @@
 "use client";
 
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { APP_NAME, PRICE_USD } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { useCheckout, useStartDemo } from "./Ctas";
+import { pillSpring, pressSpring, tap } from "./springs";
+
+const LINKS = [
+  { id: "how", href: "#how", label: "How it works" },
+  { id: "try", href: "#try", label: "Try it" },
+  { id: "price", href: "#price", label: "Price" },
+] as const;
+
+const DEMO_IDS = ["try", "swap", "drive", "stall"];
 
 export function SiteNav() {
   const { state } = useApp();
   const startDemo = useStartDemo();
   const { checkout, busy } = useCheckout();
+  const reduce = useReducedMotion();
   const [showBuy, setShowBuy] = useState(false);
+  const [active, setActive] = useState<(typeof LINKS)[number]["id"] | "top">("top");
 
   useEffect(() => {
     const onScroll = () => {
-      const price = document.getElementById("price")!.getBoundingClientRect().top;
-      setShowBuy(window.scrollY > window.innerHeight * 1.5 && price > window.innerHeight * 0.7);
+      const price = document.getElementById("price")?.getBoundingClientRect().top ?? Infinity;
+      const demoInThumbZone = DEMO_IDS.some((id) => {
+        const rect = document.getElementById(id)?.getBoundingClientRect();
+        return !!rect && rect.bottom > window.innerHeight - 150 && rect.top < window.innerHeight;
+      });
+      const nextShow = window.scrollY > window.innerHeight * 0.9 && price > window.innerHeight * 0.7 && !demoInThumbZone;
+      setShowBuy(nextShow);
+      document.documentElement.style.setProperty("--buy-clearance", nextShow ? "88px" : "0px");
+      const marks = LINKS.map((link) => {
+        const el = document.getElementById(link.id);
+        return { id: link.id, top: el ? Math.abs(el.getBoundingClientRect().top - 120) : Infinity };
+      });
+      const nearest = marks.sort((a, b) => a.top - b.top)[0];
+      setActive(window.scrollY < 80 ? "top" : nearest.id);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      document.documentElement.style.setProperty("--buy-clearance", "0px");
+    };
   }, []);
 
-  const demoLabel = state?.profile ? "Open my plan" : "Free demo";
+  const demoLabel = state?.profile ? "Open my plan" : "Try Interactive Demo";
   return (
     <>
-      <header className="fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-40 mx-auto flex max-w-[1200px] items-center justify-between rounded-full border border-line bg-white/95 py-1.5 pl-5 pr-1.5 shadow-nav backdrop-blur-xl backdrop-saturate-150">
-        <a href="#top" className="flex min-h-11 items-center text-lg font-bold tracking-[-0.045em]">{APP_NAME}</a>
+      <header className="glass-nav fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-40 mx-auto flex max-w-[1200px] items-center justify-between py-1.5 pl-4 pr-1.5 sm:pl-5">
+        <a href="#top" className="flex min-h-11 shrink-0 items-center font-serif text-[16px] font-medium tracking-[-0.05em] sm:text-lg">
+          {APP_NAME}
+        </a>
         <nav aria-label="Site" className="flex items-center gap-1 text-[15px] font-semibold">
-          <a href="#how" className="hidden min-h-11 items-center px-4 hover:text-action md:flex">How it works</a>
-          <a href="#price" className="hidden min-h-11 items-center px-4 hover:text-action md:flex">Price</a>
-          <button type="button" onClick={startDemo} disabled={!state} className="min-h-11 rounded-full bg-action px-5 font-bold text-white hover:bg-action-dark">{demoLabel}</button>
+          <LayoutGroup id="site-nav">
+            <div className="hidden items-center md:flex">
+              {LINKS.map((link) => (
+                <a
+                  key={link.id}
+                  href={link.href}
+                  className={`relative hidden min-h-11 items-center px-3 ${link.id === "price" ? "md:flex" : "lg:flex"} ${
+                    active === link.id ? "text-link" : "text-ink"
+                  }`}
+                >
+                  {active === link.id && (
+                    <motion.span
+                      layoutId="site-nav-sled"
+                      className="nav-sled-pill absolute inset-0"
+                      transition={reduce ? { duration: 0.15 } : pillSpring}
+                    />
+                  )}
+                  <span className="relative z-10">{link.label}</span>
+                </a>
+              ))}
+            </div>
+          </LayoutGroup>
+          <motion.button
+            type="button"
+            onClick={startDemo}
+            disabled={!state}
+            whileTap={reduce ? undefined : tap}
+            transition={pressSpring}
+            className="btn-action min-h-11 whitespace-nowrap rounded-full px-3 text-[13px] font-bold sm:px-5 sm:text-[15px]"
+          >
+            {demoLabel}
+          </motion.button>
         </nav>
       </header>
-      {/* Phones: keep the purchase one thumb-tap away while no other buy button is on screen. */}
-      <div
+      <motion.div
         inert={!showBuy}
-        className={`fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-40 transition-[transform,opacity] duration-300 lg:hidden ${showBuy ? "" : "translate-y-24 opacity-0"}`}
+        initial={false}
+        animate={showBuy ? { y: 0, opacity: 1 } : { y: 96, opacity: 0 }}
+        transition={reduce ? { duration: 0.15 } : { type: "spring", stiffness: 380, damping: 36, mass: 0.9 }}
+        className="fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-40 lg:hidden"
       >
-        <button type="button" onClick={checkout} disabled={busy} className="mx-auto flex min-h-14 w-full max-w-md items-center justify-center rounded-full bg-ink text-[17px] font-bold text-white shadow-phone ring-1 ring-white/25">
-          {busy ? "Opening…" : `Get Instant Access for $${PRICE_USD}`}
-        </button>
-      </div>
+        <div className="glass-nav p-[5px]">
+          <button
+            type="button"
+            onClick={checkout}
+            disabled={busy}
+            className="btn-action flex min-h-14 w-full items-center justify-center rounded-full text-[17px] font-bold"
+          >
+            {busy ? "Opening…" : `Get Instant Access for $${PRICE_USD}`}
+          </button>
+        </div>
+      </motion.div>
     </>
   );
 }

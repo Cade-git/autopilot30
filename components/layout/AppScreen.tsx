@@ -31,7 +31,7 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />
-      <main className="mx-auto max-w-xl animate-fade space-y-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] lg:max-w-6xl lg:px-10 lg:pb-16">
+      <main className="mx-auto max-w-xl animate-fade space-y-4 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-4 lg:max-w-6xl lg:px-10 lg:pb-16">
         {children(state)}
       </main>
       <BottomNav alertOnToday={getCheckIn(state, today) !== null} />

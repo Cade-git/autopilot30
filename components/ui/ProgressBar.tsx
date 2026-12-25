@@ -18,7 +18,7 @@ export function ProgressBar({ value, max, label, tone = "brand", className = "h-
       className={`overflow-hidden rounded-full bg-line ${className}`}
     >
       <div
-        className={`h-full rounded-full transition-[width] duration-200 ${tone === "brand" ? "bg-brand" : "bg-streak"}`}
+        className={`h-full rounded-full transition-[width] duration-300 ${tone === "brand" ? "bg-accent" : "bg-streak"}`}
         style={{ width: `${pct}%` }}
       />
     </div>

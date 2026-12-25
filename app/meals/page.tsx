@@ -10,6 +10,7 @@ import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { FAST_FOOD } from "@/lib/data/fastFood";
 import { MEALS } from "@/lib/data/meals";
@@ -17,31 +18,21 @@ import { currentDayNumber, fastFoodAllowed, fitsSlot, getMeal, passesDietFilter,
 import { useApp } from "@/lib/store";
 import type { FastFoodOrder } from "@/lib/types";
 
-const TABS = [["library", "Meal Library"], ["fast-food", "Stuck Out / Fast Food"]] as const;
+const TABS = [
+  { id: "library", label: "Meal Library" },
+  { id: "fast-food", label: "Stuck Out / Fast Food" },
+] as const;
 
 export default function MealsPage() {
   return <AppScreen>{(state) => <Meals state={state} />}</AppScreen>;
 }
 
 function Meals({ state }: { state: ReadyState }) {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("library");
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("library");
   return (
     <>
       <h1 className="screen-title">Meals</h1>
-      <div role="tablist" className="flex max-w-md rounded-full bg-inset p-1">
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`min-h-11 flex-1 rounded-full px-1 text-sm font-semibold transition-colors ${tab === id ? "bg-white shadow-card" : "text-muted"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SlidingPills items={[...TABS]} value={tab} onChange={setTab} layoutId="meals-tabs" ariaLabel="Meals views" className="max-w-md" />
       {tab === "library" ? <Library state={state} /> : <FastFood state={state} />}
     </>
   );
@@ -61,7 +52,6 @@ function Library({ state }: { state: ReadyState }) {
       (!filter.slot || fitsSlot(m, filter.slot)) &&
       filter.tags.every((t) => m.tags.includes(t)),
   );
-  // Standard and no-pork hide nothing today, so the toggle would do nothing.
   const hidesSome = MEALS.some((m) => !passesDietFilter(m, diet));
 
   function handleUse(mealId: string) {
@@ -75,7 +65,7 @@ function Library({ state }: { state: ReadyState }) {
       {hidesSome && (
         <label className="flex min-h-11 max-w-md cursor-pointer items-center justify-between text-sm font-medium">
           Show all meals
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-6 accent-brand" />
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-6 accent-accent" />
         </label>
       )}
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
@@ -97,7 +87,7 @@ function FastFood({ state }: { state: ReadyState }) {
   return (
     <>
       <div className="pt-1">
-        <h2 className="text-lg font-bold">Stuck out? Order one of these.</h2>
+        <h2 className="font-serif text-lg font-medium">Stuck out? Order one of these.</h2>
         <p className="text-sm text-muted">Under 600 calories, high protein, zero guilt.</p>
       </div>
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">

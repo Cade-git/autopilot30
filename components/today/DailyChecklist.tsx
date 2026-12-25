@@ -1,4 +1,8 @@
+"use client";
+
 import { Check } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { checkPop, checkSpring } from "@/components/ui/springs";
 import type { DayChecklist } from "@/lib/progress";
 import type { DailyLog, Targets, UnitSystem } from "@/lib/types";
 import { formatWeight } from "@/lib/units";
@@ -23,8 +27,9 @@ const AROUND = 2 * Math.PI * R;
 
 /** Three rings that fill through the day. Tapping one jumps to its card. */
 export function DailyChecklist({ rows }: { rows: ReturnType<typeof checklistRows> }) {
+  const reduce = useReducedMotion();
   return (
-    <ul className="grid grid-cols-3 rounded-card border border-line bg-white py-1 shadow-card">
+    <ul className="surface-card grid grid-cols-3 rounded-card py-1">
       {rows.map((r) => {
         const share = r.done ? 1 : Math.min(r.share, 0.97);
         return (
@@ -32,16 +37,18 @@ export function DailyChecklist({ rows }: { rows: ReturnType<typeof checklistRows
             <button
               type="button"
               onClick={() => document.getElementById(r.id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              className="flex w-full flex-col items-center gap-1 px-1 py-3 text-center"
+              className="flex min-h-11 w-full flex-col items-center gap-1 px-1 py-3 text-center"
             >
               <span className={`relative grid size-12 place-items-center rounded-full transition-colors ${r.done ? "bg-action text-white" : ""}`}>
                 {r.done ? (
-                  <Check size={22} strokeWidth={3} className="animate-pop" aria-hidden />
+                  <motion.span initial={reduce ? false : { scale: 1 }} animate={reduce ? { scale: 1 } : checkPop} transition={checkSpring}>
+                    <Check size={22} strokeWidth={3} aria-hidden />
+                  </motion.span>
                 ) : (
                   <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90" aria-hidden>
-                    <circle cx="24" cy="24" r={R} fill="none" stroke="#EDEDF1" strokeWidth="6" />
+                    <circle cx="24" cy="24" r={R} fill="none" stroke="rgb(var(--inset))" strokeWidth="6" />
                     {share > 0 && (
-                      <circle cx="24" cy="24" r={R} fill="none" stroke="#10B981" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${share * AROUND} ${AROUND}`} className="transition-[stroke-dasharray] duration-300" />
+                      <circle cx="24" cy="24" r={R} fill="none" stroke="rgb(var(--accent))" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${share * AROUND} ${AROUND}`} className="transition-[stroke-dasharray] duration-300" />
                     )}
                   </svg>
                 )}

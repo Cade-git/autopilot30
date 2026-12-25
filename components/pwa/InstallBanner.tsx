@@ -8,7 +8,7 @@ export function InstallBanner({ onDismiss }: { onDismiss: () => void }) {
   const { installed, openGuide } = useInstall();
   if (installed) return null;
   return (
-    <div className="flex items-center rounded-card border border-line bg-white pl-4 shadow-card">
+    <div className="surface-card flex items-center rounded-card pl-4">
       <button type="button" onClick={openGuide} className="flex min-h-14 flex-1 items-center gap-3 text-left text-sm font-medium">
         <Smartphone size={20} className="shrink-0 text-brand" aria-hidden />
         Add {APP_NAME} to your home screen

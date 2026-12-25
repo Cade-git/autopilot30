@@ -1,39 +1,61 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useRef } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { useMemo, useState } from "react";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { FAST_FOOD } from "@/lib/data/fastFood";
+import { Reveal } from "./Reveal";
+import { pillSpring } from "./springs";
 
 export function DriveThru() {
-  const list = useRef<HTMLUListElement>(null);
-  const slide = (direction: number) => list.current?.scrollBy({ left: direction * 386, behavior: "smooth" });
-  const arrow = "grid size-12 place-items-center rounded-full border border-line bg-white hover:bg-inset";
+  const reduce = useReducedMotion();
+  const chains = useMemo(() => Array.from(new Set(FAST_FOOD.map((f) => f.chain))), []);
+  const [chain, setChain] = useState(chains[0]);
+  const order = FAST_FOOD.find((f) => f.chain === chain) ?? FAST_FOOD[0];
 
   return (
-    <section className="overflow-hidden py-24 lg:py-32">
+    <section id="drive" className="overflow-hidden py-20 lg:py-28">
       <div className="mx-auto max-w-[1200px] px-5 lg:px-10">
-        <h2 className="max-w-[16ch] text-balance text-[clamp(2.2rem,4.8vw,4rem)] font-bold leading-none tracking-[-0.04em]">Stuck at the drive‑thru? Read this out loud.</h2>
-        <p className="mt-4 max-w-[36rem] text-lg leading-snug text-muted lg:text-xl">Ten word-for-word orders, all under 600 calories. Eating out doesn&apos;t break your plan. It&apos;s in the plan.</p>
-        <div className="mt-6 hidden gap-2 lg:flex">
-          <button type="button" aria-label="Previous orders" onClick={() => slide(-1)} className={arrow}><ChevronLeft aria-hidden /></button>
-          <button type="button" aria-label="More orders" onClick={() => slide(1)} className={arrow}><ChevronRight aria-hidden /></button>
+        <Reveal>
+          <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.15rem,4.8vw,3.8rem)] font-medium leading-none tracking-[-0.04em]">
+            Stuck at the drive‑thru? Read this out loud.
+          </h2>
+          <p className="mt-4 max-w-[36rem] text-lg leading-snug text-muted lg:text-xl">
+            Ten word-for-word orders, all under 600 calories. Eating out doesn't break your plan. It's in the plan.
+          </p>
+        </Reveal>
+
+        <div className="mt-8">
+          <SlidingPills
+            items={chains.map((name) => ({ id: name, label: name }))}
+            value={chain}
+            onChange={setChain}
+            layoutId="drive-chain"
+            ariaLabel="Filter by chain"
+            role="group"
+            scroll
+          />
         </div>
+
+        <motion.article
+          key={order.id}
+          initial={reduce ? false : { opacity: 0.4, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={reduce ? { duration: 0.15 } : pillSpring}
+          className="surface-card mt-6 rounded-card p-6 lg:p-8"
+        >
+          <p className="text-sm font-semibold text-action">Say this at the speaker</p>
+          <h3 className="mt-2 font-serif text-[28px] font-medium leading-tight tracking-[-0.04em]">{order.chain}</h3>
+          <p className="mt-3 text-lg leading-snug">{order.order}</p>
+          <p className="mt-4 tabular-nums text-muted">
+            about {order.calories} kcal · {order.proteinG} g protein
+          </p>
+          {order.tip && <p className="mt-3 rounded-control bg-pale px-3 py-2 text-sm font-medium text-action">Tip: {order.tip}</p>}
+        </motion.article>
+        <p className="mt-6 text-sm text-muted">
+          Nutrition is approximate and may vary by location and customization. The chains aren't affiliated with this app.
+        </p>
       </div>
-      <ul
-        ref={list}
-        tabIndex={0}
-        aria-label="Fast-food orders"
-        className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-5 px-5 pb-6 [scrollbar-width:none] lg:scroll-px-[max(40px,calc(50%-560px))] lg:px-[max(40px,calc(50%-560px))]"
-      >
-        {FAST_FOOD.map((f) => (
-          <li key={f.id} className="flex min-h-[270px] w-[min(82vw,370px)] shrink-0 snap-start flex-col rounded-card bg-white p-6 shadow-card">
-            <p className="font-semibold text-action">{f.chain}</p>
-            <p className="mt-3 text-pretty text-[23px] font-bold leading-[1.18] tracking-[-0.035em]">{f.order}</p>
-            <p className="mt-auto pt-5 text-muted">about {f.calories} kcal, {f.proteinG} g protein</p>
-          </li>
-        ))}
-      </ul>
-      <p className="mx-auto max-w-[1200px] px-5 text-sm text-muted lg:px-10">Nutrition is approximate and may vary by location and customization. The chains aren&apos;t affiliated with this app.</p>
     </section>
   );
 }

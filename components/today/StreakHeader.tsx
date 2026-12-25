@@ -1,5 +1,8 @@
+"use client";
+
 import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { formatWeekday } from "@/lib/dates";
 import type { DailyPlan } from "@/lib/types";
 
@@ -14,6 +17,11 @@ interface Props {
 export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }: Props) {
   const arrow = "grid size-11 shrink-0 place-items-center text-muted disabled:opacity-25";
   const isCurrent = day.dayNumber === currentDay;
+  const days = Array.from({ length: currentDay }, (_, i) => {
+    const n = i + 1;
+    return { id: String(n), label: String(n) };
+  });
+
   return (
     <section>
       <div className="flex items-center justify-between">
@@ -33,6 +41,17 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
       <p className="mb-2 text-sm text-muted">
         {finished && isCurrent ? "Plan complete" : `${isCurrent ? "Today" : "Looking back"} · ${formatWeekday(day.date)}`}
       </p>
+      <SlidingPills
+        items={days}
+        value={String(day.dayNumber)}
+        onChange={(id) => onChangeDay(Number(id))}
+        layoutId="today-day-switch"
+        ariaLabel="Plan day"
+        role="group"
+        scroll
+        className="mb-3"
+        itemClassName="min-w-11 px-0"
+      />
       <ProgressBar value={finished ? 30 : currentDay} max={30} label="Plan progress" />
     </section>
   );

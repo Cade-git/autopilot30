@@ -1,151 +1,40 @@
-/* Sales site only. --p is scroll progress from useScrollProgress. */
-.hero {
-  --p: 0;
-  --mx: 0;
-  --my: 0;
-  /* Questions fly in over the first half, then the room lights up. */
-  --calm: clamp(0, (var(--p) - 0.3) / 0.22, 1);
-  height: 240svh;
+.landing {
+  overflow-x: clip;
+  background: rgb(var(--page));
+  padding-bottom: var(--buy-clearance);
 }
-.hero-stage {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-  min-height: 600px;
+
+.landing-glow {
+  background: rgb(var(--page));
+}
+
+.phone-scroll {
+  scrollbar-width: none;
+}
+.phone-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.grocery-flash {
+  box-shadow: inset 0 0 0 1.5px rgb(var(--accent) / 0.35);
+}
+
+.hero-phone-peek {
+  max-height: 318px;
   overflow: hidden;
-  background: #0b2a20;
-  perspective: 1400px;
+  mask-image: linear-gradient(to bottom, #000 78%, transparent);
 }
-.hero-light {
-  position: absolute;
-  inset: 0;
-  background: #f5f5f7;
-  opacity: var(--calm);
-}
-.hero-glow {
-  position: absolute;
-  left: var(--phone-x);
-  top: 50%;
-  width: 900px;
-  height: 900px;
-  margin: -450px 0 0 -450px;
-  background: radial-gradient(closest-side, rgba(16, 185, 129, 0.34), transparent);
-  opacity: calc(1 - var(--calm) * 0.45);
-}
-.hero-open,
-.hero-close {
-  position: absolute;
-  z-index: 5;
-}
-.hero-open {
-  --out: clamp(0, (var(--p) - 0.14) / 0.2, 1);
-  opacity: calc(1 - var(--out));
-  transform: translateY(calc(var(--out) * -60px));
-}
-.hero-close {
-  --in: clamp(0, (var(--p) - 0.33) / 0.16, 1);
-  opacity: var(--in);
-  transform: translateY(calc((1 - var(--in)) * 50px));
-  pointer-events: none;
-}
-/* Invisible copy must not catch clicks meant for what replaced it. */
-.hero[data-half="late"] .hero-open { visibility: hidden; }
-.hero[data-half="late"] .hero-close { pointer-events: auto; }
 
-.hero-phone {
-  position: absolute;
-  z-index: 2;
-  left: var(--phone-x);
-  top: var(--phone-y);
-  transform-style: preserve-3d;
-  transform: translate(-50%, -50%) translateY(calc(var(--calm) * var(--phone-rise)))
-    rotateY(calc((1 - var(--calm)) * var(--tilt) + var(--mx) * 5deg))
-    rotateX(calc((1 - var(--calm)) * 9deg - var(--my) * 4deg))
-    scale(calc(var(--phone-scale) + var(--calm) * var(--phone-grow)));
-}
-.hero-tick { opacity: clamp(0, (var(--p) - var(--at)) * 25, 1); transform: scale(clamp(0.5, (var(--p) - var(--at)) * 12, 1)); }
-
-.worry {
-  /* --x/--y: offset from the phone in px. --z: nearness. --d: when it gets pulled in. */
-  --q: clamp(0, (var(--p) - var(--d)) / 0.26, 1);
-  --pull: calc(var(--q) * var(--q));
-  position: absolute;
-  z-index: 3;
-  left: var(--phone-x);
-  top: var(--phone-y);
-  white-space: nowrap;
-  opacity: calc(1 - var(--pull) * var(--pull));
-  filter: blur(var(--blur, 0px));
-  transform: translate(-50%, -50%)
-    translate3d(
-      calc(var(--x) * var(--spread) * (1 - var(--pull)) * 1px + var(--mx) * var(--z) * 26px),
-      calc(var(--y) * var(--rise) * (1 - var(--pull)) * 1px + var(--my) * var(--z) * 18px),
-      0
-    )
-    scale(calc(var(--s) * var(--worry) * (1 - var(--pull) * 0.85)));
-}
-.worry.behind { z-index: 1; }
-.worry > span {
-  display: block;
-  animation: drift 7s ease-in-out infinite alternate;
-  animation-delay: calc(var(--d) * -40s);
-}
-@keyframes drift { from { transform: translateY(-7px) rotate(-1deg); } to { transform: translateY(7px) rotate(1deg); } }
-
-/* Phone first */
-.hero {
-  --phone-x: 50%;
-  /* Starts just under the buttons, then rises to the middle. */
-  --phone-y: 840px;
-  --phone-rise: calc(69svh - 840px);
-  --phone-scale: 0.92;
-  --phone-grow: 0;
-  --tilt: 0deg;
-  --spread: 0.36;
-  --rise: 0.58;
-  --worry: 0.8;
-}
-@media (min-width: 640px) { .hero { --spread: 0.8; --worry: 1; } }
 @media (min-width: 1024px) {
-  .hero {
-    --phone-x: 72%;
-    --phone-y: 51%;
-    --phone-rise: 0px;
-    --phone-scale: 0.98;
-    --phone-grow: 0.06;
-    --tilt: -20deg;
-    --spread: 1;
-    --rise: 1;
-    --worry: 1;
+  .hero-phone-peek {
+    max-height: none;
+    overflow: visible;
+    mask-image: none;
   }
 }
 
-/* The day drawn to scale */
-.day-strip { --p: 0; }
-.day-fill { transform-origin: left; transform: scaleX(clamp(0, var(--p) * 1.5 - 0.35, 1)); }
-.day-callout { opacity: clamp(0, var(--p) * 5 - 3, 1); }
-
-/* Weight chart that draws as it arrives */
-.stall { --p: 0; }
-.stall-line { stroke-dasharray: 1; stroke-dashoffset: calc(1 - clamp(0, var(--p) * 1.35, 1)); }
-
-.plate-turn { animation: plate 520ms cubic-bezier(0.2, 0.9, 0.25, 1); }
-@keyframes plate { from { transform: rotate(-70deg) scale(0.8); opacity: 0; } }
-
-/* Short laptop screens: keep the whole phone in view. */
-@media (min-width: 1024px) and (max-height: 760px) { .hero { --phone-scale: 0.8; } }
-
-/* Phones held sideways have no room for the pinned scene, only its opening. */
-@media (max-width: 1023px) and (max-height: 540px) {
-  .hero { height: auto; }
-  .hero-stage { position: relative; height: 420px; min-height: 0; }
-  .hero-phone, .worry, .hero-close, .hero-light { display: none; }
-  .hero .hero-open { opacity: 1; transform: none; visibility: visible !important; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .hero { height: 100svh; min-height: 600px; }
-  .hero .hero-open { visibility: visible !important; }
-  .hero-close { display: none; }
-  .worry > span { animation: none; }
+  .landing * {
+    scroll-behavior: auto;
+  }
 }

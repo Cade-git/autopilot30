@@ -7,6 +7,7 @@ import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
 import { QuizStep } from "@/components/onboarding/QuizStep";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useApp } from "@/lib/store";
 import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
 import {
@@ -39,7 +40,6 @@ const TITLES = [
   "How many meals a day?",
 ];
 
-/** Text fields stay as typed text until they are read. */
 interface Draft {
   units: UnitSystem;
   sex: Sex | null;
@@ -59,7 +59,6 @@ const EMPTY: Draft = {
   activity: null, diet: null, meals: null,
 };
 
-/** kg keeps two decimals so switching units back and forth returns the same lb value. */
 const weightText = (kg: number, units: UnitSystem) =>
   String(Number(toDisplayWeight(kg, units).toFixed(units === "metric" ? 2 : 1)));
 
@@ -137,7 +136,6 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
 
   if (step > TITLES.length) return <Reveal />;
 
-  // Errors wait until enough has been typed that they are not just noise.
   const ageError = d.age.length >= 2 && !ageOk ? "Enter an age from 18 to 80." : null;
   const weightError = (text: string, ok: boolean) =>
     text.length >= (d.units === "imperial" ? 3 : 2) && !ok ? "That doesn't look right. Check the number and units." : null;
@@ -154,20 +152,17 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
     >
       {step === 1 && (
         <div className="space-y-5">
-          <div role="radiogroup" aria-label="Units" className="flex rounded-full bg-inset p-1">
-            {(["imperial", "metric"] as const).map((u) => (
-              <button
-                key={u}
-                type="button"
-                role="radio"
-                aria-checked={d.units === u}
-                onClick={() => setDraft((prev) => convertUnits(prev, u))}
-                className={`min-h-11 flex-1 rounded-full text-sm font-semibold transition-colors ${d.units === u ? "bg-white shadow-card" : "text-muted"}`}
-              >
-                {u === "imperial" ? "lb / ft" : "kg / cm"}
-              </button>
-            ))}
-          </div>
+          <SlidingPills
+            items={[
+              { id: "imperial", label: "lb / ft" },
+              { id: "metric", label: "kg / cm" },
+            ]}
+            value={d.units}
+            onChange={(units) => setDraft((prev) => convertUnits(prev, units))}
+            layoutId="units-switch"
+            ariaLabel="Units"
+            role="radiogroup"
+          />
           <div>
             <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-3">
               <OptionCard label="Female" selected={d.sex === "female"} onSelect={() => set({ sex: "female" })} />
@@ -194,7 +189,7 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
         <div className="space-y-4">
           <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={weightError(d.goal, goalOk)} />
           {goalOk && weightOk && goalKg >= weightKg && (
-            <p className="rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
+            <p className="rounded-control bg-pale p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
           )}
           {goalOk && heightOk && goalKg / (heightCm / 100) ** 2 < 18.5 && (
             <p className="rounded-control bg-inset p-3 text-sm text-muted">

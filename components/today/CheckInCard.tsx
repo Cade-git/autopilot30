@@ -1,4 +1,8 @@
+"use client";
+
+import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/Button";
+import { spring } from "@/components/ui/springs";
 import type { CheckIn } from "@/lib/checkin";
 import { isProposal } from "@/lib/checkin";
 
@@ -37,9 +41,16 @@ function copy(c: CheckIn): { title: string; body: string } {
 
 export function CheckInCard({ checkIn, onAnswer }: { checkIn: CheckIn; onAnswer: (approved: boolean) => void }) {
   const { title, body } = copy(checkIn);
+  const reduce = useReducedMotion();
   return (
-    <section aria-label="Plan check-in" className="rounded-card bg-pine p-5 text-white shadow-card">
-      <h2 className="text-xl font-bold leading-tight tracking-[-0.03em]">{title}</h2>
+    <motion.section
+      aria-label="Plan check-in"
+      initial={reduce ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={spring}
+      className="rounded-card bg-ink p-5 text-white shadow-card"
+    >
+      <h2 className="font-serif text-xl font-medium leading-tight tracking-[-0.03em]">{title}</h2>
       <p className="mt-2 text-[15px] leading-relaxed text-white/80">{body}</p>
       <div className="mt-4 flex gap-2">
         {isProposal(checkIn) ? (
@@ -51,6 +62,6 @@ export function CheckInCard({ checkIn, onAnswer }: { checkIn: CheckIn; onAnswer:
           <Button variant="neutral" size="md" className="flex-1" onClick={() => onAnswer(false)}>Got it</Button>
         )}
       </div>
-    </section>
+    </motion.section>
   );
 }

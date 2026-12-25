@@ -9,7 +9,7 @@ import "@/components/site/site.css";
 
 export default function LandingPage() {
   return (
-    <div id="top">
+    <div id="top" className="landing">
       <SiteNav />
       <main>
         <Hero />
