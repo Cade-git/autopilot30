@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useSlidingPill } from "./useSlidingPill";
 
 export interface PillItem<T extends string> {
@@ -34,6 +34,15 @@ export function SlidingPills<T extends string>({
 }: Props<T>) {
   const track = useSlidingPill<HTMLDivElement>("[data-active='true']", `${layoutId}:${value}`);
   const itemRole = role === "tablist" ? "tab" : role === "radiogroup" ? "radio" : undefined;
+
+  useEffect(() => {
+    if (!scroll) return;
+    const box = track.current;
+    const active = box?.querySelector<HTMLElement>("[data-active='true']");
+    if (!box || !active) return;
+    const left = active.offsetLeft - (box.clientWidth - active.offsetWidth) / 2;
+    box.scrollTo({ left: Math.max(0, left) });
+  }, [scroll, track, value]);
 
   return (
     <div
