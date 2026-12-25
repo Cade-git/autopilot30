@@ -1,3 +1,4 @@
+import { DEMO_PROFILE_ID } from "./demo";
 import { calcTargets } from "./calc";
 import { addDays } from "./dates";
 import { generatePlan } from "./plan";
@@ -5,7 +6,6 @@ import { emptyState } from "./state";
 import type { AppState, DailyLog, UserProfile } from "./types";
 import { inToCm, lbToKg } from "./units";
 
-export const DEMO_PROFILE_ID = "demo";
 
 const WEIGH_INS_LB = [180.0, 179.2, 179.8, 178.9, 179.4, 178.6];
 const STEPS = [7200, 8450, 6100, 9030, 8100, 8800];

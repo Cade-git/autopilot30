@@ -24,7 +24,7 @@ export function FilterPills({ value, onChange }: { value: MealFilter; onChange: 
   const slotValue = value.slot ?? "all";
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-2">
       <SlidingPills
         items={SLOTS.map(([id, label]) => ({ id, label }))}
         value={slotValue}

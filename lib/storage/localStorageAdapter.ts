@@ -1,23 +1,9 @@
-import { STORAGE_KEY, STORAGE_VERSION } from "../config";
+import { STORAGE_KEY } from "../config";
 import { emptyState } from "../state";
-import type { AppState } from "../types";
 import type { StorageAdapter } from "./StorageAdapter";
+import { isAppState } from "./validate";
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-function isAppState(v: unknown): v is AppState {
-  return (
-    isRecord(v) &&
-    v.version === STORAGE_VERSION &&
-    Array.isArray(v.plan) &&
-    isRecord(v.logs) &&
-    isRecord(v.groceryChecks) &&
-    isRecord(v.settings) &&
-    // A profile is only usable together with its targets and plan.
-    (v.profile === null || (isRecord(v.profile) && isRecord(v.targets) && v.plan.length > 0))
-  );
-}
+const SET_ASIDE_KEY = `${STORAGE_KEY}:set-aside`;
 
 export const localStorageAdapter: StorageAdapter = {
   load() {
@@ -48,6 +34,23 @@ export const localStorageAdapter: StorageAdapter = {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
       // Storage is blocked, so there is nothing to clear.
+    }
+  },
+  setAside() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) window.localStorage.setItem(SET_ASIDE_KEY, raw);
+    } catch {
+      // Nothing was saved, so there is nothing to protect.
+    }
+  },
+  takeBack() {
+    try {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(SET_ASIDE_KEY) ?? "null");
+      window.localStorage.removeItem(SET_ASIDE_KEY);
+      return isAppState(parsed) ? { ...emptyState(), ...parsed } : null;
+    } catch {
+      return null;
     }
   },
 };

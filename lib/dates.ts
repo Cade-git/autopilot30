@@ -32,3 +32,8 @@ export function formatShortDate(key: string): string {
 export function formatWeekday(key: string): string {
   return parseDateKey(key).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
 }
+
+/** True only for a real calendar date in a sane range, written YYYY-MM-DD. */
+export function isDateKey(v: unknown): v is string {
+  return typeof v === "string" && /^20\d\d-\d\d-\d\d$/.test(v) && toDateKey(parseDateKey(v)) === v;
+}

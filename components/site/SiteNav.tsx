@@ -2,9 +2,10 @@
 
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { APP_NAME, PRICE_USD } from "@/lib/config";
 import { useApp } from "@/lib/store";
-import { useCheckout, useStartDemo } from "./Ctas";
+import { demoLabel, useCheckout, useStartDemo } from "./Ctas";
 import { pillSpring, pressSpring, tap } from "./springs";
 
 const LINKS = [
@@ -22,10 +23,12 @@ export function SiteNav() {
   const reduce = useReducedMotion();
   const [showBuy, setShowBuy] = useState(false);
   const [active, setActive] = useState<(typeof LINKS)[number]["id"] | "top">("top");
+  const toast = useToast();
 
   useEffect(() => {
     const onScroll = () => {
-      const price = document.getElementById("price")?.getBoundingClientRect().top ?? Infinity;
+      const price = document.getElementById("price")?.getBoundingClientRect().top;
+      if (price === undefined) return;
       const demoInThumbZone = DEMO_IDS.some((id) => {
         const rect = document.getElementById(id)?.getBoundingClientRect();
         return !!rect && rect.bottom > window.innerHeight - 150 && rect.top < window.innerHeight;
@@ -50,7 +53,18 @@ export function SiteNav() {
     };
   }, []);
 
-  const demoLabel = state?.profile ? "Open my plan" : "Try Interactive Demo";
+  // The checkout return route sends people back here when a purchase could not be confirmed.
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("checkout");
+    if (result !== "retry" && result !== "unpaid") return;
+    window.history.replaceState(null, "", "/#price");
+    toast(
+      result === "retry"
+        ? "We couldn't confirm your payment just now. Open the return page again in a minute."
+        : "We couldn't find a payment from this browser.",
+    );
+  }, [toast]);
+
   return (
     <>
       <header className="glass-nav fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-40 mx-auto flex max-w-[1200px] items-center justify-between py-1.5 pl-4 pr-1.5 sm:pl-5">
@@ -88,7 +102,7 @@ export function SiteNav() {
             transition={pressSpring}
             className="btn-action min-h-11 whitespace-nowrap rounded-full px-3 text-[13px] font-bold sm:px-5 sm:text-[15px]"
           >
-            {demoLabel}
+            {demoLabel(state, "Try Interactive Demo")}
           </motion.button>
         </nav>
       </header>

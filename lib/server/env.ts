@@ -1,0 +1,41 @@
+/** Server settings. Anything missing switches the feature off, never the check. */
+const text = (name: string) => process.env[name]?.trim() || null;
+
+/** Test keys accept Stripe's public test cards, so they are refused on the live site. */
+export function stripeKey(): string | null {
+  const key = text("STRIPE_SECRET_KEY");
+  return key && process.env.VERCEL_ENV === "production" && isTestKey(key) ? null : key;
+}
+const isTestKey = (key: string) => /^[a-z]+_test_/.test(key);
+
+/** False for a test purchase on a live key, or the reverse. */
+export function purchaseMatchesKey(id: string): boolean {
+  const key = stripeKey();
+  return !key || isTestKey(key) === id.startsWith("cs_test_");
+}
+
+export const stripePriceId = () => text("STRIPE_PRICE_ID");
+export const webhookSecret = () => text("STRIPE_WEBHOOK_SECRET");
+
+/** Signs the access cookie. Short secrets are refused because they can be guessed. */
+export function accessSecret(): string | null {
+  const secret = text("ACCESS_SECRET");
+  return secret && secret.length >= 32 ? secret : null;
+}
+
+/** Pretend purchases for local testing. Impossible on Vercel or once Stripe is connected. */
+export const testCheckout = () => process.env.TEST_CHECKOUT === "true" && !process.env.VERCEL && !text("STRIPE_SECRET_KEY");
+
+/** Name of the header in which the host itself writes the visitor's address. */
+export const clientIpHeader = () => text("CLIENT_IP_HEADER") ?? (process.env.VERCEL ? "x-real-ip" : null);
+
+/** Our own address. Never read from the request, whose Host header the visitor controls. */
+export function siteUrl(): string | null {
+  const vercel = text("VERCEL_PROJECT_PRODUCTION_URL");
+  const raw = text("SITE_URL") ?? (vercel && `https://${vercel}`);
+  try {
+    return raw ? new URL(raw).origin : null;
+  } catch {
+    return null;
+  }
+}

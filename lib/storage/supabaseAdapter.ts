@@ -13,4 +13,6 @@ export const supabaseAdapter: StorageAdapter = {
   load: notImplemented,
   save: notImplemented,
   clear: notImplemented,
+  setAside: notImplemented,
+  takeBack: notImplemented,
 };

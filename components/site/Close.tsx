@@ -77,7 +77,7 @@ export function Close() {
       <section className="bg-pine px-5 py-24 text-center text-white lg:py-36">
         <Reveal>
           <h2 className="mx-auto max-w-[12ch] text-balance font-serif text-[clamp(2.6rem,8vw,6.4rem)] font-medium leading-[0.94] tracking-[-0.045em]">Day 1 is already planned.</h2>
-          <Ctas onDark className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch sm:max-w-none sm:items-center" />
+          <Ctas className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch sm:max-w-none sm:items-center" />
         </Reveal>
       </section>
       <footer className="bg-pine px-5 pb-[calc(32px+env(safe-area-inset-bottom))]">

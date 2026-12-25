@@ -103,7 +103,7 @@ export const Dish = memo(function Dish({ meal, className = "" }: { meal: Meal; c
 
   return (
     <svg viewBox="0 0 200 200" className={`shrink-0 ${className}`} aria-hidden>
-      <circle cx={100} cy={106} r={92} fill="#0B2A20" opacity={0.1} />
+      <circle cx={100} cy={106} r={92} fill="#1D1D1F" opacity={0.1} />
       <circle cx={100} cy={100} r={94} fill="#FFFFFF" />
       <circle cx={100} cy={100} r={93.5} fill="none" stroke="#DEDEE3" />
       <circle cx={100} cy={100} r={BOWL + 2} fill="#E9E9EE" />

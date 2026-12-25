@@ -1,6 +1,6 @@
 // Small app-shell cache. Bump CACHE to drop everything stored by older versions.
-const CACHE = "autopilot30-v1";
-const SHELL = ["/", "/onboarding", "/today", "/meals", "/groceries", "/progress", "/manifest.json"];
+const CACHE = "autopilot30-v2";
+const SHELL = ["/", "/today", "/meals", "/groceries", "/progress", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,7 +16,8 @@ self.addEventListener("activate", (event) => {
 });
 
 async function store(request, response) {
-  if (response.ok) (await caches.open(CACHE)).put(request, response.clone());
+  // A redirected copy cannot be replayed for a page visit.
+  if (response.ok && !response.redirected) (await caches.open(CACHE)).put(request, response.clone());
   return response;
 }
 
@@ -35,7 +36,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
-        .then((r) => store(url.pathname, r))
+        .then((r) => (SHELL.includes(url.pathname) ? store(url.pathname, r) : r))
         .catch(async () => (await caches.match(url.pathname)) || (await caches.match("/today")) || Response.error()),
     );
   }
