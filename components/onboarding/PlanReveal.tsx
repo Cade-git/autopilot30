@@ -1,0 +1,66 @@
+"use client";
+
+import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
+import { Dish } from "@/components/meals/Dish";
+import { Card } from "@/components/ui/Card";
+import { Disclaimer } from "@/components/ui/Disclaimer";
+import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
+import { dayPortions, formatPortion } from "@/lib/portions";
+import type { DailyPlan, Targets, UserProfile } from "@/lib/types";
+
+interface Props {
+  profile: UserProfile;
+  targets: Targets;
+  plan: DailyPlan[];
+  today: string;
+}
+
+export function PlanReveal({ profile, targets, plan, today }: Props) {
+  const dayNumber = currentDayNumber(profile.startDate, today);
+  const day = plan[dayNumber - 1];
+  const portions = dayPortions(day, targets.calorieTarget);
+  const stats = [
+    { label: "Daily calories", value: targets.calorieTarget.toLocaleString("en-US") },
+    { label: "Protein floor", value: `${targets.proteinFloorG} g` },
+    { label: "Daily steps", value: targets.stepTarget.toLocaleString("en-US") },
+  ];
+  return (
+    <main className="mx-auto max-w-md animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
+      <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">Your 30-day EasyLean plan is ready.</h1>
+      <div className="mt-6 grid grid-cols-3 gap-2">
+        {stats.map((s) => (
+          <div key={s.label} className="rounded-card bg-pale px-1 py-4 text-center">
+            <p className="text-[28px] font-bold leading-none tracking-tight tabular-nums">{s.value}</p>
+            <p className="mt-2 text-xs text-muted">{s.label}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-4">No counting needed — your meals are already picked to fit. Walks are the daily movement; a gym session is optional.</p>
+      {targets.floorApplied && (
+        <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
+          We set your target at a safe minimum so your plan stays balanced.
+        </p>
+      )}
+      <h2 className="card-title mb-3 mt-8">Day {dayNumber} meals</h2>
+      <div className="space-y-2">
+        {day.meals.map((pm) => {
+          const meal = getMeal(pm.mealId);
+          return (
+            <Card key={pm.slot} className="flex items-center gap-3 !p-3">
+              <Dish meal={meal} className="size-14" priority />
+              <div>
+                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · {formatPortion(portions[pm.slot].portion)}</p>
+                <p className="font-semibold leading-snug">{meal.name}</p>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+      <Link href="/today" className={`${buttonClass()} mb-6 mt-6`}>
+        {dayNumber === 1 ? "Start Day 1" : `Back to Day ${dayNumber}`}
+      </Link>
+      <Disclaimer />
+    </main>
+  );
+}

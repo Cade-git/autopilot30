@@ -1,0 +1,62 @@
+import { STORAGE_KEY } from "../config";
+import { normalizeFavoriteMealIds } from "../logic/favorites";
+import { emptyState } from "../state";
+import type { Saved, StorageAdapter, SyncMark } from "./StorageAdapter";
+import { isAppState } from "./validate";
+
+const isMark = (v: unknown): v is SyncMark => {
+  const m = v as Partial<SyncMark> | null;
+  return typeof m?.user === "string" && Number.isSafeInteger(m.rev) && typeof m.saved === "object" && m.saved !== null;
+};
+
+function read(raw: string): Saved | null {
+  try {
+    const { sync, ...state } = JSON.parse(raw) as { sync?: unknown };
+    // Fields added since the data was saved get their defaults.
+    if (!isAppState(state)) return null;
+    const merged = { ...emptyState(), ...state };
+    return { state: { ...merged, favoriteMealIds: normalizeFavoriteMealIds(merged.favoriteMealIds) }, sync: isMark(sync) ? sync : null };
+  } catch {
+    return null; // corrupt
+  }
+}
+
+export const localStorageAdapter: StorageAdapter = {
+  load() {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const saved = read(raw);
+      if (saved) return saved;
+    } catch {
+      // Blocked storage: fall through and start fresh.
+    }
+    this.clear();
+    return null;
+  },
+  save({ state, sync }: Saved) {
+    if (typeof window === "undefined") return;
+    try {
+      // Together in one item, so another tab can never see one without the other.
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, sync }));
+    } catch {
+      // Private mode or full quota: keep running in memory.
+    }
+  },
+  clear() {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Storage is blocked, so there is nothing to clear.
+    }
+  },
+  watch(changed) {
+    const listen = (e: StorageEvent) => {
+      if (e.key === null || e.key === STORAGE_KEY) changed(e.key && e.newValue ? read(e.newValue) : null);
+    };
+    window.addEventListener("storage", listen);
+    return () => window.removeEventListener("storage", listen);
+  },
+};

@@ -1,0 +1,101 @@
+import { NextResponse } from "next/server";
+import { clientIpHeader } from "./env";
+
+export const fail = (status: number, error: string) =>
+  NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+
+/** Only for addresses inside this site. */
+export const redirectTo = (path: string) =>
+  new Response(null, { status: 303, headers: { Location: path, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+
+/** False when a browser says another website sent this. */
+export function fromOurSite(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return false;
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === req.headers.get("host");
+  } catch {
+    return false;
+  }
+}
+
+/** Reads at most `limit` bytes; null when the body is longer. */
+export async function readBody(req: Request, limit: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > limit) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks).toString("utf8");
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+}
+
+/** The visitor's address, or null when there is none we can trust. */
+export function visitorIp(req: Request): string | null {
+  const header = clientIpHeader();
+  return (header && req.headers.get(header)?.trim()) || null;
+}
+
+/** The body as fields, or a ready-made refusal. */
+export async function readFields(req: Request, limit: number): Promise<Record<string, unknown> | Response> {
+  if (!fromOurSite(req)) return fail(403, "wrong_site");
+  const body = await readBody(req, limit);
+  if (body === null) return fail(413, "too_large");
+  try {
+    const v: unknown = body ? JSON.parse(body) : {};
+    if (typeof v === "object" && v !== null && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    // Refused below.
+  }
+  return fail(400, "bad_request");
+}
+
+const hits = new Map<string, { count: number; resetsAt: number }>();
+const MAX_KEYS = 10_000;
+
+/**
+ * Per-visitor limit held in memory, so each server instance counts separately. It slows abuse;
+ * a firewall rule at the host is what stops a determined flood.
+ */
+export function limited(req: Request, name: string, max: number, windowMs = 60_000): boolean {
+  const ip = visitorIp(req);
+  // Without an address we can trust, one shared count would let anyone lock everyone out.
+  return ip ? overLimit(`${name}|${network(ip)}`, max, windowMs) : false;
+}
+
+/** One home or phone holds a whole /64 of IPv6 addresses, so count those as one visitor. */
+export function network(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail] = ip.split("::");
+  const groups = head.split(":").filter(Boolean);
+  if (tail !== undefined) {
+    const end = tail.split(":").filter(Boolean);
+    while (groups.length + end.length < 8) groups.push("0");
+    groups.push(...end);
+  }
+  return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":");
+}
+
+/** Counts one use of `key` and says whether that is too many. */
+export function overLimit(key: string, max: number, windowMs = 60_000): boolean {
+  const time = Date.now();
+  const entry = hits.get(key);
+  if (entry && entry.resetsAt > time) return ++entry.count > max;
+  if (hits.size >= MAX_KEYS) {
+    for (const [k, v] of hits) if (v.resetsAt <= time) hits.delete(k);
+    if (hits.size >= MAX_KEYS) hits.delete(hits.keys().next().value!);
+  }
+  hits.delete(key);
+  hits.set(key, { count: 1, resetsAt: time + windowMs });
+  return false;
+}

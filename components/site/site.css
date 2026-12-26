@@ -1,0 +1,26 @@
+.landing {
+  overflow-x: clip;
+  background: rgb(var(--page));
+  padding-bottom: var(--buy-clearance);
+}
+
+.landing-glow {
+  background: rgb(var(--page));
+}
+
+.phone-scroll {
+  scrollbar-width: none;
+}
+.phone-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.grocery-flash {
+  box-shadow: inset 0 0 0 1.5px rgb(var(--accent) / 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing * {
+    scroll-behavior: auto;
+  }
+}

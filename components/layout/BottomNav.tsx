@@ -1,0 +1,82 @@
+"use client";
+
+import { CalendarCheck, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { BrandMark } from "@/components/ui/BrandMark";
+import { useSlidingPill } from "@/components/ui/useSlidingPill";
+import { getCheckIn } from "@/lib/checkin";
+import { APP_NAME } from "@/lib/config";
+import { useApp } from "@/lib/store";
+import { isReady } from "./AppScreen";
+import { bendGlass } from "./bendGlass";
+
+const TABS = [
+  { href: "/today", label: "Today", Icon: CalendarCheck },
+  { href: "/meals", label: "Meals", Icon: Utensils },
+  { href: "/groceries", label: "Groceries", Icon: ShoppingCart },
+  { href: "/progress", label: "Progress", Icon: TrendingDown },
+];
+
+/** Lives in the root layout so it stays put, and keeps moving, while the screens change. */
+export function BottomNav() {
+  const { state, today } = useApp();
+  const pathname = usePathname();
+  if (!state || !today || state.access === "none" || !isReady(state) || !TABS.some((t) => t.href === pathname)) return null;
+  return <Bar pathname={pathname} alertOnToday={getCheckIn(state, today) !== null} />;
+}
+
+/** A floating glass bar on phones and tablets; a side rail on desktop. */
+function Bar({ pathname, alertOnToday }: { pathname: string; alertOnToday: boolean }) {
+  const bar = useSlidingPill<HTMLDivElement>("[aria-current]", pathname);
+  useEffect(() => bendGlass(bar.current!), [bar]);
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[448px] lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:w-60 lg:max-w-none lg:border-r lg:border-line lg:bg-surface lg:p-4"
+    >
+      <div className="pointer-events-none absolute inset-x-[-12px] -top-8 h-8 bg-gradient-to-t from-[rgb(var(--page))] to-transparent lg:hidden" />
+      <Link href="/" className="mb-6 mt-2 hidden min-h-11 items-center gap-2 px-3 font-serif text-xl font-medium tracking-[-0.05em] lg:flex">
+        <BrandMark className="size-8" />
+        {APP_NAME}
+      </Link>
+      <div ref={bar} className="glass-nav relative flex rounded-full p-[5px] shadow-[0_9px_30px_rgba(29,29,31,0.11),0_2px_6px_rgba(0,0,0,0.07)] lg:flex-col lg:gap-1 lg:rounded-none lg:p-0 lg:shadow-none">
+        <span className="nav-plate" aria-hidden />
+        <svg className="nav-rim" aria-hidden focusable="false">
+          <defs>
+            <linearGradient id="glass-edge" x1="0%" y1="0%" x2="35%" y2="100%">
+              <stop stopColor="#fff" />
+              <stop offset=".58" stopColor="#aaaaaa72" />
+              <stop offset="1" stopColor="#ffffffb8" />
+            </linearGradient>
+          </defs>
+          <path fill="none" stroke="url(#glass-edge)" />
+        </svg>
+        <span className="sled nav-sled" aria-hidden />
+        {TABS.map(({ href, label, Icon }) => {
+          const active = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              draggable={false}
+              aria-current={active ? "page" : undefined}
+              className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-[12px] font-semibold lg:min-h-12 lg:flex-none lg:text-[15px] ${active ? "text-action" : "text-ink/75 hover:text-action"}`}
+            >
+              <span className="flex flex-1 flex-col items-center justify-center gap-0.5 lg:flex-row lg:justify-start lg:gap-3 lg:px-4">
+                <Icon size={21} strokeWidth={active ? 2.35 : 2} aria-hidden />
+                {label}
+                {href === "/today" && alertOnToday && (
+                  <span className="absolute right-[calc(50%-18px)] top-2 size-2.5 rounded-full border-2 border-white bg-streak lg:right-4 lg:top-[19px]">
+                    <span className="sr-only">Plan check-in waiting</span>
+                  </span>
+                )}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

@@ -1,0 +1,95 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { CLICKWRAP_AGREEMENT, clickwrapReady, REFUND_PROMISE, SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/clickwrap";
+
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(`REDIRECT:${url}`);
+  },
+}));
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
+
+describe("clickwrap", () => {
+  it("keeps the exact agreement and refund lines", () => {
+    expect(CLICKWRAP_AGREEMENT).toBe(
+      "I agree to the Terms of Service and Privacy Policy, and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.",
+    );
+    expect(REFUND_PROMISE).toBe("Cancel anytime in 1 tap · Easy refunds (support@easylean.app)");
+  });
+
+  it("blocks continue, sign-up, and checkout until the box is checked", () => {
+    expect(clickwrapReady(false)).toBe(false);
+    expect(clickwrapReady(true)).toBe(true);
+  });
+
+  it("puts the agreement on sign-up and checkout screens", () => {
+    for (const file of [
+      "components/legal/Clickwrap.tsx",
+      "components/account/SignInForm.tsx",
+      "components/account/ContinueToCheckout.tsx",
+      "components/site/Ctas.tsx",
+    ]) {
+      expect(read(file)).toMatch(/Clickwrap|CLICKWRAP_AGREEMENT/);
+    }
+    expect(read("components/legal/Clickwrap.tsx")).toContain("Terms of Service");
+    expect(read("components/legal/Clickwrap.tsx")).toContain("Privacy Policy");
+    expect(read("components/legal/Clickwrap.tsx")).toContain("py-4");
+    expect(read("components/account/SignInForm.tsx")).toContain("py-4");
+    expect(read("components/site/Close.tsx")).toContain("min-h-11");
+    expect(read("components/account/SignInForm.tsx")).toContain('mode === "signup"');
+    expect(read("components/site/Ctas.tsx")).toContain("disabled={busy || !ready}");
+  });
+
+  it("keeps grocery week chips, price anchor, and closed-checkout notice usable on a phone", () => {
+    expect(read("components/ui/SlidingPills.tsx")).toContain("shrink-0");
+    expect(read("components/ui/SlidingPills.tsx")).toContain("overflow-x-auto");
+    expect(read("app/groceries/page.tsx")).toContain("itemClassName");
+    expect(read("components/site/Close.tsx")).toContain('id="price"');
+    expect(read("components/site/Close.tsx")).toContain("scroll-mt-0");
+    expect(read("components/site/Close.tsx")).toContain("safe-area-inset-top");
+    expect(read("components/site/Ctas.tsx")).toContain("Checkout isn't open yet");
+    expect(read("components/site/Ctas.tsx")).toContain("role=\"status\"");
+    expect(read("components/site/Ctas.tsx")).not.toContain("toast(\"Checkout isn't open yet");
+  });
+});
+
+describe("public launch routes", () => {
+  it("opens /app on /today and keeps the PWA start on the app", async () => {
+    const { default: AppEntryPage } = await import("@/app/app/page");
+    expect(() => AppEntryPage()).toThrow("REDIRECT:/today");
+    const manifest = JSON.parse(read("public/manifest.json")) as { start_url: string };
+    expect(["/today", "/app"]).toContain(manifest.start_url);
+  });
+
+  it("sends /login on to /signin with the same query", async () => {
+    const { default: LoginPage } = await import("@/app/login/page");
+    await expect(LoginPage({ searchParams: Promise.resolve({ next: "yearly", mode: "signup" }) })).rejects.toThrow(
+      "REDIRECT:/signin?next=yearly&mode=signup",
+    );
+    expect(SIGN_IN_PATH).toBe("/signin");
+    expect(SIGN_UP_PATH).toBe("/signin?mode=signup");
+  });
+
+  it("keeps public marketing CTAs free of demo and view-plan buttons", () => {
+    const landing = ["components/site/SiteNav.tsx", "components/site/Hero.tsx", "components/site/Ctas.tsx", "components/site/Close.tsx"]
+      .map(read)
+      .join("\n");
+    expect(landing).not.toMatch(/View my plan/i);
+    expect(landing).not.toMatch(/Try interactive demo/i);
+    expect(landing).not.toMatch(/Try Demo/);
+    expect(read("components/site/SiteNav.tsx")).toContain("Log in");
+    expect(read("components/site/SiteNav.tsx")).toContain("Get Started");
+    expect(read("components/site/Ctas.tsx")).toContain("Get Started");
+    expect(read("app/page.tsx")).toContain('params.demo === "1"');
+    expect(read("app/demo/page.tsx")).toContain('redirect("/?demo=1")');
+  });
+
+  it("shows the refund promise on the paywall, account, progress, and terms", () => {
+    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "app/account/page.tsx", "app/progress/page.tsx", "app/terms/page.tsx"]) {
+      expect(read(file)).toContain("REFUND_PROMISE");
+    }
+  });
+});

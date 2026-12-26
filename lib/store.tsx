@@ -1,0 +1,457 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { fetchAccess, fetchDemo, fetchPlan, postJson, postSync } from "./api";
+import type { Failure } from "./api";
+import { decide, getCheckIn, targetsOn } from "./checkin";
+import { todayKey } from "./dates";
+import { isDemo, isFilming } from "./demo";
+import {
+  bootFilmingState,
+  filmingQueryOpen,
+  filmingSessionActive,
+  saveFilmingState,
+  startFilmingSession,
+  stripFilmingQuery,
+} from "./filming";
+import { checkKey } from "./groceries";
+import { toggleFavoriteMealIds } from "./logic/favorites";
+import { findSwap, getMeal, recentMealIds, targetSlot } from "./plan";
+import { missedDays } from "./progress";
+import { emptyState } from "./state";
+import { localStorageAdapter } from "./storage/localStorageAdapter";
+import type { SyncMark } from "./storage/StorageAdapter";
+import { isAppState } from "./storage/validate";
+import { changesSince, fromEntries, markSent, merge, mergeTab, stable, toEntries } from "./sync";
+import type { Entries } from "./sync";
+import type { AppState, DailyLog, Meal, MealSlot, PlannedMeal, UserProfile } from "./types";
+
+/** Swap this one line to change where data is stored. */
+const storage = localStorageAdapter;
+
+export type QuizAnswers = Omit<UserProfile, "id" | "startDate" | "createdAt">;
+
+const newPlanId = () => crypto.randomUUID();
+
+function patchMeal(s: AppState, date: string, slot: MealSlot, patch: Partial<PlannedMeal>): AppState {
+  return {
+    ...s,
+    plan: s.plan.map((d) =>
+      d.date !== date ? d : { ...d, meals: d.meals.map((m) => (m.slot === slot ? { ...m, ...patch } : m)) },
+    ),
+  };
+}
+
+function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState {
+  const prev = s.logs[date] ?? { date, stepsDone: false };
+  return { ...s, logs: { ...s.logs, [date]: { ...prev, ...patch } } };
+}
+
+function useAppStore() {
+  const [state, setState] = useState<AppState | null>(null);
+  const [today, setToday] = useState("");
+  /** Whether the server has been asked about access (or could not be reached). */
+  const [checked, setChecked] = useState(false);
+  const ref = useRef<AppState>(emptyState());
+  /** Meals already offered per "date|slot", so repeated swaps cycle through options. */
+  const offered = useRef(new Map<string, Set<string>>());
+
+  const mark = useRef<SyncMark | null>(null);
+  const syncing = useRef<Promise<void> | null>(null);
+  const timer = useRef(0);
+  /** The account whose data has been read since the app was opened. */
+  const readFrom = useRef<string | null>(null);
+
+  /** The sample user as it was loaded. */
+  const sample = useRef<AppState | null>(null);
+  /** What this tab last saw stored on the device. */
+  const stored = useRef<Entries>({});
+  /** The server refused a sync, so what we believe about who is signed in or paying is out of date. */
+  const refused = useRef(false);
+  const startAgain = useRef<() => void>(() => {});
+  /** Signed out: this page is about to go away and must not write the old account's data back. */
+  const left = useRef(false);
+  /** Hidden filming session: local-only, never mixed with the real account copy. */
+  const filming = useRef(false);
+
+  const store = useCallback(() => {
+    if (left.current) return;
+    let state = ref.current;
+    if (filming.current || isFilming(state)) {
+      saveFilmingState(state);
+      stored.current = toEntries(state);
+      return;
+    }
+    if (isDemo(state)) {
+      // The sample is there to look around in: taps show on screen, but are never saved anywhere.
+      sample.current ??= state;
+      state = { ...sample.current, access: state.access, settings: state.settings };
+    } else sample.current = null;
+    storage.save({ state, sync: mark.current });
+    stored.current = toEntries(ref.current);
+  }, []);
+  const show = useCallback((s: AppState) => {
+    ref.current = s;
+    store();
+    setState(s);
+  }, [store]);
+
+  /**
+   * Sends this device's changes to the account and takes in those of other devices. Everything is on the device
+   * first, so nothing is lost when this fails: it is tried again after the next change, or when the app
+   * is opened or back online.
+   */
+  const syncNow = useCallback(async (onlyChanges = false): Promise<void> => {
+    if (syncing.current) await syncing.current;
+    if (syncing.current) return syncing.current; // someone else waiting got there first
+    const run = async () => {
+      for (let round = 0; round < 5; round++) {
+        let m = mark.current;
+        if (!m || isDemo(ref.current) || filming.current || isFilming(ref.current)) return;
+        const sent = toEntries(ref.current);
+        const paid = ref.current.access === "paid";
+        const changes = paid ? changesSince(m.saved, sent) : {};
+        const pending = Object.keys(changes).length > 0;
+        if (!pending && (onlyChanges || round > 0)) return;
+        if (pending) {
+          m = mark.current = { ...m, saved: markSent(m.saved, changes) };
+          store();
+        }
+        const answer = await postSync(m.user, m.rev, changes);
+        if (answer === "stop") refused.current = true;
+        if (typeof answer === "string" || mark.current !== m || isDemo(ref.current) || filming.current || isFilming(ref.current)) return;
+
+        const now = toEntries(ref.current);
+        const merged = merge(answer.entries, m.saved, sent, now);
+        const next = fromEntries(merged.now, ref.current);
+        if (!isAppState(next)) {
+          console.error("The synced data could not be used");
+          return;
+        }
+        mark.current = { user: m.user, rev: answer.rev, saved: merged.saved };
+        readFrom.current = m.user;
+        if (stable(toEntries(next)) === stable(now)) store();
+        else show(next);
+        if (!pending) return;
+      }
+    };
+    syncing.current = run().finally(() => { syncing.current = null; });
+    return syncing.current;
+  }, [show, store]);
+
+  useEffect(() => {
+    const filmingOn = filmingSessionActive();
+    filming.current = filmingOn;
+    if (filmingOn) {
+      startFilmingSession();
+      const todayNow = todayKey();
+      ref.current = bootFilmingState(todayNow, filmingQueryOpen());
+      mark.current = null;
+      sample.current = null;
+      stored.current = toEntries(ref.current);
+      saveFilmingState(ref.current);
+      setState(ref.current);
+      setToday(todayNow);
+      setChecked(true);
+      stripFilmingQuery();
+    } else {
+      const saved = storage.load();
+      mark.current = saved?.sync ?? null;
+      ref.current = saved?.state ?? emptyState();
+      stored.current = toEntries(ref.current);
+      sample.current = isDemo(ref.current) ? ref.current : null;
+      setState(ref.current);
+    }
+
+    let first = true;
+    /** Asks who is signed in, then brings this device up to date. */
+    const start = async () => {
+      if (filming.current) {
+        setChecked(true);
+        return;
+      }
+      const access = await fetchAccess();
+      if (access) {
+        const { user, paid } = access;
+        // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
+        const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
+        first = false;
+        const before = ref.current;
+        if (user && (mark.current?.user !== user || demoIsOver)) {
+          // Somebody else's data, or the sample user's: start from what the account holds.
+          mark.current = { user, rev: 0, saved: {} };
+          if (paid || !isDemo(ref.current)) ref.current = { ...emptyState(), settings: ref.current.settings };
+        }
+        const level = paid ? "paid" : isDemo(ref.current) ? "demo" : "none";
+        if (ref.current.access !== level || before !== ref.current) show({ ...ref.current, access: level });
+        if (user) await syncNow();
+        refused.current = false;
+      }
+      setChecked(true); // Offline: keep what the last check said.
+    };
+    startAgain.current = () => void start();
+    void start();
+
+    const refresh = () => {
+      setToday(todayKey());
+      if (document.visibilityState !== "visible") {
+        window.clearTimeout(timer.current);
+        void syncNow(true); // before the phone puts the app to sleep
+      } else void start();
+    };
+    const stopWatching = storage.watch((other) => {
+      if (filming.current) return;
+      // Signed out or switched accounts in another tab: nothing of the old account may stay here.
+      if (mark.current && other?.sync?.user !== mark.current.user) {
+        left.current = true;
+        mark.current = null;
+        return window.location.reload();
+      }
+      if (!other || isDemo(other.state) || isDemo(ref.current)) return;
+      const theirs = toEntries(other.state);
+      const next = fromEntries(mergeTab(stored.current, theirs, toEntries(ref.current)), ref.current);
+      stored.current = theirs;
+      if (!isAppState(next)) return;
+      ref.current = next;
+      setState(next);
+    });
+    // An installed PWA can stay open overnight: re-read the date when it wakes.
+    setToday(todayKey());
+    const clock = window.setInterval(() => setToday(todayKey()), 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    // The back button can bring a page back exactly as it was, with the old account still in memory.
+    const revive = () => { if (left.current) window.location.reload(); };
+    window.addEventListener("pageshow", revive);
+    return () => {
+      window.clearInterval(clock);
+      window.clearTimeout(timer.current);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pageshow", revive);
+      stopWatching();
+    };
+  }, [show, syncNow]);
+
+  const update = useCallback((fn: (s: AppState) => AppState) => {
+    show(fn(ref.current));
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(async () => {
+      await syncNow(true);
+      if (refused.current) startAgain.current();
+    }, 800);
+  }, [show, syncNow]);
+
+  const actions = useMemo(
+    () => ({
+      /** Opens the sample user. Returns false when it could not be loaded. */
+      startDemo: async (): Promise<boolean> => {
+        const s = ref.current;
+        if (filming.current || isFilming(s)) return true;
+        if (s.profile && s.access !== "none") return true;
+        const demo = await fetchDemo(todayKey(), 7);
+        if (!demo) return false;
+        sample.current = null;
+        update(() => ({ ...demo, access: s.access === "paid" ? "paid" : "demo" }));
+        return true;
+      },
+
+      /** day 16: the sample user's weight has stopped moving. */
+      reloadDemo: async (day: 7 | 16 = 7): Promise<boolean> => {
+        if (!isDemo(ref.current)) return false;
+        const demo = await fetchDemo(todayKey(), day);
+        if (!demo) return false;
+        sample.current = null;
+        offered.current.clear();
+        update((s) => ({ ...demo, access: s.access }));
+        return true;
+      },
+
+      /** Records the answer to the current check-in. An approved change starts tomorrow. */
+      answerCheckIn: (approved: boolean) =>
+        update((s) => {
+          if (!s.profile || !s.targets) return s;
+          const checkIn = getCheckIn({ ...s, profile: s.profile, targets: s.targets }, todayKey());
+          return checkIn ? { ...s, adjustments: [...s.adjustments, decide(checkIn, approved, todayKey())] } : s;
+        }),
+
+      /**
+       * edit = true keeps the start date, logs, and everything before today.
+       * Otherwise a new 30 days starts now (and sample demo logs are dropped).
+       */
+      completeQuiz: async (answers: QuizAnswers, edit: boolean): Promise<Failure | null> => {
+        // A new device must first learn whether the account already has a plan, or this one would replace it.
+        if (!ref.current.profile || isDemo(ref.current)) {
+          if (isDemo(ref.current)) {
+            if (mark.current) mark.current = { user: mark.current.user, rev: 0, saved: {} };
+            readFrom.current = null;
+            show({ ...emptyState(), access: "paid", settings: ref.current.settings });
+          }
+          await syncNow();
+          if (!mark.current || readFrom.current !== mark.current.user) return "offline";
+          if (ref.current.profile) return null;
+        }
+        const now = todayKey();
+        const keep = edit && !isDemo(ref.current) ? ref.current.profile : null;
+        const profile: UserProfile = {
+          ...answers,
+          id: keep?.id ?? `user-${Date.now()}`,
+          startDate: keep?.startDate ?? now,
+          createdAt: keep?.createdAt ?? new Date().toISOString(),
+        };
+        const made = await fetchPlan(profile, ref.current.favoriteMealIds);
+        if (typeof made === "string") return made;
+        offered.current.clear();
+        update((s) => ({
+          ...s,
+          access: "paid",
+          planId: newPlanId(),
+          profile,
+          targets: made.targets,
+          plan: keep ? made.plan.map((d, i) => (d.date < now ? s.plan[i] : d)) : made.plan,
+          logs: isDemo(s) ? {} : s.logs,
+          groceryChecks: {},
+          // Approved changes still hold unless the new answers lead to a new target.
+          adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
+        }));
+        return null;
+      },
+
+      startNewThirtyDays: async (): Promise<Failure | null> => {
+        const s = ref.current;
+        if (!s.profile || !s.targets) return "offline";
+        const profile = { ...s.profile, startDate: todayKey() };
+        const made = await fetchPlan(profile, s.favoriteMealIds);
+        if (typeof made === "string") return made;
+        offered.current.clear();
+        // Whatever was working at the end of the last 30 days is the new starting point.
+        const targets = targetsOn({ targets: s.targets, adjustments: s.adjustments }, todayKey());
+        update((cur) => ({ ...cur, planId: newPlanId(), profile, targets, plan: made.plan, groceryChecks: {}, adjustments: [] }));
+        return null;
+      },
+
+      toggleEaten: (date: string, slot: MealSlot) =>
+        update((s) => {
+          const meal = s.plan.find((d) => d.date === date)?.meals.find((m) => m.slot === slot);
+          return meal ? patchMeal(s, date, slot, { eaten: !meal.eaten }) : s;
+        }),
+
+      /** Returns the new meal, or null when nothing is close enough. */
+      swapMeal: (date: string, slot: MealSlot): Meal | null => {
+        const s = ref.current;
+        const day = s.plan.find((d) => d.date === date);
+        const planned = day?.meals.find((m) => m.slot === slot);
+        if (!s.profile || !day || !planned) return null;
+
+        const key = `${date}|${slot}`;
+        const seen = offered.current.get(key) ?? new Set<string>();
+        seen.add(planned.mealId);
+        const next = findSwap(day, slot, s.profile, undefined, {
+          recentMealIds: recentMealIds(s.plan, day.dayNumber),
+          offeredMealIds: seen,
+          favoriteMealIds: s.favoriteMealIds,
+        });
+        if (!next) return null;
+        // An already-seen pick means the cycle restarted.
+        offered.current.set(key, seen.has(next.id) ? new Set([planned.mealId, next.id]) : seen.add(next.id));
+        update((st) => patchMeal(st, date, slot, { mealId: next.id, swapCount: planned.swapCount + 1 }));
+        return next;
+      },
+
+      /** Puts a library meal on the given day. Returns the slot, or null if it is already there. */
+      placeMeal: (date: string, mealId: string): MealSlot | null => {
+        const day = ref.current.plan.find((d) => d.date === date);
+        if (!day || day.meals.some((m) => m.mealId === mealId && !m.fastFoodOrderId)) return null;
+        const slot = targetSlot(day, getMeal(mealId));
+        const swapCount = (day.meals.find((m) => m.slot === slot)?.swapCount ?? 0) + 1;
+        update((s) => patchMeal(s, date, slot, { mealId, swapCount, fastFoodOrderId: undefined }));
+        return slot;
+      },
+
+      setFastFood: (date: string, slot: MealSlot, orderId: string | undefined) =>
+        update((s) => patchMeal(s, date, slot, { fastFoodOrderId: orderId })),
+
+      setSteps: (date: string, steps: number | undefined) =>
+        update((s) => {
+          const target = s.targets ? targetsOn({ targets: s.targets, adjustments: s.adjustments }, date).stepTarget : Infinity;
+          const prev = s.logs[date];
+          // Editing the number must not undo a manual "Mark steps done".
+          const markedByHand = !!prev?.stepsDone && (prev.steps ?? 0) < target;
+          return patchLog(s, date, { steps, stepsDone: markedByHand || (steps ?? 0) >= target });
+        }),
+
+      toggleStepsDone: (date: string) =>
+        update((s) => patchLog(s, date, { stepsDone: !s.logs[date]?.stepsDone })),
+
+      setWeight: (date: string, weightKg: number) => update((s) => patchLog(s, date, { weightKg })),
+
+      /** Bottles of water on a day. */
+      setWater: (date: string, water: number) => update((s) => patchLog(s, date, { water })),
+
+      setWorkout: (date: string, workout: boolean) => update((s) => patchLog(s, date, { workout })),
+
+      /** Sends what is still unsaved, then removes everything from this device. Stops when something can't be saved, unless forced. */
+      signOut: async (force: boolean): Promise<"done" | "unsaved" | "offline"> => {
+        await syncNow(true);
+        const m = mark.current;
+        if (!force && m && !isDemo(ref.current) && !filming.current && !isFilming(ref.current) && Object.keys(changesSince(m.saved, toEntries(ref.current))).length) return "unsaved";
+        if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
+        left.current = true;
+        mark.current = null;
+        storage.clear();
+        return "done";
+      },
+
+      /** After the account was deleted. */
+      forgetDevice: () => {
+        left.current = true;
+        mark.current = null;
+        storage.clear();
+      },
+
+      forgiveMissedDays: () =>
+        update((s) =>
+          missedDays(s.plan, s.logs, todayKey()).reduce((acc, d) => patchLog(acc, d.date, { forgiven: true }), s),
+        ),
+
+      toggleGrocery: (weekIndex: number, itemKey: string) =>
+        update((s) => {
+          const key = checkKey(weekIndex, itemKey);
+          return { ...s, groceryChecks: { ...s.groceryChecks, [key]: !s.groceryChecks[key] } };
+        }),
+
+      clearGroceryWeek: (weekIndex: number) =>
+        update((s) => ({
+          ...s,
+          groceryChecks: Object.fromEntries(
+            Object.entries(s.groceryChecks).filter(([k]) => !k.startsWith(`${weekIndex}:`)),
+          ),
+        })),
+
+      updateSettings: (patch: Partial<AppState["settings"]>) =>
+        update((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
+
+      /** Heart or unheart a library meal. Website and app UI can wire this to ♥. */
+      toggleFavoriteMeal: (mealId: string) =>
+        update((s) => ({ ...s, favoriteMealIds: toggleFavoriteMealIds(s.favoriteMealIds, mealId) })),
+    }),
+    [show, syncNow, update],
+  );
+
+  return useMemo(() => ({ state, today, checked, ...actions }), [state, today, checked, actions]);
+}
+
+type AppStore = ReturnType<typeof useAppStore>;
+const AppContext = createContext<AppStore | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  return <AppContext.Provider value={useAppStore()}>{children}</AppContext.Provider>;
+}
+
+/** `state` is null until saved data has loaded. */
+export function useApp(): AppStore {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used inside AppProvider");
+  return ctx;
+}

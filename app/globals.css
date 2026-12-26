@@ -1,0 +1,147 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  ConnecTable Apple Liquid Glass tokens.
+  Glass is reserved for floating chrome. Content cards stay solid --surface.
+*/
+:root {
+  --page: 245 245 247;
+  --surface: 255 255 255;
+  --ink: 29 29 31;
+  --muted: 96 96 102;
+  --detail: 170 170 170;
+  --line: 222 222 227;
+  --inset: 237 237 241;
+  --accent: 0 122 255;
+  --action: 0 107 224;
+  --action-dark: 0 89 188;
+  --link: 0 89 188;
+  --pale: 230 241 255;
+  --white: 255 255 255;
+  --tab-ink: 56 56 60;
+
+  --canvas: var(--page);
+  --pine: var(--ink);
+  --dot: var(--detail);
+  --disabled: 201 201 208;
+  --brand: var(--accent);
+  --brand-tint: var(--pale);
+  --brand-bright: 90 176 255;
+  --streak: 245 158 11;
+  --streak-dark: 180 83 9;
+  --streak-tint: 255 251 235;
+
+  --card-shadow: 0 8px 24px -12px #1d1d1f1a, 0 2px 5px #1d1d1f04;
+  --pill-fill: #007aff20;
+  --pill-tint: #ffffff44;
+  --pill-line: #007aff30;
+  --pill-light: #ffffffd1;
+  --glass-bg: rgb(255 255 255 / 0.78);
+  --glass-blur: 16px;
+  --glass-sat: 160%;
+  --glass-border: rgb(255 255 255 / 0.65);
+  --glass-rim-top: inset 0 1px 0 rgb(255 255 255 / 0.90);
+  --glass-rim-bottom: inset 0 -1px 0 rgb(15 23 42 / 0.06);
+  --glass-lift: 0 8px 24px rgb(15 23 42 / 0.10);
+  --buy-clearance: 0px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
+  }
+  body {
+    @apply font-sans text-base text-ink antialiased;
+    overflow-x: clip;
+    background: rgb(var(--page));
+    font-optical-sizing: auto;
+  }
+  h1, h2, h3, .screen-title, .display {
+    font-family: var(--font-fraunces), Georgia, serif;
+    letter-spacing: -0.04em;
+  }
+  button, summary, label { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; }
+  summary::-webkit-details-marker { display: none; }
+}
+
+@layer components {
+  .screen-title { @apply text-2xl font-medium tracking-[-0.04em]; }
+  .card-title { @apply text-[18px] font-semibold leading-snug tracking-[-0.02em]; }
+  .screen-title { @apply lg:text-[34px] lg:leading-tight; }
+
+  .surface-card {
+    background: rgb(var(--surface));
+    border: 1px solid rgb(var(--line));
+    box-shadow: var(--card-shadow);
+  }
+
+  .glass,
+  .glass-nav,
+  .glass-strong {
+    position: relative;
+    isolation: isolate;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-lift), var(--glass-rim-top), var(--glass-rim-bottom);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  }
+  .glass-strong {
+    background: rgb(255 255 255 / 0.88);
+  }
+  .glass-nav {
+    border-radius: 999px;
+  }
+  .pill-track {
+    position: relative;
+    isolation: isolate;
+    border-radius: 999px;
+    background: rgb(var(--inset));
+    border: 1px solid rgb(var(--line));
+  }
+  .nav-sled-pill {
+    border-radius: 999px;
+    background: linear-gradient(156deg, var(--pill-tint), transparent 80%), var(--pill-fill);
+    box-shadow: inset 0 0 0 1px var(--pill-line), inset 0 1px 1px var(--pill-light);
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
+  }
+  .btn-sheen {
+    background-color: rgb(var(--surface));
+    background-image: linear-gradient(145deg, #ffffff87, #ffffff04);
+    box-shadow: inset 0 1px 1px #ffffffae, inset 0 -1px 2px #1d1d1f0a, 0 3px 10px #1d1d1f08;
+  }
+  .btn-action {
+    background-color: rgb(var(--action));
+    background-image: linear-gradient(145deg, #ffffff38, transparent 58%);
+    box-shadow: inset 0 1px 1px #ffffffae, 0 8px 18px rgb(var(--action) / 0.28);
+    color: white;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-nav, .glass-strong {
+    background: rgb(255 255 255 / 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass, .glass-nav, .glass-strong {
+    background: #fff;
+    border-color: #1d1d1f;
+  }
+}

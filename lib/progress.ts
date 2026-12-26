@@ -1,0 +1,79 @@
+import { addDays } from "./dates";
+import type { DailyLog, DailyPlan } from "./types";
+
+type Logs = Record<string, DailyLog>;
+
+export interface DayChecklist {
+  mealsEaten: number;
+  mealsTotal: number;
+  mealsDone: boolean;
+  stepsDone: boolean;
+  weighInDone: boolean;
+  doneCount: number; // 0–3
+  complete: boolean;
+}
+
+export function dayChecklist(day: DailyPlan, log: DailyLog | undefined): DayChecklist {
+  const mealsEaten = day.meals.filter((m) => m.eaten).length;
+  const mealsDone = mealsEaten === day.meals.length;
+  const stepsDone = log?.stepsDone === true;
+  const weighInDone = log?.weightKg !== undefined;
+  const doneCount = Number(mealsDone) + Number(stepsDone) + Number(weighInDone);
+  return {
+    mealsEaten,
+    mealsTotal: day.meals.length,
+    mealsDone,
+    stepsDone,
+    weighInDone,
+    doneCount,
+    complete: doneCount === 3,
+  };
+}
+
+/** Consecutive complete days ending today, or yesterday if today is still open. */
+export function streak(plan: DailyPlan[], logs: Logs, today: string): number {
+  const byDate = new Map(plan.map((d) => [d.date, d]));
+  const lastDate = plan.at(-1)?.date;
+  if (!lastDate) return 0;
+  // Once the 30 days are over, the plan's final day stands in for "today".
+  let date = today > lastDate ? lastDate : today;
+
+  let count = 0;
+  let first = true;
+  for (let day = byDate.get(date); day; day = byDate.get(date)) {
+    const log = logs[date];
+    if (!log?.forgiven) {
+      if (dayChecklist(day, log).complete) count++;
+      else if (!first) break;
+    }
+    first = false;
+    date = addDays(date, -1);
+  }
+  return count;
+}
+
+/** Completed items ÷ (3 × elapsed days, forgiven days excluded), whole percent. */
+export function adherence(plan: DailyPlan[], logs: Logs, today: string): number {
+  const days = plan.filter((d) => d.date <= today && !logs[d.date]?.forgiven);
+  if (!days.length) return 0;
+  const done = days.reduce((sum, d) => sum + dayChecklist(d, logs[d.date]).doneCount, 0);
+  return Math.round((done / (3 * days.length)) * 100);
+}
+
+/** Incomplete days before today that have not been forgiven yet. */
+export function missedDays(plan: DailyPlan[], logs: Logs, today: string): DailyPlan[] {
+  return plan.filter(
+    (d) => d.date < today && !logs[d.date]?.forgiven && !dayChecklist(d, logs[d.date]).complete,
+  );
+}
+
+export type DayStatus = "complete" | "partial" | "missed" | "forgiven" | "today" | "future";
+
+export function dayStatus(day: DailyPlan, log: DailyLog | undefined, today: string): DayStatus {
+  if (day.date > today) return "future";
+  if (log?.forgiven) return "forgiven";
+  const c = dayChecklist(day, log);
+  if (c.complete) return "complete";
+  if (c.doneCount > 0 || c.mealsEaten > 0) return "partial";
+  return day.date === today ? "today" : "missed";
+}

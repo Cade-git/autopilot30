@@ -1,0 +1,116 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Clickwrap } from "@/components/legal/Clickwrap";
+import { BrandMark } from "@/components/ui/BrandMark";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { postJson } from "@/lib/api";
+import { clickwrapReady } from "@/lib/clickwrap";
+import type { BillingPlan } from "@/lib/config";
+import { TextField } from "./TextField";
+
+const PROBLEMS: Record<string, string> = {
+  bad_email: "Check your email address.",
+  bad_password: "That password is too short or too easy to guess. Use at least 8 characters.",
+  email_taken: "This email already has an account. Sign in instead.",
+  wrong_login: "That email and password don't match. If you've used Google with this email, continue with Google.",
+  slow_down: "Too many tries. Wait a while and try again.",
+  not_open: "Accounts aren't open yet. Please try again in a little while.",
+};
+export const problemText = (error: unknown) => PROBLEMS[String(error)] ?? "That didn't work just now. Check your connection and try again.";
+
+type Mode = "signup" | "signin" | "forgot";
+const TEXT: Record<Mode, { title: string; button: string }> = {
+  signup: { title: "Create your account", button: "Create account" },
+  signin: { title: "Welcome back", button: "Sign in" },
+  forgot: { title: "Reset your password", button: "Email me a link" },
+};
+const link = "min-h-11 px-2 font-semibold text-action";
+
+interface Props {
+  next: BillingPlan | null;
+  google: boolean;
+  googleFailed: boolean;
+  legal: boolean;
+  start?: Mode;
+}
+
+export function SignInForm({ next, google, googleFailed, legal, start }: Props) {
+  const [mode, setMode] = useState<Mode>(start ?? (next ? "signup" : "signin"));
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [error, setError] = useState<string | null>(googleFailed ? "Google sign-in didn't finish. Please try again." : null);
+  const here = next ? `/signin?next=${next}` : "/signin";
+  const needsAgreement = mode === "signup";
+  const ready = !needsAgreement || clickwrapReady(agreed);
+
+  const change = (m: Mode) => { setMode(m); setError(null); setSent(false); };
+
+  async function submit() {
+    if (!ready) return;
+    setBusy(true);
+    setError(null);
+    const { status, data } = await postJson(`/api/auth/${mode}`, mode === "forgot" ? { email } : { email, password });
+    if (status === 200 && mode !== "forgot") return window.location.assign(here); // signed in: the page decides where to go
+    setBusy(false);
+    if (status === 200) setSent(true);
+    else setError(problemText(data.error));
+  }
+
+  return (
+    <>
+      <BrandMark className="mb-4 size-10 rounded-lg" />
+      <h1 className="text-[32px] font-extrabold leading-tight">{TEXT[mode].title}</h1>
+      <p className="mb-6 mt-2 text-muted">
+        {mode === "forgot" ? "We'll email you a link to choose a new one." : "Your plan and progress are saved to your account, on every device you sign in on."}
+      </p>
+      {needsAgreement && (
+        <div className="mb-4">
+          <Clickwrap checked={agreed} onChange={setAgreed} />
+        </div>
+      )}
+      {google && mode !== "forgot" && (
+        <>
+          {ready ? (
+            <a href={`/api/auth/google${next ? `?next=${next}` : ""}`} className={buttonClass("neutral")}>Continue with Google</a>
+          ) : (
+            <span className={`${buttonClass("neutral")} pointer-events-none opacity-50`} aria-disabled="true">Continue with Google</span>
+          )}
+          <p className="my-4 text-center text-sm text-muted">or</p>
+        </>
+      )}
+      {sent ? (
+        <p role="status" className="rounded-control bg-brand-tint p-3 text-sm">If {email} has an account, a link is on its way. Check your spam folder too.</p>
+      ) : (
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+          {mode !== "forgot" && (
+            <TextField
+              label="Password" type="password" name="password" value={password} onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
+            />
+          )}
+          {error && <p role="alert" className="text-sm text-streak-dark">{error}</p>}
+          <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
+            {busy ? "One moment…" : ready ? TEXT[mode].button : "Agree to continue"}
+          </Button>
+        </form>
+      )}
+      <div className="mt-3 flex flex-wrap justify-center">
+        {mode !== "signin" && <button type="button" className={link} onClick={() => change("signin")}>I have an account</button>}
+        {mode !== "signup" && <button type="button" className={link} onClick={() => change("signup")}>Create an account</button>}
+        {mode === "signin" && <button type="button" className={link} onClick={() => change("forgot")}>Forgot password?</button>}
+      </div>
+      {legal && mode === "signup" && (
+        <p className="mt-3 text-center text-sm text-muted">
+          Read the <Link href="/terms" target="_blank" rel="noopener noreferrer" className="inline-block py-4 -my-3.5 leading-none underline">terms</Link> and <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-block py-4 -my-3.5 leading-none underline">privacy policy</Link> before you continue.
+        </p>
+      )}
+    </>
+  );
+}

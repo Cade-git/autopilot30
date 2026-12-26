@@ -1,0 +1,44 @@
+"use client";
+
+import { Check, Footprints } from "lucide-react";
+import { NumberField } from "@/components/onboarding/NumberField";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+
+interface Props {
+  steps: number | undefined;
+  target: number;
+  done: boolean;
+  onChange: (steps: number | undefined) => void;
+  onToggleDone: () => void;
+}
+
+export function StepsCard({ steps, target, done, onChange, onToggleDone }: Props) {
+  const reached = (steps ?? 0) >= target;
+  return (
+    <Card id="steps" className="scroll-mt-4 space-y-3">
+      <h2 className="card-title flex items-center gap-2"><Footprints size={20} className="text-brand" aria-hidden /> Steps</h2>
+      <NumberField
+        label="Steps today"
+        unit="steps"
+        placeholder="0"
+        value={steps === undefined ? "" : String(steps)}
+        onChange={(text) => {
+          const digits = text.replace(/\D/g, "").slice(0, 6);
+          onChange(digits ? Number(digits) : undefined);
+        }}
+      />
+      <ProgressBar value={done ? target : (steps ?? 0)} max={target} label="Steps toward target" />
+      <Button
+        variant={done ? "primary" : "outline"}
+        size="md"
+        className="w-full"
+        aria-pressed={done}
+        onClick={done ? (reached ? undefined : onToggleDone) : () => onChange(Math.max(steps ?? 0, target))}
+      >
+        {done ? <><Check size={16} strokeWidth={3} aria-hidden /> Steps done</> : "Hit goal ✓"}
+      </Button>
+    </Card>
+  );
+}
