@@ -1,6 +1,6 @@
 {
-  "name": "Autopilot30",
-  "short_name": "Autopilot30",
+  "name": "EasyLean",
+  "short_name": "EasyLean",
   "description": "No gym. No macro counting. Just follow the screen for 30 days.",
   "id": "/today",
   "start_url": "/today",

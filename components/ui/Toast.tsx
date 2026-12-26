@@ -1,8 +1,10 @@
 "use client";
 
-import type { Failure } from "@/lib/api";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import type { Failure } from "@/lib/api";
+import { spring } from "./springs";
 
 const ToastContext = createContext<(message: string) => void>(() => {});
 export const NO_CONNECTION = "That needs a connection. Check yours and try again.";
@@ -14,6 +16,7 @@ export const useToast = () => useContext(ToastContext);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const show = useCallback((message: string) => setToast({ id: Date.now(), message }), []);
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     if (!toast) return;
@@ -25,13 +28,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-40">
-        {toast && (
-          <div className="mx-auto max-w-md px-4">
-            <p key={toast.id} className="animate-fade rounded-full bg-ink px-4 py-3 text-center text-sm font-medium text-white shadow-phone">
-              {toast.message}
-            </p>
-          </div>
-        )}
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key={toast.id}
+              initial={reduce ? false : { opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduce ? undefined : { opacity: 0, y: 8 }}
+              transition={spring}
+              className="mx-auto max-w-md px-4"
+            >
+              <p className="surface-card rounded-full px-4 py-3 text-center text-sm font-medium text-ink">{toast.message}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

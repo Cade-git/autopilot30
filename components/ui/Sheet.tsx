@@ -32,13 +32,13 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none sm:max-w-md lg:!mb-auto lg:rounded-sheet animate-slideup overflow-y-auto rounded-t-sheet bg-white p-0 text-ink backdrop:bg-ink/40"
+      className="mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none overflow-y-auto rounded-t-sheet bg-surface p-0 text-ink shadow-card backdrop:bg-ink/40 sm:max-w-md lg:!mb-auto lg:rounded-sheet"
     >
       <div className="px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-2">
         <div className="mx-auto h-1 w-10 rounded-full bg-line" />
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 grid size-11 shrink-0 place-items-center text-muted">
+          <h2 className="font-serif text-lg font-medium tracking-[-0.03em]">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="btn-sheen -mr-1 grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted">
             <X size={22} aria-hidden />
           </button>
         </div>

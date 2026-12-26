@@ -30,8 +30,14 @@ export function StepsCard({ steps, target, done, onChange, onToggleDone }: Props
         }}
       />
       <ProgressBar value={done ? target : (steps ?? 0)} max={target} label="Steps toward target" />
-      <Button variant={done ? "primary" : "outline"} size="md" className="w-full" aria-pressed={done} onClick={reached ? undefined : onToggleDone}>
-        {done ? <><Check size={16} strokeWidth={3} aria-hidden /> Steps done</> : "Mark steps done"}
+      <Button
+        variant={done ? "primary" : "outline"}
+        size="md"
+        className="w-full"
+        aria-pressed={done}
+        onClick={done ? (reached ? undefined : onToggleDone) : () => onChange(Math.max(steps ?? 0, target))}
+      >
+        {done ? <><Check size={16} strokeWidth={3} aria-hidden /> Steps done</> : "Hit goal ✓"}
       </Button>
     </Card>
   );

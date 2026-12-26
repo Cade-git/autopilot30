@@ -1,15 +1,15 @@
 import type { ButtonHTMLAttributes } from "react";
 
 const VARIANTS = {
-  primary: "bg-action text-white font-bold glass-blue active:bg-action-dark disabled:bg-disabled disabled:shadow-none",
-  outline: "glass font-semibold text-action",
-  neutral: "glass font-semibold text-ink disabled:text-dot",
-  amber: "glass font-semibold text-streak-dark disabled:text-muted",
+  primary: "btn-action font-bold disabled:bg-disabled disabled:shadow-none",
+  outline: "btn-sheen border border-line bg-surface font-semibold text-action",
+  neutral: "btn-sheen border border-line bg-surface font-semibold text-ink disabled:text-dot",
+  amber: "border border-streak bg-surface font-semibold text-streak-dark active:bg-streak-tint disabled:border-line disabled:text-muted",
 };
 const SIZES = { lg: "min-h-[52px] w-full px-5 text-base", md: "min-h-11 px-4 text-sm" };
 
 export function buttonClass(variant: keyof typeof VARIANTS = "primary", size: keyof typeof SIZES = "lg") {
-  return `inline-flex items-center justify-center gap-2 press rounded-full ${VARIANTS[variant]} ${SIZES[size]}`;
+  return `inline-flex items-center justify-center gap-2 rounded-full transition-[background-color,transform,box-shadow] duration-150 active:scale-[0.978] ${VARIANTS[variant]} ${SIZES[size]}`;
 }
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {

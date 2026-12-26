@@ -1,14 +1,23 @@
+"use client";
+
 import { Check } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { checkPop, checkSpring } from "./springs";
 
 export function CheckCircle({ done }: { done: boolean }) {
+  const reduce = useReducedMotion();
   return (
     <span
       aria-hidden
-      className={`grid size-7 shrink-0 place-items-center rounded-full border-2 press ${
-        done ? "border-action bg-action text-white" : "border-disabled bg-white"
+      className={`grid size-7 shrink-0 place-items-center rounded-full border-2 transition-colors ${
+        done ? "border-action bg-action text-white" : "border-disabled bg-surface"
       }`}
     >
-      {done && <Check size={16} strokeWidth={3} className="animate-pop" />}
+      {done && (
+        <motion.span initial={reduce ? false : { scale: 1 }} animate={reduce ? { scale: 1 } : checkPop} transition={checkSpring}>
+          <Check size={16} strokeWidth={3} />
+        </motion.span>
+      )}
     </span>
   );
 }

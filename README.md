@@ -1,6 +1,6 @@
-# Autopilot30
+# EasyLean
 
-30-Day Lazy Fat-Loss Autopilot: a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. Accounts and everything people log are in Supabase; a copy on the device keeps the app fast and working offline. Stripe handles subscriptions.
+EasyLean is a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. Accounts and everything people log are in Supabase; a copy on the device keeps the app fast and working offline. Stripe handles subscriptions. The package and storage keys stay `autopilot30` so existing installs keep their data.
 
 ## Run
 
@@ -39,7 +39,7 @@ For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, d
 
 | Path | What |
 | --- | --- |
-| `lib/config.ts` | App name, price. The name is also in `public/manifest.json`. |
+| `lib/config.ts` | App name, site URL, support email, yearly and monthly prices. The name is also in `public/manifest.json`. |
 | `lib/calc.ts`, `lib/plan.ts`, `lib/portions.ts`, `lib/progress.ts`, `lib/groceries.ts`, `lib/checkin.ts` | All formulas and rules, free of React |
 | `lib/data/` | 28 meals, 10 fast-food orders |
 | `components/site/` | The sales site |

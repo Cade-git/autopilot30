@@ -1,85 +1,27 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import type { CSSProperties } from "react";
 import { APP_NAME } from "@/lib/config";
-import { Ctas } from "./Ctas";
-import { PhoneScreen } from "./PhoneScreen";
-import { useScrollProgress } from "./useScrollProgress";
-
-/** x, y: px from the phone. s: size. d: scroll point where it is pulled in. */
-const WORRIES: { text: string; x: number; y: number; s: number; d: number; behind?: boolean }[] = [
-  { text: "What's for dinner?", x: -235, y: -205, s: 1.15, d: 0.02 },
-  { text: "Is bread bad?", x: 232, y: -262, s: 0.95, d: 0.05 },
-  { text: "How much protein?", x: 268, y: -92, s: 1.1, d: 0.08 },
-  { text: "Which gym?", x: -250, y: 18, s: 1, d: 0.1 },
-  { text: "Do I have to weigh chicken?", x: 225, y: 82, s: 0.92, d: 0.12 },
-  { text: "What do I buy?", x: -228, y: 158, s: 1.12, d: 0.06 },
-  { text: "Should I eat even less?", x: 215, y: 236, s: 1.05, d: 0.14 },
-  { text: "Can I order out?", x: -205, y: 282, s: 0.95, d: 0.16 },
-  { text: "Keto?", x: -150, y: -318, s: 0.8, d: 0.04, behind: true },
-  { text: "Meal prep Sunday?", x: 150, y: -345, s: 0.78, d: 0.09, behind: true },
-  { text: "Start Monday?", x: 330, y: 165, s: 0.75, d: 0.13, behind: true },
-];
+import { HeroCtas } from "./Ctas";
+import { InteractivePhone } from "./InteractivePhone";
 
 export function Hero() {
-  const ref = useRef<HTMLElement>(null);
-  useScrollProgress(ref, "pinned");
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const onScroll = () => {
-      const p = -el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - window.innerHeight);
-      el.dataset.half = p > 0.37 ? "late" : "early";
-    };
-    const onPointer = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      el.style.setProperty("--mx", ((e.clientX / window.innerWidth) * 2 - 1).toFixed(3));
-      el.style.setProperty("--my", ((e.clientY / window.innerHeight) * 2 - 1).toFixed(3));
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    const moves = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (moves) el.addEventListener("pointermove", onPointer);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      el.removeEventListener("pointermove", onPointer);
-    };
-  }, []);
-
   return (
-    <section ref={ref} className="hero">
-      <div className="hero-stage">
-        <div className="hero-glow" />
-        <div className="hero-light" />
-
-        <div className="hero-open inset-x-5 top-24 lg:inset-x-auto lg:left-[max(40px,calc(50vw-600px))] lg:top-1/2 lg:w-[min(560px,46vw)] lg:-translate-y-1/2">
-          <div className="lg:-mt-[230px]">
-            <h1 className="text-balance text-[clamp(2.2rem,11.4vw,2.9rem)] lg:text-[clamp(3.4rem,6.2vw,5.4rem)] font-bold leading-[0.96] tracking-[-0.042em]">Lose weight without thinking about it.</h1>
-            <p className="mt-4 max-w-[30rem] lg:mt-5 text-lg leading-snug text-muted lg:text-xl">
-              {APP_NAME} picks your meals, writes your grocery list and sets your steps. No gym. No macro counting. Just follow the screen for 30 days.
-            </p>
-            <Ctas className="mt-6 lg:mt-7" />
-          </div>
+    <section className="landing-glow relative overflow-hidden px-4 pb-10 pt-[calc(84px+env(safe-area-inset-top))] lg:px-10 lg:pb-20 lg:pt-28">
+      <div className="mx-auto grid max-w-[1200px] items-start gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(280px,0.95fr)] lg:items-center lg:gap-12">
+        <div>
+          <p className="text-sm font-semibold tracking-[-0.01em] text-action">{APP_NAME}</p>
+          <h1 className="mt-2 max-w-[18ch] text-balance font-serif text-[clamp(1.85rem,7.6vw,2.35rem)] font-medium leading-[1.04] tracking-[-0.045em] lg:text-[clamp(3.1rem,5.2vw,4.6rem)]">
+            No gym. No macro counting. Just follow the screen for 30 days.
+          </h1>
+          <p className="mt-3 max-w-[34rem] text-[17px] leading-snug text-muted lg:mt-5 lg:text-xl">
+            Here's what to eat. Here's what to do. {APP_NAME} handles everything — meals, grocery list, steps, and drive-thru orders.
+          </p>
+          <HeroCtas className="mt-4 lg:mt-7" />
         </div>
 
-        <div aria-hidden>
-          {WORRIES.map((w) => (
-            <div
-              key={w.text}
-              className={`worry ${w.behind ? "behind" : ""}`}
-              style={{ "--x": w.x, "--y": w.y, "--s": w.s, "--z": w.behind ? 0.4 : w.s, "--d": w.d, "--blur": w.behind ? "1.5px" : "0px" } as CSSProperties}
-            >
-              <span className="glass glass-blur rounded-full px-5 py-3 text-[17px] font-semibold tracking-[-0.02em] text-ink">{w.text}</span>
-            </div>
-          ))}
-        </div>
-        <div className="hero-phone"><PhoneScreen /></div>
-
-        <div className="hero-close inset-x-5 top-24 text-center lg:inset-x-auto lg:left-[max(40px,calc(50vw-600px))] lg:top-[34%] lg:w-[min(540px,44vw)] lg:text-left">
-          <h2 className="text-balance text-[clamp(2.4rem,5.6vw,4.8rem)] font-bold leading-[0.98] tracking-[-0.042em]">Every answer, on one screen.</h2>
-          <p className="mx-auto mt-4 max-w-[26rem] text-lg text-muted lg:mx-0 lg:text-xl">Open it. Do what it says. Get on with your day.</p>
+        <div id="try" className="relative scroll-mt-28">
+          <p className="mb-2 text-center text-sm font-semibold text-muted lg:text-left">A live Today screen. Tap Mark Eaten.</p>
+          <InteractivePhone />
         </div>
       </div>
     </section>

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Sheet } from "@/components/ui/Sheet";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { AISLES, buildGroceryList, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
@@ -56,6 +57,15 @@ function Groceries({ state }: { state: ReadyState }) {
           <button type="button" aria-label="Next week" className={arrow} disabled={week === WEEK_COUNT - 1} onClick={() => setWeek(week + 1)}><ChevronRight size={22} aria-hidden /></button>
         </div>
       </div>
+      <SlidingPills
+        items={Array.from({ length: WEEK_COUNT }, (_, i) => ({ id: String(i), label: `Week ${i + 1}` }))}
+        value={String(week)}
+        onChange={(id) => setWeek(Number(id))}
+        layoutId="grocery-week-switch"
+        ariaLabel="Grocery week"
+        role="group"
+        scroll
+      />
 
       {items.length ? (
         <>

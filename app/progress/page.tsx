@@ -7,6 +7,7 @@ import { useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AdherenceSummary } from "@/components/progress/AdherenceSummary";
+import { PaceSummary } from "@/components/progress/PaceSummary";
 import { ResetButton } from "@/components/progress/ResetButton";
 import { WaterWeightCard } from "@/components/progress/WaterWeightCard";
 import { WeightChart } from "@/components/progress/WeightChart";
@@ -59,6 +60,7 @@ function Progress({ state }: { state: ReadyState }) {
   return (
     <>
       <h1 className="screen-title">Progress</h1>
+      <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {tiles.map((t) => (
           <Card key={t.label}>

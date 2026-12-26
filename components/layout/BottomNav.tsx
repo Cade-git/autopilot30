@@ -33,9 +33,12 @@ function Bar({ pathname, alertOnToday }: { pathname: string; alertOnToday: boole
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:w-60 lg:border-r lg:border-line lg:bg-white lg:p-4"
+      className="fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[448px] lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:w-60 lg:max-w-none lg:border-r lg:border-line lg:bg-surface lg:p-4"
     >
-      <Link href="/" className="mb-6 mt-2 hidden px-3 text-xl font-bold tracking-[-0.04em] lg:block">{APP_NAME}</Link>
+      <div className="pointer-events-none absolute inset-x-[-12px] -top-8 h-8 bg-gradient-to-t from-[rgb(var(--page))] to-transparent lg:hidden" />
+      <Link href="/" className="mb-6 mt-2 hidden px-3 font-serif text-xl font-medium tracking-[-0.05em] lg:block">
+        {APP_NAME}
+      </Link>
       <div ref={bar} className="glass-nav relative flex rounded-full p-[5px] shadow-[0_9px_30px_rgba(29,29,31,0.11),0_2px_6px_rgba(0,0,0,0.07)] lg:flex-col lg:gap-1 lg:rounded-none lg:p-0 lg:shadow-none">
         <span className="nav-plate" aria-hidden />
         <svg className="nav-rim" aria-hidden focusable="false">
