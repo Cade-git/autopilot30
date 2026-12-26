@@ -236,6 +236,8 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { e
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
+            collapsible
+            scrollSuggestions
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
         </div>

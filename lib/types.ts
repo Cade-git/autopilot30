@@ -129,8 +129,8 @@ export interface AppState {
   groceryChecks: Record<string, boolean>; // weekIndex + ":" + item.key
   adjustments: Adjustment[]; // oldest first
   favoriteMealIds: string[]; // hearted library meals; default []
-  foodDislikes: string[]; // category ids and custom exclusions; default []
-  foodLikes: string[]; // preference ids and custom likes; default []
+  foodDislikes: string[]; // saved dislike terms and legacy category ids; default []
+  foodLikes: string[]; // saved like terms and legacy preference ids; default []
   customRecipes: CustomRecipe[]; // user recipes; default []
   cycleNumber: number; // 1 for the first 30 days; default 1
   cycleStartDate: string; // local YYYY-MM-DD, day 1 of the active cycle

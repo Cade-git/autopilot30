@@ -62,7 +62,6 @@ function Settings({ state }: { state: ReadyState }) {
   const [likes, setLikes] = useState(state.foodLikes);
   const [busy, setBusy] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
-  const [prefsOpen, setPrefsOpen] = useState(false);
   const [adaptOpen, setAdaptOpen] = useState(false);
 
   const preview = useMemo(() => {
@@ -106,7 +105,6 @@ function Settings({ state }: { state: ReadyState }) {
     const failure = await app.saveFoodPrefs(dislikes, likes);
     setBusy(false);
     if (failure) return toast(failureText(failure));
-    setPrefsOpen(false);
     toast("Food likes and dislikes saved. Upcoming meals were updated.");
   }
 
@@ -174,15 +172,21 @@ function Settings({ state }: { state: ReadyState }) {
       </section>
 
       <section>
-        <p className={section}>Food Likes & Dislikes</p>
-        <Card className={group}>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPrefsOpen(true)}>
-            <span className="min-w-0">
-              <span className="block">Foods you like or avoid</span>
-              <span className="mt-0.5 block text-sm text-muted">{prefSummary}</span>
-            </span>
-            <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden />
-          </button>
+        <p className={section}>Food Preferences</p>
+        <Card className="space-y-4 overflow-hidden rounded-[22px]">
+          <div>
+            <p className="font-semibold">Foods you like or avoid</p>
+            <p className="mt-0.5 text-sm text-muted">{prefSummary}</p>
+          </div>
+          <FoodPrefEditor
+            dislikes={dislikes}
+            likes={likes}
+            onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
+              setDislikes(nextDislikes);
+              setLikes(nextLikes);
+            }}
+          />
+          <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
         </Card>
       </section>
 
@@ -315,21 +319,6 @@ function Settings({ state }: { state: ReadyState }) {
 
       {adaptOpen && <CycleAdaptSheet state={state} today={app.today} onClose={() => setAdaptOpen(false)} />}
 
-      {prefsOpen && (
-        <Sheet title="Food likes & dislikes" onClose={() => setPrefsOpen(false)}>
-          <div className="space-y-4">
-            <FoodPrefEditor
-              dislikes={dislikes}
-              likes={likes}
-              onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
-                setDislikes(nextDislikes);
-                setLikes(nextLikes);
-              }}
-            />
-            <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
-          </div>
-        </Sheet>
-      )}
     </>
   );
 }
