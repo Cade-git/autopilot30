@@ -2,12 +2,10 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
-import { isDemo } from "@/lib/demo";
-import { useApp } from "@/lib/store";
-import type { AppState } from "@/lib/types";
+import { Clickwrap } from "@/components/legal/Clickwrap";
+import { useToast } from "@/components/ui/Toast";
+import { clickwrapReady, REFUND_PROMISE, SIGN_UP_PATH } from "@/lib/clickwrap";
 import { usePlanChoice } from "./PlanChoice";
 import { PLANS } from "./plans";
 import { pressSpring, tap } from "./springs";
@@ -26,7 +24,7 @@ export function useCheckout() {
         body: JSON.stringify({ interval }),
       });
       if (res.status === 503) {
-        toast("Checkout isn't open yet. You can try the free demo.");
+        toast("Checkout isn't open yet. Please try again in a little while.");
         setBusy(false);
         return;
       }
@@ -41,55 +39,22 @@ export function useCheckout() {
   return { checkout, busy, interval };
 }
 
-export function useStartDemo() {
-  const { startDemo } = useApp();
-  const router = useRouter();
-  const toast = useToast();
-  return async () => {
-    if (await startDemo()) router.push("/today");
-    else toast(NO_CONNECTION);
-  };
-}
-
-export function demoLabel(state: AppState | null, fresh: string) {
-  if (!state?.profile || state.access === "none") return fresh;
-  return isDemo(state) ? "Open the demo" : "Open my plan";
-}
-
 export function scrollToPrice() {
   document.getElementById("price")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 const base = "inline-flex min-h-14 items-center justify-center rounded-full px-7 text-[17px] font-bold tracking-[-0.01em]";
 
-/** Hero actions: try the live demo first, then jump to pricing. */
+/** Hero action: one primary start into sign-up. */
 export function HeroCtas({ className = "" }: { className?: string }) {
-  const { state } = useApp();
-  const startDemo = useStartDemo();
   const reduce = useReducedMotion();
   return (
     <div className={className}>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <motion.button
-          type="button"
-          onClick={startDemo}
-          disabled={!state}
-          whileTap={reduce ? undefined : tap}
-          transition={pressSpring}
-          className={`${base} btn-action`}
-        >
-          {demoLabel(state, "Try Interactive Demo")}
-        </motion.button>
-        <motion.button
-          type="button"
-          onClick={scrollToPrice}
-          whileTap={reduce ? undefined : tap}
-          transition={pressSpring}
-          className={`${base} btn-sheen border border-line text-ink`}
-        >
+      <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring} className="inline-flex">
+        <Link href={SIGN_UP_PATH} className={`${base} btn-action`}>
           Get Started
-        </motion.button>
-      </div>
+        </Link>
+      </motion.div>
       <p className="mt-3 text-sm text-muted">No calorie counting · No{"\u00A0"}gym required · Cancel anytime in{"\u00A0"}1{"\u00A0"}tap.</p>
     </div>
   );
@@ -100,20 +65,24 @@ export function PriceCtas({ className = "" }: { className?: string }) {
   const { checkout, busy, interval } = useCheckout();
   const reduce = useReducedMotion();
   const plan = PLANS[interval];
+  const [agreed, setAgreed] = useState(false);
+  const ready = clickwrapReady(agreed);
   return (
     <div className={className}>
+      <Clickwrap checked={agreed} onChange={setAgreed} />
       <motion.button
         type="button"
         onClick={checkout}
-        disabled={busy}
-        whileTap={reduce ? undefined : tap}
+        disabled={busy || !ready}
+        aria-disabled={busy || !ready}
+        whileTap={reduce || !ready ? undefined : tap}
         transition={pressSpring}
-        className={`${base} btn-action w-full`}
+        className={`${base} btn-action mt-4 w-full disabled:cursor-not-allowed disabled:bg-disabled disabled:shadow-none`}
       >
-        {busy ? "Opening…" : "Start Your Plan"}
+        {busy ? "Opening…" : ready ? "Start Your Plan" : "Agree to continue"}
       </motion.button>
       <p className="mt-3 text-sm leading-snug text-muted">
-        {plan.renew} Cancel anytime in 1 tap.
+        {plan.renew} {REFUND_PROMISE}
       </p>
       <p className="mt-1 text-sm">
         <Link href="/restore" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">

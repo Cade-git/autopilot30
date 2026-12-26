@@ -1,13 +1,14 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useToast } from "@/components/ui/Toast";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
+import { SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/clickwrap";
 import { APP_NAME } from "@/lib/config";
-import { useApp } from "@/lib/store";
-import { demoLabel, scrollToPrice, useStartDemo } from "./Ctas";
+import { scrollToPrice } from "./Ctas";
 import { pressSpring, tap } from "./springs";
 
 const LINKS = [
@@ -19,8 +20,6 @@ const LINKS = [
 const DEMO_IDS = ["try", "swap", "drive", "stall"];
 
 export function SiteNav() {
-  const { state } = useApp();
-  const startDemo = useStartDemo();
   const reduce = useReducedMotion();
   const [showBuy, setShowBuy] = useState(false);
   const [active, setActive] = useState<(typeof LINKS)[number]["id"] | "top">("top");
@@ -77,12 +76,12 @@ export function SiteNav() {
 
   return (
     <>
-      <header className="glass-nav fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-40 mx-auto flex max-w-[1200px] items-center justify-between py-1.5 pl-4 pr-1.5 sm:pl-5">
-        <a href="#top" className="flex min-h-11 shrink-0 items-center gap-2 font-serif text-[16px] font-medium tracking-[-0.05em] sm:text-lg">
-          <BrandMark className="size-7" />
-          {APP_NAME}
+      <header className="glass-nav fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-40 mx-auto flex max-w-[1200px] items-center justify-between gap-2 overflow-hidden py-1.5 pl-3 pr-1.5 sm:pl-5">
+        <a href="#top" className="flex min-h-11 min-w-0 shrink items-center gap-2 font-serif text-[16px] font-medium tracking-[-0.05em] sm:text-lg">
+          <BrandMark className="size-7 shrink-0" />
+          <span className="truncate">{APP_NAME}</span>
         </a>
-        <nav aria-label="Site" className="flex items-center gap-1 text-[15px] font-semibold">
+        <nav aria-label="Site" className="flex shrink-0 items-center gap-1 text-[15px] font-semibold">
           <div ref={nav} className="relative hidden items-center md:flex">
             <span className="sled nav-sled-pill" aria-hidden />
             {LINKS.map((link) => (
@@ -98,16 +97,20 @@ export function SiteNav() {
               </a>
             ))}
           </div>
-          <motion.button
-            type="button"
-            onClick={startDemo}
-            disabled={!state}
-            whileTap={reduce ? undefined : tap}
-            transition={pressSpring}
-            className="btn-action min-h-11 whitespace-nowrap rounded-full px-3 text-[13px] font-bold sm:px-5 sm:text-[15px]"
+          <Link
+            href={SIGN_IN_PATH}
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-bold text-ink sm:px-3 sm:text-[15px]"
           >
-            {demoLabel(state, "Try Interactive Demo")}
-          </motion.button>
+            Log in
+          </Link>
+          <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring}>
+            <Link
+              href={SIGN_UP_PATH}
+              className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold sm:px-5 sm:text-[15px]"
+            >
+              Get Started
+            </Link>
+          </motion.div>
         </nav>
       </header>
       <motion.div

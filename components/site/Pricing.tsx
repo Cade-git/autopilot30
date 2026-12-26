@@ -1,6 +1,7 @@
 "use client";
 
 import { SlidingPills } from "@/components/ui/SlidingPills";
+import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { usePlanChoice } from "./PlanChoice";
 import { PriceCtas } from "./Ctas";
 import { PLANS, type PlanInterval } from "./plans";
@@ -18,7 +19,7 @@ export function Pricing() {
         Pick a plan. Follow the screen.
       </h2>
       <p className="mt-3 max-w-[28rem] text-lg leading-snug text-muted">
-        Meals, grocery list, steps, and drive-thru orders are already decided. Cancel anytime in 1 tap.
+        Meals, grocery list, steps, and drive-thru orders are already decided. {REFUND_PROMISE}.
       </p>
 
       <div className="mt-6">

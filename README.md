@@ -13,9 +13,9 @@ npm test           # formulas, plan, swaps, streaks, groceries, paid access
 
 The sales site (`/`) and the app are both responsive: a floating tab bar on phones and tablets, a side rail and two columns from 1024 px. The service worker only registers in production (`npm run build && npm start`).
 
-## Free demo and paid access
+## Sign-up, the app, and paid access
 
-"Try the free demo" loads one sample user on Day 7 of 30, from `app/api/demo`. It cannot build a personal plan. At the bottom of Progress, "Preview a plan check-in" jumps the sample user to Day 16 with a flat weight, and "Reset demo data" starts over.
+The sales site (`/`) sends people to **Log in** (`/signin`) or **Get Started** (`/signin?mode=signup`). `/app` opens `/today`. `/login` still works and forwards to `/signin`, because checkout and Google return there.
 
 Everything personal needs an account with a subscription:
 
@@ -55,6 +55,9 @@ For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, d
 | `lib/config.ts` | App name, site URL, support email, yearly and monthly prices. The name is also in `public/manifest.json`. |
 | `lib/calc.ts`, `lib/plan.ts`, `lib/portions.ts`, `lib/progress.ts`, `lib/groceries.ts`, `lib/checkin.ts` | All formulas and rules, free of React |
 | `lib/data/` | 28 meals, 10 fast-food orders |
+| `/` | Sales site |
+| `/signin` | Log in and sign up |
+| `/app` | Opens `/today` |
 | `components/site/` | The sales site |
 | `lib/store.tsx` | `AppProvider` / `useApp()`: all state changes |
 | `lib/server/`, `app/api/` | Accounts, subscriptions, Stripe, Supabase, request checks |

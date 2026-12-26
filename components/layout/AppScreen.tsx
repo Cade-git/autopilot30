@@ -21,7 +21,7 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
 
   useEffect(() => {
     if (!checked) return;
-    if (locked) router.replace("/#price");
+    if (locked) router.replace("/signin");
     else if (needsProfile) router.replace("/onboarding");
   }, [checked, locked, needsProfile, router]);
 

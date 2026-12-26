@@ -20,7 +20,7 @@ const FAQ = [
   ["What if I eat out?", "Use the Stuck Out / Fast Food list. The order is already written. Pick it and it takes the place of that meal."],
   ["What if I miss a day?", "Tap once to reset without guilt. Your weigh-ins stay, and you carry on from today."],
   ["Does it work on iPhone and Android?", "Yes, and on your computer. It runs in your browser and can be added to your home screen."],
-  ["How does billing work?", "Yearly is $39.99 and renews each year. Monthly is $12.99 and renews each month. Cancel anytime in 1 tap."],
+  ["How does billing work?", "Yearly is $39.99 and renews each year. Monthly is $12.99 and renews each month. Cancel anytime in 1 tap · Easy refunds (support@easylean.app)."],
 ];
 
 function FaqItem({ q, a }: { q: string; a: string }) {
