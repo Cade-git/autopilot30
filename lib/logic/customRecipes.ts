@@ -90,10 +90,57 @@ export function guessAisle(name: string): Aisle {
   return "pantry_frozen";
 }
 
-function parseIngredientLine(line: string): Ingredient | null {
-  const cleaned = line.replace(/^[-*•\d.)\s]+/, "").trim();
+const UNIT_ALIASES: [RegExp, string][] = [
+  [/^(tablespoons?|tbsp)$/i, "tbsp"],
+  [/^(teaspoons?|tsp)$/i, "tsp"],
+  [/^(pounds?|lbs?)$/i, "lb"],
+  [/^(ounces?|oz)$/i, "oz"],
+  [/^(cups?)$/i, "cup"],
+  [/^(grams?|g)$/i, "g"],
+  [/^(kilograms?|kg)$/i, "kg"],
+  [/^(milliliters?|ml)$/i, "ml"],
+  [/^(cloves?)$/i, "clove"],
+  [/^(slices?)$/i, "slice"],
+  [/^(cans?)$/i, "can"],
+  [/^(scoops?)$/i, "scoop"],
+  [/^(bags?)$/i, "bag"],
+  [/^(bottles?)$/i, "bottle"],
+  [/^(count|each)$/i, "count"],
+];
+
+const UNIT_PATTERN = "tablespoons?|tbsp|teaspoons?|tsp|pounds?|lbs?|ounces?|oz|cups?|grams?|kg|milliliters?|ml|cloves?|slices?|cans?|scoops?|bags?|bottles?|count|each|g";
+
+export function canonicalRecipeUnit(unit: string): string {
+  const raw = unit.trim();
+  for (const [pattern, canonical] of UNIT_ALIASES) {
+    if (pattern.test(raw)) return canonical;
+  }
+  return raw.toLowerCase() || "count";
+}
+
+export interface RecipeMetadata {
+  servings?: number;
+  prepMinutes?: number;
+}
+
+/** Pull servings / prep / cook / yield lines out of pasted recipe text. */
+export function parseRecipeMetadataLine(line: string): RecipeMetadata | null {
+  const textLine = line.trim();
+  if (!textLine) return null;
+  const servings = textLine.match(/^(?:servings?|serves|yield)\s*[:\-]?\s*(\d+(?:\.\d+)?)/i)
+    ?? textLine.match(/^yield\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*servings?/i);
+  if (servings) return { servings: Number(servings[1]) };
+  const prep = textLine.match(/^(?:prep(?:\s*time)?|cook(?:\s*time)?|total(?:\s*time)?)\s*[:\-]?\s*(\d+)/i);
+  if (prep) return { prepMinutes: Number(prep[1]) };
+  if (/^(?:servings?|serves|yield|prep(?:\s*time)?|cook(?:\s*time)?)\b/i.test(textLine)) return {};
+  return null;
+}
+
+export function parseIngredientLine(line: string): Ingredient | null {
+  const cleaned = line.replace(/^[-*•]\s*/, "").replace(/^\d+[.)]\s+/, "").trim();
   if (!cleaned || cleaned.length > 80) return null;
-  const match = cleaned.match(/^(\d+(?:\.\d+)?|\d+\/\d+)?\s*(oz|cup|cups|tbsp|tsp|scoop|scoops|can|cans|bag|bags|bottle|count)?\s*(.+)$/i);
+  if (parseRecipeMetadataLine(cleaned)) return null;
+  const match = cleaned.match(new RegExp(`^(\\d+(?:\\.\\d+)?|\\d+\\/\\d+)?\\s*(?:(${UNIT_PATTERN})\\b)?\\s*(.+)$`, "i"));
   if (!match) return { name: cleaned, qty: 1, unit: "count", aisle: guessAisle(cleaned) };
   const qtyRaw = match[1];
   let qty = 1;
@@ -101,12 +148,104 @@ function parseIngredientLine(line: string): Ingredient | null {
     const [a, b] = qtyRaw.split("/").map(Number);
     qty = b ? a / b : 1;
   } else if (qtyRaw) qty = Number(qtyRaw);
-  const unitRaw = (match[2] ?? "count").toLowerCase().replace(/s$/, "");
-  const unit = unitRaw === "cup" || unitRaw === "can" || unitRaw === "bag" || unitRaw === "scoop" ? unitRaw : unitRaw || "count";
+  const unit = canonicalRecipeUnit(match[2] ?? "count");
   const name = (match[3] ?? cleaned).trim();
   if (!name) return null;
   return { name: name.slice(0, 60), qty: Number.isFinite(qty) && qty > 0 ? qty : 1, unit: unit.slice(0, 12) || "count", aisle: guessAisle(name) };
 }
+
+interface MacroDensity {
+  match: RegExp;
+  gramsEach?: number;
+  calories: number;
+  proteinG: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+}
+
+/** Rough per-100 g (or per item when gramsEach is set) densities for fallback estimates. */
+const MACRO_DENSITY: MacroDensity[] = [
+  { match: /ground turkey|turkey/, calories: 170, proteinG: 21, carbs: 0, fat: 9, fiber: 0 },
+  { match: /chicken breast|chicken/, calories: 165, proteinG: 31, carbs: 0, fat: 3.6, fiber: 0 },
+  { match: /salmon/, calories: 208, proteinG: 20, carbs: 0, fat: 13, fiber: 0 },
+  { match: /ground beef|beef/, calories: 250, proteinG: 26, carbs: 0, fat: 15, fiber: 0 },
+  { match: /egg/, gramsEach: 50, calories: 143, proteinG: 13, carbs: 1, fat: 10, fiber: 0 },
+  { match: /greek yogurt|yogurt/, calories: 59, proteinG: 10, carbs: 3.6, fat: 0.4, fiber: 0 },
+  { match: /oats/, calories: 389, proteinG: 17, carbs: 66, fat: 7, fiber: 11 },
+  { match: /rice/, calories: 130, proteinG: 2.7, carbs: 28, fat: 0.3, fiber: 0.4 },
+  { match: /banana/, gramsEach: 118, calories: 89, proteinG: 1.1, carbs: 23, fat: 0.3, fiber: 2.6 },
+  { match: /avocado/, gramsEach: 150, calories: 160, proteinG: 2, carbs: 8.5, fat: 15, fiber: 6.7 },
+  { match: /peanut butter/, calories: 588, proteinG: 25, carbs: 20, fat: 50, fiber: 6 },
+  { match: /olive oil|oil/, calories: 884, proteinG: 0, carbs: 0, fat: 100, fiber: 0 },
+  { match: /butter/, calories: 717, proteinG: 0.9, carbs: 0.1, fat: 81, fiber: 0 },
+  { match: /milk/, calories: 42, proteinG: 3.4, carbs: 5, fat: 1, fiber: 0 },
+  { match: /cheese/, calories: 402, proteinG: 25, carbs: 1.3, fat: 33, fiber: 0 },
+  { match: /bread/, gramsEach: 30, calories: 247, proteinG: 13, carbs: 41, fat: 3.4, fiber: 7 },
+  { match: /broccoli/, calories: 35, proteinG: 2.4, carbs: 7, fat: 0.4, fiber: 3.3 },
+  { match: /black beans|beans/, calories: 132, proteinG: 8.9, carbs: 24, fat: 0.5, fiber: 8.7 },
+  { match: /potato/, calories: 87, proteinG: 1.9, carbs: 20, fat: 0.1, fiber: 1.8 },
+  { match: /onion/, gramsEach: 110, calories: 40, proteinG: 1.1, carbs: 9, fat: 0.1, fiber: 1.7 },
+  { match: /garlic/, gramsEach: 3, calories: 149, proteinG: 6.4, carbs: 33, fat: 0.5, fiber: 2.1 },
+  { match: /pasta|noodle/, calories: 131, proteinG: 5, carbs: 25, fat: 1.1, fiber: 1.8 },
+  { match: /protein powder|whey|protein shake/, calories: 400, proteinG: 80, carbs: 8, fat: 6, fiber: 2 },
+  { match: /chocolate|nutella/, calories: 546, proteinG: 5, carbs: 60, fat: 31, fiber: 7 },
+];
+
+function gramsForIngredient(ingredient: Ingredient, density: MacroDensity): number {
+  const qty = ingredient.qty > 0 ? ingredient.qty : 1;
+  const unit = canonicalRecipeUnit(ingredient.unit);
+  if (unit === "g") return qty;
+  if (unit === "kg") return qty * 1000;
+  if (unit === "oz") return qty * 28.35;
+  if (unit === "lb") return qty * 453.6;
+  if (unit === "ml") return qty;
+  if (unit === "cup") return qty * 240;
+  if (unit === "tbsp") return qty * 15;
+  if (unit === "tsp") return qty * 5;
+  if (unit === "clove") return qty * 3;
+  if (unit === "slice") return qty * (density.gramsEach ?? 30);
+  if (unit === "can") return qty * 240;
+  if (unit === "scoop") return qty * 30;
+  return qty * (density.gramsEach ?? 100);
+}
+
+export interface EstimatedMacros {
+  calories: number;
+  proteinG: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+}
+
+/** Estimate per-serving macros from recognized ingredients. Returns null when nothing matches. */
+export function estimateRecipeMacros(ingredients: readonly Ingredient[], servings = 1): EstimatedMacros | null {
+  const totals = { calories: 0, proteinG: 0, carbs: 0, fat: 0, fiber: 0 };
+  let matched = 0;
+  for (const ingredient of ingredients) {
+    const density = MACRO_DENSITY.find((row) => row.match.test(ingredient.name.toLowerCase()));
+    if (!density) continue;
+    matched += 1;
+    const grams = gramsForIngredient(ingredient, density);
+    const factor = grams / 100;
+    totals.calories += density.calories * factor;
+    totals.proteinG += density.proteinG * factor;
+    totals.carbs += density.carbs * factor;
+    totals.fat += density.fat * factor;
+    totals.fiber += density.fiber * factor;
+  }
+  if (!matched) return null;
+  const denom = servings > 0 ? servings : 1;
+  return {
+    calories: Math.max(20, Math.round(totals.calories / denom)),
+    proteinG: Math.max(0, Math.round(totals.proteinG / denom)),
+    carbs: Math.max(0, Math.round(totals.carbs / denom)),
+    fat: Math.max(0, Math.round(totals.fat / denom)),
+    fiber: Math.max(0, Math.round(totals.fiber / denom)),
+  };
+}
+
+export const ESTIMATED_MACROS_NOTE = "Estimated macros — confirm or adjust before saving";
 
 function extractMacro(textBlock: string, labels: string[]): number | null {
   for (const label of labels) {
@@ -132,12 +271,27 @@ export function parseRecipeText(raw: string): ParsedRecipeDraft {
   if (!textBlock) return emptyRecipeDraft();
   const lines = textBlock.split("\n").map((l) => l.trim()).filter(Boolean);
   const title = (lines[0] ?? "Custom recipe").replace(/^#+\s*/, "").slice(0, 80) || "Custom recipe";
-  const servingsHit = textBlock.match(/servings?\s*[:\-]?\s*(\d+)/i);
-  const prepHit = textBlock.match(/(?:prep(?:\s*time)?|minutes?|mins?)\s*[:\-]?\s*(\d+)/i);
+  let servings = 1;
+  let prepMinutes: number | null = null;
+  let cookMinutes: number | null = null;
+  const servingsHit = textBlock.match(/(?:servings?|serves)\s*[:\-]?\s*(\d+(?:\.\d+)?)/i)
+    ?? textBlock.match(/yield\s*[:\-]?\s*(\d+(?:\.\d+)?)/i);
+  if (servingsHit) servings = Number(servingsHit[1]);
+  const prepHit = textBlock.match(/prep(?:\s*time)?\s*[:\-]?\s*(\d+)/i);
+  const cookHit = textBlock.match(/cook(?:\s*time)?\s*[:\-]?\s*(\d+)/i);
+  if (prepHit) prepMinutes = Number(prepHit[1]);
+  if (cookHit) cookMinutes = Number(cookHit[1]);
   const ingredients: Ingredient[] = [];
   const steps: string[] = [];
   let mode: "unknown" | "ingredients" | "steps" = "unknown";
   for (const line of lines.slice(1)) {
+    const metadata = parseRecipeMetadataLine(line);
+    if (metadata) {
+      if (metadata.servings) servings = metadata.servings;
+      if (metadata.prepMinutes && /prep/i.test(line)) prepMinutes = metadata.prepMinutes;
+      if (metadata.prepMinutes && /cook/i.test(line)) cookMinutes = metadata.prepMinutes;
+      continue;
+    }
     if (/^(ingredients?)\b/i.test(line)) {
       mode = "ingredients";
       continue;
@@ -156,17 +310,21 @@ export function parseRecipeText(raw: string): ParsedRecipeDraft {
     if (ingredient && (mode === "ingredients" || mode === "unknown")) ingredients.push(ingredient);
   }
   const draft = emptyRecipeDraft(detectSlot(textBlock));
+  const parsedIngredients = ingredients.length ? ingredients.slice(0, 24) : draft.ingredients;
+  const labeledCalories = extractMacro(textBlock, ["calories", "kcal"]);
+  const estimated = labeledCalories === null ? estimateRecipeMacros(parsedIngredients, servings) : null;
+  const totalPrep = (prepMinutes ?? 0) + (cookMinutes ?? 0);
   return normalizeDraft({
     ...draft,
     title,
-    servings: servingsHit ? Number(servingsHit[1]) : 1,
-    prepMinutes: prepHit ? Number(prepHit[1]) : 20,
-    calories: extractMacro(textBlock, ["calories", "kcal"]) ?? draft.calories,
-    proteinG: extractMacro(textBlock, ["protein"]) ?? draft.proteinG,
-    carbs: extractMacro(textBlock, ["carbs?", "carbohydrates?"]) ?? draft.carbs,
-    fat: extractMacro(textBlock, ["fat"]) ?? draft.fat,
-    fiber: extractMacro(textBlock, ["fiber", "fibre"]) ?? draft.fiber,
-    ingredients: ingredients.length ? ingredients.slice(0, 24) : draft.ingredients,
+    servings,
+    prepMinutes: totalPrep > 0 ? totalPrep : (prepMinutes ?? 20),
+    calories: labeledCalories ?? estimated?.calories ?? draft.calories,
+    proteinG: extractMacro(textBlock, ["protein"]) ?? estimated?.proteinG ?? draft.proteinG,
+    carbs: extractMacro(textBlock, ["carbs?", "carbohydrates?"]) ?? estimated?.carbs ?? draft.carbs,
+    fat: extractMacro(textBlock, ["fat"]) ?? estimated?.fat ?? draft.fat,
+    fiber: extractMacro(textBlock, ["fiber", "fibre"]) ?? estimated?.fiber ?? draft.fiber,
+    ingredients: parsedIngredients,
     steps: steps.length ? steps.slice(0, 16) : draft.steps,
   });
 }

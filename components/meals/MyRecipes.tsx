@@ -10,9 +10,11 @@ import { useToast } from "@/components/ui/Toast";
 import { compressRecipeImage } from "@/lib/compressImage";
 import {
   emptyRecipeDraft,
+  ESTIMATED_MACROS_NOTE,
   formatMultiplier,
   newCustomRecipeId,
   normalizeDraft,
+  parseRecipeText,
   recommendPortionMultiplier,
   RECIPE_SLOTS,
   type CustomRecipe,
@@ -51,9 +53,9 @@ export function MyRecipes({ state }: { state: ReadyState }) {
       setSource(nextSource);
       setNote(json?.note ?? "");
     } catch {
-      setDraft(payload.text ? normalizeDraft({ title: payload.text.split("\n")[0] }) : emptyRecipeDraft());
+      setDraft(payload.text ? parseRecipeText(payload.text) : emptyRecipeDraft());
       setSource(nextSource);
-      setNote("Could not reach the parser. Edit this draft and save it.");
+      setNote(payload.text ? ESTIMATED_MACROS_NOTE : "Could not reach the parser. Edit this draft and save it.");
     } finally {
       setBusy(false);
     }
@@ -204,7 +206,12 @@ function RecipeReview({
   return (
     <Sheet title="Review recipe" onClose={onClose}>
       <div className="space-y-3">
-        {note && <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{note}</p>}
+        {(source === "paste" || note === ESTIMATED_MACROS_NOTE) && (
+          <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{ESTIMATED_MACROS_NOTE}</p>
+        )}
+        {note && note !== ESTIMATED_MACROS_NOTE && (
+          <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{note}</p>
+        )}
         <label className="block text-sm font-medium">Title
           <input className={`${field} mt-1`} value={form.title} onChange={(e) => set("title", e.target.value)} />
         </label>

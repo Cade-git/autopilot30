@@ -7,7 +7,15 @@ import { SwitchRow } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
-import { DEFAULT_PUSH_PREFERENCES, normalizePushPreferences, type PushPreferences } from "@/lib/logic/pushSchedule";
+import {
+  DEFAULT_PUSH_PREFERENCES,
+  isClockTime,
+  mergePushPreferences,
+  normalizePushPreferences,
+  readLocalPushPreferences,
+  writeLocalPushPreferences,
+  type PushPreferences,
+} from "@/lib/logic/pushSchedule";
 import { useApp } from "@/lib/store";
 
 function urlBase64ToUint8Array(base64: string) {
@@ -23,6 +31,10 @@ function isIosSafariNotStandalone() {
   return ios && !standalone;
 }
 
+function deviceTimeZone() {
+  return typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
+}
+
 export function PushNotifications() {
   const app = useApp();
   const toast = useToast();
@@ -30,7 +42,7 @@ export function PushNotifications() {
   const [prefs, setPrefs] = useState<PushPreferences>({
     ...DEFAULT_PUSH_PREFERENCES,
     enabled: false,
-    timezone: typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC",
+    timezone: deviceTimeZone(),
   });
   const [iosHint, setIosHint] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -39,27 +51,41 @@ export function PushNotifications() {
   useEffect(() => {
     setIosHint(isIosSafariNotStandalone());
     if (typeof Notification !== "undefined" && Notification.permission === "granted") setSubscribed(true);
+    const stored = readLocalPushPreferences();
+    if (stored) {
+      setPrefs({ ...stored, timezone: deviceTimeZone() });
+      setSubscribed(stored.enabled);
+    }
     if (localOnly) return;
     void fetch("/api/push/preferences", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { preferences?: unknown } | null) => {
-        if (json?.preferences) {
-          const next = normalizePushPreferences({ ...json.preferences, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-          setPrefs(next);
-          setSubscribed(next.enabled);
-        }
+        if (!json?.preferences) return;
+        const local = readLocalPushPreferences();
+        const next = mergePushPreferences(local, { ...((json.preferences as object) ?? {}), timezone: deviceTimeZone() });
+        writeLocalPushPreferences(next);
+        setPrefs(next);
+        setSubscribed(next.enabled);
       })
       .catch(() => {});
   }, [localOnly]);
 
   async function persist(next: PushPreferences) {
-    setPrefs(next);
+    const saved = writeLocalPushPreferences({ ...next, timezone: next.timezone || deviceTimeZone() });
+    setPrefs(saved);
     if (localOnly) return;
     await fetch("/api/push/preferences", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next),
+      body: JSON.stringify(saved),
     }).catch(() => {});
+  }
+
+  function persistTime(patch: Partial<PushPreferences>) {
+    const next = { ...prefs, ...patch };
+    const times = [next.morningTime, next.breakfastTime, next.lunchTime, next.dinnerTime, next.afternoonTime, next.eveningTime, next.weeklyGroceryTime];
+    if (times.some((time) => !isClockTime(time))) return;
+    void persist(next);
   }
 
   async function enablePush() {
@@ -89,7 +115,7 @@ export function PushNotifications() {
         body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, userAgent: navigator.userAgent }),
       });
       setSubscribed(true);
-      await persist({ ...prefs, enabled: true, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      await persist({ ...prefs, enabled: true, timezone: deviceTimeZone() });
       toast("Push notifications are on.");
     } catch {
       toast("Could not turn on push notifications.");
@@ -135,17 +161,17 @@ export function PushNotifications() {
             }}
           />
         </div>
-        <PrefRow label="Morning plan summary" hint="Today's meals, calories, and step target" checked={prefs.morningSummary} time={prefs.morningTime} onToggle={(morningSummary) => void persist({ ...prefs, morningSummary })} onTime={(morningTime) => void persist({ ...prefs, morningTime })} timeClass={timeClass} />
+        <PrefRow label="Morning plan summary" hint="Today's meals, calories, and step target" checked={prefs.morningSummary} time={prefs.morningTime} onToggle={(morningSummary) => void persist({ ...prefs, morningSummary })} onTime={(morningTime) => persistTime({ morningTime })} timeClass={timeClass} />
         <div className="px-4 py-2">
           <SwitchRow label="Meal reminders" checked={prefs.mealReminders} onChange={(mealReminders) => void persist({ ...prefs, mealReminders })} />
           <p className="pb-1 text-xs text-muted">Breakfast, lunch, and dinner</p>
-          <TimeRow label="Breakfast" value={prefs.breakfastTime} onChange={(breakfastTime) => void persist({ ...prefs, breakfastTime })} timeClass={timeClass} />
-          <TimeRow label="Lunch" value={prefs.lunchTime} onChange={(lunchTime) => void persist({ ...prefs, lunchTime })} timeClass={timeClass} />
-          <TimeRow label="Dinner" value={prefs.dinnerTime} onChange={(dinnerTime) => void persist({ ...prefs, dinnerTime })} timeClass={timeClass} />
+          <TimeRow label="Breakfast" value={prefs.breakfastTime} onChange={(breakfastTime) => persistTime({ breakfastTime })} timeClass={timeClass} />
+          <TimeRow label="Lunch" value={prefs.lunchTime} onChange={(lunchTime) => persistTime({ lunchTime })} timeClass={timeClass} />
+          <TimeRow label="Dinner" value={prefs.dinnerTime} onChange={(dinnerTime) => persistTime({ dinnerTime })} timeClass={timeClass} />
         </div>
-        <PrefRow label="Afternoon step & water check-in" hint="Steps and water before the day gets away" checked={prefs.afternoonCheckin} time={prefs.afternoonTime} onToggle={(afternoonCheckin) => void persist({ ...prefs, afternoonCheckin })} onTime={(afternoonTime) => void persist({ ...prefs, afternoonTime })} timeClass={timeClass} />
-        <PrefRow label="Evening weigh-in / streak / bonus workout" hint="Log weight and keep the streak" checked={prefs.eveningNudge} time={prefs.eveningTime} onToggle={(eveningNudge) => void persist({ ...prefs, eveningNudge })} onTime={(eveningTime) => void persist({ ...prefs, eveningTime })} timeClass={timeClass} />
-        <PrefRow label="Weekly grocery list ready" hint="Sunday reminder to shop the week" checked={prefs.weeklyGrocery} time={prefs.weeklyGroceryTime} onToggle={(weeklyGrocery) => void persist({ ...prefs, weeklyGrocery })} onTime={(weeklyGroceryTime) => void persist({ ...prefs, weeklyGroceryTime })} timeClass={timeClass} />
+        <PrefRow label="Afternoon step & water check-in" hint="Steps and water before the day gets away" checked={prefs.afternoonCheckin} time={prefs.afternoonTime} onToggle={(afternoonCheckin) => void persist({ ...prefs, afternoonCheckin })} onTime={(afternoonTime) => persistTime({ afternoonTime })} timeClass={timeClass} />
+        <PrefRow label="Evening weigh-in / streak / bonus workout" hint="Log weight and keep the streak" checked={prefs.eveningNudge} time={prefs.eveningTime} onToggle={(eveningNudge) => void persist({ ...prefs, eveningNudge })} onTime={(eveningTime) => persistTime({ eveningTime })} timeClass={timeClass} />
+        <PrefRow label="Weekly grocery list ready" hint="Sunday reminder to shop the week" checked={prefs.weeklyGrocery} time={prefs.weeklyGroceryTime} onToggle={(weeklyGrocery) => void persist({ ...prefs, weeklyGrocery })} onTime={(weeklyGroceryTime) => persistTime({ weeklyGroceryTime })} timeClass={timeClass} />
       </Card>
       <p className="px-1 text-xs text-muted">Times use {prefs.timezone}.</p>
       {!iosHint && !subscribed && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
@@ -172,7 +198,13 @@ function TimeRow({ label, value, onChange, timeClass }: { label: string; value: 
   return (
     <label className="mb-2 flex min-h-11 items-center justify-between gap-3 text-sm">
       {label}
-      <input type="time" value={value} onChange={(e) => onChange(e.target.value)} className={timeClass} />
+      <input
+        type="time"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={(e) => onChange(e.target.value)}
+        className={timeClass}
+      />
     </label>
   );
 }
