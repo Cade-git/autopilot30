@@ -3,14 +3,57 @@ import type { FoodHit } from "../data/foods";
 const round = (n: number) => Math.max(0, Math.round(n));
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 
+const UNIT_CODES: Record<string, string> = {
+  GRM: "g",
+  GM: "g",
+  GRAM: "g",
+  GRAMS: "g",
+  G: "g",
+  MG: "mg",
+  MGM: "mg",
+  MLT: "ml",
+  ML: "ml",
+  OZ: "oz",
+  ONZ: "oz",
+  OUNCE: "oz",
+  OUNCES: "oz",
+  LBR: "lb",
+  LB: "lb",
+  LBS: "lb",
+  KGM: "kg",
+  KG: "kg",
+  CUP: "cup",
+  CUPS: "cup",
+  TBSP: "tbsp",
+  TSP: "tsp",
+  EA: "each",
+  EACH: "each",
+};
+
+/** Map USDA / OFF unit codes such as GRM or MLT onto short labels. */
+export function normalizeUnitCode(unit: string): string {
+  const key = unit.trim().toUpperCase();
+  return UNIT_CODES[key] ?? unit.trim();
+}
+
+/** Rewrite unit tokens inside a serving label, including glued forms like 100.0g. */
+export function normalizeServingUnits(serving: string): string {
+  return serving.replace(/\b(GRM|GM|GRAMS?|MGM|MG|MLT|ML|ONZ|OUNCES?|OZ|LBR|LBS?|KGM|KG|CUPS?|TBSP|TSP|EACH|EA)\b/gi, (raw) => normalizeUnitCode(raw));
+}
+
 /** At most 1 decimal, stripping trailing .0: 0.8999999761581421 g → 0.9 g, 100.0 g → 100 g. */
 export function formatServingSize(serving: string): string {
-  return serving.replace(/-?\d+(?:\.\d+)?/g, (raw) => {
+  return normalizeServingUnits(serving).replace(/-?\d+(?:\.\d+)?/g, (raw) => {
     const n = Number(raw);
     if (!Number.isFinite(n)) return raw;
     const rounded = Math.round((n + 1e-9) * 10) / 10;
     return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
   });
+}
+
+function offBrand(raw: unknown): string {
+  const first = Array.isArray(raw) ? String(raw.find((item) => String(item).trim()) ?? "") : String(raw ?? "").split(",")[0] ?? "";
+  return first.replace(/^[a-z]{2}:/i, "").replace(/-/g, " ").trim();
 }
 
 function nutrient(food: Record<string, unknown>, ids: number[], numbers: string[], names: string[]): number {
@@ -36,11 +79,11 @@ export function normalizeUsdaFood(raw: unknown): FoodHit | null {
   const name = String(food.description ?? food.lowercaseDescription ?? "").trim();
   if (!name) return null;
   const servingGrams = num(food.servingSize);
-  const unit = String(food.servingSizeUnit ?? "").toLowerCase();
-  const factor = servingGrams && unit.startsWith("g") ? servingGrams / 100 : 1;
+  const unit = normalizeUnitCode(String(food.servingSizeUnit ?? "")).toLowerCase();
+  const factor = servingGrams && (unit === "g" || unit.startsWith("g")) && unit !== "kg" ? servingGrams / 100 : 1;
   const serving = formatServingSize(
     servingGrams && food.servingSizeUnit
-      ? `${servingGrams} ${food.servingSizeUnit}`
+      ? `${servingGrams} ${normalizeUnitCode(String(food.servingSizeUnit))}`
       : food.householdServingFullText
         ? String(food.householdServingFullText)
         : "100 g",
@@ -63,7 +106,7 @@ export function normalizeOffFood(raw: unknown): FoodHit | null {
   if (typeof raw !== "object" || raw === null) return null;
   const wrapper = raw as Record<string, unknown>;
   const food = (typeof wrapper.product === "object" && wrapper.product !== null ? wrapper.product : wrapper) as Record<string, unknown>;
-  const name = String(food.product_name ?? food.product_name_en ?? "").trim();
+  const name = String(food.product_name_en ?? food.product_name ?? "").trim();
   if (!name) return null;
   const nutriments = (typeof food.nutriments === "object" && food.nutriments !== null ? food.nutriments : {}) as Record<string, unknown>;
   const serving = formatServingSize(String(food.serving_size ?? "").trim() || "100 g");
@@ -77,7 +120,7 @@ export function normalizeOffFood(raw: unknown): FoodHit | null {
   return {
     id: `off-${food.code ?? wrapper.code ?? name}`,
     name,
-    brand: String(food.brands ?? "").split(",")[0]?.trim() ?? "",
+    brand: offBrand(food.brands),
     servingSize: serving,
     calories: round(kcal),
     proteinG: round(pick("proteins_serving", "proteins_100g")),

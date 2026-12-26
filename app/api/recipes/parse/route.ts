@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { emptyRecipeDraft, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
+import { emptyRecipeDraft, ESTIMATED_MACROS_NOTE, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
 import { parseRecipeWithGemini } from "@/lib/server/gemini";
 import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
 
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     const result: ParseRecipeResult = {
       recipe: parseRecipeText(text),
       source: "text",
-      note: "We filled this from your pasted text. Check the numbers before saving.",
+      note: ESTIMATED_MACROS_NOTE,
     };
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   }

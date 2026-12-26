@@ -171,3 +171,86 @@ export const PUSH_COPY: Record<PushSlot, { title: string; body: string; url: str
   evening_nudge: { title: "Evening check-in", body: "Log weight, keep the streak, or add a bonus workout.", url: "/today" },
   weekly_grocery: { title: "Grocery list ready", body: "This week's groceries are ready to shop.", url: "/groceries" },
 };
+
+/** Device copy of reminder times so Settings survives reload even when unsigned. */
+export const PUSH_PREFS_STORAGE_KEY = "autopilot30:notification_preferences";
+
+export interface PrefsStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+const TIME_KEYS = [
+  "morningTime",
+  "breakfastTime",
+  "lunchTime",
+  "dinnerTime",
+  "afternoonTime",
+  "eveningTime",
+  "weeklyGroceryTime",
+] as const;
+
+function browserStorage(): PrefsStorage | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function isDefaultPushPreferences(prefs: PushPreferences): boolean {
+  return (
+    prefs.enabled === DEFAULT_PUSH_PREFERENCES.enabled &&
+    prefs.morningSummary === DEFAULT_PUSH_PREFERENCES.morningSummary &&
+    prefs.morningTime === DEFAULT_PUSH_PREFERENCES.morningTime &&
+    prefs.mealReminders === DEFAULT_PUSH_PREFERENCES.mealReminders &&
+    prefs.breakfastTime === DEFAULT_PUSH_PREFERENCES.breakfastTime &&
+    prefs.lunchTime === DEFAULT_PUSH_PREFERENCES.lunchTime &&
+    prefs.dinnerTime === DEFAULT_PUSH_PREFERENCES.dinnerTime &&
+    prefs.afternoonCheckin === DEFAULT_PUSH_PREFERENCES.afternoonCheckin &&
+    prefs.afternoonTime === DEFAULT_PUSH_PREFERENCES.afternoonTime &&
+    prefs.eveningNudge === DEFAULT_PUSH_PREFERENCES.eveningNudge &&
+    prefs.eveningTime === DEFAULT_PUSH_PREFERENCES.eveningTime &&
+    prefs.weeklyGrocery === DEFAULT_PUSH_PREFERENCES.weeklyGrocery &&
+    prefs.weeklyGroceryTime === DEFAULT_PUSH_PREFERENCES.weeklyGroceryTime
+  );
+}
+
+export function readLocalPushPreferences(storage: PrefsStorage | null = browserStorage()): PushPreferences | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(PUSH_PREFS_STORAGE_KEY);
+    if (!raw) return null;
+    return normalizePushPreferences(JSON.parse(raw) as unknown);
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalPushPreferences(prefs: PushPreferences, storage: PrefsStorage | null = browserStorage()): PushPreferences {
+  const next = normalizePushPreferences(prefs);
+  if (!storage) return next;
+  try {
+    storage.setItem(PUSH_PREFS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Private mode or blocked storage: keep the in-memory value.
+  }
+  return next;
+}
+
+/** Keep a saved local time when the remote payload is only the default schedule. */
+export function mergePushPreferences(local: unknown, remote: unknown): PushPreferences {
+  const localPrefs = local == null ? null : normalizePushPreferences(local);
+  const remotePrefs = remote == null ? null : normalizePushPreferences(remote);
+  if (localPrefs && remotePrefs) {
+    if (isDefaultPushPreferences(remotePrefs) && !isDefaultPushPreferences(localPrefs)) return localPrefs;
+    return remotePrefs;
+  }
+  return localPrefs ?? remotePrefs ?? { ...DEFAULT_PUSH_PREFERENCES };
+}
+
+export function applyReminderTime(prefs: PushPreferences, key: (typeof TIME_KEYS)[number], time: string): PushPreferences {
+  if (!isClockTime(time)) return prefs;
+  return { ...prefs, [key]: time };
+}
