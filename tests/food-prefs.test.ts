@@ -1,12 +1,31 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { calcTargets } from "@/lib/calc";
 import { MEALS } from "@/lib/data/meals";
-import { mealAllowedByPrefs, mealLikeScore, mealMatchesDislike } from "@/lib/logic/foodPrefs";
-import { findSwap, generatePlan, getMeal } from "@/lib/plan";
+import { rebuildUpcomingPlan } from "@/lib/demoPlan";
+import { createDemoState } from "@/lib/demoSeed";
+import {
+  applyFoodPrefAdd,
+  DEFAULT_DISLIKE_CHIPS,
+  DEFAULT_LIKE_CHIPS,
+  foodSuggestions,
+  mealAllowedByPrefs,
+  mealLikeScore,
+  mealMatchesDislike,
+  mealMatchesLike,
+  mealMatchesNormalizedTerm,
+  normalizeFoodTerm,
+  parseFoodEntries,
+} from "@/lib/logic/foodPrefs";
+import { FAVORITE_MEAL_WEIGHT, findSwap, generatePlan, getMeal, LIKE_MATCH_BOOST, mealPlanWeight } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import { isAppState } from "@/lib/storage/validate";
 import { fromEntries, toEntries } from "@/lib/sync";
 import { lbToKg } from "@/lib/units";
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
 const PROFILE = { dietPreference: "standard" as const, mealsPerDay: 3 as const, startDate: "2027-01-01" };
 
@@ -78,6 +97,120 @@ describe("food preference persistence", () => {
     const restored = fromEntries(entries, emptyState());
     expect(restored.foodDislikes).toEqual(["dairy", "cilantro"]);
     expect(restored.foodLikes).toEqual(["chicken"]);
+  });
+});
+
+describe("ConnecTable food term normalizer", () => {
+  it("strips accents, lowercases, maps garbanzo synonyms, and singularizes", () => {
+    expect(normalizeFoodTerm("  Jalapeño  ")).toBe("jalapeno");
+    expect(normalizeFoodTerm("Garbanzos")).toBe("chickpea");
+    expect(normalizeFoodTerm("garbanzo beans")).toBe("chickpea");
+    expect(normalizeFoodTerm("chick-peas")).toBe("chickpea");
+    expect(normalizeFoodTerm("Chick Peas")).toBe("chickpea");
+    expect(normalizeFoodTerm("Berries")).toBe("berry");
+    expect(normalizeFoodTerm("Tomatoes")).toBe("tomato");
+    expect(normalizeFoodTerm("Eggs")).toBe("egg");
+    expect(normalizeFoodTerm("asparagus")).toBe("asparagu");
+    expect(normalizeFoodTerm("hummus")).toBe("hummu");
+  });
+
+  it("matches meals through accents, plurals, and garbanzo synonyms", () => {
+    const salad = getMeal("m10");
+    expect(mealMatchesNormalizedTerm(salad, "chickpeas")).toBe(true);
+    expect(mealMatchesNormalizedTerm(salad, "garbanzos")).toBe(true);
+    expect(mealMatchesNormalizedTerm(salad, "chick-pea")).toBe(true);
+    expect(mealMatchesLike(salad, "Chickpeas")).toBe(true);
+    expect(mealMatchesDislike({ ...salad, name: "Jalapeño chickpea bowl" }, "jalapeno")).toBe(true);
+    expect(mealMatchesLike(getMeal("m15"), "Salmon")).toBe(true);
+    expect(mealMatchesDislike(getMeal("m15"), "salmon")).toBe(true);
+  });
+});
+
+describe("likes and dislikes editing", () => {
+  it("parses comma-separated entries and ignores blanks", () => {
+    expect(parseFoodEntries("chicken, rice")).toEqual(["chicken", "rice"]);
+    expect(parseFoodEntries(" salmon , , beans ")).toEqual(["salmon", "beans"]);
+  });
+
+  it("adds comma-separated foods and keeps likes and dislikes mutually exclusive", () => {
+    const added = applyFoodPrefAdd([], ["Rice", "Onion"], "likes", "chicken, rice");
+    expect(added.likes.map((item) => item.toLowerCase())).toEqual(["chicken", "rice"]);
+    expect(added.dislikes).toEqual(["Onion"]);
+
+    const flipped = applyFoodPrefAdd(added.likes, added.dislikes, "dislikes", "Chicken");
+    expect(flipped.dislikes.map((item) => item.toLowerCase())).toContain("chicken");
+    expect(flipped.likes.map((item) => item.toLowerCase())).not.toContain("chicken");
+  });
+
+  it("shows the default 10 chips and hides items already saved in either list", () => {
+    expect(foodSuggestions("", "likes", [])).toEqual([...DEFAULT_LIKE_CHIPS]);
+    expect(foodSuggestions("", "dislikes", [])).toEqual([...DEFAULT_DISLIKE_CHIPS]);
+    expect(foodSuggestions("", "likes", ["Chicken"])).not.toContain("Chicken");
+    expect(foodSuggestions("sal", "likes", []).every((term) => normalizeFoodTerm(term).startsWith("sal"))).toBe(true);
+    expect(foodSuggestions("", "likes", []).length).toBeLessThanOrEqual(10);
+  });
+});
+
+describe("dislike exclusion and like boost", () => {
+  it("hard-excludes disliked foods from the 30-day plan", () => {
+    const prefs = { foodDislikes: ["Salmon"], foodLikes: [] as string[] };
+    const plan = generatePlan(PROFILE, MEALS, [], prefs);
+    for (const day of plan) {
+      for (const planned of day.meals) {
+        expect(mealAllowedByPrefs(getMeal(planned.mealId), prefs.foodDislikes)).toBe(true);
+        expect(mealMatchesDislike(getMeal(planned.mealId), "Salmon")).toBe(false);
+      }
+    }
+  });
+
+  it("adds +3 tickets per matched like alongside favorite-meal weighting", () => {
+    expect(LIKE_MATCH_BOOST).toBe(3);
+    const chicken = MEALS.find((meal) => mealLikeScore(meal, ["Chicken"]) > 0)!;
+    expect(mealPlanWeight(chicken, new Set(), ["Chicken"])).toBe(1 + 3 * mealLikeScore(chicken, ["Chicken"]));
+    expect(mealPlanWeight(chicken, new Set([chicken.id]), ["Chicken"])).toBe(
+      FAVORITE_MEAL_WEIGHT + 3 * mealLikeScore(chicken, ["Chicken"]),
+    );
+
+    const favorites = ["m01"];
+    const likes = ["Chicken", "Salmon"];
+    const plain = generatePlan(PROFILE);
+    const boosted = generatePlan(PROFILE, MEALS, favorites, { favoriteMealIds: favorites, foodLikes: likes });
+    const likedCount = (plan: typeof plain) =>
+      plan.flatMap((day) => day.meals).filter((meal) => mealLikeScore(getMeal(meal.mealId), likes) > 0).length;
+    expect(likedCount(boosted)).toBeGreaterThan(likedCount(plain));
+  });
+
+  it("rebuilds today onward after likes or dislikes change and keeps earlier days", () => {
+    const today = "2027-01-12";
+    const built = createDemoState(today);
+    const past = built.plan.find((day) => day.date < today)!.meals.map((meal) => meal.mealId);
+    const next = rebuildUpcomingPlan(built, today, built.profile!, { foodDislikes: ["Salmon"], foodLikes: ["Chicken"] });
+    expect(next).not.toBe("unhealthy");
+    if (next === "unhealthy") return;
+    expect(next.plan.find((day) => day.date < today)!.meals.map((meal) => meal.mealId)).toEqual(past);
+    expect(next.foodDislikes).toEqual(["Salmon"]);
+    expect(next.foodLikes).toEqual(["Chicken"]);
+    for (const day of next.plan.filter((item) => item.date >= today)) {
+      for (const planned of day.meals) {
+        expect(mealMatchesDislike(getMeal(planned.mealId), "Salmon")).toBe(false);
+      }
+    }
+  });
+});
+
+describe("ConnecTable food preference UI", () => {
+  it("uses the collapsible onboarding card and an expanded settings editor", () => {
+    expect(read("components/onboarding/Onboarding.tsx")).toContain("collapsible");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Favorites and dislikes");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Foods you love");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Foods you dislike");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Add a favorite");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Add a dislike");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("maxLength={64}");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("text-[16px]");
+    expect(read("app/settings/page.tsx")).toContain("Food Preferences");
+    expect(read("app/settings/page.tsx")).toContain("<FoodPrefEditor");
+    expect(read("app/settings/page.tsx")).not.toContain("setPrefsOpen");
   });
 });
 

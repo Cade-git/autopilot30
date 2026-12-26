@@ -1,7 +1,8 @@
+import { MEALS } from "../data/meals";
 import { isCustomRecipeId } from "./customRecipes";
 import type { Meal } from "../types";
 
-/** Chip ids stored in `foodDislikes`. Custom exclusions are stored as the typed text. */
+/** Chip ids stored in older `foodDislikes` / `foodLikes` lists. Custom terms are stored as typed text. */
 export const DISLIKE_CHIPS = [
   { id: "fish_seafood", label: "Fish & Seafood" },
   { id: "eggs", label: "Eggs" },
@@ -60,8 +61,23 @@ const LIKE_SYNONYMS: Record<LikeChipId, readonly string[]> = {
   sweet_breakfasts: ["berry", "berries", "banana", "honey", "granola", "cinnamon", "chocolate", "parfait"],
 };
 
-const MAX_PREFS = 40;
-const MAX_PREF_LEN = 40;
+/** ConnecTable curated staples used as the suggestion catalog. */
+export const CURATED_FOOD_STAPLES = [
+  "Chicken", "Cheese", "Chickpeas", "Chipotle", "Chocolate", "Chili", "Cherries", "Chia seeds", "Cucumber", "Carrot",
+  "Coconut", "Corn", "Cinnamon", "Cilantro", "Curry", "Chives", "Cherry tomato", "Cheddar", "Cottage cheese", "Pasta",
+  "Salmon", "Fruit", "Berries", "Blueberries", "Beans", "Tacos", "Rice", "Fish", "Seafood", "Spicy",
+  "Mushrooms", "Onion", "Tomato", "Avocado", "Broccoli", "Eggs", "Beef", "Lentils", "Soup", "Pork",
+  "Pizza", "Yogurt", "Tofu", "Peppers", "Garlic", "Spinach", "Peanuts", "Potato", "Shrimp", "Basil",
+  "Honey", "Quinoa", "Milk", "Banana", "Zucchini", "Almond", "Pineapple", "Oats", "Eggplant", "Green beans",
+  "Mango", "Ginger", "Kale", "Orange", "Apple", "Grapes", "Walnuts", "Cod", "Squash", "Strawberry",
+  "Pumpkin", "Lemon", "Kiwi", "Lime",
+] as const;
+
+export const DEFAULT_LIKE_CHIPS = ["Chicken", "Pasta", "Salmon", "Tacos", "Fruit", "Rice", "Pizza", "Soup", "Eggs", "Beans"] as const;
+export const DEFAULT_DISLIKE_CHIPS = ["Mushrooms", "Onion", "Fish", "Spicy", "Tomato", "Beef", "Cilantro", "Tofu", "Shrimp", "Broccoli"] as const;
+
+export const MAX_PREFS = 40;
+export const MAX_PREF_LEN = 64;
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -73,16 +89,53 @@ function hasKeyword(haystack: string, keyword: string): boolean {
   return new RegExp(`(?:^|[^a-z])${escapeRegExp(needle)}(?:$|[^a-z])`).test(haystack);
 }
 
+/** Legacy search text kept so older chip ids still match the same meals. */
 export function mealSearchText(meal: Meal): string {
   return [meal.name, meal.slot, ...(meal.alsoFits ?? []), ...meal.tags, ...meal.ingredients.map((i) => i.name), ...meal.steps]
     .join(" ")
     .toLowerCase();
 }
 
+/**
+ * ConnecTable `ot`: NFD accent strip, lowercase, garbanzo/chick-pea synonyms, then a light singularizer.
+ * Both the saved term and the meal search string go through this so hummus/asparagus still match.
+ */
+export function normalizeFoodTerm(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\b(?:garbanzos?(?:[ -]+beans?)?|chick[ -]+peas?)\b/g, "chickpea")
+    .replace(/\b(\w+)ies\b/g, "$1y")
+    .replace(/\b(\w+)oes\b/g, "$1o")
+    .replace(/(\w{3,})s\b/g, "$1");
+}
+
+const MEAL_SEARCH_CACHE = new WeakMap<Meal, string>();
+
+/** Precomputed normalized `[name, tags, ingredients]` string used by the ConnecTable matcher. */
+export function normalizedMealSearchText(meal: Meal): string {
+  const cached = MEAL_SEARCH_CACHE.get(meal);
+  if (cached) return cached;
+  const allergens = "allergens" in meal && Array.isArray((meal as Meal & { allergens?: unknown }).allergens)
+    ? ((meal as Meal & { allergens: string[] }).allergens)
+    : [];
+  const text = normalizeFoodTerm(
+    [meal.name, ...meal.tags, ...allergens, ...meal.ingredients.map((ingredient) => ingredient.name)].join(" "),
+  );
+  MEAL_SEARCH_CACHE.set(meal, text);
+  return text;
+}
+
+export function mealMatchesNormalizedTerm(meal: Meal, term: string): boolean {
+  const needle = normalizeFoodTerm(term);
+  return !!needle && normalizedMealSearchText(meal).includes(needle);
+}
+
 function porkSausageOnly(text: string): boolean {
   if (hasKeyword(text, "pork") || hasKeyword(text, "bacon") || hasKeyword(text, "ham")) return true;
   if (!hasKeyword(text, "sausage")) return false;
-  // Chicken and turkey sausage meals often say just "sausage" in the steps.
   if (text.includes("chicken sausage") || text.includes("turkey sausage")) return false;
   return true;
 }
@@ -115,15 +168,66 @@ function matchesLikeChip(meal: Meal, chip: LikeChipId, text: string): boolean {
   return LIKE_SYNONYMS[chip].some((word) => hasKeyword(text, word));
 }
 
+export function parseFoodEntries(raw: string): string[] {
+  return raw.split(",").map((part) => part.trim()).filter(Boolean);
+}
+
+export function sameFoodTerm(a: string, b: string): boolean {
+  return normalizeFoodTerm(a) === normalizeFoodTerm(b);
+}
+
+function catalogTerms(meals: readonly Meal[] = MEALS): string[] {
+  const raw = [
+    ...CURATED_FOOD_STAPLES,
+    ...meals.flatMap((meal) => [...meal.tags, ...meal.ingredients.map((ingredient) => ingredient.name)]),
+    ...meals.map((meal) => meal.name),
+  ];
+  const unique = new Map<string, string>();
+  for (const term of [...raw].reverse()) {
+    if (!term || term.length > MAX_PREF_LEN) continue;
+    const key = normalizeFoodTerm(term);
+    if (!key || unique.has(key)) continue;
+    unique.set(key, term);
+  }
+  return [...unique.values()].reverse().filter((term) => meals.some((meal) => mealMatchesNormalizedTerm(meal, term)));
+}
+
+const FOOD_CATALOG = catalogTerms();
+
+export function foodPrefCatalog(): readonly string[] {
+  return FOOD_CATALOG;
+}
+
+/** Up to 10 prefix-matched suggestions, excluding anything already saved in likes or dislikes. */
+export function foodSuggestions(
+  query: string,
+  field: "likes" | "dislikes",
+  saved: readonly string[],
+): string[] {
+  const defaults = field === "likes" ? DEFAULT_LIKE_CHIPS : DEFAULT_DISLIKE_CHIPS;
+  const pool = [...new Set([...defaults, ...FOOD_CATALOG])].filter(
+    (term) => !saved.some((item) => sameFoodTerm(item, term)),
+  );
+  const needle = normalizeFoodTerm(query);
+  return (needle ? pool.filter((term) => normalizeFoodTerm(term).startsWith(needle)) : pool).slice(0, 10);
+}
+
+export function canonicalFoodTerm(raw: string, catalog: readonly string[] = FOOD_CATALOG): string {
+  const trimmed = raw.trim().slice(0, MAX_PREF_LEN);
+  return catalog.find((term) => sameFoodTerm(term, trimmed)) ?? trimmed;
+}
+
 export function normalizeFoodPrefList(ids: unknown): string[] {
   if (!Array.isArray(ids)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of ids) {
     if (typeof raw !== "string") continue;
-    const value = raw.trim().toLowerCase().slice(0, MAX_PREF_LEN);
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
+    const value = raw.trim().slice(0, MAX_PREF_LEN);
+    if (!value) continue;
+    const key = normalizeFoodTerm(value) || value.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push(value);
     if (out.length >= MAX_PREFS) break;
   }
@@ -135,12 +239,32 @@ export function isFoodPrefList(ids: unknown): boolean {
   return ids.every((id) => typeof id === "string" && id.trim().length > 0 && id.length <= MAX_PREF_LEN);
 }
 
+/** Add comma-separated terms to one list and drop normalized matches from the other. */
+export function applyFoodPrefAdd(
+  likes: readonly string[],
+  dislikes: readonly string[],
+  field: "likes" | "dislikes",
+  raw: string,
+): { likes: string[]; dislikes: string[] } {
+  const current = field === "likes" ? [...likes] : [...dislikes];
+  const other = field === "likes" ? [...dislikes] : [...likes];
+  for (const entry of parseFoodEntries(raw)) {
+    const next = canonicalFoodTerm(entry);
+    if (!next || current.some((item) => sameFoodTerm(item, next))) continue;
+    current.push(next);
+  }
+  const keptOther = other.filter((item) => !current.some((added) => sameFoodTerm(item, added)));
+  const nextLikes = normalizeFoodPrefList(field === "likes" ? current : keptOther);
+  const nextDislikes = normalizeFoodPrefList(field === "dislikes" ? current : keptOther);
+  return { likes: nextLikes, dislikes: nextDislikes };
+}
+
 export function mealMatchesDislike(meal: Meal, dislike: string): boolean {
   const key = dislike.trim().toLowerCase();
   if (!key) return false;
   const text = mealSearchText(meal);
   if (DISLIKE_IDS.has(key)) return matchesDislikeChip(meal, key as DislikeChipId, text);
-  return hasKeyword(text, key) || text.includes(key);
+  return mealMatchesNormalizedTerm(meal, dislike);
 }
 
 export function mealIsDisliked(meal: Meal, foodDislikes: readonly string[] | undefined): boolean {
@@ -152,7 +276,7 @@ export function mealMatchesLike(meal: Meal, like: string): boolean {
   if (!key) return false;
   const text = mealSearchText(meal);
   if (LIKE_IDS.has(key)) return matchesLikeChip(meal, key as LikeChipId, text);
-  return hasKeyword(text, key) || text.includes(key);
+  return mealMatchesNormalizedTerm(meal, like);
 }
 
 export function mealLikeScore(meal: Meal, foodLikes: readonly string[] | undefined): number {
@@ -181,4 +305,8 @@ export function dislikeLabel(id: string): string {
 
 export function likeLabel(id: string): string {
   return LIKE_CHIPS.find((c) => c.id === id)?.label ?? id;
+}
+
+export function foodPrefLabel(id: string): string {
+  return dislikeLabel(id) !== id ? dislikeLabel(id) : likeLabel(id);
 }

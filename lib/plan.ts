@@ -9,8 +9,10 @@ import { filterMealsForSlot, mealAllowedByPrefs, mealLikeScore } from "./logic/f
 export const FAVORITE_MEAL_WEIGHT = 4;
 /** Custom recipes are leaned into next to favorites, slightly below a hearted library meal. */
 export const CUSTOM_RECIPE_WEIGHT = 3;
-/** Liked foods stay a milder boost so dislikes and variety still win. */
-export const LIKED_MEAL_WEIGHT = 2;
+/** Each matched like adds this many ranking points / tickets, layered on favorite-meal weighting. */
+export const LIKE_MATCH_BOOST = 3;
+/** @deprecated Use LIKE_MATCH_BOOST. Kept so older imports still resolve. */
+export const LIKED_MEAL_WEIGHT = LIKE_MATCH_BOOST;
 import type {
   DailyPlan,
   DietPreference,
@@ -163,10 +165,10 @@ export function mealPlanWeight(
   favorites: ReadonlySet<string>,
   likes: readonly string[] = [],
 ): number {
-  if (favorites.has(meal.id)) return FAVORITE_MEAL_WEIGHT;
-  if (isCustomRecipeId(meal.id)) return CUSTOM_RECIPE_WEIGHT;
-  if (mealLikeScore(meal, likes) > 0) return LIKED_MEAL_WEIGHT;
-  return 1;
+  const likeBoost = LIKE_MATCH_BOOST * mealLikeScore(meal, likes);
+  if (favorites.has(meal.id)) return FAVORITE_MEAL_WEIGHT + likeBoost;
+  if (isCustomRecipeId(meal.id)) return CUSTOM_RECIPE_WEIGHT + likeBoost;
+  return 1 + likeBoost;
 }
 
 /** Spread weighted tickets evenly so favorites land across the month, not in one clump. */
@@ -271,7 +273,7 @@ function rankSwapOptions(
   return [...options].sort(
     (a, b) =>
       Number(favorites.has(b.id)) - Number(favorites.has(a.id)) ||
-      mealLikeScore(b, foodLikes) - mealLikeScore(a, foodLikes) ||
+      LIKE_MATCH_BOOST * mealLikeScore(b, foodLikes) - LIKE_MATCH_BOOST * mealLikeScore(a, foodLikes) ||
       Number(recentMealIds?.has(a.id) ?? false) - Number(recentMealIds?.has(b.id) ?? false) ||
       b.proteinG - a.proteinG ||
       Math.abs(a.calories - current.calories) - Math.abs(b.calories - current.calories) ||
