@@ -51,7 +51,7 @@ export function calcTargets(p: BodyInput): Targets {
     bmr: Math.round(bmr),
     tdee: Math.round(tdee),
     calorieTarget: roundTo(Math.max(tdee - deficit, floor), 10),
-    proteinFloorG: roundTo(clamp(0.75 * referenceLb, 80, 180), 5),
+    proteinFloorG: roundTo(clamp(0.85 * referenceLb, 90, 210), 5),
     stepTarget: STEP_TARGET[p.activityLevel],
     floorApplied: tdee - deficit < floor,
   };

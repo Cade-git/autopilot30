@@ -22,7 +22,7 @@ describe("targets", () => {
   it("matches the blueprint's worked example", () => {
     expect(
       calcTargets({ sex: "female", age: 35, heightCm: inToCm(65), startWeightKg: lbToKg(180), goalWeightKg: lbToKg(155), activityLevel: "light" }),
-    ).toEqual({ bmr: 1512, tdee: 2079, calorieTarget: 1630, proteinFloorG: 115, stepTarget: 8000, floorApplied: false });
+    ).toEqual({ bmr: 1512, tdee: 2079, calorieTarget: 1630, proteinFloorG: 130, stepTarget: 8000, floorApplied: false });
   });
   it("applies the 1,350 and 1,600 kcal floors", () => {
     expect(
@@ -32,10 +32,15 @@ describe("targets", () => {
       calcTargets({ sex: "male", age: 70, heightCm: 165, startWeightKg: 60, goalWeightKg: 58, activityLevel: "sedentary" }),
     ).toMatchObject({ calorieTarget: 1600, floorApplied: true });
   });
-  it("clamps protein to 80–180 g and uses the lower of goal and start", () => {
+  it("uses 0.85 g per lb of the lower of goal and start, rounded to 5 g", () => {
+    expect(
+      calcTargets({ sex: "female", age: 35, heightCm: inToCm(65), startWeightKg: lbToKg(170), goalWeightKg: lbToKg(160), activityLevel: "light" }).proteinFloorG,
+    ).toBe(135);
+  });
+  it("clamps protein to 90–210 g and uses the lower of goal and start", () => {
     const base = { sex: "male", age: 30, heightCm: 180, activityLevel: "very" } as const;
-    expect(calcTargets({ ...base, startWeightKg: 200, goalWeightKg: 180 }).proteinFloorG).toBe(180);
-    expect(calcTargets({ ...base, startWeightKg: 45, goalWeightKg: 90 }).proteinFloorG).toBe(80);
+    expect(calcTargets({ ...base, startWeightKg: 200, goalWeightKg: 180 }).proteinFloorG).toBe(210);
+    expect(calcTargets({ ...base, startWeightKg: 45, goalWeightKg: 90 }).proteinFloorG).toBe(90);
   });
 });
 
