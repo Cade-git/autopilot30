@@ -132,7 +132,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .glass, .glass-nav, .glass-strong {
+  .glass, .glass-nav, .glass-strong, .landing-nav {
     background: rgb(255 255 255 / 0.96);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

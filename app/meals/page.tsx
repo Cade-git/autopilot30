@@ -38,7 +38,7 @@ function Meals({ state }: { state: ReadyState }) {
   return (
     <>
       <h1 className="screen-title">Meals</h1>
-      <div role="tablist" aria-label="Meals views" className="grid max-w-md shrink-0 grid-cols-2 gap-1 rounded-[22px] border border-line bg-surface p-1">
+      <div role="tablist" aria-label="Meals views" className="grid max-w-md shrink-0 grid-cols-2 gap-1 rounded-[22px] border border-line bg-[rgb(var(--inset))] p-1">
         {TABS.map((item) => {
           const active = tab === item.id;
           return (

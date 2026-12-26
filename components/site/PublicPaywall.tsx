@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronLeft } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -63,7 +64,11 @@ export function PublicPaywall() {
   if (!state || !readyPlan) return <Skeleton />;
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(20px+env(safe-area-inset-top))]">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(12px+env(safe-area-inset-top))]">
+      <Link href="/onboarding/plan" className="-ml-2 mb-2 inline-flex min-h-11 min-w-11 items-center gap-0.5 self-start px-2 font-semibold text-action">
+        <ChevronLeft size={20} aria-hidden />
+        Back
+      </Link>
       <p className="text-sm font-semibold text-action">Simple pricing</p>
       <h1 className="mt-2 font-serif text-[32px] font-medium leading-[1.05] tracking-[-0.04em]">Pick a plan. Follow the screen.</h1>
       <p className="mt-3 text-[15px] leading-snug text-muted">

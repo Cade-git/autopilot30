@@ -22,7 +22,7 @@ export function MealTags({ tags }: { tags: MealTag[] }) {
   // Every no-cook meal is also tagged microwave-only; showing both reads as a contradiction.
   const shown = tags.filter((t) => !(t === "microwave_only" && tags.includes("no_cook")));
   return (
-    <span className="flex flex-wrap gap-1.5">
+    <span className="flex min-w-0 flex-wrap gap-1.5">
       {shown.map((t) => (
         <Pill key={t} tone={t === "high_protein" ? "brand" : "slate"}>{TAG_LABEL[t]}</Pill>
       ))}

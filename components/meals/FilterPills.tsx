@@ -34,7 +34,7 @@ export function FilterPills({ value, onChange }: { value: MealFilter; onChange: 
         role="group"
         scroll
         className="max-w-none"
-        itemClassName="px-2.5 text-[13px] sm:px-3.5 sm:text-sm"
+        itemClassName="min-w-11 px-3.5 text-[13px] sm:px-3.5 sm:text-sm"
       />
       <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Meal tags">
         <motion.button

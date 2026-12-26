@@ -27,6 +27,8 @@ export function SiteNav() {
   const nav = useSlidingPill<HTMLDivElement>("[data-nav-active='true']", active);
 
   useEffect(() => {
+    const scroller = document.getElementById("landing-scroll");
+    if (!scroller) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
@@ -36,15 +38,14 @@ export function SiteNav() {
         const rect = document.getElementById(id)?.getBoundingClientRect();
         return !!rect && rect.bottom > window.innerHeight - 150 && rect.top < window.innerHeight;
       });
-      const nextShow = window.scrollY > window.innerHeight * 0.9 && price > window.innerHeight * 0.7 && !demoInThumbZone;
+      const nextShow = scroller.scrollTop > window.innerHeight * 0.9 && price > window.innerHeight * 0.7 && !demoInThumbZone;
       setShowBuy((current) => (current === nextShow ? current : nextShow));
-      document.documentElement.style.setProperty("--buy-clearance", nextShow ? "88px" : "0px");
       const marks = LINKS.map((link) => {
         const el = document.getElementById(link.id);
         return { id: link.id, top: el ? Math.abs(el.getBoundingClientRect().top - 120) : Infinity };
       });
       const nearest = marks.sort((a, b) => a.top - b.top)[0];
-      const nextActive = window.scrollY < 80 ? "top" : nearest.id;
+      const nextActive = scroller.scrollTop < 80 ? "top" : nearest.id;
       setActive((current) => (current === nextActive ? current : nextActive));
     };
     const onScroll = () => {
@@ -52,13 +53,13 @@ export function SiteNav() {
       frame = requestAnimationFrame(measure);
     };
     measure();
-    window.addEventListener("scroll", onScroll, { passive: true });
+    if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
       if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
+      scroller.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
-      document.documentElement.style.setProperty("--buy-clearance", "0px");
     };
   }, []);
 
@@ -76,7 +77,7 @@ export function SiteNav() {
 
   return (
     <>
-      <header className="glass-nav fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-40 mx-auto flex max-w-[1200px] items-center justify-between gap-2 overflow-hidden py-1.5 pl-3 pr-1.5 sm:pl-5">
+      <header className="glass-nav landing-nav fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-40 mx-auto flex max-w-[1200px] items-center justify-between gap-2 overflow-hidden py-1.5 pl-3 pr-1.5 sm:pl-5">
         <a href="#top" className="flex min-h-11 min-w-0 shrink items-center gap-2 font-serif text-[16px] font-medium tracking-[-0.05em] sm:text-lg">
           <BrandMark className="size-7 shrink-0" />
           <span className="truncate">{APP_NAME}</span>
@@ -116,18 +117,20 @@ export function SiteNav() {
       <motion.div
         inert={!showBuy}
         initial={false}
-        animate={showBuy ? { y: 0, opacity: 1 } : { y: 96, opacity: 0 }}
+        animate={showBuy ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }}
         transition={reduce ? { duration: 0.15 } : { type: "spring", stiffness: 380, damping: 36, mass: 0.9 }}
-        className="fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-40 lg:hidden"
+        className="z-40 overflow-hidden lg:hidden"
       >
-        <div className="glass-nav p-[5px]">
-          <button
-            type="button"
-            onClick={scrollToPrice}
-            className="btn-action flex min-h-14 w-full items-center justify-center rounded-full text-[17px] font-bold"
-          >
-            Start Your Plan
-          </button>
+        <div className="px-3 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2">
+          <div className="glass-nav landing-nav mx-auto max-w-[448px] p-[5px]">
+            <button
+              type="button"
+              onClick={scrollToPrice}
+              className="btn-action flex min-h-14 w-full items-center justify-center rounded-full text-[17px] font-bold"
+            >
+              Start Your Plan
+            </button>
+          </div>
         </div>
       </motion.div>
     </>

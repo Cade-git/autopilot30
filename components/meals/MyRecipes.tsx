@@ -76,14 +76,14 @@ export function MyRecipes({ state }: { state: ReadyState }) {
       <Card className="space-y-3 rounded-[22px]">
         <h2 className="font-serif text-lg font-medium">Add a recipe</h2>
         <p className="text-sm text-muted">Photo, paste, or type it in. You can edit everything before it joins your 30-day plan.</p>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid gap-2">
           {([["photo", "Add by Photo"], ["paste", "Paste recipe text"], ["manual", "Manual entry"]] as const).map(([id, label]) => (
             <button
               key={id}
               type="button"
               aria-pressed={mode === id}
               onClick={() => setMode(id)}
-              className={`min-h-11 min-w-11 rounded-full px-3.5 text-sm font-semibold ${mode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+              className={`flex min-h-11 min-w-11 items-center justify-center rounded-full px-4 text-sm font-semibold ${mode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
             >
               {label}
             </button>
@@ -91,7 +91,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         </div>
 
         {mode === "photo" && (
-          <label className="glass flex min-h-[104px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-line px-4 py-5 text-center">
+          <label className="glass flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-line px-4 py-5 text-center transition-transform duration-150 active:scale-[0.99]">
             <Camera size={22} aria-hidden />
             <span className="text-sm font-semibold">Take or choose a recipe photo</span>
             <span className="text-xs text-muted">Camera or photo library</span>

@@ -28,7 +28,7 @@ function Chip({
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3.5 text-sm font-semibold ${
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3.5 text-sm font-semibold transition-transform duration-150 active:scale-[0.97] ${
         selected ? on : "btn-sheen border border-line text-ink"
       }`}
     >
@@ -111,7 +111,7 @@ export function FoodPrefEditor({ dislikes, likes, onChange }: Props) {
   return (
     <div className="space-y-5">
       <div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Dislikes / Avoid</p>
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Dislikes / Avoid</p>
         <div className="flex flex-wrap gap-2">
           {DISLIKE_CHIPS.map((chip) => (
             <Chip
@@ -133,7 +133,7 @@ export function FoodPrefEditor({ dislikes, likes, onChange }: Props) {
         onRemove={(value) => onChange({ dislikes: dislikes.filter((id) => id !== value), likes })}
       />
       <div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Likes / Preferences</p>
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Likes / Preferences</p>
         <div className="flex flex-wrap gap-2">
           {LIKE_CHIPS.map((chip) => (
             <Chip

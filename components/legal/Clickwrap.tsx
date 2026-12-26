@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useId } from "react";
 
-const legalLink = "inline-block py-4 -my-3.5 font-semibold leading-none text-link underline underline-offset-2";
+const legalLink =
+  "relative z-10 inline-flex min-h-11 min-w-11 items-center whitespace-nowrap px-0.5 font-semibold leading-none text-link underline underline-offset-2";
 
 /** Required agreement with Terms and Privacy opening in a new tab so the form stays put. */
 export function Clickwrap({
@@ -21,9 +22,9 @@ export function Clickwrap({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 size-5 shrink-0 accent-[rgb(var(--action))]"
+        className="mt-3 size-5 shrink-0 accent-[rgb(var(--action))]"
       />
-      <span>
+      <span className="min-w-0">
         I agree to the{" "}
         <Link href="/terms" target="_blank" rel="noopener noreferrer" className={legalLink} onClick={(e) => e.stopPropagation()}>
           Terms of Service

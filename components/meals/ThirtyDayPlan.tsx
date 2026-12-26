@@ -6,7 +6,6 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SlidingPills } from "@/components/ui/SlidingPills";
-import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { getFastFood } from "@/lib/data/fastFood";
 import { WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
@@ -20,10 +19,11 @@ import { Dish } from "./Dish";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { formatKcal, formatMealMacroLine, roundMacro } from "./macroFormat";
 import { MealDetails } from "./MealDetails";
+import { useMealSwap } from "./useMealSwap";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const app = useApp();
-  const toast = useToast();
+  const swapMeal = useMealSwap();
   const currentDay = currentDayNumber(state.profile.startDate, app.today);
   const [dayNumber, setDayNumber] = useState(() => defaultPlanDay(currentDay));
   const week = weekIndexFor(dayNumber);
@@ -42,7 +42,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
 
   function swap(slot: MealSlot) {
     if (!canSwap) return;
-    if (!app.swapMeal(day.date, slot)) toast("No close swap available for this meal.");
+    swapMeal(day.date, slot);
   }
 
   return (
@@ -82,7 +82,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
           {formatKcal(macros.calories)} planned · Target {targets.calorieTarget.toLocaleString("en-US")} kcal
         </p>
         <p className="text-sm tabular-nums text-muted">
-          {roundMacro(macros.proteinG)}g protein · Protein {targets.proteinFloorG} g+
+          {roundMacro(macros.proteinG)}g protein · floor {targets.proteinFloorG} g
         </p>
       </Card>
 

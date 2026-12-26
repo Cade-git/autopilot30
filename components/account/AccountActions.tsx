@@ -7,7 +7,15 @@ import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
 import { postJson } from "@/lib/api";
 import { useApp } from "@/lib/store";
 
-export function AccountActions({ subscribed }: { subscribed: boolean }) {
+export function AccountActions({
+  subscribed,
+  showSignOut = true,
+  showDelete = true,
+}: {
+  subscribed: boolean;
+  showSignOut?: boolean;
+  showDelete?: boolean;
+}) {
   const app = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -34,8 +42,21 @@ export function AccountActions({ subscribed }: { subscribed: boolean }) {
 
   return (
     <>
-      <Button variant="neutral" disabled={busy} onClick={() => signOut()}>Sign out</Button>
-      <Button variant="amber" disabled={busy} onClick={() => setAsking(true)}>Delete my account</Button>
+      {showSignOut && <Button variant="neutral" disabled={busy} onClick={() => signOut()}>Sign out</Button>}
+      {showDelete && (
+        showSignOut ? (
+          <Button variant="amber" disabled={busy} onClick={() => setAsking(true)}>Delete my account</Button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setAsking(true)}
+            className="flex min-h-[52px] w-full items-center px-4 text-left font-semibold text-[#ff3b30]"
+          >
+            Delete Account
+          </button>
+        )
+      )}
       {unsaved && (
         <Sheet title="Not everything is saved" onClose={() => setUnsaved(false)}>
           <p className="mb-4 text-muted">Some of what you logged on this device hasn&apos;t reached your account yet. Signing out now would lose it.</p>

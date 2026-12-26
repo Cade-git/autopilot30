@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
+import { useMealSwap } from "@/components/meals/useMealSwap";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
 import { CheckInCard } from "@/components/today/CheckInCard";
@@ -33,6 +34,7 @@ export default function TodayPage() {
 function Today({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
+  const swapMeal = useMealSwap();
   const { profile, plan, logs } = state;
   const currentDay = currentDayNumber(profile.startDate, app.today);
   const finished = isPlanFinished(profile.startDate, app.today);
@@ -124,7 +126,7 @@ function Today({ state }: { state: ReadyState }) {
                 key={`${day.date}-${focus.slot}`}
                 planned={focus}
                 size={portions[focus.slot]}
-                onSwap={() => { setOpened(focus.slot); if (!app.swapMeal(day.date, focus.slot)) toast("No close swap available for this meal."); }}
+                onSwap={() => { setOpened(focus.slot); swapMeal(day.date, focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
                 onEatingOut={() => setPickingFor(focus.slot)}
                 onUsePlanned={() => app.setFastFood(day.date, focus.slot, undefined)}

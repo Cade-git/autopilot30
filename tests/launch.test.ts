@@ -37,8 +37,9 @@ describe("clickwrap", () => {
     }
     expect(read("components/legal/Clickwrap.tsx")).toContain("Terms of Service");
     expect(read("components/legal/Clickwrap.tsx")).toContain("Privacy Policy");
-    expect(read("components/legal/Clickwrap.tsx")).toContain("py-4");
-    expect(read("components/account/SignInForm.tsx")).toContain("py-4");
+    expect(read("components/legal/Clickwrap.tsx")).toContain("min-h-11");
+    expect(read("components/account/SignInForm.tsx")).toContain("min-h-11");
+    expect(read("components/account/SignInForm.tsx")).toContain("whitespace-nowrap");
     expect(read("components/site/Close.tsx")).toContain("min-h-11");
     expect(read("components/account/SignInForm.tsx")).toContain('mode === "signup"');
     expect(read("components/site/Ctas.tsx")).toContain("disabled={busy || !ready}");

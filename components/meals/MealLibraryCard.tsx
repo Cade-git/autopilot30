@@ -14,24 +14,25 @@ import { MealDetails } from "./MealDetails";
 export function MealLibraryCard({ meal, fitsDiet, onUse, priority = false }: { meal: Meal; fitsDiet: boolean; onUse: () => void; priority?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
-    <Card className="self-start">
+    <Card className="self-start rounded-[22px] p-3">
       <div className="flex items-start gap-1">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
-          <Dish meal={meal} className="size-20" priority={priority} />
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-left">
+          <Dish meal={meal} className="size-16" priority={priority} />
           <span className="min-w-0 flex-1">
             <span className="block text-xs text-muted">{SLOT_LABEL[meal.slot]}</span>
             <span className="card-title block">{meal.name}</span>
-            <span className="mb-2 mt-1 block text-[13px] text-muted">
-              {meal.prepMinutes} min to make
-              <br />
-              approx. {meal.calories} kcal, {meal.proteinG}&nbsp;g protein
+            <span className="mt-1 block text-[13px] leading-snug tabular-nums text-muted">
+              {meal.prepMinutes} min · {meal.calories} kcal
+              <span className="block">{meal.proteinG} g protein</span>
             </span>
-            <MealTags tags={meal.tags} />
-            {!fitsDiet && <span className="mt-1.5 block"><Pill tone="amber">Outside your food preference</Pill></span>}
           </span>
-          <ChevronDown size={20} className={`mt-1 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+          <ChevronDown size={20} className={`mt-1 shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
         </button>
         <FavoriteMealButton mealId={meal.id} name={meal.name} />
+      </div>
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
+        <MealTags tags={meal.tags} />
+        {!fitsDiet && <Pill tone="amber">Outside your food preference</Pill>}
       </div>
       {open && (
         <div className="mt-3 space-y-4">

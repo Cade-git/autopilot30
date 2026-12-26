@@ -15,9 +15,10 @@ export default function RefundsPage() {
         ["Easy refunds", "Write to support@easylean.app if a charge looks wrong or you want a refund. We make refunds easy and reply from that address."],
         ["Where to go next", (
           <>
-            Read the <Link href="/terms" className="font-semibold text-action">Terms</Link>
+            Read the{" "}
+            <Link href="/terms" className="inline-flex min-h-11 min-w-11 items-center font-semibold text-action">Terms</Link>
             {" "}or manage billing in{" "}
-            <Link href="/settings" className="font-semibold text-action">Settings</Link>.
+            <Link href="/settings" className="inline-flex min-h-11 min-w-11 items-center whitespace-nowrap font-semibold text-action">Settings</Link>.
           </>
         )],
       ]}
