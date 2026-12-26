@@ -40,7 +40,7 @@ export const MEALS: Meal[] = [
     id: "m04", name: "Cottage Cheese & Berry Bowl", slot: "breakfast", prepMinutes: 2, calories: 222, proteinG: 24, carbs: 20, fat: 5, fiber: 3, emoji: "🫐",
     tags: ["vegetarian", "microwave_only", "no_cook", "high_protein"],
     ingredients: [dairy("Low-fat cottage cheese", 1, "cup"), produce("Mixed berries", 0.5, "cup")],
-    steps: ["Add the cottage cheese to a bowl.", "Top with berries (or pineapple).", "Eat — done in under 3 minutes."],
+    steps: ["Add the cottage cheese to a bowl.", "Top with berries.", "Eat — done in under 3 minutes."],
   },
   {
     id: "m05", name: "Egg & Cheese Breakfast Wrap", slot: "breakfast", prepMinutes: 7, calories: 390, proteinG: 30, carbs: 35, fat: 25, fiber: 29, emoji: "🌯",
@@ -121,10 +121,10 @@ export const MEALS: Meal[] = [
     steps: ["Microwave the rice and vegetables according to the package.", "Whisk eggs and egg whites; microwave, stirring every 45 seconds, until set.", "Break up the eggs and mix everything together.", "Add soy sauce and microwave 30 seconds more."],
   },
   {
-    id: "m18", name: "Shrimp Taco Lettuce Wraps", slot: "dinner", prepMinutes: 8, calories: 420, proteinG: 50, carbs: 47, fat: 3, fiber: 8, emoji: "🌮",
+    id: "m18", name: "Shrimp Corn Tacos", slot: "dinner", prepMinutes: 8, calories: 420, proteinG: 50, carbs: 47, fat: 3, fiber: 8, emoji: "🌮",
     tags: ["high_protein"],
     ingredients: [meat("Frozen cooked shrimp", 6, "oz"), pantry("Corn tortillas", 3), produce("Shredded cabbage slaw", 1, "cup"), produce("Lime", 0.5), dairy("Plain nonfat Greek yogurt", 0.125, "cup")],
-    steps: ["Thaw the shrimp, then warm in a pan 2–3 minutes until hot.", "Warm the tortillas.", "Fill with shrimp and slaw.", "Top with yogurt and a squeeze of lime."],
+    steps: ["Thaw the shrimp, then warm in a pan 2–3 minutes until hot.", "Warm the corn tortillas.", "Fill each tortilla with shrimp and slaw.", "Top with yogurt and a squeeze of lime."],
   },
   {
     id: "m19", name: "Sheet-Pan Chicken Sausage & Peppers", slot: "dinner", prepMinutes: 10, calories: 376, proteinG: 34, carbs: 12, fat: 23, fiber: 3, emoji: "🫑",
@@ -133,7 +133,7 @@ export const MEALS: Meal[] = [
     steps: ["Preheat the oven or air fryer.", "Slice the sausage, peppers, and onion; toss with oil.", "Cook until the sausage is hot and the peppers are tender.", "Season to taste, plate, and eat."],
   },
   {
-    id: "m20", name: "Greek Yogurt Protein Cup", slot: "snack", prepMinutes: 1, calories: 89, proteinG: 17, carbs: 6, fat: 1, fiber: 0, emoji: "🥛",
+    id: "m20", name: "Greek Yogurt Protein Cup", slot: "snack", prepMinutes: 1, calories: 89, proteinG: 16, carbs: 6, fat: 1, fiber: 0, emoji: "🥛",
     tags: ["vegetarian", "microwave_only", "no_cook"],
     ingredients: [dairy("Greek yogurt cup (5.3 oz)", 1)],
     steps: ["Grab a cup from the fridge.", "Stir.", "Eat — done in under 3 minutes."],
@@ -151,7 +151,7 @@ export const MEALS: Meal[] = [
     steps: ["Unwrap the string cheese.", "Portion out the jerky.", "Eat — done in under 3 minutes."],
   },
   {
-    id: "m23", name: "Hard-Boiled Eggs & Apple", slot: "snack", prepMinutes: 2, calories: 230, proteinG: 13, carbs: 26, fat: 11, fiber: 4, emoji: "🍎",
+    id: "m23", name: "Hard-Boiled Eggs & Apple", slot: "snack", prepMinutes: 2, calories: 251, proteinG: 13, carbs: 26, fat: 11, fiber: 4, emoji: "🍎",
     tags: ["vegetarian", "microwave_only", "no_cook"],
     ingredients: [dairy("Pre-peeled hard-boiled eggs", 2), produce("Apple", 1)],
     steps: ["Open the eggs and season them.", "Slice the apple.", "Eat — done in under 3 minutes."],
@@ -285,7 +285,7 @@ export const MEALS: Meal[] = [
   {
     id: "m45", name: "Air-Fryer Chicken Fajita Bowl", slot: "dinner", prepMinutes: 10, calories: 480, proteinG: 39, carbs: 60, fat: 8, fiber: 5, emoji: "🫑",
     tags: ["high_protein"],
-    ingredients: [meat("Chicken breast", 5, "oz"), produce("Bell peppers", 1, "cup"), produce("Onion", 0.5), pantry("Olive oil", 1, "tsp"), pantry("Salsa", 4, "tbsp"), pantry("Microwave rice cup", 1)],
+    ingredients: [meat("Chicken breast", 5, "oz"), produce("Bell peppers", 1, "cup"), produce("Onion", 0.5), pantry("Olive oil", 1, "tsp"), pantry("Fajita seasoning", 1, "tbsp"), pantry("Salsa", 4, "tbsp"), pantry("Microwave rice cup", 1)],
     steps: ["Slice the chicken, peppers, and onion; toss with oil and fajita seasoning.", "Air-fry at 400°F for 8–10 minutes, until the chicken is cooked through.", "Microwave the rice according to the package and serve in a bowl with the chicken and salsa."],
   },
   {
@@ -309,8 +309,8 @@ export const MEALS: Meal[] = [
   {
     id: "m49", name: "Chickpea Spinach Egg Curry Bowl", slot: "dinner", alsoFits: ["lunch"], prepMinutes: 8, calories: 536, proteinG: 39, carbs: 77, fat: 8, fiber: 16, emoji: "🍛",
     tags: ["vegetarian", "microwave_only", "high_protein"],
-    ingredients: [pantry("Chickpeas", 0.75, "can"), dairy("Liquid egg whites", 0.75, "cup"), produce("Spinach", 2, "cup"), pantry("Marinara sauce", 0.5, "cup"), pantry("Microwave rice cup", 0.5)],
-    steps: ["Drain and rinse the chickpeas; microwave with the marinara and spinach 2 minutes.", "Microwave the egg whites, stirring every 45 seconds, until set.", "Microwave the rice according to the package.", "Combine in a bowl and season with curry powder or chili flakes."],
+    ingredients: [pantry("Chickpeas", 0.75, "can"), dairy("Liquid egg whites", 0.75, "cup"), produce("Spinach", 2, "cup"), pantry("Marinara sauce", 0.5, "cup"), pantry("Microwave rice cup", 0.5), pantry("Curry powder", 1, "tsp")],
+    steps: ["Drain and rinse the chickpeas; microwave with the marinara and spinach 2 minutes.", "Microwave the egg whites, stirring every 45 seconds, until set.", "Microwave the rice according to the package.", "Combine in a bowl and season with curry powder."],
   },
   {
     id: "m50", name: "Apple Peanut Butter Protein Plate", slot: "snack", prepMinutes: 2, calories: 224, proteinG: 11, carbs: 17, fat: 13, fiber: 3, emoji: "🍎",
@@ -333,7 +333,7 @@ export const MEALS: Meal[] = [
   {
     id: "m53", name: "Edamame Sea Salt Snack Cup", slot: "snack", prepMinutes: 4, calories: 188, proteinG: 19, carbs: 14, fat: 8, fiber: 8, emoji: "🫛",
     tags: ["vegetarian", "microwave_only", "high_protein"],
-    ingredients: [pantry("Frozen shelled edamame", 1, "cup")],
+    ingredients: [pantry("Frozen shelled edamame", 1, "cup"), pantry("Sea salt", 0.25, "tsp")],
     steps: ["Microwave the edamame according to the package.", "Drain and sprinkle with sea salt.", "Eat warm or cold."],
   },
   {

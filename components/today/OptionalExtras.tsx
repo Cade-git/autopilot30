@@ -1,17 +1,19 @@
 "use client";
 
 import { Check, Droplets, Dumbbell } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { WATER_TARGET } from "@/lib/dayExtras";
+import { BonusWorkoutSheet } from "./BonusWorkoutSheet";
 import { useDayExtras } from "./useDayExtras";
 
 const pill =
   "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold tracking-[-0.01em] sm:px-3 sm:text-sm";
 
-export function OptionalExtras({ date }: { date: string }) {
+export function OptionalExtras({ date, dayNumber }: { date: string; dayNumber: number }) {
   const { extras, addWater, removeWater, toggleWorkout } = useDayExtras(date);
   const hold = useRef<number | null>(null);
   const held = useRef(false);
+  const [workoutOpen, setWorkoutOpen] = useState(false);
 
   function clearHold() {
     if (hold.current !== null) window.clearTimeout(hold.current);
@@ -58,8 +60,10 @@ export function OptionalExtras({ date }: { date: string }) {
         <button
           type="button"
           aria-pressed={extras.workout}
+          aria-haspopup="dialog"
+          aria-expanded={workoutOpen}
           className={`${pill} ${extras.workout ? "border-action bg-pale text-action" : "border-line bg-surface text-ink"}`}
-          onClick={toggleWorkout}
+          onClick={() => setWorkoutOpen(true)}
         >
           {extras.workout ? <Check size={16} strokeWidth={3} className="shrink-0" aria-hidden /> : <Dumbbell size={16} className="shrink-0" aria-hidden />}
           <span className="truncate">Bonus workout</span>
@@ -67,6 +71,14 @@ export function OptionalExtras({ date }: { date: string }) {
         </button>
       </div>
       <p className="mt-2 text-xs text-muted">Walks count. Gym sessions are optional. Skipping extras never breaks your streak.</p>
+      {workoutOpen && (
+        <BonusWorkoutSheet
+          dayNumber={dayNumber}
+          done={extras.workout}
+          onToggle={toggleWorkout}
+          onClose={() => setWorkoutOpen(false)}
+        />
+      )}
     </section>
   );
 }

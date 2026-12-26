@@ -91,7 +91,7 @@ function Today({ state }: { state: ReadyState }) {
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}
           <PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} />
-          <OptionalExtras date={day.date} />
+          <OptionalExtras date={day.date} dayNumber={day.dayNumber} />
           {checklist.complete && (
             <p className="flex animate-fade items-center justify-center gap-2 rounded-card bg-brand-tint p-5 text-lg font-semibold text-action">
               <CircleCheck size={24} aria-hidden /> Day {day.dayNumber} complete. EasyLean on.

@@ -9,6 +9,9 @@ export function dayProteinG(day: DailyPlan, calorieTarget: number): number {
   return day.meals.reduce((sum, m) => sum + getMeal(m.mealId).proteinG * portions[m.slot].portion, 0);
 }
 
+/** Keep the 30-day rotation from leaning on one high-protein meal. */
+const MAX_MEAL_USES = 15;
+
 /**
  * The rotation ignores protein, which leaves some days (mostly vegetarian ones) under the
  * protein floor. Checked at today's calories and after the cut a check-in may make. Swaps as few meals as it can on those days, preferring the least used.
@@ -30,7 +33,7 @@ export function raiseProtein(
   return plan.map((day) => {
     let best = day;
     let protein = lowest(day);
-    for (let tries = 0; protein < targets.proteinFloorG && tries < day.meals.length; tries++) {
+    for (let tries = 0; protein < targets.proteinFloorG && tries < day.meals.length * 2; tries++) {
       const options = best.meals.flatMap((planned, i) =>
         allowed
           .filter((m) => fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id))
@@ -40,13 +43,22 @@ export function raiseProtein(
             return { next, out: planned.mealId, in: m.id, protein: lowest(next) };
           }),
       );
-      const enough = options.filter((o) => o.protein >= targets.proteinFloorG);
       const preferFavorite = (a: { in: string; out: string; protein: number }, b: { in: string; out: string; protein: number }) =>
         Number(favorites.has(b.in)) - Number(favorites.has(a.in)) ||
         Number(favorites.has(a.out)) - Number(favorites.has(b.out));
-      const pick = enough.length
-        ? enough.sort((a, b) => preferFavorite(a, b) || (uses.get(a.in) ?? 0) - (uses.get(b.in) ?? 0) || b.protein - a.protein)[0]
-        : options.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein)[0];
+      const byUses = (a: { in: string }, b: { in: string }) => (uses.get(a.in) ?? 0) - (uses.get(b.in) ?? 0);
+      const underCap = (o: { in: string }) => (uses.get(o.in) ?? 0) < MAX_MEAL_USES;
+      const enough = options.filter((o) => o.protein >= targets.proteinFloorG);
+      const improving = options.filter((o) => o.protein > protein);
+      const finish = enough.filter(underCap);
+      const climb = improving.filter(underCap);
+      const pick = finish.length
+        ? finish.sort((a, b) => preferFavorite(a, b) || byUses(a, b) || b.protein - a.protein)[0]
+        : enough.length
+          ? enough.sort((a, b) => preferFavorite(a, b) || byUses(a, b) || b.protein - a.protein)[0]
+          : climb.length
+            ? climb.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein || byUses(a, b))[0]
+            : improving.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein || byUses(a, b))[0];
       if (!pick || pick.protein <= protein) break;
       count(pick.out, -1);
       count(pick.in, 1);

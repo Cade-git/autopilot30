@@ -7,6 +7,7 @@ import { FAST_FOOD_NOTE, FastFoodCard, NO_VEGETARIAN_ORDERS } from "@/components
 import { FilterPills } from "@/components/meals/FilterPills";
 import type { MealFilter } from "@/components/meals/FilterPills";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
+import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
@@ -19,8 +20,8 @@ import { useApp } from "@/lib/store";
 import type { FastFoodOrder } from "@/lib/types";
 
 const TABS = [
+  { id: "plan", label: "30-Day Plan" },
   { id: "library", label: "Meal Library" },
-  { id: "fast-food", label: "Stuck Out / Fast Food" },
 ] as const;
 
 export default function MealsPage() {
@@ -28,12 +29,33 @@ export default function MealsPage() {
 }
 
 function Meals({ state }: { state: ReadyState }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("library");
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("plan");
+  const [fastFood, setFastFood] = useState(false);
   return (
     <>
       <h1 className="screen-title">Meals</h1>
-      <SlidingPills items={[...TABS]} value={tab} onChange={setTab} layoutId="meals-tabs" ariaLabel="Meals views" className="max-w-md" />
-      {tab === "library" ? <Library state={state} /> : <FastFood state={state} />}
+      <SlidingPills
+        items={[...TABS]}
+        value={tab}
+        onChange={(id) => {
+          setTab(id);
+          setFastFood(false);
+        }}
+        layoutId="meals-tabs"
+        ariaLabel="Meals views"
+        className="max-w-md"
+      />
+      <button
+        type="button"
+        aria-pressed={fastFood}
+        onClick={() => setFastFood((open) => !open)}
+        className={`flex min-h-11 w-full max-w-md items-center justify-center rounded-full border px-4 text-sm font-semibold ${
+          fastFood ? "border-action bg-pale text-action" : "border-line bg-surface text-ink"
+        }`}
+      >
+        Stuck Out / Fast Food
+      </button>
+      {fastFood ? <FastFood state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : <Library state={state} />}
     </>
   );
 }

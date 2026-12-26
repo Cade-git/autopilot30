@@ -1,0 +1,167 @@
+"use client";
+
+import { ChevronDown, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import type { ReadyState } from "@/components/layout/AppScreen";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { SlidingPills } from "@/components/ui/SlidingPills";
+import { useToast } from "@/components/ui/Toast";
+import { targetsOn } from "@/lib/checkin";
+import { getFastFood } from "@/lib/data/fastFood";
+import { WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { computeDayMacros, scaleMealMacros } from "@/lib/logic";
+import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
+import { canSwapPlanDay, defaultPlanDay } from "@/lib/planView";
+import { dayPortions, formatPortion } from "@/lib/portions";
+import { useApp } from "@/lib/store";
+import type { MealSlot, PlannedMeal } from "@/lib/types";
+import { Dish } from "./Dish";
+import { FavoriteMealButton } from "./FavoriteMealButton";
+import { formatKcal, formatMealMacroLine, roundMacro } from "./macroFormat";
+import { MealDetails } from "./MealDetails";
+
+export function ThirtyDayPlan({ state }: { state: ReadyState }) {
+  const app = useApp();
+  const toast = useToast();
+  const currentDay = currentDayNumber(state.profile.startDate, app.today);
+  const [dayNumber, setDayNumber] = useState(() => defaultPlanDay(currentDay));
+  const week = weekIndexFor(dayNumber);
+  const { from, to } = weekRange(week);
+  const day = state.plan[dayNumber - 1];
+  const targets = targetsOn(state, day.date);
+  const portions = dayPortions(day, targets.calorieTarget);
+  const macros = computeDayMacros(day, targets.calorieTarget);
+  const canSwap = canSwapPlanDay(dayNumber, currentDay);
+
+  function selectWeek(nextWeek: number) {
+    const range = weekRange(nextWeek);
+    const nextDay = currentDay >= range.from && currentDay <= range.to ? currentDay : range.from;
+    setDayNumber(nextDay);
+  }
+
+  function swap(slot: MealSlot) {
+    if (!canSwap) return;
+    if (!app.swapMeal(day.date, slot)) toast("No close swap available for this meal.");
+  }
+
+  return (
+    <div className="space-y-3">
+      <SlidingPills
+        items={Array.from({ length: WEEK_COUNT }, (_, i) => ({ id: String(i), label: `Week ${i + 1}` }))}
+        value={String(week)}
+        onChange={(id) => selectWeek(Number(id))}
+        layoutId="plan-week-switch"
+        ariaLabel="Plan week"
+        role="group"
+        scroll
+        className="w-full"
+        itemClassName="min-w-0 flex-1 px-1 text-[12px] sm:flex-none sm:px-3.5 sm:text-sm"
+      />
+      <SlidingPills
+        items={Array.from({ length: to - from + 1 }, (_, i) => {
+          const n = from + i;
+          return { id: String(n), label: String(n) };
+        })}
+        value={String(dayNumber)}
+        onChange={(id) => setDayNumber(Number(id))}
+        layoutId="plan-day-switch"
+        ariaLabel={`Days ${from} to ${to}`}
+        role="group"
+        scroll
+        className="w-full"
+        itemClassName="min-w-11 px-2 text-[13px] sm:px-3.5 sm:text-sm"
+      />
+
+      <Card className="space-y-1">
+        <p className="text-sm font-semibold">
+          Day {day.dayNumber}
+          {dayNumber === currentDay ? " · Today" : dayNumber < currentDay ? " · Past day" : " · Upcoming"}
+        </p>
+        <p className="text-sm tabular-nums text-muted">
+          {formatKcal(macros.calories)} planned · Target {targets.calorieTarget.toLocaleString("en-US")} kcal
+        </p>
+        <p className="text-sm tabular-nums text-muted">
+          {roundMacro(macros.proteinG)}g protein · Protein {targets.proteinFloorG} g+
+        </p>
+      </Card>
+
+      <ul className="space-y-3">
+        {day.meals.map((planned) => (
+          <li key={`${day.date}-${planned.slot}`}>
+            <PlanMealCard
+              planned={planned}
+              portion={portions[planned.slot].portion}
+              canSwap={canSwap && !planned.fastFoodOrderId}
+              onSwap={() => swap(planned.slot)}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PlanMealCard({
+  planned,
+  portion,
+  canSwap,
+  onSwap,
+}: {
+  planned: PlannedMeal;
+  portion: number;
+  canSwap: boolean;
+  onSwap: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const meal = getMeal(planned.mealId);
+  const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
+  const scaled = scaleMealMacros(meal, portion);
+
+  return (
+    <Card>
+      <div className="flex items-start gap-1">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          {order ? (
+            <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-inset text-xs font-semibold text-muted">Out</span>
+          ) : (
+            <Dish meal={meal} className="size-16" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted">
+              {SLOT_LABEL[planned.slot]}
+              {!order && ` · ${formatPortion(portion)}`}
+            </p>
+            <h3 className="card-title">{order ? order.chain : meal.name}</h3>
+            <p className="mt-1 text-[13px] tabular-nums text-muted">
+              {order
+                ? `${order.calories} kcal · ${order.proteinG} g protein`
+                : `${roundMacro(scaled.calories)} kcal · ${roundMacro(scaled.proteinG)} g protein`}
+            </p>
+            {!order && <p className="mt-0.5 text-[12px] tabular-nums text-muted">{formatMealMacroLine(scaled)}</p>}
+          </div>
+        </div>
+        {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
+      </div>
+      {!order && (
+        <>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action"
+          >
+            {open ? "Hide recipe" : "How to make it"}
+            <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+          </button>
+          {open && <MealDetails meal={meal} portion={portion} />}
+          {canSwap && (
+            <Button variant="neutral" size="md" className="mt-2 w-full" onClick={onSwap}>
+              <RefreshCw size={16} aria-hidden /> Swap Meal
+            </Button>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
