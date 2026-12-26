@@ -27,7 +27,7 @@ export function PlanReveal({ profile, targets, plan, today }: Props) {
   ];
   return (
     <main className="mx-auto max-w-md animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
-      <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">Your 30-day autopilot plan is ready.</h1>
+      <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">Your 30-day EasyLean plan is ready.</h1>
       <div className="mt-6 grid grid-cols-3 gap-2">
         {stats.map((s) => (
           <div key={s.label} className="rounded-card bg-pale px-1 py-4 text-center">

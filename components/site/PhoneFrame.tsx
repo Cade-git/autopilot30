@@ -1,11 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { APP_NAME } from "@/lib/config";
 
 export function PhoneFrame({
   children,
   className = "",
-  label = "Interactive Autopilot30 preview",
+  label = `Interactive ${APP_NAME} preview`,
 }: {
   children: ReactNode;
   className?: string;

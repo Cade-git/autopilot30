@@ -93,7 +93,7 @@ function Today({ state }: { state: ReadyState }) {
           <OptionalExtras date={day.date} />
           {checklist.complete && (
             <p className="flex animate-fade items-center justify-center gap-2 rounded-card bg-brand-tint p-5 text-lg font-semibold text-action">
-              <CircleCheck size={24} aria-hidden /> Day {day.dayNumber} complete. Autopilot on.
+              <CircleCheck size={24} aria-hidden /> Day {day.dayNumber} complete. EasyLean on.
             </p>
           )}
 

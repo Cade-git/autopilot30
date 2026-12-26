@@ -6,7 +6,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { InstallProvider } from "@/components/pwa/InstallProvider";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { ToastProvider } from "@/components/ui/Toast";
-import { APP_NAME, APP_TAGLINE } from "@/lib/config";
+import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/config";
 import { AppProvider } from "@/lib/store";
 import "./globals.css";
 import "@/components/ui/glass.css";
@@ -15,11 +15,19 @@ const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm", axes: ["opsz
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", axes: ["opsz"] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: `${APP_NAME}: ${APP_TAGLINE}`,
   description: "Here's what to eat. Here's what to do. Just follow the screen for 30 days.",
   manifest: "/manifest.json",
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
+  openGraph: {
+    title: `${APP_NAME}: ${APP_TAGLINE}`,
+    description: "Here's what to eat. Here's what to do. Just follow the screen for 30 days.",
+    url: SITE_URL,
+    siteName: APP_NAME,
+    type: "website",
+  },
   // Next only emits the newer "mobile-web-app-capable"; older iOS needs this one.
   other: { "apple-mobile-web-app-capable": "yes" },
 };

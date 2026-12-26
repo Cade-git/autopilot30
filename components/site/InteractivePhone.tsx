@@ -87,7 +87,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
       window.setTimeout(() => setCelebrate(false), 900);
       const remaining = next[6].meals.find((m) => !m.eaten);
       if (remaining) setFocus(remaining.slot);
-      ping(remaining ? `${SLOT_LABEL[slot]} logged` : "Day 7 complete. Autopilot on.");
+      ping(remaining ? `${SLOT_LABEL[slot]} logged` : "Day 7 complete. EasyLean on.");
     }
   }
 

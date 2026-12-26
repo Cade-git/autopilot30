@@ -1,6 +1,8 @@
-/** Working title. Rename the product here (and in public/manifest.json). */
-export const APP_NAME = "Autopilot30";
-export const APP_TAGLINE = "30-Day Lazy Fat-Loss Autopilot";
+/** Official brand. Also update public/manifest.json when renaming. */
+export const APP_NAME = "EasyLean";
+export const APP_TAGLINE = "Just follow the screen for 30 days";
+export const SITE_URL = "https://easylean.app";
+export const SUPPORT_EMAIL = "support@easylean.app";
 export const PRICE_USD = 24;
 export const PLAN_DAYS = 30;
 

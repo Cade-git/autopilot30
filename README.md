@@ -1,6 +1,6 @@
-# Autopilot30
+# EasyLean
 
-30-Day Lazy Fat-Loss Autopilot: a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. Personal data stays in `localStorage`. The server checks who has paid and builds the plans; it stores nothing.
+EasyLean is a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. Personal data stays in `localStorage`. The server checks who has paid and builds the plans; it stores nothing. The package and storage keys stay `autopilot30` so existing installs keep their data.
 
 ## Run
 
@@ -29,7 +29,7 @@ To test buying locally, copy `.env.example` to `.env.local`, set `ACCESS_SECRET`
 
 | Path | What |
 | --- | --- |
-| `lib/config.ts` | App name, price. The name is also in `public/manifest.json`. |
+| `lib/config.ts` | App name, site URL, support email, price. The name is also in `public/manifest.json`. |
 | `lib/calc.ts`, `lib/plan.ts`, `lib/portions.ts`, `lib/progress.ts`, `lib/groceries.ts`, `lib/checkin.ts` | All formulas and rules, free of React |
 | `lib/data/` | 28 meals, 10 fast-food orders |
 | `components/site/` | The sales site |
