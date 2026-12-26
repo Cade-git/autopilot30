@@ -12,11 +12,11 @@ function RoutineCard({ routine, kicker }: { routine: BonusWorkoutRoutine; kicker
       <p className="mt-0.5 text-sm text-muted">
         {routine.durationMin} min · {routine.equipment === "none" ? "No equipment" : "Dumbbells or machines"}
       </p>
-      <ol className="mt-3 space-y-2">
+      <ol className="mt-2.5 space-y-1.5">
         {routine.moves.map((move) => (
-          <li key={move.name} className="flex items-start justify-between gap-3 text-[15px]">
+          <li key={move.name} className="flex items-start justify-between gap-3 text-[14px] leading-snug">
             <span className="font-medium">{move.name}</span>
-            <span className="shrink-0 text-right text-sm tabular-nums text-muted">{move.detail}</span>
+            <span className="shrink-0 text-right text-[13px] tabular-nums text-muted">{move.detail}</span>
           </li>
         ))}
       </ol>
@@ -44,13 +44,15 @@ export function BonusWorkoutSheet({
         <RoutineCard routine={noGym} kicker="Option 1 · 15-min no-gym circuit" />
         <RoutineCard routine={gym} kicker="Option 2 · 20-min quick gym" />
       </div>
-      <p className="mt-3 text-sm text-muted">
-        Walks count, and you can mark this done after your own workout. Skipping extras never breaks your streak.
-      </p>
-      <Button className="mt-4" variant={done ? "outline" : "primary"} onClick={onToggle}>
-        {done ? "Undo" : "Mark Workout Done"}
-      </Button>
-      {done && <p className="mt-2 text-center text-sm font-semibold text-action">Marked Done</p>}
+      <div className="sticky bottom-0 -mx-4 mt-3 border-t border-line bg-surface px-4 pb-[calc(8px+env(safe-area-inset-bottom))] pt-3">
+        <p className="mb-3 text-sm text-muted">
+          Walks count, and you can mark this done after your own workout. Skipping extras never breaks your streak.
+        </p>
+        <Button variant={done ? "outline" : "primary"} onClick={onToggle}>
+          {done ? "Undo" : "Mark Workout Done"}
+        </Button>
+        {done && <p className="mt-2 text-center text-sm font-semibold text-action">Marked Done</p>}
+      </div>
     </Sheet>
   );
 }
