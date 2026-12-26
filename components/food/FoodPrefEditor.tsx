@@ -15,6 +15,8 @@ interface Props {
   onChange: (next: { dislikes: string[]; likes: string[] }) => void;
   /** Onboarding wraps the editor in the collapsible Favorites and dislikes card. */
   collapsible?: boolean;
+  /** Start the onboarding accordion expanded so Step 6 is filled in on first paint. */
+  defaultOpen?: boolean;
   /** Horizontal chip scroll on the mobile onboarding step. */
   scrollSuggestions?: boolean;
 }
@@ -179,8 +181,8 @@ function FoodSection({
 }
 
 /** Shared ConnecTable-style likes/dislikes editor for onboarding and Settings. */
-export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false, scrollSuggestions = false }: Props) {
-  const [open, setOpen] = useState(false);
+export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false, defaultOpen = false, scrollSuggestions = false }: Props) {
+  const [open, setOpen] = useState(defaultOpen);
   const savedCount = likes.length + dislikes.length;
   const body = (
     <div className="grid min-w-0 gap-5">

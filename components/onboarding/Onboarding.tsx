@@ -237,6 +237,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { e
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
             collapsible
+            defaultOpen
             scrollSuggestions
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
