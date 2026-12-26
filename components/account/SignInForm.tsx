@@ -32,6 +32,9 @@ const signupCopy = () =>
     ? TEXT.signup
     : { title: "Create Free Account", button: "Create Free Account" };
 const link = "min-h-11 px-2 font-semibold text-action";
+/** 44px hit area without stretching wrapped legal lines. Matches Clickwrap. */
+const legalLink =
+  "relative z-10 -my-3 inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-0.5 align-middle underline underline-offset-2";
 
 interface Props {
   next: BillingPlan | null;
@@ -111,17 +114,17 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
         {mode !== "signup" && <button type="button" className={link} onClick={() => change("signup")}>Create an account</button>}
         {mode === "signin" && <button type="button" className={link} onClick={() => change("forgot")}>Forgot password?</button>}
       </div>
-      {legal && mode === "signup" && (
-        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-1 text-center text-sm text-muted">
-          <span>Read the</span>
-          <Link href="/terms" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-1.5 underline">
+      {legal && mode === "signin" && (
+        <p className="mt-3 text-center text-sm leading-5 text-muted">
+          Read the{" "}
+          <Link href="/terms" target="_blank" rel="noopener noreferrer" className={legalLink}>
             terms
-          </Link>
-          <span>and</span>
-          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-1.5 underline">
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className={legalLink}>
             privacy policy
-          </Link>
-          <span>before you continue.</span>
+          </Link>{" "}
+          before you continue.
         </p>
       )}
     </>
