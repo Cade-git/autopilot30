@@ -12,6 +12,9 @@ export interface LoggedFood {
   source: string;
 }
 
+/** Per day. */
+export const MAX_LOGGED_FOODS = 30;
+
 export const SERVING_MULTIPLIERS = [0.5, 1, 1.5, 2] as const;
 export type ServingMultiplier = (typeof SERVING_MULTIPLIERS)[number];
 
@@ -32,7 +35,7 @@ export function isLoggedFood(v: unknown): v is LoggedFood {
 }
 
 export function isLoggedFoods(v: unknown): boolean {
-  return v === undefined || (Array.isArray(v) && v.length <= 30 && v.every(isLoggedFood));
+  return v === undefined || (Array.isArray(v) && v.length <= MAX_LOGGED_FOODS && v.every(isLoggedFood));
 }
 
 export function scaleLoggedFood(food: Omit<LoggedFood, "id" | "multiplier">, multiplier: number): Omit<LoggedFood, "id"> {

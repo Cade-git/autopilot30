@@ -27,10 +27,17 @@ export function mealsForPlan(customRecipes: readonly CustomRecipe[] | undefined 
   return [...MEALS, ...customRecipesToMeals(customRecipes)];
 }
 
+const REMOVED_RECIPE: Omit<Meal, "id"> = {
+  name: "Deleted recipe", slot: "dinner", prepMinutes: 1, calories: 400, proteinG: 30, carbs: 35, fat: 12, fiber: 5,
+  tags: [], ingredients: [], steps: ["This recipe was deleted. Swap this meal for another one."], emoji: "📝",
+};
+
 export function getMeal(id: string): Meal {
   const meal = MEALS_BY_ID.get(id) ?? CUSTOM_MEALS.get(id);
-  if (!meal) throw new Error(`Unknown meal id: ${id}`);
-  return meal;
+  if (meal) return meal;
+  // A recipe that was deleted, or has not reached this device yet, must not take the whole screen down.
+  if (isCustomRecipeId(id)) return { ...REMOVED_RECIPE, id };
+  throw new Error(`Unknown meal id: ${id}`);
 }
 
 export function mealExists(id: string): boolean {

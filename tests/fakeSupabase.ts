@@ -111,6 +111,7 @@ export class FakeSupabase {
           : await this.as<{ v: unknown }>(token ?? null, sql, values);
         return Response.json(rows[0].v);
       } catch (error) {
+        if ((error as { code?: string }).code === "42883") return Response.json({ code: "PGRST202", message: "no such function" }, { status: 404 });
         console.error(fn, error);
         return Response.json({ message: String(error) }, { status: 400 });
       }

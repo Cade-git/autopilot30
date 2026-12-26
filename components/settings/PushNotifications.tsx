@@ -10,7 +10,6 @@ import { demoSessionActive } from "@/lib/demoSession";
 import {
   DEFAULT_PUSH_PREFERENCES,
   isClockTime,
-  mergePushPreferences,
   normalizePushPreferences,
   readLocalPushPreferences,
   writeLocalPushPreferences,
@@ -39,6 +38,7 @@ export function PushNotifications() {
   const app = useApp();
   const toast = useToast();
   const localOnly = !app.accountEmail || demoSessionActive() || isDemo(app.state) || isFilming(app.state);
+  const saved = app.state?.settings.reminders;
   const [prefs, setPrefs] = useState<PushPreferences>({
     ...DEFAULT_PUSH_PREFERENCES,
     enabled: false,
@@ -51,34 +51,18 @@ export function PushNotifications() {
   useEffect(() => {
     setIosHint(isIosSafariNotStandalone());
     if (typeof Notification !== "undefined" && Notification.permission === "granted") setSubscribed(true);
-    const stored = readLocalPushPreferences();
+    // Signed in, the account's copy counts: another phone may have changed it.
+    const stored = saved ? normalizePushPreferences(saved) : localOnly ? readLocalPushPreferences() : null;
     if (stored) {
       setPrefs({ ...stored, timezone: deviceTimeZone() });
       setSubscribed(stored.enabled);
     }
-    if (localOnly) return;
-    void fetch("/api/push/preferences", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { preferences?: unknown } | null) => {
-        if (!json?.preferences) return;
-        const local = readLocalPushPreferences();
-        const next = mergePushPreferences(local, { ...((json.preferences as object) ?? {}), timezone: deviceTimeZone() });
-        writeLocalPushPreferences(next);
-        setPrefs(next);
-        setSubscribed(next.enabled);
-      })
-      .catch(() => {});
-  }, [localOnly]);
+  }, [localOnly, saved]);
 
   async function persist(next: PushPreferences) {
     const saved = writeLocalPushPreferences({ ...next, timezone: next.timezone || deviceTimeZone() });
     setPrefs(saved);
-    if (localOnly) return;
-    await fetch("/api/push/preferences", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(saved),
-    }).catch(() => {});
+    app.updateReminders(saved);
   }
 
   function persistTime(patch: Partial<PushPreferences>) {

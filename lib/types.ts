@@ -1,6 +1,7 @@
 import type { CustomRecipe } from "./logic/customRecipes";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
+import type { PushPreferences } from "./logic/pushSchedule";
 
 export type Sex = "female" | "male";
 export type UnitSystem = "imperial" | "metric";
@@ -9,6 +10,8 @@ export type DietPreference = "standard" | "no_pork" | "vegetarian" | "microwave_
 export type Pace = "gentle" | "steady" | "faster";
 export type MealSlot = "breakfast" | "lunch" | "dinner" | "snack";
 export type Aisle = "meat_deli" | "dairy_eggs" | "produce" | "pantry_frozen";
+/** How the grocery list is grouped. Recipes keep the coarser `Aisle`; see lib/groceryPrices.ts. */
+export type StoreAisle = "produce" | "meat_deli" | "dairy_eggs" | "pantry" | "frozen" | "other";
 export type MealTag = "vegetarian" | "microwave_only" | "contains_pork" | "no_cook" | "high_protein";
 
 export interface UserProfile {
@@ -104,8 +107,10 @@ export interface GroceryItem {
   name: string;
   qty: number;
   unit: string;
-  aisle: Aisle;
+  aisle: StoreAisle;
+  cost: number; // estimated dollars for the amount used
   checked: boolean;
+  keys: string[]; // every key ticked together with this line
   mealIds: string[];
 }
 
@@ -136,5 +141,6 @@ export interface AppState {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;
     notifications: NotificationPrefs;
+    reminders?: PushPreferences; // follows the account; the rest of the settings stay on the device
   };
 }

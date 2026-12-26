@@ -12,10 +12,10 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
-import { AISLES, buildGroceryList, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { AISLES, buildGroceryList, formatGroceryCost, groceryCost, groceryText, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
-import { formatQty } from "@/lib/units";
+import { copyText } from "@/lib/copyText";
 
 export default function GroceriesPage() {
   return <AppScreen>{(state) => <Groceries state={state} />}</AppScreen>;
@@ -33,16 +33,8 @@ function Groceries({ state }: { state: ReadyState }) {
   const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
 
   async function copyList() {
-    const text = AISLES.map(({ id, label }) => {
-      const lines = items.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
-      return lines.length ? [label, ...lines].join("\n") : "";
-    }).filter(Boolean).join("\n\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      toast("List copied.");
-    } catch {
-      toast("Couldn't copy on this browser.");
-    }
+    const left = checked < items.length ? items.length - checked : items.length;
+    toast((await copyText(groceryText(items))) ? `Copied ${left} ${left === 1 ? "item" : "items"}. Paste into Notes or Reminders.` : "Couldn't copy on this browser.");
   }
 
   return (
@@ -71,17 +63,19 @@ function Groceries({ state }: { state: ReadyState }) {
 
       {items.length ? (
         <>
-          <div>
-            <p className="mb-1.5 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
+          <Card>
+            <p className="text-[22px] font-bold leading-tight tracking-tight tabular-nums">{formatGroceryCost(groceryCost(items, week))}</p>
+            <p className="mt-1 text-sm text-muted">Estimated from typical US prices, for the amounts you use. Your store will differ.</p>
+            <p className="mb-1.5 mt-3 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
             <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
-          </div>
+            <div className="mt-4"><Button onClick={copyList}><Copy size={18} aria-hidden /> Copy Grocery List</Button></div>
+          </Card>
           <div className="lg:columns-2 lg:gap-4">
           {AISLES.map(({ id, label }) => (
-            <AisleGroup key={`${week}-${id}`} label={label} items={items.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
+            <AisleGroup key={`${week}-${id}`} label={label} items={items.filter((i) => i.aisle === id)} onToggle={(item) => app.setGrocery(week, item.keys, !item.checked)} />
           ))}
           </div>
           <div className="space-y-4 lg:max-w-md">
-          <Button variant="outline" onClick={copyList}><Copy size={18} aria-hidden /> Copy list</Button>
           <div>
             <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
             <div className="grid grid-cols-2 gap-2">

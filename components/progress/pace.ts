@@ -1,14 +1,9 @@
 import { rollingAverage } from "@/lib/calc";
 import { addDays } from "@/lib/dates";
-import { adherence, dayChecklist } from "@/lib/progress";
-import type { DailyLog, DailyPlan, UnitSystem } from "@/lib/types";
+import type { DailyLog, UnitSystem } from "@/lib/types";
 import { formatWeightChange } from "@/lib/units";
 
 type Logs = Record<string, DailyLog>;
-
-export function completedDays(plan: DailyPlan[], logs: Logs, today: string): number {
-  return plan.filter((d) => d.date <= today && !logs[d.date]?.forgiven && dayChecklist(d, logs[d.date]).complete).length;
-}
 
 /** Latest rolling average minus the average from 7 days earlier, or the earliest average in the last week. */
 export function weekTrend(logs: Logs, today: string): { deltaKg: number; fullWeek: boolean } | null {
@@ -33,16 +28,4 @@ export function todayPaceStatus(doneCount: number, mealsEaten: number, complete:
   if (complete) return "All core targets hit";
   if (doneCount > 0 || mealsEaten > 0) return "On pace today";
   return "Today is still open";
-}
-
-export function planPaceStatus(plan: DailyPlan[], logs: Logs, today: string): string {
-  const elapsed = plan.filter((d) => d.date <= today && !logs[d.date]?.forgiven);
-  if (!elapsed.length) return "Today is still open";
-  const done = completedDays(plan, logs, today);
-  const todayDay = elapsed.find((d) => d.date === today);
-  const todayOpen = !!todayDay && !dayChecklist(todayDay, logs[today]).complete;
-  const expected = todayOpen ? Math.max(elapsed.length - 1, 0) : elapsed.length;
-  if (done >= expected && adherence(plan, logs, today) >= 70) return "On pace";
-  if (adherence(plan, logs, today) >= 40) return "Building consistency";
-  return "Catching up";
 }

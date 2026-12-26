@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { planPaceStatus } from "@/components/progress/pace";
 import { kgToLb } from "@/lib/units";
 import { isDemo, isFilming } from "@/lib/demo";
 import { createDemoState, createFilmingState } from "@/lib/demoSeed";
 import { filmingQueryOpen } from "@/lib/filming";
 import { currentDayNumber } from "@/lib/plan";
-import { adherence, dayChecklist, missedDays, streak } from "@/lib/progress";
+import { adherence, dayChecklist, missedDays, paceBadge, streak } from "@/lib/progress";
 import { isAppState } from "@/lib/storage/validate";
 
 const TODAY = "2027-01-12";
@@ -39,12 +38,12 @@ describe("filming mode seed", () => {
     expect(dayChecklist(todayPlan, todayLog)).toMatchObject({ mealsEaten: 3, mealsDone: false, doneCount: 2, complete: false });
   });
 
-  it("keeps Days 1–11 complete so streak, adherence, and On pace stay consistent", () => {
+  it("keeps Days 1–11 complete so streak, adherence, and On Track stay consistent", () => {
     expect(filming.plan.slice(0, 11).every((d) => dayChecklist(d, filming.logs[d.date]).complete)).toBe(true);
     expect(missedDays(filming.plan, filming.logs, TODAY)).toEqual([]);
     expect(streak(filming.plan, filming.logs, TODAY)).toBe(11);
     expect(adherence(filming.plan, filming.logs, TODAY)).toBeGreaterThanOrEqual(90);
-    expect(planPaceStatus(filming.plan, filming.logs, TODAY)).toBe("On pace");
+    expect(paceBadge({ ...filming, profile: filming.profile!, targets: filming.targets! }, TODAY).label).toBe("On Track");
   });
 
   it("shows about 6.4 lb down from Day 1 to Day 12", () => {

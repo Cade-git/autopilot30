@@ -3,6 +3,7 @@ import { isDemo } from "./demo";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
+import { normalizePushPreferences } from "./logic/pushSchedule";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
 
 /**
@@ -16,8 +17,11 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./typ
  *   log:<date>:<field>            steps, weight, water, workout and so on
  *   favorites                     hearted meal IDs
  *   foodDislikes / foodLikes      avoided and preferred foods
+ *   recipe:<id>                   one of the person's own recipes
+ *   reminders                     notification times and switches
  *
- * A key that is missing or null means "nothing". Settings and the demo stay on the device.
+ * A key that is missing or null means "nothing". Dismissed banners and the demo stay on the device.
+ * When two devices change the same value, the latest edit wins (see `noteEdits`).
  */
 export type Entries = Record<string, unknown>;
 
@@ -33,6 +37,8 @@ export function toEntries(s: AppState): Entries {
   out.favorites = normalizeFavoriteMealIds(s.favoriteMealIds);
   out.foodDislikes = normalizeFoodPrefList(s.foodDislikes);
   out.foodLikes = normalizeFoodPrefList(s.foodLikes);
+  for (const recipe of normalizeCustomRecipes(s.customRecipes)) out[`recipe:${recipe.id}`] = recipe;
+  if (s.settings.reminders) out.reminders = normalizePushPreferences(s.settings.reminders);
   if (!s.profile || !s.targets || !s.planId) return out;
   out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
@@ -49,10 +55,12 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
   const logs: Record<string, DailyLog> = {};
   const days = new Map<number, PlannedMeal[]>();
   const groceryChecks: Record<string, boolean> = {};
+  const recipes: unknown[] = [];
   for (const [key, value] of Object.entries(entries)) {
     if (value === null || value === undefined) continue;
     const [kind, a, b, c] = key.split(":");
     if (kind === "log") logs[a] = { ...(logs[a] ?? { date: a, stepsDone: false }), [b]: value };
+    if (kind === "recipe") recipes.push(value);
     if (!core || a !== core.planId) continue;
     if (kind === "meal") days.set(Number(b), [...(days.get(Number(b)) ?? []), { slot: c as MealSlot, ...(value as Omit<PlannedMeal, "slot">) }]);
     if (kind === "grocery") groceryChecks[key.slice(`grocery:${a}:`.length)] = true;
@@ -80,7 +88,9 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
     foodLikes: entries.foodLikes === undefined
       ? normalizeFoodPrefList(device.foodLikes)
       : normalizeFoodPrefList(entries.foodLikes),
-    customRecipes: normalizeCustomRecipes(device.customRecipes),
+    // Newest first, in the same order on every device.
+    customRecipes: normalizeCustomRecipes(recipes).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)),
+    settings: entries.reminders ? { ...device.settings, reminders: normalizePushPreferences(entries.reminders) } : device.settings,
   };
 }
 
@@ -133,4 +143,46 @@ export function merge(received: Entries, saved: Entries, sent: Entries, now: Ent
   for (const [k, v] of Object.entries(received)) if (same(now[k], sent[k])) nextNow[k] = v;
   for (const k of Object.keys(nextSaved)) if (outdated(k, planOf(nextSaved))) delete nextSaved[k];
   return { saved: nextSaved, now: nextNow };
+}
+
+/** When each value that still has to be sent was edited, in the server's milliseconds. */
+export type Edits = Record<string, number>;
+
+/**
+ * The time for an edit made now. `ahead` is how far the server's clock is ahead of this one. An edit is always later
+ * than whatever the server already had when this device last heard from it (`seen`), even with a wrong clock.
+ */
+export const editTime = (now: number, ahead: number, seen: number) => Math.max(Math.round(now + ahead), seen + 1);
+
+/** Remembers the time for every value that differs between `before` and `after`. */
+export function noteEdits(edits: Edits, before: Entries, after: Entries, at: number): Edits {
+  const keys = Object.keys(changesSince(before, after));
+  return keys.length ? { ...edits, ...Object.fromEntries(keys.map((k) => [k, at])) } : edits;
+}
+
+export const timesFor = (changes: Entries, edits: Edits, at: number): Edits =>
+  Object.fromEntries(Object.keys(changes).map((k) => [k, edits[k] ?? at]));
+
+/** Forgets the times of values the server has by now. */
+export const settleEdits = (edits: Edits, pending: Entries): Edits =>
+  Object.fromEntries(Object.entries(edits).filter(([k]) => k in pending));
+
+/** Cuts a large first upload into pieces the server accepts. The plan itself goes first. */
+export function firstPart(changes: Entries, maxChars = 150_000): Entries {
+  const out: Entries = {};
+  let size = 0;
+  for (const [k, v] of Object.entries(changes).sort(([a], [b]) => Number(b === "core") - Number(a === "core"))) {
+    size += k.length * 2 + (JSON.stringify(v)?.length ?? 4) + 30;
+    if (size > maxChars && Object.keys(out).length) break;
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Somebody took the quiz on this device and then signed in. Returns the preview joined with what the account holds,
+ * or null when the account already has a plan: that one is real and must never be replaced by a preview.
+ */
+export function attachPreview(account: Entries, preview: AppState): AppState | null {
+  return account.core ? null : fromEntries({ ...account, ...toEntries(preview) }, preview);
 }

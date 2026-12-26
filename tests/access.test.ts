@@ -11,6 +11,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import { GET as access } from "@/app/api/access/route";
+import { GET as exportData } from "@/app/api/export/route";
 import { POST as removeAccount } from "@/app/api/account/delete/route";
 import { GET as callback } from "@/app/api/auth/callback/route";
 import { POST as forgot } from "@/app/api/auth/forgot/route";
@@ -30,7 +31,11 @@ import { network } from "@/lib/server/request";
 import { validSignature } from "@/lib/server/stripe";
 import { SESSION_COOKIE } from "@/lib/server/supabase";
 import { emptyState } from "@/lib/state";
-import { changesSince, fromEntries, markSent, merge, mergeTab, toEntries } from "@/lib/sync";
+import { attachPreview, changesSince, editTime, firstPart, fromEntries, markSent, merge, mergeTab, noteEdits, settleEdits, timesFor, toEntries } from "@/lib/sync";
+import { normalizeCustomRecipes } from "@/lib/logic/customRecipes";
+import type { LoggedFood } from "@/lib/logic/loggedFood";
+import { DEFAULT_PUSH_PREFERENCES } from "@/lib/logic/pushSchedule";
+import { isAppState } from "@/lib/storage/validate";
 import type { Entries } from "@/lib/sync";
 import type { AppState, UserProfile } from "@/lib/types";
 import { NextRequest } from "next/server";
@@ -798,6 +803,185 @@ describe("syncing", () => {
     for (const since of [-1, 1.5, "0", null]) expect(await send({}, since)).toBe(400);
     expect((await sync(post("/x", { user, since: 0, changes: { "grocery:p:0:x": "x".repeat(400_000) } }))).status).toBe(413);
     expect((await supabase.pg.query("select 1 from public.daily_logs")).rows).toHaveLength(0);
+  });
+});
+
+describe("syncing recipes, reminders and edit times", () => {
+  const D = "2027-01-01";
+  const T = Date.UTC(2026, 11, 26);
+  const recipe = (id: string, change: object = {}) => normalizeCustomRecipes([{
+    id: `cr-00000000-${id}`, title: "Turkey chili", slot: "dinner", servings: 2.5, prepMinutes: 30, calories: 480, proteinG: 42, carbs: 38, fat: 14, fiber: 9,
+    ingredients: [{ name: "Lean ground turkey", qty: 0.33, unit: "lb", aisle: "meat_deli" }], steps: ["Brown the turkey.", "Simmer."],
+    source: "paste", portionMultiplier: 1.25, createdAt: "2026-12-26T19:00:00.123+00:00", updatedAt: "2026-12-26T19:00:00.123Z", ...change,
+  }])[0];
+  const REMINDERS = { ...DEFAULT_PUSH_PREFERENCES, timezone: "America/Chicago", dinnerTime: "19:15", weeklyGrocery: false };
+  const send = async (user: string, since: number, changes: Entries, times: Record<string, number> = {}) => {
+    const res = await sync(post("/api/sync", { user, since, changes, times }));
+    return { status: res.status, ...(res.ok ? await json<{ rev: number; clock: number; entries: Entries }>(res) : { rev: 0, clock: 0, entries: {} }) };
+  };
+  const subscriber = async () => {
+    await join();
+    await subscribe();
+    return (await who()).user!;
+  };
+
+  it("carries every kind of saved data to a new device, exactly", async () => {
+    const user = await subscriber();
+    const made = await json<Pick<AppState, "plan" | "targets">>(await makePlan(post("/api/plan", ANSWERS)));
+    const own = recipe("0001");
+    const state: AppState = {
+      ...emptyState(), access: "paid", ...made, planId: "p",
+      profile: { ...ANSWERS, id: "user-1", units: "imperial", createdAt: "2027-01-01T00:00:00.000Z", pace: "steady", dailyStepTarget: 9000 } as UserProfile,
+      logs: { [D]: { date: D, stepsDone: true, steps: 9100, weightKg: 80.5, water: 3, workout: true, extraFoods: [{ id: "f1", name: "Oat bar", servingSize: "1 bar", multiplier: 1, calories: 190, proteinG: 4, carbs: 29, fat: 7, fiber: 2, source: "usda" } satisfies LoggedFood] } },
+      groceryChecks: { "0:eggs|count": true }, favoriteMealIds: ["m01"], foodDislikes: ["mushrooms"], foodLikes: ["chicken"],
+      customRecipes: [own], adjustments: [{ decidedOn: D, startsOn: "2027-01-02", approved: true, calorieTarget: 1500, stepTarget: 8000 }],
+      settings: { ...emptyState().settings, reminders: REMINDERS },
+    };
+    state.plan[0].meals[2] = { ...state.plan[0].meals[2], mealId: own.id, swapCount: 1, eaten: true };
+    const first = await send(user, 0, toEntries(state));
+    expect(first.status).toBe(200);
+    const second = await send(user, 0, {});
+    expect(second.entries).toEqual(expect.objectContaining(JSON.parse(JSON.stringify(toEntries(state)))));
+    const copy = fromEntries(second.entries, { ...emptyState(), access: "paid" });
+    expect(copy).toEqual(state);
+    expect(isAppState(copy)).toBe(true);
+    expect(changesSince(second.entries, toEntries(copy))).toEqual({});
+    // The notification job reads the same row.
+    expect((await supabase.pg.query("select dinner_time, weekly_grocery, timezone from public.notification_preferences")).rows).toEqual([{ dinner_time: "19:15", weekly_grocery: false, timezone: "America/Chicago" }]);
+  });
+
+  it("deletes a recipe on every device, and says so only once", async () => {
+    const user = await subscriber();
+    const key = `recipe:${recipe("0001").id}`;
+    const a = await send(user, 0, { [key]: recipe("0001"), [`recipe:${recipe("0002").id}`]: recipe("0002") });
+    const gone = await send(user, a.rev, { [key]: null });
+    expect((await send(user, a.rev, {})).entries[key]).toBeNull();
+    expect((await send(user, gone.rev, {})).entries).toEqual({});
+    expect((await supabase.pg.query("select 1 from public.custom_recipes")).rows).toHaveLength(1);
+  });
+
+  it("lets the latest edit win, whichever device syncs last", async () => {
+    const user = await subscriber();
+    const water = `log:${D}:water`;
+    const weight = `log:${D}:weightKg`;
+    await send(user, 0, { [water]: 3, [weight]: 80 }, { [water]: T + 5_000, [weight]: T + 1_000 });
+    // The other device was offline: its water is older, its weight is newer.
+    const late = await send(user, 0, { [water]: 1, [weight]: 79 }, { [water]: T + 2_000, [weight]: T + 9_000 });
+    expect(late.entries).toMatchObject({ [water]: 3, [weight]: 79 });
+    expect((await send(user, 0, {})).entries).toMatchObject({ [water]: 3, [weight]: 79 });
+  });
+
+  it("does not bring back what was removed later", async () => {
+    const user = await subscriber();
+    const key = `recipe:${recipe("0001").id}`;
+    const a = await send(user, 0, { [key]: recipe("0001") }, { [key]: T });
+    await send(user, a.rev, { [key]: null }, { [key]: T + 9_000 });
+    const old = await send(user, a.rev, { [key]: recipe("0001", { title: "Older" }) }, { [key]: T + 5_000 });
+    expect(old.entries[key]).toBeNull();
+    expect((await supabase.pg.query("select 1 from public.custom_recipes")).rows).toHaveLength(0);
+  });
+
+  it("does not let a clock that runs ahead win for ever", async () => {
+    const user = await subscriber();
+    const water = `log:${D}:water`;
+    const a = await send(user, 0, { [water]: 4 }, { [water]: Date.now() + 365 * DAY * 1000 });
+    const next = editTime(Date.now() - 3_600_000, 0, a.clock); // and a device an hour behind that has seen it
+    expect((await send(user, a.rev, { [water]: 2 }, { [water]: next })).entries[water]).toBe(2);
+  });
+
+  it("keeps recipes, reminders and edit times apart between people", async () => {
+    const other = await subscriber();
+    const key = `recipe:${recipe("0001").id}`;
+    await send(other, 0, { [key]: recipe("0001"), reminders: REMINDERS });
+    useDevice(new Map());
+    await join("b@example.com");
+    await subscribe();
+    const me = (await who()).user!;
+    expect((await send(me, 0, {})).entries).not.toHaveProperty(key);
+    const token = tokenOf();
+    for (const table of ["custom_recipes", "notification_preferences", "entry_times"]) {
+      expect(await supabase.as(token, `select 1 from public.${table}`), table).toHaveLength(0);
+      await expect(supabase.as(null, `select 1 from public.${table}`), table).rejects.toThrow(/permission denied/);
+    }
+    await expect(supabase.as(token, "insert into public.entry_times values ($1, 'x', 1, 1)", [other])).rejects.toThrow(/row-level security/);
+    await expect(supabase.as(null, "select public.sync_my_data_v2(0, '{}', '{}')")).rejects.toThrow(/permission denied/);
+  });
+
+  it("refuses damaged recipes, reminders and times", async () => {
+    const user = await subscriber();
+    const key = `recipe:${recipe("0001").id}`;
+    for (const [changes, times] of [
+      [{ [key]: { ...recipe("0001"), extra: 1 } }, {}], [{ [key]: { ...recipe("0001"), calories: "480" } }, {}], [{ [key]: recipe("0002") }, {}], [{ "recipe:x": null }, {}],
+      [{ reminders: { ...REMINDERS, lunchTime: "25:00" } }, {}], [{ reminders: null }, {}],
+      [{ favorites: [] }, { favorites: -1 }], [{ favorites: [] }, { favorites: "now" }], [{ favorites: [] }, { other: 1 }], [{ favorites: [] }, []],
+    ] as [Entries, Record<string, number>][]) expect((await send(user, 0, changes, times)).status, JSON.stringify(changes).slice(0, 80)).toBe(400);
+  });
+
+  it("tells app versions from before this nothing they would mistake for a deletion", async () => {
+    const user = await subscriber();
+    await send(user, 0, { [`recipe:${recipe("0001").id}`]: recipe("0001"), reminders: REMINDERS });
+    const old = await json<{ entries: Entries }>(await sync(post("/api/sync", { user, since: 0, changes: {} })));
+    expect(Object.keys(old.entries).filter((k) => k.startsWith("recipe:") || k === "reminders")).toEqual([]);
+  });
+
+  it("still saves daily data while the newest database update has not been run", async () => {
+    const user = await subscriber();
+    await supabase.pg.exec("alter function public.sync_my_data_v2 rename to parked");
+    try {
+      const key = `recipe:${recipe("0001").id}`;
+      const answer = await send(user, 0, { [`log:${D}:water`]: 2, [key]: recipe("0001") });
+      expect(answer).toMatchObject({ status: 200, entries: { [`log:${D}:water`]: 2 } });
+      expect(answer.entries).not.toHaveProperty(key); // so the device knows it still has to send it
+    } finally {
+      await supabase.pg.exec("alter function public.parked rename to sync_my_data_v2");
+    }
+  });
+
+  it("exports what the database holds, only to its owner, with or without the newest update", async () => {
+    const get = (format: string, headers: Record<string, string> = {}) => exportData(new Request(`http://localhost/api/export?format=${format}`, { headers }));
+    expect((await get("json")).status).toBe(401);
+    const other = await subscriber();
+    await send(other, 0, { [`recipe:${recipe("0001").id}`]: recipe("0001"), [`log:${D}:water`]: 4 });
+    useDevice(new Map());
+    await join("b@example.com");
+    await subscribe();
+    await send((await who()).user!, 0, { [`log:${D}:water`]: 2, reminders: REMINDERS });
+    const res = await get("json");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="easylean-data-\d{4}-\d\d-\d\d\.json"$/);
+    const file = await json<{ email: string; customRecipes: unknown[]; days: { date: string; waterBottles: number }[]; reminders: { dinnerTime: string } }>(res);
+    expect(file).toMatchObject({ email: "b@example.com", customRecipes: [], days: [{ date: D, waterBottles: 2 }], reminders: { dinnerTime: "19:15" } });
+    expect(JSON.stringify(file)).not.toMatch(/cus_|sub_/);
+    expect(await (await get("csv")).text()).toContain(D);
+    expect((await get("json", { "sec-fetch-site": "cross-site" })).status).toBe(403);
+    await supabase.pg.exec("alter function public.sync_my_data_v2 rename to parked");
+    try {
+      expect((await json<{ days: unknown[] }>(await get("json"))).days).toHaveLength(1);
+    } finally {
+      await supabase.pg.exec("alter function public.parked rename to sync_my_data_v2");
+    }
+  });
+
+  it("joins a quiz preview to a new account, but never replaces an existing plan with it", async () => {
+    const made = await (async () => { await subscriber(); return json<Pick<AppState, "plan" | "targets">>(await makePlan(post("/api/plan", ANSWERS))); })();
+    const preview: AppState = { ...emptyState(), ...made, planId: "preview", profile: { ...ANSWERS, id: "user-1", units: "imperial", createdAt: "2027-01-01T00:00:00.000Z" } as UserProfile };
+    const attached = attachPreview({ favorites: ["m01"], [`log:${D}:water`]: 2 }, preview)!;
+    expect(attached.planId).toBe("preview");
+    expect(attached.logs[D].water).toBe(2);
+    expect(attachPreview(toEntries({ ...preview, planId: "real" }), preview)).toBeNull();
+  });
+
+  it("sends a large first upload in pieces, the plan first", () => {
+    const changes: Entries = { a: "x".repeat(60), b: "y".repeat(60), core: { planId: "p" }, big: "z".repeat(500) };
+    expect(Object.keys(firstPart(changes, 260))).toEqual(["core", "a", "b"]);
+    expect(Object.keys(firstPart({ big: changes.big }, 100))).toEqual(["big"]);
+  });
+
+  it("remembers when each value was edited until the server has it", () => {
+    const edits = noteEdits({ old: 1 }, { a: 1, b: 1 }, { a: 2, b: 1, c: 3 }, 50);
+    expect(edits).toEqual({ old: 1, a: 50, c: 50 });
+    expect(timesFor({ a: 2, d: 4 }, edits, 99)).toEqual({ a: 50, d: 99 });
+    expect(settleEdits(edits, { c: 3 })).toEqual({ c: 50 });
   });
 });
 

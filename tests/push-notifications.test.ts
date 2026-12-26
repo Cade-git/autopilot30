@@ -56,10 +56,11 @@ describe("push plumbing", () => {
     expect(read("vercel.json")).not.toMatch(/\*\/15/);
   });
 
-  it("keeps Settings push off until a subscription exists and skips unsigned preference fetches", () => {
+  it("keeps Settings push off until a subscription exists and leaves saving reminders to the account sync", () => {
     const ui = read("components/settings/PushNotifications.tsx");
     expect(ui).toContain("enabled: false");
-    expect(ui).toContain("if (localOnly) return");
+    expect(ui).not.toContain("fetch(\"/api/push/preferences\"");
+    expect(ui).toContain("app.updateReminders(saved)");
     expect(ui).toContain("checked={subscribed && prefs.enabled}");
     expect(read("lib/store.tsx")).toContain("filming.current || isFilming(s)");
   });
