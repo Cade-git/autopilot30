@@ -17,6 +17,7 @@ describe("refunds and legal updates", () => {
     expect(src).toContain(SUPPORT_EMAIL);
     expect(src).toContain('href="/terms"');
     expect(src).toContain('href="/settings"');
+    expect(src).toContain("EasyLean");
     expect(src).not.toContain("notFound");
   });
 

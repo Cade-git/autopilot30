@@ -10,6 +10,7 @@ import { FoodSearch } from "@/components/meals/FoodSearch";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { MyRecipes } from "@/components/meals/MyRecipes";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
+import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
@@ -33,11 +34,13 @@ export default function MealsPage() {
 }
 
 function Meals({ state }: { state: ReadyState }) {
+  const app = useApp();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("plan");
   const [fastFood, setFastFood] = useState(false);
   return (
     <>
       <h1 className="screen-title">Meals</h1>
+      {tab === "plan" && !fastFood && <CycleCompleteBanner state={state} today={app.today} />}
       <div role="tablist" aria-label="Meals views" className="grid max-w-md shrink-0 grid-cols-2 gap-1 rounded-[22px] border border-line bg-[rgb(var(--inset))] p-1">
         {TABS.map((item) => {
           const active = tab === item.id;

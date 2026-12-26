@@ -79,6 +79,8 @@ export function applyLocalQuiz(
     foodDislikes: [...(nextPrefs.foodDislikes ?? [])],
     foodLikes: [...(nextPrefs.foodLikes ?? [])],
     customRecipes: [...(nextPrefs.customRecipes ?? state.customRecipes ?? [])],
+    cycleNumber: keep ? (state.cycleNumber ?? 1) : 1,
+    cycleStartDate: keep ? (state.cycleStartDate || profile.startDate) : profile.startDate,
     settings: state.settings,
   };
 }
@@ -104,7 +106,7 @@ export function restartDemoPlan(state: AppState, today: string): AppState | null
   if (!state.profile || !state.targets) return null;
   const profile = { ...state.profile, startDate: today };
   const { targets, plan } = buildPersonalizedPlan(profile, prefsOf(state));
-  return { ...state, planId: newPlanId(), profile, targets, plan, groceryChecks: {}, adjustments: [] };
+  return { ...state, planId: newPlanId(), profile, targets, plan, groceryChecks: {}, adjustments: [], cycleNumber: 1, cycleStartDate: today };
 }
 
 /** Recalculate targets and rebuild today + upcoming days, keeping meals already lived. */
@@ -122,5 +124,25 @@ export function rebuildUpcomingPlan(state: AppState, today: string, profile: Use
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
     foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],
     foodLikes: [...(nextPrefs.foodLikes ?? state.foodLikes)],
+  };
+}
+
+/** Re-weight tomorrow onward after a heart tap. Today and logged days stay exactly as they are. */
+export function rebuildFuturePlan(state: AppState, today: string, prefs?: PlanBuildPrefs): AppState {
+  if (!state.profile || !state.targets || !state.plan.length) {
+    return {
+      ...state,
+      favoriteMealIds: [...(prefs?.favoriteMealIds ?? state.favoriteMealIds)],
+    };
+  }
+  const nextPrefs = prefsOf(state, prefs);
+  const { plan } = buildPersonalizedPlan(state.profile, nextPrefs);
+  return {
+    ...state,
+    plan: plan.map((d, i) => (d.date <= today ? state.plan[i] ?? d : d)),
+    favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
+    foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],
+    foodLikes: [...(nextPrefs.foodLikes ?? state.foodLikes)],
+    customRecipes: [...(nextPrefs.customRecipes ?? state.customRecipes ?? [])],
   };
 }

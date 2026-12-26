@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { useState } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
+import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
@@ -12,7 +13,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
-import { AISLES, buildGroceryList, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { AISLES, buildGroceryList, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import { formatQty } from "@/lib/units";
@@ -28,15 +29,20 @@ function Groceries({ state }: { state: ReadyState }) {
   const [confirming, setConfirming] = useState(false);
 
   const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
+  const { mains, staples } = splitPantryStaples(items);
   const checked = items.filter((i) => i.checked).length;
   const { from, to } = weekRange(week);
   const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
 
   async function copyList() {
-    const text = AISLES.map(({ id, label }) => {
-      const lines = items.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
+    const aisleText = AISLES.map(({ id, label }) => {
+      const lines = mains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
       return lines.length ? [label, ...lines].join("\n") : "";
-    }).filter(Boolean).join("\n\n");
+    }).filter(Boolean);
+    const stapleText = staples.length
+      ? ["Pantry staples", ...staples.map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`)].join("\n")
+      : "";
+    const text = [...aisleText, stapleText].filter(Boolean).join("\n\n");
     try {
       await navigator.clipboard.writeText(text);
       toast("List copied.");
@@ -77,9 +83,10 @@ function Groceries({ state }: { state: ReadyState }) {
           </div>
           <div className="lg:columns-2 lg:gap-4">
           {AISLES.map(({ id, label }) => (
-            <AisleGroup key={`${week}-${id}`} label={label} items={items.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
+            <AisleGroup key={`${week}-${id}`} label={label} items={mains.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
           ))}
           </div>
+          <PantryStaples items={staples} onToggle={(key) => app.toggleGrocery(week, key)} />
           <div className="space-y-4 lg:max-w-md">
           <Button variant="outline" onClick={copyList}><Copy size={18} aria-hidden /> Copy list</Button>
           <div>

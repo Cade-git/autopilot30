@@ -28,11 +28,36 @@ function roundQty(qty: number, unit: string): number {
 
 const TBSP_PER_CUP = 16;
 const YOGURT_CUP_NAME = "Greek yogurt cup (5.3 oz)";
+const STAPLE_NAME = /\b(salt|pepper|garlic powder|cinnamon|turmeric|curry powder|seasoning|spice|spices)\b/i;
+const SMALL_STAPLE = /\b(seasoning|honey|olive oil|oil)\b/i;
 
-/** Store-friendly label: name on the left, quantity and unit on the right. */
+/** Store-friendly label: name on the left, quantity on the right. Package cups stay a count. */
 export function tidyGroceryItem(item: GroceryItem): GroceryItem {
   if (item.name !== YOGURT_CUP_NAME) return item;
-  return { ...item, name: "Greek yogurt (5.3 oz)", unit: "cup" };
+  return { ...item, name: "Greek yogurt (5.3 oz)", unit: "count" };
+}
+
+/** 8 tbsp or more reads more clearly as cups, rounded to the nearest ¼ cup. */
+export function tbspToCups(item: GroceryItem): GroceryItem {
+  if (item.unit !== "tbsp" || item.qty < 8) return item;
+  const cups = Math.max(0.25, Math.round((item.qty / TBSP_PER_CUP) * 4 + 1e-9) / 4);
+  return {
+    ...item,
+    qty: cups,
+    unit: "cup",
+    key: `${item.name.trim().toLowerCase()}|cup`,
+  };
+}
+
+export function isPantryStaple(item: GroceryItem): boolean {
+  if (STAPLE_NAME.test(item.name)) return true;
+  return item.unit === "tsp" && item.qty <= 1 && SMALL_STAPLE.test(item.name);
+}
+
+export function splitPantryStaples(items: GroceryItem[]): { mains: GroceryItem[]; staples: GroceryItem[] } {
+  const staples = items.filter(isPantryStaple);
+  const mains = items.filter((item) => !isPantryStaple(item));
+  return { mains, staples };
 }
 
 /**
@@ -112,10 +137,23 @@ export function buildGroceryList(
     }
   }
 
-  return consolidateGroceryUnits([...items.values()], weekIndex, checks)
+  const consolidated = consolidateGroceryUnits([...items.values()], weekIndex, checks).map((item) => {
+    const converted = tbspToCups(item);
+    if (converted.unit === item.unit) return item;
+    return {
+      ...converted,
+      checked: item.checked || !!checks[checkKey(weekIndex, item.key)] || !!checks[checkKey(weekIndex, converted.key)],
+    };
+  });
+  const mergedCups = consolidateGroceryUnits(consolidated, weekIndex, checks);
+  return mergedCups
     .map((item) => {
       const rounded = { ...item, qty: roundQty(item.qty, item.unit) };
-      return tidyGroceryItem(rounded);
+      const converted = tbspToCups(rounded);
+      return tidyGroceryItem({
+        ...converted,
+        checked: item.checked || !!checks[checkKey(weekIndex, item.key)] || !!checks[checkKey(weekIndex, converted.key)],
+      });
     })
     .sort((a, b) => a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
 }

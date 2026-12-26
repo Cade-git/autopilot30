@@ -1,7 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/Card";
-import { completedDays, planPaceStatus, trendLabel, weekTrend } from "@/components/progress/pace";
+import { completedDays, isFreshStartDay, planPaceStatus, trendLabel, weekTrend } from "@/components/progress/pace";
 import { currentDayNumber } from "@/lib/plan";
 import { adherence } from "@/lib/progress";
 import type { DailyLog, DailyPlan, UnitSystem } from "@/lib/types";
@@ -21,6 +21,7 @@ export function PaceSummary({ plan, logs, startDate, today, units }: Props) {
   const status = planPaceStatus(plan, logs, today);
   const trend = trendLabel(weekTrend(logs, today), units);
   const hasWeighIn = Object.values(logs).some((l) => l.weightKg !== undefined);
+  const fresh = isFreshStartDay(plan, logs, today);
 
   return (
     <Card>
@@ -29,7 +30,7 @@ export function PaceSummary({ plan, logs, startDate, today, units }: Props) {
         Day {day} of 30
       </p>
       <p className="mt-2 text-[15px] tabular-nums text-ink">
-        {done} {done === 1 ? "day" : "days"} complete · {rate}% adherence
+        {fresh ? "Day 1" : `${done} ${done === 1 ? "day" : "days"} complete · ${rate}% adherence`}
       </p>
       <p className="mt-1 text-sm tabular-nums text-muted">
         {trend ?? (hasWeighIn ? "Log another weigh-in to see the trend." : "Weigh in to start a 7-day trend.")}

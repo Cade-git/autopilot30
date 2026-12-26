@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, User } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
+import { CycleAdaptSheet } from "@/components/plan/CycleAdaptSheet";
 import { PushNotifications } from "@/components/settings/PushNotifications";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
@@ -61,6 +62,7 @@ function Settings({ state }: { state: ReadyState }) {
   const [busy, setBusy] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [adaptOpen, setAdaptOpen] = useState(false);
 
   const preview = useMemo(() => {
     const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
@@ -107,7 +109,7 @@ function Settings({ state }: { state: ReadyState }) {
     toast("Food likes and dislikes saved. Upcoming meals were updated.");
   }
 
-  const initial = (app.accountEmail?.[0] ?? profile.sex?.[0] ?? "E").toUpperCase();
+  const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();
   const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
   const prefSummary = `${likes.length} like${likes.length === 1 ? "" : "s"} · ${dislikes.length} dislike${dislikes.length === 1 ? "" : "s"}`;
 
@@ -117,7 +119,7 @@ function Settings({ state }: { state: ReadyState }) {
 
       <Card className="flex items-center gap-3 rounded-[22px]">
         <span className="grid size-12 shrink-0 place-items-center rounded-full bg-pale text-lg font-semibold text-link" aria-hidden>
-          {initial}
+          {localOnly ? <User size={22} /> : initial}
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
@@ -163,6 +165,10 @@ function Settings({ state }: { state: ReadyState }) {
             <span>Meals per day</span>
             <span className="text-muted">{profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack"}</span>
           </div>
+          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setAdaptOpen(true)}>
+            <span>Review & Adapt Next Month</span>
+            <ChevronRight size={18} className="text-muted" aria-hidden />
+          </button>
         </Card>
       </section>
 
@@ -297,6 +303,8 @@ function Settings({ state }: { state: ReadyState }) {
           </div>
         </Sheet>
       )}
+
+      {adaptOpen && <CycleAdaptSheet state={state} today={app.today} onClose={() => setAdaptOpen(false)} />}
 
       {prefsOpen && (
         <Sheet title="Food likes & dislikes" onClose={() => setPrefsOpen(false)}>

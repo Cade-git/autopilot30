@@ -58,7 +58,8 @@ describe("30-day plan meals UI", () => {
     expect(page).toContain("Stuck Out / Fast Food");
     expect(page).toContain("ThirtyDayPlan");
     expect(page).toContain('useState<(typeof TABS)[number]["id"]>("plan")');
-    expect(view).toContain("swapMeal");
+    expect(view).toContain("SwapMealSheet");
+    expect(view).toContain("Swap Meal");
     expect(view).toContain("How to make it");
     expect(view).toContain("MealDetails");
     expect(view).toContain("computeDayMacros");

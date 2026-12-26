@@ -5,9 +5,10 @@ import { useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
-import { useMealSwap } from "@/components/meals/useMealSwap";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
+import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
+import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { MealCard, MealRow } from "@/components/today/MealCard";
 import { OptionalExtras } from "@/components/today/OptionalExtras";
@@ -21,6 +22,7 @@ import { Card } from "@/components/ui/Card";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
+import { cycleStartDateOf } from "@/lib/cycle";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
@@ -34,14 +36,15 @@ export default function TodayPage() {
 function Today({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
-  const swapMeal = useMealSwap();
   const { profile, plan, logs } = state;
-  const currentDay = currentDayNumber(profile.startDate, app.today);
-  const finished = isPlanFinished(profile.startDate, app.today);
+  const cycleStart = cycleStartDateOf(state) || profile.startDate;
+  const currentDay = currentDayNumber(cycleStart, app.today);
+  const finished = isPlanFinished(cycleStart, app.today);
 
   /** null follows today, including across midnight. */
   const [viewed, setViewed] = useState<number | null>(null);
   const [pickingFor, setPickingFor] = useState<MealSlot | null>(null);
+  const [swapping, setSwapping] = useState<MealSlot | null>(null);
   /** A meal the user opened; otherwise the next uneaten one is in focus. */
   const [opened, setOpened] = useState<MealSlot | null>(null);
 
@@ -83,6 +86,7 @@ function Today({ state }: { state: ReadyState }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
+          <CycleCompleteBanner state={state} today={app.today} />
           {finished && (
             <Card className="space-y-3 text-center">
               <p className="card-title">Day 30 of 30 · Plan complete</p>
@@ -126,7 +130,7 @@ function Today({ state }: { state: ReadyState }) {
                 key={`${day.date}-${focus.slot}`}
                 planned={focus}
                 size={portions[focus.slot]}
-                onSwap={() => { setOpened(focus.slot); swapMeal(day.date, focus.slot); }}
+                onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
                 onEatingOut={() => setPickingFor(focus.slot)}
                 onUsePlanned={() => app.setFastFood(day.date, focus.slot, undefined)}
@@ -170,6 +174,7 @@ function Today({ state }: { state: ReadyState }) {
           onPick={(orderId) => { app.setFastFood(day.date, pickingFor, orderId); setPickingFor(null); }}
         />
       )}
+      {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}
     </>
   );
 }

@@ -17,6 +17,8 @@ export function emptyState(): AppState {
     foodDislikes: [],
     foodLikes: [],
     customRecipes: [],
+    cycleNumber: 1,
+    cycleStartDate: "",
     settings: { installBannerDismissed: false, demoPillDismissed: false, notifications: { ...DEFAULT_NOTIFICATIONS } },
   };
 }

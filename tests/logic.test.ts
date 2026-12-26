@@ -267,14 +267,14 @@ describe("groceries", () => {
     const yogurt = list.find((i) => i.name === "Plain nonfat Greek yogurt");
     if (yogurt) expect(yogurt).toMatchObject({ unit: "cup", key: "plain nonfat greek yogurt|cup" });
     const cheese = list.find((i) => i.name === "Shredded cheese");
-    if (cheese) expect(cheese.unit).toBe("tbsp");
+    if (cheese) expect(["tbsp", "cup"]).toContain(cheese.unit);
     const salsa = list.find((i) => i.name === "Salsa");
-    if (salsa) expect(salsa.unit).toBe("tbsp");
+    if (salsa) expect(["tbsp", "cup"]).toContain(salsa.unit);
 
     const cups = list.find((i) => i.key === "greek yogurt cup (5.3 oz)|count")!;
-    expect(cups).toMatchObject({ name: "Greek yogurt (5.3 oz)", unit: "cup" });
+    expect(cups).toMatchObject({ name: "Greek yogurt (5.3 oz)", unit: "count" });
     expect(Number.isInteger(cups.qty)).toBe(true);
-    expect(`${cups.name} ${formatQty(cups.qty, cups.unit)}`).toMatch(/^Greek yogurt \(5\.3 oz\) \d+ cups?$/);
+    expect(`${cups.name} ${formatQty(cups.qty, cups.unit)}`).toMatch(/^Greek yogurt \(5\.3 oz\) \d+$/);
     expect(list.some((i) => i.name === "Greek yogurt cup (5.3 oz)")).toBe(false);
   });
   it("never lists the same ingredient as both cups and tablespoons", () => {
@@ -295,6 +295,8 @@ describe("groceries", () => {
     const week = plan.findIndex((d) => d.meals.some((m) => getMeal(m.mealId).ingredients.some((i) => i.name === "Salsa"))) / 7 | 0;
     const tbspChecked = buildGroceryList(plan, week, { [`${week}:salsa|tbsp`]: true }, TARGET);
     expect(tbspChecked.find((i) => i.name === "Salsa")?.checked).toBe(true);
+    const cupChecked = buildGroceryList(plan, week, { [`${week}:salsa|cup`]: true }, TARGET);
+    expect(cupChecked.find((i) => i.name === "Salsa")?.checked).toBe(true);
   });
 });
 

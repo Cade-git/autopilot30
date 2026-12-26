@@ -48,6 +48,8 @@ The demo is a sample to look around in. Taps show on screen but are saved nowher
 
 For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, done)`, saved in `state.logs[date]`.
 
+Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× more often. After Day 30, or anytime from Settings → **Review & Adapt Next Month**, EasyLean previews calorie, protein, and step changes and can start Month N+1. Apply `supabase/migrations/005_cycle_adaptation.sql` so `cycleNumber` and `cycleStartDate` follow the account.
+
 ## Where things are
 
 | Path | What |
