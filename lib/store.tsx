@@ -596,7 +596,7 @@ function useAppStore() {
         setCustomMeals(recipes);
         const s = { ...ref.current, customRecipes: recipes };
         if (s.profile && s.targets) {
-          if (demoSession.current || s.access !== "paid") {
+          if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
             const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { customRecipes: recipes });
             if (made === "unhealthy") return "unhealthy";
             offered.current.clear();
@@ -629,7 +629,7 @@ function useAppStore() {
         setCustomMeals(recipes);
         const s = { ...ref.current, customRecipes: recipes };
         if (s.profile && s.targets) {
-          if (demoSession.current || s.access !== "paid") {
+          if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
             const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { customRecipes: recipes });
             if (made !== "unhealthy") {
               offered.current.clear();

@@ -5,7 +5,10 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SwitchRow } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
+import { isDemo, isFilming } from "@/lib/demo";
+import { demoSessionActive } from "@/lib/demoSession";
 import { DEFAULT_PUSH_PREFERENCES, normalizePushPreferences, type PushPreferences } from "@/lib/logic/pushSchedule";
+import { useApp } from "@/lib/store";
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -21,26 +24,37 @@ function isIosSafariNotStandalone() {
 }
 
 export function PushNotifications() {
+  const app = useApp();
   const toast = useToast();
+  const localOnly = !app.accountEmail || demoSessionActive() || isDemo(app.state) || isFilming(app.state);
   const [prefs, setPrefs] = useState<PushPreferences>({
     ...DEFAULT_PUSH_PREFERENCES,
+    enabled: false,
     timezone: typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC",
   });
   const [iosHint, setIosHint] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
 
   useEffect(() => {
     setIosHint(isIosSafariNotStandalone());
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") setSubscribed(true);
+    if (localOnly) return;
     void fetch("/api/push/preferences", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { preferences?: unknown } | null) => {
-        if (json?.preferences) setPrefs(normalizePushPreferences({ ...json.preferences, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
+        if (json?.preferences) {
+          const next = normalizePushPreferences({ ...json.preferences, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+          setPrefs(next);
+          setSubscribed(next.enabled);
+        }
       })
       .catch(() => {});
-  }, []);
+  }, [localOnly]);
 
   async function persist(next: PushPreferences) {
     setPrefs(next);
+    if (localOnly) return;
     await fetch("/api/push/preferences", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -74,6 +88,7 @@ export function PushNotifications() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, userAgent: navigator.userAgent }),
       });
+      setSubscribed(true);
       await persist({ ...prefs, enabled: true, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       toast("Push notifications are on.");
     } catch {
@@ -108,7 +123,17 @@ export function PushNotifications() {
       )}
       <Card className="divide-y divide-line overflow-hidden rounded-[22px] p-0">
         <div className="px-4 py-2">
-          <SwitchRow label="Push notifications" checked={prefs.enabled} onChange={(enabled) => void persist({ ...prefs, enabled })} />
+          <SwitchRow
+            label="Push notifications"
+            checked={subscribed && prefs.enabled}
+            onChange={(enabled) => {
+              if (enabled && !subscribed) {
+                void enablePush();
+                return;
+              }
+              void persist({ ...prefs, enabled });
+            }}
+          />
         </div>
         <PrefRow label="Morning plan summary" hint="Today's meals, calories, and step target" checked={prefs.morningSummary} time={prefs.morningTime} onToggle={(morningSummary) => void persist({ ...prefs, morningSummary })} onTime={(morningTime) => void persist({ ...prefs, morningTime })} timeClass={timeClass} />
         <div className="px-4 py-2">
@@ -123,7 +148,7 @@ export function PushNotifications() {
         <PrefRow label="Weekly grocery list ready" hint="Sunday reminder to shop the week" checked={prefs.weeklyGrocery} time={prefs.weeklyGroceryTime} onToggle={(weeklyGrocery) => void persist({ ...prefs, weeklyGrocery })} onTime={(weeklyGroceryTime) => void persist({ ...prefs, weeklyGroceryTime })} timeClass={timeClass} />
       </Card>
       <p className="px-1 text-xs text-muted">Times use {prefs.timezone}.</p>
-      {!iosHint && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
+      {!iosHint && !subscribed && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
       <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send Test Notification</Button>
     </div>
   );

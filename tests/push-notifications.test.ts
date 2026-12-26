@@ -55,4 +55,12 @@ describe("push plumbing", () => {
     expect(read("vercel.json")).toContain("0 13 * * *");
     expect(read("vercel.json")).not.toMatch(/\*\/15/);
   });
+
+  it("keeps Settings push off until a subscription exists and skips unsigned preference fetches", () => {
+    const ui = read("components/settings/PushNotifications.tsx");
+    expect(ui).toContain("enabled: false");
+    expect(ui).toContain("if (localOnly) return");
+    expect(ui).toContain("checked={subscribed && prefs.enabled}");
+    expect(read("lib/store.tsx")).toContain("filming.current || isFilming(s)");
+  });
 });
