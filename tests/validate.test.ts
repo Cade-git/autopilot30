@@ -16,6 +16,12 @@ describe("saved data", () => {
     delete s.favoriteMealIds;
     expect(isAppState(s)).toBe(true);
   });
+  it("accepts saved state from before food likes and dislikes existed", () => {
+    const s = structuredClone(createDemoState("2027-01-07")) as { foodDislikes?: string[]; foodLikes?: string[] };
+    delete s.foodDislikes;
+    delete s.foodLikes;
+    expect(isAppState(s)).toBe(true);
+  });
   it("rejects anything a screen would crash on", () => {
     const set = (path: string, value: unknown) => (s: object) => {
       const keys = path.split(".");

@@ -1,6 +1,7 @@
 import { addDays } from "./dates";
 import { isDemo } from "./demo";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
+import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
 
 /**
@@ -13,13 +14,14 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./typ
  *   grocery:<plan>:<week>:<item>  a checked grocery item
  *   log:<date>:<field>            steps, weight, water, workout and so on
  *   favorites                     hearted meal IDs
+ *   foodDislikes / foodLikes      avoided and preferred foods
  *
  * A key that is missing or null means "nothing". Settings and the demo stay on the device.
  */
 export type Entries = Record<string, unknown>;
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
-export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water", "workout"] as const;
+export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water", "workout", "extraFoods"] as const;
 
 export function toEntries(s: AppState): Entries {
   const out: Entries = {};
@@ -28,6 +30,8 @@ export function toEntries(s: AppState): Entries {
     for (const field of LOG_FIELDS) if (log[field] !== undefined && log[field] !== false) out[`log:${date}:${field}`] = log[field];
   }
   out.favorites = normalizeFavoriteMealIds(s.favoriteMealIds);
+  out.foodDislikes = normalizeFoodPrefList(s.foodDislikes);
+  out.foodLikes = normalizeFoodPrefList(s.foodLikes);
   if (!s.profile || !s.targets || !s.planId) return out;
   out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
@@ -69,6 +73,12 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
     favoriteMealIds: entries.favorites === undefined
       ? normalizeFavoriteMealIds(device.favoriteMealIds)
       : normalizeFavoriteMealIds(entries.favorites),
+    foodDislikes: entries.foodDislikes === undefined
+      ? normalizeFoodPrefList(device.foodDislikes)
+      : normalizeFoodPrefList(entries.foodDislikes),
+    foodLikes: entries.foodLikes === undefined
+      ? normalizeFoodPrefList(device.foodLikes)
+      : normalizeFoodPrefList(entries.foodLikes),
   };
 }
 

@@ -1,0 +1,116 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Card } from "@/components/ui/Card";
+import { useToast } from "@/components/ui/Toast";
+import type { FoodHit } from "@/lib/data/foods";
+import { SERVING_MULTIPLIERS, type ServingMultiplier } from "@/lib/logic/loggedFood";
+import { useApp } from "@/lib/store";
+
+const round = (n: number) => Math.round(n);
+
+export function FoodSearch({ date }: { date: string }) {
+  const app = useApp();
+  const toast = useToast();
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<FoodHit[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [multiplier, setMultiplier] = useState<ServingMultiplier>(1);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setHits([]);
+      return;
+    }
+    const handle = window.setTimeout(async () => {
+      setBusy(true);
+      try {
+        const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+        const json = res.ok ? ((await res.json()) as { foods?: FoodHit[] }) : { foods: [] };
+        setHits(json.foods ?? []);
+      } catch {
+        setHits([]);
+      } finally {
+        setBusy(false);
+      }
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [query]);
+
+  function log(hit: FoodHit) {
+    app.logFood(date, {
+      id: `${hit.id}-${Date.now()}`,
+      name: hit.name,
+      brand: hit.brand || undefined,
+      servingSize: hit.servingSize,
+      multiplier,
+      calories: hit.calories * multiplier,
+      proteinG: hit.proteinG * multiplier,
+      carbs: hit.carbs * multiplier,
+      fat: hit.fat * multiplier,
+      fiber: hit.fiber * multiplier,
+      source: hit.source,
+    });
+    toast(`Logged ${hit.name} to Today.`);
+  }
+
+  return (
+    <div className="space-y-3">
+      <label className="block">
+        <span className="sr-only">Search foods</span>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search foods, brands, ingredients"
+          className="glass min-h-11 w-full rounded-full px-4 text-[16px] text-ink placeholder:text-detail"
+        />
+      </label>
+      {query.trim().length >= 2 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Serving size">
+          {SERVING_MULTIPLIERS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={multiplier === value}
+              onClick={() => setMultiplier(value)}
+              className={`min-h-11 min-w-11 rounded-full px-3.5 text-sm font-semibold ${
+                multiplier === value ? "bg-pale text-link" : "btn-sheen border border-line text-ink"
+              }`}
+            >
+              {value}×
+            </button>
+          ))}
+        </div>
+      )}
+      {busy && <p className="text-sm text-muted">Searching…</p>}
+      {!busy && query.trim().length >= 2 && hits.length === 0 && (
+        <Card className="py-8 text-center text-muted">No foods matched. Try a simpler name.</Card>
+      )}
+      <ul className="space-y-2">
+        {hits.map((hit) => (
+          <li key={hit.id}>
+            <Card className="flex items-center gap-3 rounded-[22px] py-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{hit.name}</p>
+                <p className="truncate text-sm text-muted">
+                  {[hit.brand, hit.servingSize].filter(Boolean).join(" · ")}
+                </p>
+                <p className="mt-0.5 text-[13px] tabular-nums text-muted">
+                  {round(hit.calories * multiplier)} kcal · {round(hit.proteinG * multiplier)}P · {round(hit.carbs * multiplier)}C · {round(hit.fat * multiplier)}F
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => log(hit)}
+                className="btn-action min-h-11 min-w-11 shrink-0 rounded-full px-4 text-sm font-semibold"
+              >
+                + Log
+              </button>
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

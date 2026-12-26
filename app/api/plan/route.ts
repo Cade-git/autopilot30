@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { calcTargets, isHealthyPlan } from "@/lib/calc";
 import { MEALS } from "@/lib/data/meals";
 import { normalizeFavoriteMealIds } from "@/lib/logic/favorites";
+import { isFoodPrefList, normalizeFoodPrefList } from "@/lib/logic/foodPrefs";
 import { generatePlan } from "@/lib/plan";
 import { readPlanInput } from "@/lib/planRequest";
 import { raiseProtein } from "@/lib/protein";
@@ -20,6 +21,14 @@ function readFavoriteMealIds(v: unknown): string[] | null {
   if (!Array.isArray(ids) || ids.length > MEALS.length) return null;
   const normalized = normalizeFavoriteMealIds(ids);
   return normalized.length === ids.length ? normalized : null;
+}
+
+function readFoodPrefs(json: unknown, key: "foodDislikes" | "foodLikes"): string[] | null {
+  if (typeof json !== "object" || json === null) return [];
+  const ids = (json as Record<string, unknown>)[key];
+  if (ids === undefined) return [];
+  if (!isFoodPrefList(ids)) return null;
+  return normalizeFoodPrefList(ids);
 }
 
 /** Personal plans are built here, for buyers only. The app then saves them to the account (app/api/sync). */
@@ -43,6 +52,9 @@ export async function POST(req: Request) {
   if (!input) return fail(400, "bad_request");
   const favoriteMealIds = readFavoriteMealIds(json);
   if (!favoriteMealIds) return fail(400, "bad_request");
+  const foodDislikes = readFoodPrefs(json, "foodDislikes");
+  const foodLikes = readFoodPrefs(json, "foodLikes");
+  if (!foodDislikes || !foodLikes) return fail(400, "bad_request");
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
   if (overLimit(`plan|${account.user_id}`, 10)) return fail(429, "slow_down");
@@ -53,7 +65,7 @@ export async function POST(req: Request) {
   }
   const targets = calcTargets(input);
   return NextResponse.json(
-    { targets, plan: raiseProtein(generatePlan(input, MEALS, favoriteMealIds), input, targets, favoriteMealIds) },
+    { targets, plan: raiseProtein(generatePlan(input, MEALS, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }), input, targets, favoriteMealIds, foodDislikes, foodLikes) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from "./dates";
-import type { ActivityLevel, DailyLog, Sex, Targets, UserProfile } from "./types";
+import type { ActivityLevel, DailyLog, Pace, Sex, Targets, UserProfile } from "./types";
 import { kgToLb } from "./units";
 
 const ACTIVITY_MULTIPLIER: Record<ActivityLevel, number> = {
@@ -25,7 +25,16 @@ const roundTo = (x: number, step: number) => Math.round(x / step) * step;
 type BodyInput = Pick<
   UserProfile,
   "sex" | "age" | "heightCm" | "startWeightKg" | "goalWeightKg" | "activityLevel"
->;
+> & { pace?: Pace; dailyStepTarget?: number };
+
+export const STEP_TARGET_MIN = 6000;
+export const STEP_TARGET_MAX = 12000;
+
+const PACE_DEFICIT: Record<Pace, number | null> = {
+  gentle: 300,
+  steady: null, // keep the activity-based 450 / 500 split
+  faster: 600,
+};
 
 const HEALTHY_BMI = 18.5;
 /** Lowest weight in the usual healthy range for a height. The app won't help anyone go below it. */
@@ -43,16 +52,18 @@ export function calcTargets(p: BodyInput): Targets {
   const tdee = bmr * ACTIVITY_MULTIPLIER[p.activityLevel];
   // Already at (or below) the goal: hold steady instead of cutting.
   const maintaining = p.goalWeightKg >= p.startWeightKg;
-  const deficit = maintaining ? 0 : p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450;
+  const paceDeficit = p.pace ? PACE_DEFICIT[p.pace] : null;
+  const deficit = maintaining ? 0 : paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
   const floor = CALORIE_FLOOR[p.sex];
   const referenceLb = Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg));
+  const steps = p.dailyStepTarget !== undefined ? clamp(Math.round(p.dailyStepTarget), STEP_TARGET_MIN, STEP_TARGET_MAX) : STEP_TARGET[p.activityLevel];
 
   return {
     bmr: Math.round(bmr),
     tdee: Math.round(tdee),
     calorieTarget: roundTo(Math.max(tdee - deficit, floor), 10),
     proteinFloorG: roundTo(clamp(0.85 * referenceLb, 90, 210), 5),
-    stepTarget: STEP_TARGET[p.activityLevel],
+    stepTarget: steps,
     floorApplied: tdee - deficit < floor,
   };
 }

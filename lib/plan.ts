@@ -2,6 +2,7 @@ import { clamp } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { MEALS } from "./data/meals";
 import { addDays, daysBetween } from "./dates";
+import { filterMealsForSlot, mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
 import type {
   DailyPlan,
   DietPreference,
@@ -53,20 +54,26 @@ export function fastFoodAllowed(order: FastFoodOrder, diet: DietPreference): boo
 
 export const fitsSlot = (m: Meal, slot: MealSlot) => m.slot === slot || !!m.alsoFits?.includes(slot);
 
+export interface PlanPrefs {
+  favoriteMealIds?: readonly string[];
+  foodDislikes?: readonly string[];
+  foodLikes?: readonly string[];
+}
+
 export function generatePlan(
   profile: Pick<UserProfile, "dietPreference" | "mealsPerDay" | "startDate">,
   allMeals: Meal[] = MEALS,
   favoriteMealIds: readonly string[] = [],
+  prefs: PlanPrefs = {},
 ): DailyPlan[] {
+  const dislikes = prefs.foodDislikes ?? [];
+  const likes = prefs.foodLikes ?? [];
+  const favorites = new Set(prefs.favoriteMealIds ?? favoriteMealIds);
   const allowed = allMeals
     .filter((m) => passesDietFilter(m, profile.dietPreference))
     .sort((a, b) => a.id.localeCompare(b.id));
   const slots = slotsFor(profile.mealsPerDay);
-  const candidates = slots.map((slot) => {
-    const fits = allowed.filter((m) => fitsSlot(m, slot));
-    return fits.length ? fits : allowed;
-  });
-  const favorites = new Set(favoriteMealIds);
+  const candidates = slots.map((slot) => filterMealsForSlot(allowed, (m) => fitsSlot(m, slot), dislikes));
 
   const days: DailyPlan[] = [];
   for (let d = 1; d <= PLAN_DAYS; d++) {
@@ -83,7 +90,7 @@ export function generatePlan(
         offsets.map(at).find((m) => !used.has(m.id) && (pool.length < 2 || m.id !== yesterday)) ??
         offsets.map(at).find((m) => !used.has(m.id)) ??
         at(0);
-      const pick = pickFavorite(pool, favorites, used, yesterday, rotated, d, s) ?? rotated;
+      const pick = pickPreferred(pool, favorites, likes, used, yesterday, rotated, d, s) ?? rotated;
       used.add(pick.id);
       return { slot, mealId: pick.id, originalMealId: pick.id, swapCount: 0, eaten: false };
     });
@@ -93,27 +100,35 @@ export function generatePlan(
 }
 
 /**
- * Slot a compatible favorite in more often than the plain rotation, but skip it when
+ * Slot a compatible favorite or liked meal in more often than the plain rotation, but skip it when
  * it was used yesterday in this slot or already appears today, so the month stays varied.
  */
-function pickFavorite(
+function pickPreferred(
   pool: Meal[],
   favorites: ReadonlySet<string>,
+  likes: readonly string[],
   used: ReadonlySet<string>,
   yesterday: string | undefined,
   rotated: Meal,
   dayNumber: number,
   slotIndex: number,
 ): Meal | null {
-  if (!favorites.size) return null;
+  const preferred = (m: Meal) => favorites.has(m.id) || mealLikeScore(m, likes) > 0;
+  if (![...pool].some(preferred)) return null;
   const eligible = pool.filter(
-    (m) => favorites.has(m.id) && !used.has(m.id) && (pool.length < 2 || m.id !== yesterday),
+    (m) => preferred(m) && !used.has(m.id) && (pool.length < 2 || m.id !== yesterday),
   );
   if (!eligible.length) return null;
-  if (favorites.has(rotated.id)) return rotated;
-  // Every other day per slot, cycling through the eligible favorites.
+  if (preferred(rotated)) return rotated;
+  // Every other day per slot, cycling through the eligible preferred meals.
   if ((dayNumber + slotIndex) % 2 === 0) return null;
-  return eligible[(dayNumber + slotIndex) % eligible.length];
+  const ranked = [...eligible].sort(
+    (a, b) =>
+      Number(favorites.has(b.id)) - Number(favorites.has(a.id)) ||
+      mealLikeScore(b, likes) - mealLikeScore(a, likes) ||
+      a.id.localeCompare(b.id),
+  );
+  return ranked[(dayNumber + slotIndex) % ranked.length];
 }
 
 export function currentDayNumber(startDate: string, today: string): number {
@@ -130,6 +145,8 @@ interface SwapContext {
   offeredMealIds?: ReadonlySet<string>;
   /** Hearted meals rank first among otherwise compatible swaps. */
   favoriteMealIds?: readonly string[];
+  foodDislikes?: readonly string[];
+  foodLikes?: readonly string[];
 }
 
 /** Best replacement in the same slot and diet, within ±75 kcal, or null. */
@@ -138,13 +155,13 @@ export function findSwap(
   slot: MealSlot,
   profile: Pick<UserProfile, "dietPreference">,
   allMeals: Meal[] = MEALS,
-  { recentMealIds, offeredMealIds, favoriteMealIds }: SwapContext = {},
+  { recentMealIds, offeredMealIds, favoriteMealIds, foodDislikes, foodLikes }: SwapContext = {},
 ): Meal | null {
   const planned = day.meals.find((m) => m.slot === slot);
   if (!planned) return null;
   const current = getMeal(planned.mealId);
 
-  const pool = allMeals.filter(
+  const compatible = allMeals.filter(
     (m) =>
       fitsSlot(m, slot) &&
       passesDietFilter(m, profile.dietPreference) &&
@@ -152,6 +169,8 @@ export function findSwap(
       !day.meals.some((pm) => pm.mealId === m.id) &&
       Math.abs(m.calories - current.calories) <= 75,
   );
+  const allowed = compatible.filter((m) => mealAllowedByPrefs(m, foodDislikes));
+  const pool = allowed.length ? allowed : compatible;
   const fresh = pool.filter((m) => !offeredMealIds?.has(m.id));
   // Everything has been shown: start the cycle over.
   const options = fresh.length ? fresh : pool;
@@ -161,6 +180,7 @@ export function findSwap(
     [...options].sort(
       (a, b) =>
         Number(favorites.has(b.id)) - Number(favorites.has(a.id)) ||
+        mealLikeScore(b, foodLikes) - mealLikeScore(a, foodLikes) ||
         Number(recentMealIds?.has(a.id) ?? false) - Number(recentMealIds?.has(b.id) ?? false) ||
         b.proteinG - a.proteinG ||
         Math.abs(a.calories - current.calories) - Math.abs(b.calories - current.calories) ||

@@ -9,11 +9,35 @@ export type DemoQuizAnswers = Omit<UserProfile, "id" | "startDate" | "createdAt"
 
 const newPlanId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `demo-${Date.now()}`);
 
+export interface PlanBuildPrefs {
+  favoriteMealIds?: readonly string[];
+  foodDislikes?: readonly string[];
+  foodLikes?: readonly string[];
+}
+
 /** Same targets and meals the paid `/api/plan` route would build, without an account. */
-export function buildPersonalizedPlan(profile: UserProfile, favoriteMealIds: readonly string[] = []) {
+export function buildPersonalizedPlan(profile: UserProfile, prefs: PlanBuildPrefs = {}) {
+  const favoriteMealIds = prefs.favoriteMealIds ?? [];
+  const foodDislikes = prefs.foodDislikes ?? [];
+  const foodLikes = prefs.foodLikes ?? [];
   const targets = calcTargets(profile);
-  const plan = raiseProtein(generatePlan(profile, MEALS, favoriteMealIds), profile, targets, favoriteMealIds);
+  const plan = raiseProtein(
+    generatePlan(profile, MEALS, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }),
+    profile,
+    targets,
+    favoriteMealIds,
+    foodDislikes,
+    foodLikes,
+  );
   return { targets, plan };
+}
+
+function prefsOf(state: AppState, extra?: PlanBuildPrefs): PlanBuildPrefs {
+  return {
+    favoriteMealIds: extra?.favoriteMealIds ?? state.favoriteMealIds,
+    foodDislikes: extra?.foodDislikes ?? state.foodDislikes,
+    foodLikes: extra?.foodLikes ?? state.foodLikes,
+  };
 }
 
 /** Turns quiz answers into a Day-1 plan on this device, without calling the paid plan API. */
@@ -23,6 +47,7 @@ export function applyLocalQuiz(
   today: string,
   edit = false,
   profileId = `user-${Date.now()}`,
+  prefs?: PlanBuildPrefs,
 ): AppState | "unhealthy" {
   const keep = edit ? state.profile : null;
   const profile: UserProfile = {
@@ -32,7 +57,8 @@ export function applyLocalQuiz(
     createdAt: keep?.createdAt ?? new Date().toISOString(),
   };
   if (!isHealthyPlan(profile)) return "unhealthy";
-  const { targets, plan } = buildPersonalizedPlan(profile, state.favoriteMealIds);
+  const nextPrefs = prefsOf(state, prefs);
+  const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
   const unlocked = !!keep && state.access === "paid";
   return {
     ...emptyState(),
@@ -44,7 +70,9 @@ export function applyLocalQuiz(
     logs: keep ? state.logs : {},
     groceryChecks: keep ? state.groceryChecks : {},
     adjustments: keep && state.targets?.calorieTarget === targets.calorieTarget ? state.adjustments : [],
-    favoriteMealIds: state.favoriteMealIds,
+    favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? [])],
+    foodDislikes: [...(nextPrefs.foodDislikes ?? [])],
+    foodLikes: [...(nextPrefs.foodLikes ?? [])],
     settings: state.settings,
   };
 }
@@ -55,8 +83,9 @@ export function applyDemoQuiz(
   answers: DemoQuizAnswers,
   today: string,
   edit = false,
+  prefs?: PlanBuildPrefs,
 ): AppState | "unhealthy" {
-  return applyLocalQuiz(state, answers, today, edit, `demo-user-${Date.now()}`);
+  return applyLocalQuiz(state, answers, today, edit, `demo-user-${Date.now()}`, prefs);
 }
 
 /** Bypass Stripe in demo mode without replacing the quiz-generated plan. */
@@ -68,6 +97,24 @@ export function enterDemoApp(state: AppState): AppState {
 export function restartDemoPlan(state: AppState, today: string): AppState | null {
   if (!state.profile || !state.targets) return null;
   const profile = { ...state.profile, startDate: today };
-  const { targets, plan } = buildPersonalizedPlan(profile, state.favoriteMealIds);
+  const { targets, plan } = buildPersonalizedPlan(profile, prefsOf(state));
   return { ...state, planId: newPlanId(), profile, targets, plan, groceryChecks: {}, adjustments: [] };
+}
+
+/** Recalculate targets and rebuild today + upcoming days, keeping meals already lived. */
+export function rebuildUpcomingPlan(state: AppState, today: string, profile: UserProfile, prefs?: PlanBuildPrefs): AppState | "unhealthy" {
+  if (!isHealthyPlan(profile)) return "unhealthy";
+  const nextPrefs = prefsOf(state, prefs);
+  const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
+  return {
+    ...state,
+    profile,
+    targets,
+    plan: plan.map((d, i) => (d.date < today ? state.plan[i] ?? d : d)),
+    groceryChecks: {},
+    adjustments: state.targets?.calorieTarget === targets.calorieTarget ? state.adjustments : [],
+    favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
+    foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],
+    foodLikes: [...(nextPrefs.foodLikes ?? state.foodLikes)],
+  };
 }

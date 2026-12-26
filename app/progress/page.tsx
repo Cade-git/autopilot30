@@ -102,11 +102,17 @@ function Progress({ state }: { state: ReadyState }) {
         <div className="mb-3 flex flex-wrap justify-center gap-x-6">
           {demo ? (
             <Link href={state.access === "paid" ? "/onboarding" : "/#price"} className={footerLink}>Get my own plan</Link>
-          ) : filming ? null : quizDemo ? (
-            <Link href="/demo/edit" className={footerLink}>Edit my stats</Link>
+          ) : filming ? (
+            <Link href="/settings" className={footerLink}>Settings</Link>
+          ) : quizDemo ? (
+            <>
+              <Link href="/demo/edit" className={footerLink}>Edit my stats</Link>
+              <Link href="/settings" className={footerLink}>Settings</Link>
+            </>
           ) : (
             <>
               <Link href="/onboarding?edit=1" className={footerLink}>Edit my stats</Link>
+              <Link href="/settings" className={footerLink}>Settings</Link>
               <Link href="/account" className={footerLink}>Account</Link>
             </>
           )}

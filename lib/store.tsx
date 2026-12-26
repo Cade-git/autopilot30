@@ -7,7 +7,8 @@ import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
-import { applyDemoQuiz, applyLocalQuiz, enterDemoApp as unlockDemoApp, restartDemoPlan } from "./demoPlan";
+import { applyDemoQuiz, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
+import type { PlanBuildPrefs } from "./demoPlan";
 import {
   bootDemoState,
   demoEntryReset,
@@ -39,6 +40,9 @@ import type { SyncMark } from "./storage/StorageAdapter";
 import { isAppState } from "./storage/validate";
 import { changesSince, fromEntries, markSent, merge, mergeTab, stable, toEntries } from "./sync";
 import type { Entries } from "./sync";
+import { normalizeFoodPrefList } from "./logic/foodPrefs";
+import type { LoggedFood } from "./logic/loggedFood";
+import type { NotificationPrefs } from "./logic/notifications";
 import type { AppState, DailyLog, Meal, MealSlot, PlannedMeal, UserProfile } from "./types";
 
 /** Swap this one line to change where data is stored. */
@@ -67,6 +71,8 @@ function useAppStore() {
   const [today, setToday] = useState("");
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const ref = useRef<AppState>(emptyState());
   /** Meals already offered per "date|slot", so repeated swaps cycle through options. */
   const offered = useRef(new Map<string, Set<string>>());
@@ -152,6 +158,7 @@ function useAppStore() {
         }
         mark.current = { user: m.user, rev: answer.rev, saved: merged.saved };
         readFrom.current = m.user;
+        setLastSyncedAt(new Date().toISOString());
         if (stable(toEntries(next)) === stable(now)) store();
         else show(next);
         if (!pending) return;
@@ -211,7 +218,8 @@ function useAppStore() {
       }
       const access = await fetchAccess();
       if (access) {
-        const { user, paid } = access;
+        const { user, paid, email } = access;
+        setAccountEmail(email ?? null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -320,9 +328,9 @@ function useAppStore() {
        * edit = true keeps the start date, logs, and everything before today.
        * Otherwise a new 30 days starts now (and sample demo logs are dropped).
        */
-      completeQuiz: async (answers: QuizAnswers, edit: boolean): Promise<Failure | null> => {
+      completeQuiz: async (answers: QuizAnswers, edit: boolean, prefs?: PlanBuildPrefs): Promise<Failure | null> => {
         if (demoSession.current) {
-          const made = applyDemoQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile);
+          const made = applyDemoQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, prefs);
           if (made === "unhealthy") return "unhealthy";
           offered.current.clear();
           update(() => made);
@@ -330,7 +338,7 @@ function useAppStore() {
         }
         // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
         if (ref.current.access !== "paid") {
-          const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile);
+          const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
           if (made === "unhealthy") return "unhealthy";
           offered.current.clear();
           update(() => made);
@@ -355,7 +363,12 @@ function useAppStore() {
           startDate: keep?.startDate ?? now,
           createdAt: keep?.createdAt ?? new Date().toISOString(),
         };
-        const made = await fetchPlan(profile, ref.current.favoriteMealIds);
+        const made = await fetchPlan(
+          profile,
+          ref.current.favoriteMealIds,
+          prefs?.foodDislikes ? [...prefs.foodDislikes] : ref.current.foodDislikes,
+          prefs?.foodLikes ? [...prefs.foodLikes] : ref.current.foodLikes,
+        );
         if (typeof made === "string") return made;
         offered.current.clear();
         update((s) => ({
@@ -367,6 +380,8 @@ function useAppStore() {
           plan: keep ? made.plan.map((d, i) => (d.date < now ? s.plan[i] : d)) : made.plan,
           logs: isDemo(s) ? {} : s.logs,
           groceryChecks: {},
+          foodDislikes: prefs?.foodDislikes ? normalizeFoodPrefList(prefs.foodDislikes) : s.foodDislikes,
+          foodLikes: prefs?.foodLikes ? normalizeFoodPrefList(prefs.foodLikes) : s.foodLikes,
           // Approved changes still hold unless the new answers lead to a new target.
           adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
         }));
@@ -384,7 +399,7 @@ function useAppStore() {
           return null;
         }
         const profile = { ...s.profile, startDate: todayKey() };
-        const made = await fetchPlan(profile, s.favoriteMealIds);
+        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes);
         if (typeof made === "string") return made;
         offered.current.clear();
         // Whatever was working at the end of the last 30 days is the new starting point.
@@ -413,6 +428,8 @@ function useAppStore() {
           recentMealIds: recentMealIds(s.plan, day.dayNumber),
           offeredMealIds: seen,
           favoriteMealIds: s.favoriteMealIds,
+          foodDislikes: s.foodDislikes,
+          foodLikes: s.foodLikes,
         });
         if (!next) return null;
         // An already-seen pick means the cycle restarted.
@@ -498,6 +515,74 @@ function useAppStore() {
       toggleFavoriteMeal: (mealId: string) =>
         update((s) => ({ ...s, favoriteMealIds: toggleFavoriteMealIds(s.favoriteMealIds, mealId) })),
 
+      saveFoodPrefs: async (foodDislikes: string[], foodLikes: string[]): Promise<Failure | null> => {
+        const s = ref.current;
+        const nextDislikes = normalizeFoodPrefList(foodDislikes);
+        const nextLikes = normalizeFoodPrefList(foodLikes);
+        if (!s.profile || !s.targets) {
+          update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
+          return null;
+        }
+        if (demoSession.current || s.access !== "paid") {
+          const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { foodDislikes: nextDislikes, foodLikes: nextLikes });
+          if (made === "unhealthy") return "unhealthy";
+          offered.current.clear();
+          update(() => made);
+          return null;
+        }
+        const made = await fetchPlan(s.profile, s.favoriteMealIds, nextDislikes, nextLikes);
+        if (typeof made === "string") return made;
+        offered.current.clear();
+        const now = todayKey();
+        update((cur) => ({
+          ...cur,
+          foodDislikes: nextDislikes,
+          foodLikes: nextLikes,
+          targets: made.targets,
+          plan: made.plan.map((d, i) => (d.date < now ? cur.plan[i] ?? d : d)),
+          groceryChecks: {},
+        }));
+        return null;
+      },
+
+      updatePlanSettings: async (patch: Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg" | "pace" | "mealsPerDay" | "dietPreference" | "dailyStepTarget" | "activityLevel">>): Promise<Failure | null> => {
+        const s = ref.current;
+        if (!s.profile) return "offline";
+        const profile = { ...s.profile, ...patch };
+        if (demoSession.current || s.access !== "paid") {
+          const made = rebuildUpcomingPlan(s, todayKey(), profile);
+          if (made === "unhealthy") return "unhealthy";
+          offered.current.clear();
+          update(() => made);
+          return null;
+        }
+        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes);
+        if (typeof made === "string") return made;
+        offered.current.clear();
+        const now = todayKey();
+        update((cur) => ({
+          ...cur,
+          profile,
+          targets: made.targets,
+          plan: made.plan.map((d, i) => (d.date < now ? cur.plan[i] ?? d : d)),
+          groceryChecks: {},
+          adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
+        }));
+        return null;
+      },
+
+      updateNotifications: (notifications: NotificationPrefs) =>
+        update((s) => ({ ...s, settings: { ...s.settings, notifications } })),
+
+      logFood: (date: string, food: LoggedFood) =>
+        update((s) => {
+          const prev = s.logs[date]?.extraFoods ?? [];
+          return patchLog(s, date, { extraFoods: [...prev, food] });
+        }),
+
+      removeLoggedFood: (date: string, foodId: string) =>
+        update((s) => patchLog(s, date, { extraFoods: (s.logs[date]?.extraFoods ?? []).filter((f) => f.id !== foodId) })),
+
       /** Fresh client-only quiz demo. Opening `/demo` always starts on question 1. */
       resetDemoSession: () => {
         stopFilmingSession();
@@ -525,7 +610,7 @@ function useAppStore() {
     [show, syncNow, update],
   );
 
-  return useMemo(() => ({ state, today, checked, ...actions }), [state, today, checked, actions]);
+  return useMemo(() => ({ state, today, checked, accountEmail, lastSyncedAt, ...actions }), [state, today, checked, accountEmail, lastSyncedAt, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

@@ -1,7 +1,8 @@
 import { getFastFood } from "../data/fastFood";
+import { sumLoggedFoods } from "./loggedFood";
 import { getMeal } from "../plan";
 import { dayPortions } from "../portions";
-import type { DailyPlan, Meal } from "../types";
+import type { DailyLog, DailyPlan, Meal } from "../types";
 
 /** Daily totals derived from planned meals and serving sizes. */
 export interface MacroTotals {
@@ -56,6 +57,6 @@ export function computeDayMacros(day: DailyPlan, calorieTarget: number): MacroTo
 }
 
 /** Totals for meals marked eaten on that day, including serving/portion multipliers. */
-export function computeEatenMacros(day: DailyPlan, calorieTarget: number): MacroTotals {
-  return sumDay(day, calorieTarget, true);
+export function computeEatenMacros(day: DailyPlan, calorieTarget: number, extraFoods?: DailyLog["extraFoods"]): MacroTotals {
+  return add(sumDay(day, calorieTarget, true), extraFoods ? sumLoggedFoods(extraFoods) : EMPTY_MACROS);
 }

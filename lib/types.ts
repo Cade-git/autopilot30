@@ -1,7 +1,11 @@
+import type { LoggedFood } from "./logic/loggedFood";
+import type { NotificationPrefs } from "./logic/notifications";
+
 export type Sex = "female" | "male";
 export type UnitSystem = "imperial" | "metric";
 export type ActivityLevel = "sedentary" | "light" | "moderate" | "very";
 export type DietPreference = "standard" | "no_pork" | "vegetarian" | "microwave_only";
+export type Pace = "gentle" | "steady" | "faster";
 export type MealSlot = "breakfast" | "lunch" | "dinner" | "snack";
 export type Aisle = "meat_deli" | "dairy_eggs" | "produce" | "pantry_frozen";
 export type MealTag = "vegetarian" | "microwave_only" | "contains_pork" | "no_cook" | "high_protein";
@@ -17,6 +21,8 @@ export interface UserProfile {
   activityLevel: ActivityLevel;
   dietPreference: DietPreference;
   mealsPerDay: 2 | 3; // a snack is always included
+  pace?: Pace; // missing on older plans: treated as steady
+  dailyStepTarget?: number; // 6,000–12,000 when set; otherwise derived from activity
   startDate: string; // local YYYY-MM-DD, day 1 of the 30
   createdAt: string; // ISO timestamp
 }
@@ -89,6 +95,7 @@ export interface DailyLog {
   // Optional extras. They never affect the streak or whether a day is complete.
   water?: number; // bottles
   workout?: boolean;
+  extraFoods?: LoggedFood[];
 }
 
 export interface GroceryItem {
@@ -121,5 +128,11 @@ export interface AppState {
   groceryChecks: Record<string, boolean>; // weekIndex + ":" + item.key
   adjustments: Adjustment[]; // oldest first
   favoriteMealIds: string[]; // hearted library meals; default []
-  settings: { installBannerDismissed: boolean; demoPillDismissed: boolean };
+  foodDislikes: string[]; // category ids and custom exclusions; default []
+  foodLikes: string[]; // preference ids and custom likes; default []
+  settings: {
+    installBannerDismissed: boolean;
+    demoPillDismissed: boolean;
+    notifications: NotificationPrefs;
+  };
 }

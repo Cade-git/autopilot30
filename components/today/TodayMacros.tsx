@@ -6,7 +6,7 @@ import { useState } from "react";
 import { formatEatenSummary, formatMacroPair, roundMacro } from "@/components/meals/macroFormat";
 import { spring } from "@/components/ui/springs";
 import { computeDayMacros, computeEatenMacros } from "@/lib/logic";
-import type { DailyPlan } from "@/lib/types";
+import type { DailyLog, DailyPlan } from "@/lib/types";
 
 const ROWS = [
   { key: "calories", label: "Calories", unit: "kcal" },
@@ -17,10 +17,10 @@ const ROWS = [
 ] as const;
 
 /** Low-noise daily totals. Collapsed by default so Today stays calm. */
-export function TodayMacros({ day, calorieTarget }: { day: DailyPlan; calorieTarget: number }) {
+export function TodayMacros({ day, calorieTarget, extraFoods }: { day: DailyPlan; calorieTarget: number; extraFoods?: DailyLog["extraFoods"] }) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
-  const eaten = computeEatenMacros(day, calorieTarget);
+  const eaten = computeEatenMacros(day, calorieTarget, extraFoods);
   const planned = computeDayMacros(day, calorieTarget);
 
   return (

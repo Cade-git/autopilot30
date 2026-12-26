@@ -1,6 +1,6 @@
 import { STORAGE_KEY } from "../config";
-import { normalizeFavoriteMealIds } from "../logic/favorites";
 import { emptyState } from "../state";
+import { hydrateState } from "../stateHydrate";
 import type { Saved, StorageAdapter, SyncMark } from "./StorageAdapter";
 import { isAppState } from "./validate";
 
@@ -14,8 +14,7 @@ function read(raw: string): Saved | null {
     const { sync, ...state } = JSON.parse(raw) as { sync?: unknown };
     // Fields added since the data was saved get their defaults.
     if (!isAppState(state)) return null;
-    const merged = { ...emptyState(), ...state };
-    return { state: { ...merged, favoriteMealIds: normalizeFavoriteMealIds(merged.favoriteMealIds) }, sync: isMark(sync) ? sync : null };
+    return { state: hydrateState({ ...emptyState(), ...state }), sync: isMark(sync) ? sync : null };
   } catch {
     return null; // corrupt
   }
