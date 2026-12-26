@@ -11,8 +11,8 @@ export default function RefundsPage() {
     <LegalPage
       title="Refunds"
       sections={[
-        ["Cancel anytime", `${REFUND_PROMISE}. Open Settings or Account and tap Cancel subscription. Cancel anytime in 1 tap, and you keep access through the period you already paid for.`],
-        ["Easy refunds", "Write to support@easylean.app if a charge looks wrong or you want a refund. We make refunds easy and reply from that address."],
+        ["Cancel anytime", `${REFUND_PROMISE}. Open EasyLean Settings or Account and tap Cancel subscription. Cancel anytime in 1 tap, and you keep EasyLean access through the period you already paid for.`],
+        ["Easy refunds", "Write to support@easylean.app if an EasyLean charge looks wrong or you want a refund. EasyLean makes refunds easy and replies from that address."],
         ["Where to go next", (
           <>
             Read the{" "}

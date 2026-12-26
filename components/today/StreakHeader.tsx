@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { formatWeekday } from "@/lib/dates";
+import { weekRange, weekIndexFor } from "@/lib/groceries";
 import type { DailyPlan } from "@/lib/types";
 
 interface Props {
@@ -17,9 +18,10 @@ interface Props {
 export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }: Props) {
   const arrow = "grid size-11 shrink-0 place-items-center text-muted disabled:opacity-25";
   const isCurrent = day.dayNumber === currentDay;
-  const days = Array.from({ length: currentDay }, (_, i) => {
-    const n = i + 1;
-    return { id: String(n), label: String(n) };
+  const { from, to } = weekRange(weekIndexFor(currentDay));
+  const days = Array.from({ length: to - from + 1 }, (_, i) => {
+    const n = from + i;
+    return { id: String(n), label: String(n), disabled: n > currentDay };
   });
 
   return (

@@ -77,6 +77,8 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.foodDislikes, isFoodPrefList) &&
     optional(v.foodLikes, isFoodPrefList) &&
     optional(v.customRecipes, isCustomRecipeList) &&
+    optional(v.cycleNumber, (n) => Number.isInteger(n) && within(n, 1, 10_000)) &&
+    optional(v.cycleStartDate, (d) => d === "" || isDateKey(d)) &&
     isNotificationPrefs((v.settings as { notifications?: unknown }).notifications) &&
     // A profile is only usable together with its targets and plan.
     (v.profile === null || (isProfile(v.profile) && isTargets(v.targets) && v.plan.length === PLAN_DAYS))
@@ -105,6 +107,8 @@ export function isEntry(key: string, value: unknown): boolean {
   }
   if (key === "favorites") return value === null || isFavoriteMealIds(value);
   if (key === "foodDislikes" || key === "foodLikes") return value === null || isFoodPrefList(value);
+  if (key === "cycleNumber") return value === null || (Number.isInteger(value) && within(value, 1, 10_000));
+  if (key === "cycleStartDate") return value === null || value === "" || isDateKey(value);
   if (!PLAN_ID.test(a ?? "")) return false;
   if (kind === "adjust") {
     return b === undefined && (value === null || (Array.isArray(value) && value.length <= 20 && value.every((x) => isAdjustment(x) && Object.keys(x as Rec).length === 5)));

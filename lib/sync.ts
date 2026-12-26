@@ -1,5 +1,7 @@
 import { addDays } from "./dates";
 import { isDemo } from "./demo";
+import { cycleStartDateOf, normalizeCycleNumber } from "./cycle";
+import { isDateKey } from "./dates";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
@@ -33,6 +35,8 @@ export function toEntries(s: AppState): Entries {
   out.favorites = normalizeFavoriteMealIds(s.favoriteMealIds);
   out.foodDislikes = normalizeFoodPrefList(s.foodDislikes);
   out.foodLikes = normalizeFoodPrefList(s.foodLikes);
+  out.cycleNumber = normalizeCycleNumber(s.cycleNumber);
+  out.cycleStartDate = cycleStartDateOf(s);
   if (!s.profile || !s.targets || !s.planId) return out;
   out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
@@ -81,6 +85,14 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
       ? normalizeFoodPrefList(device.foodLikes)
       : normalizeFoodPrefList(entries.foodLikes),
     customRecipes: normalizeCustomRecipes(device.customRecipes),
+    cycleNumber: entries.cycleNumber === undefined
+      ? normalizeCycleNumber(device.cycleNumber)
+      : normalizeCycleNumber(entries.cycleNumber),
+    cycleStartDate: entries.cycleStartDate === undefined
+      ? cycleStartDateOf(device)
+      : typeof entries.cycleStartDate === "string" && (entries.cycleStartDate === "" || isDateKey(entries.cycleStartDate))
+        ? entries.cycleStartDate
+        : cycleStartDateOf(device),
   };
 }
 

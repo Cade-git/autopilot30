@@ -1,3 +1,5 @@
+import { cycleStartDateOf, normalizeCycleNumber } from "./cycle";
+import { isDateKey } from "./dates";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
@@ -15,6 +17,8 @@ export function hydrateState(state: AppState): AppState {
     foodDislikes: normalizeFoodPrefList(merged.foodDislikes),
     foodLikes: normalizeFoodPrefList(merged.foodLikes),
     customRecipes: normalizeCustomRecipes(merged.customRecipes),
+    cycleNumber: normalizeCycleNumber(merged.cycleNumber),
+    cycleStartDate: isDateKey(merged.cycleStartDate) ? merged.cycleStartDate : cycleStartDateOf(merged),
     settings: {
       ...emptyState().settings,
       ...merged.settings,

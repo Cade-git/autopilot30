@@ -10,6 +10,7 @@ import { targetsOn } from "@/lib/checkin";
 import { getFastFood } from "@/lib/data/fastFood";
 import { WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { computeDayMacros, scaleMealMacros } from "@/lib/logic";
+import { cycleStartDateOf } from "@/lib/cycle";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { canSwapPlanDay, defaultPlanDay } from "@/lib/planView";
 import { dayPortions, formatPortion } from "@/lib/portions";
@@ -19,13 +20,13 @@ import { Dish } from "./Dish";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { formatKcal, formatMealMacroLine, roundMacro } from "./macroFormat";
 import { MealDetails } from "./MealDetails";
-import { useMealSwap } from "./useMealSwap";
+import { SwapMealSheet } from "./SwapMealSheet";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const app = useApp();
-  const swapMeal = useMealSwap();
-  const currentDay = currentDayNumber(state.profile.startDate, app.today);
+  const currentDay = currentDayNumber(cycleStartDateOf(state) || state.profile.startDate, app.today);
   const [dayNumber, setDayNumber] = useState(() => defaultPlanDay(currentDay));
+  const [swapping, setSwapping] = useState<MealSlot | null>(null);
   const week = weekIndexFor(dayNumber);
   const { from, to } = weekRange(week);
   const day = state.plan[dayNumber - 1];
@@ -42,7 +43,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
 
   function swap(slot: MealSlot) {
     if (!canSwap) return;
-    swapMeal(day.date, slot);
+    setSwapping(slot);
   }
 
   return (
@@ -98,6 +99,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
           </li>
         ))}
       </ul>
+      {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}
     </div>
   );
 }

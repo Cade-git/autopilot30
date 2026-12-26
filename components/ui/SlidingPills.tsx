@@ -6,6 +6,7 @@ import { useSlidingPill } from "./useSlidingPill";
 export interface PillItem<T extends string> {
   id: T;
   label: ReactNode;
+  disabled?: boolean;
 }
 
 interface Props<T extends string> {
@@ -65,10 +66,12 @@ export function SlidingPills<T extends string>({
             aria-selected={role === "tablist" ? active : undefined}
             aria-checked={role === "radiogroup" ? active : undefined}
             aria-pressed={role === "group" ? active : undefined}
-            onClick={() => onChange(item.id)}
+            aria-disabled={item.disabled || undefined}
+            disabled={item.disabled}
+            onClick={() => { if (!item.disabled) onChange(item.id); }}
             className={`relative z-10 flex min-h-11 shrink-0 items-center justify-center rounded-full font-semibold transition-colors duration-150 ${
               scroll ? "" : "flex-1"
-            } ${active ? "text-link" : "text-[rgb(var(--tab-ink))]"} ${itemClassName}`}
+            } ${active ? "text-link" : item.disabled ? "text-dot" : "text-[rgb(var(--tab-ink))]"} ${item.disabled ? "opacity-45" : ""} ${itemClassName}`}
           >
             <span className="whitespace-nowrap">{item.label}</span>
           </button>

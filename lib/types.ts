@@ -132,6 +132,8 @@ export interface AppState {
   foodDislikes: string[]; // category ids and custom exclusions; default []
   foodLikes: string[]; // preference ids and custom likes; default []
   customRecipes: CustomRecipe[]; // user recipes; default []
+  cycleNumber: number; // 1 for the first 30 days; default 1
+  cycleStartDate: string; // local YYYY-MM-DD, day 1 of the active cycle
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;

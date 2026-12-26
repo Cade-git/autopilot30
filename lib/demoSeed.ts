@@ -48,7 +48,7 @@ export function createDemoState(today: string): AppState {
     logs[date] = { date, steps: STEPS[i], stepsDone: STEPS[i] >= targets.stepTarget, weightKg: lbToKg(lb) };
   });
 
-  return { ...emptyState(), access: "demo", profile, targets, plan, logs };
+  return { ...emptyState(), access: "demo", profile, targets, plan, logs, cycleNumber: 1, cycleStartDate: profile.startDate };
 }
 
 const STALLED_LB = [180.0, 178.9, 178.6, 178.3, 178.7, 178.0, 178.5, 178.2, 178.6, 177.9, 178.3, 178.5, 177.8, 178.4, 178.1];
@@ -65,7 +65,7 @@ export function createStalledDemoState(today: string): AppState {
     const date = addDays(profile.startDate, i);
     logs[date] = { date, steps: 8000 + ((i * 370) % 1100), stepsDone: true, weightKg: lbToKg(lb) };
   });
-  return { ...emptyState(), access: "demo", profile, targets, plan, logs };
+  return { ...emptyState(), access: "demo", profile, targets, plan, logs, cycleNumber: 1, cycleStartDate: profile.startDate };
 }
 
 /** Day 1–12 weigh-ins: realistic wobble, 6.4 lb down by this morning. */
@@ -129,6 +129,8 @@ export function createFilmingState(today: string): AppState {
     }),
     logs,
     favoriteMealIds: ["m01", "m07", "m21"],
+    cycleNumber: 1,
+    cycleStartDate: profile.startDate,
     settings: { installBannerDismissed: true, demoPillDismissed: true, notifications: { ...DEFAULT_NOTIFICATIONS } },
   };
 }
