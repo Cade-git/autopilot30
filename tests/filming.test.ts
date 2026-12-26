@@ -24,6 +24,7 @@ describe("filming mode seed", () => {
     expect(filming.profile!.mealsPerDay).toBe(3);
     expect(todayPlan.meals).toHaveLength(4);
     expect(createDemoState(TODAY).profile!.id).toBe("demo");
+    expect(filming.favoriteMealIds).toEqual(["m01", "m07", "m21"]);
   });
 
   it("leaves dinner open after 3 of 4 meals, with camera-ready extras", () => {

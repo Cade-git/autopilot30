@@ -1,0 +1,61 @@
+import { getFastFood } from "../data/fastFood";
+import { getMeal } from "../plan";
+import { dayPortions } from "../portions";
+import type { DailyPlan, Meal } from "../types";
+
+/** Daily totals derived from planned meals and serving sizes. */
+export interface MacroTotals {
+  calories: number;
+  proteinG: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+}
+
+export const EMPTY_MACROS: MacroTotals = { calories: 0, proteinG: 0, carbs: 0, fat: 0, fiber: 0 };
+
+const add = (sum: MacroTotals, next: MacroTotals): MacroTotals => ({
+  calories: sum.calories + next.calories,
+  proteinG: sum.proteinG + next.proteinG,
+  carbs: sum.carbs + next.carbs,
+  fat: sum.fat + next.fat,
+  fiber: sum.fiber + next.fiber,
+});
+
+/** Macros for one library meal at the given serving multiplier. */
+export function scaleMealMacros(meal: Meal, portion: number): MacroTotals {
+  return {
+    calories: meal.calories * portion,
+    proteinG: meal.proteinG * portion,
+    carbs: meal.carbs * portion,
+    fat: meal.fat * portion,
+    fiber: meal.fiber * portion,
+  };
+}
+
+function mealMacros(mealId: string, portion: number, fastFoodOrderId?: string): MacroTotals {
+  const order = fastFoodOrderId ? getFastFood(fastFoodOrderId) : undefined;
+  if (order) {
+    // Fast-food orders only publish calories and protein.
+    return { calories: order.calories, proteinG: order.proteinG, carbs: 0, fat: 0, fiber: 0 };
+  }
+  return scaleMealMacros(getMeal(mealId), portion);
+}
+
+function sumDay(day: DailyPlan, calorieTarget: number, eatenOnly: boolean): MacroTotals {
+  const portions = dayPortions(day, calorieTarget);
+  return day.meals.reduce((sum, planned) => {
+    if (eatenOnly && !planned.eaten) return sum;
+    return add(sum, mealMacros(planned.mealId, portions[planned.slot].portion, planned.fastFoodOrderId));
+  }, EMPTY_MACROS);
+}
+
+/** Full planned-day totals, including serving/portion multipliers. */
+export function computeDayMacros(day: DailyPlan, calorieTarget: number): MacroTotals {
+  return sumDay(day, calorieTarget, false);
+}
+
+/** Totals for meals marked eaten on that day, including serving/portion multipliers. */
+export function computeEatenMacros(day: DailyPlan, calorieTarget: number): MacroTotals {
+  return sumDay(day, calorieTarget, true);
+}

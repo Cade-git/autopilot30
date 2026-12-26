@@ -1,6 +1,8 @@
 import { isFilming } from "./demo";
 import { createFilmingState } from "./demoSeed";
+import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { currentDayNumber } from "./plan";
+import { emptyState } from "./state";
 import { isAppState } from "./storage/validate";
 import type { AppState } from "./types";
 
@@ -48,7 +50,9 @@ export function loadFilmingState(): AppState | null {
     const raw = localStorage.getItem(FILMING_STORAGE_KEY);
     if (!raw) return null;
     const state = JSON.parse(raw) as unknown;
-    return isAppState(state) && isFilming(state) ? state : null;
+    if (!isAppState(state) || !isFilming(state)) return null;
+    const merged = { ...emptyState(), ...state };
+    return { ...merged, favoriteMealIds: normalizeFavoriteMealIds(merged.favoriteMealIds) };
   } catch {
     return null;
   }

@@ -1,13 +1,13 @@
 "use client";
 
 import { memo, useState } from "react";
+import { mealPhotoSrc } from "@/lib/data/meals";
 import type { Meal } from "@/lib/types";
-
-const PHOTO_IDS = new Set(Array.from({ length: 28 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`));
 
 /**
  * Overhead meal photo for a library meal. Photos live under /public/meals so they
- * stay on this origin and satisfy img-src 'self'. Unknown IDs keep a quiet fallback.
+ * stay on this origin and satisfy img-src 'self'. Meals without a photo yet
+ * (m29–m56 until PR #10) keep a quiet emoji fallback.
  */
 export const Dish = memo(function Dish({
   meal,
@@ -19,7 +19,8 @@ export const Dish = memo(function Dish({
   priority?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
-  const showPhoto = PHOTO_IDS.has(meal.id) && !failed;
+  const photoSrc = mealPhotoSrc(meal.id);
+  const showPhoto = !!photoSrc && !failed;
 
   return (
     <span
@@ -27,7 +28,7 @@ export const Dish = memo(function Dish({
     >
       {showPhoto ? (
         <img
-          src={`/meals/${meal.id}.webp`}
+          src={photoSrc ?? undefined}
           alt=""
           width={384}
           height={384}

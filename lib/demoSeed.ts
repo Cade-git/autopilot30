@@ -98,15 +98,6 @@ export function createFilmingState(today: string): AppState {
   const profile = filmingProfile(addDays(today, -11));
   const targets = calcTargets(profile);
 
-  const plan = generatePlan(profile).map((day) => {
-    if (day.dayNumber < 12) return { ...day, meals: day.meals.map((m) => ({ ...m, eaten: true })) };
-    if (day.dayNumber > 12) return day;
-    return {
-      ...day,
-      meals: day.meals.map((m) => ({ ...m, eaten: m.slot !== "dinner" })),
-    };
-  });
-
   const logs: Record<string, DailyLog> = {};
   FILMING_LB.forEach((lb, i) => {
     const date = addDays(profile.startDate, i);
@@ -127,8 +118,16 @@ export function createFilmingState(today: string): AppState {
     planId: "filming",
     profile,
     targets,
-    plan,
+    plan: generatePlan(profile, undefined, ["m01", "m07", "m21"]).map((day) => {
+      if (day.dayNumber < 12) return { ...day, meals: day.meals.map((m) => ({ ...m, eaten: true })) };
+      if (day.dayNumber > 12) return day;
+      return {
+        ...day,
+        meals: day.meals.map((m) => ({ ...m, eaten: m.slot !== "dinner" })),
+      };
+    }),
     logs,
+    favoriteMealIds: ["m01", "m07", "m21"],
     settings: { installBannerDismissed: true, demoPillDismissed: true },
   };
 }

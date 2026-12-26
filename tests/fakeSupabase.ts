@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 
-const MIGRATION = "supabase/migrations/001_easylean_init.sql";
+const MIGRATIONS = "supabase/migrations";
 export const SUPABASE = "https://project.supabase.co";
 
 interface FakeUser { id: string; email: string; password: string; google: boolean; app_metadata: Record<string, unknown> }
@@ -45,7 +45,9 @@ export class FakeSupabase {
       alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
       alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`);
     await pg.exec(before);
-    await pg.exec(readFileSync(MIGRATION, "utf8"));
+    for (const file of readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort()) {
+      await pg.exec(readFileSync(`${MIGRATIONS}/${file}`, "utf8"));
+    }
     return new FakeSupabase(pg);
   }
   async clear() {

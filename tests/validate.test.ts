@@ -11,6 +11,11 @@ const damaged = (change: (s: ReturnType<typeof createDemoState>) => unknown) => 
 describe("saved data", () => {
   it("accepts what the app writes", () => expect(damaged(() => {})).toBe(true));
   it("accepts the filming sample", () => expect(isAppState(createFilmingState("2027-01-12"))).toBe(true));
+  it("accepts saved state from before favorites existed", () => {
+    const s = structuredClone(createDemoState("2027-01-07")) as { favoriteMealIds?: string[] };
+    delete s.favoriteMealIds;
+    expect(isAppState(s)).toBe(true);
+  });
   it("rejects anything a screen would crash on", () => {
     const set = (path: string, value: unknown) => (s: object) => {
       const keys = path.split(".");

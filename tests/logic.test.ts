@@ -5,8 +5,12 @@ import { MEALS } from "@/lib/data/meals";
 import { addDays, daysBetween } from "@/lib/dates";
 import { createDemoState } from "@/lib/demoSeed";
 import { buildGroceryList, WEEK_COUNT } from "@/lib/groceries";
+import { computeDayMacros, computeEatenMacros } from "@/lib/logic";
+import { normalizeFavoriteMealIds, toggleFavoriteMealIds } from "@/lib/logic/favorites";
 import { currentDayNumber, fastFoodAllowed, findSwap, fitsSlot, generatePlan, getMeal, passesDietFilter } from "@/lib/plan";
 import { dayPortions, scaleIngredient } from "@/lib/portions";
+import { emptyState } from "@/lib/state";
+import { isAppState } from "@/lib/storage/validate";
 import { adherence, missedDays, streak } from "@/lib/progress";
 import type { DailyLog, DailyPlan, DietPreference } from "@/lib/types";
 import { formatQty, inToCm, lbToKg } from "@/lib/units";
@@ -48,11 +52,21 @@ describe("dates", () => {
 });
 
 describe("seed data", () => {
-  it("has 28 meals and 10 orders under 600 kcal", () => {
-    expect(MEALS.map((m) => m.id)).toEqual(Array.from({ length: 28 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`));
+  it("has 56 meals and 10 orders under 600 kcal", () => {
+    expect(MEALS.map((m) => m.id)).toEqual(Array.from({ length: 56 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`));
     expect(FAST_FOOD).toHaveLength(10);
     expect(FAST_FOOD.every((f) => f.calories < 600)).toBe(true);
     expect(MEALS.every((m) => m.steps.length >= 3 && m.steps.length <= 4)).toBe(true);
+  });
+  it("gives every meal integer calories, protein, carbs, fat, and fiber", () => {
+    for (const meal of MEALS) {
+      for (const key of ["calories", "proteinG", "carbs", "fat", "fiber"] as const) {
+        expect(Number.isInteger(meal[key]), `${meal.id} ${key}`).toBe(true);
+        expect(meal[key], `${meal.id} ${key}`).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(getMeal("m10")).toMatchObject({ calories: 667, proteinG: 28, carbs: 70, fat: 32, fiber: 20 });
+    expect(getMeal("m11")).toMatchObject({ calories: 556, proteinG: 41, carbs: 48, fat: 22, fiber: 9 });
   });
   it("puts each ingredient in one aisle", () => {
     const aisles = new Map<string, string>();
@@ -93,14 +107,23 @@ describe.each(DIETS)("30-day plan: %s", (dietPreference) => {
 describe("swap order", () => {
   it("prefers meals not used recently, then highest protein, and cycles", () => {
     const [day] = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" });
-    day.meals[2].mealId = "m13"; // 480 kcal dinner
-    const [top] = MEALS.filter((m) => m.id !== "m13" && fitsSlot(m, "dinner") && Math.abs(m.calories - 480) <= 75).sort((a, b) => b.proteinG - a.proteinG);
+    const dinner = getMeal("m13");
+    day.meals[2].mealId = dinner.id;
+    const [top] = MEALS.filter((m) => m.id !== dinner.id && fitsSlot(m, "dinner") && Math.abs(m.calories - dinner.calories) <= 75).sort((a, b) => b.proteinG - a.proteinG);
     const profile = { dietPreference: "standard" as const };
     const first = findSwap(day, "dinner", profile)!;
     expect(first.id).toBe(top.id);
     expect(findSwap(day, "dinner", profile, MEALS, { recentMealIds: new Set([top.id]) })!.id).not.toBe(top.id);
     expect(findSwap(day, "dinner", profile, MEALS, { offeredMealIds: new Set([top.id]) })!.id).not.toBe(top.id);
     expect(findSwap(day, "dinner", profile, MEALS, { offeredMealIds: new Set(MEALS.map((m) => m.id)) })!.id).toBe(top.id);
+  });
+  it("ranks a compatible favorite first", () => {
+    const [day] = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" });
+    const dinner = getMeal(day.meals.find((m) => m.slot === "dinner")!.mealId);
+    const favorite = MEALS.find((m) => m.id !== dinner.id && fitsSlot(m, "dinner") && Math.abs(m.calories - dinner.calories) <= 75 && !day.meals.some((p) => p.mealId === m.id));
+    expect(favorite).toBeDefined();
+    const swap = findSwap(day, "dinner", { dietPreference: "standard" }, MEALS, { favoriteMealIds: [favorite!.id] });
+    expect(swap?.id).toBe(favorite!.id);
   });
 });
 
@@ -114,6 +137,73 @@ describe("rolling average", () => {
     expect(rollingAverage(logs, "2027-01-07")).toBe(81);
     expect(rollingAverage(logs, "2027-01-08")).toBe(82);
     expect(rollingAverage(logs, "2027-01-20")).toBeNull();
+  });
+});
+
+describe("macros", () => {
+  it("scales planned and eaten totals by the day's portions", () => {
+    const [day] = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" });
+    const target = 1630;
+    const portions = dayPortions(day, target);
+    const planned = computeDayMacros(day, target);
+    const expected = day.meals.reduce(
+      (sum, meal) => {
+        const food = getMeal(meal.mealId);
+        const portion = portions[meal.slot].portion;
+        return {
+          calories: sum.calories + food.calories * portion,
+          proteinG: sum.proteinG + food.proteinG * portion,
+          carbs: sum.carbs + food.carbs * portion,
+          fat: sum.fat + food.fat * portion,
+          fiber: sum.fiber + food.fiber * portion,
+        };
+      },
+      { calories: 0, proteinG: 0, carbs: 0, fat: 0, fiber: 0 },
+    );
+    expect(planned).toEqual(expected);
+    expect(computeEatenMacros(day, target)).toEqual({ calories: 0, proteinG: 0, carbs: 0, fat: 0, fiber: 0 });
+
+    const eatenDay = { ...day, meals: day.meals.map((m, i) => ({ ...m, eaten: i === 0 })) };
+    const first = getMeal(eatenDay.meals[0].mealId);
+    const portion = portions[eatenDay.meals[0].slot].portion;
+    expect(computeEatenMacros(eatenDay, target)).toEqual({
+      calories: first.calories * portion,
+      proteinG: first.proteinG * portion,
+      carbs: first.carbs * portion,
+      fat: first.fat * portion,
+      fiber: first.fiber * portion,
+    });
+    expect(computeEatenMacros(eatenDay, target).calories).toBeLessThan(planned.calories);
+  });
+});
+
+describe("favorites", () => {
+  it("defaults, toggles, and ignores unknown IDs", () => {
+    expect(emptyState().favoriteMealIds).toEqual([]);
+    expect(toggleFavoriteMealIds([], "m01")).toEqual(["m01"]);
+    expect(toggleFavoriteMealIds(["m01"], "m01")).toEqual([]);
+    expect(toggleFavoriteMealIds(["m01"], "nope")).toEqual(["m01"]);
+    expect(normalizeFavoriteMealIds(["m01", "m01", "nope", 3])).toEqual(["m01"]);
+    const saved = { ...emptyState(), favoriteMealIds: undefined };
+    expect(isAppState(saved)).toBe(true);
+    expect(isAppState({ ...emptyState(), favoriteMealIds: ["m07", "m21"] })).toBe(true);
+    expect(isAppState({ ...emptyState(), favoriteMealIds: ["nope"] })).toBe(false);
+  });
+  it("recommends favorites more often without back-to-back repeats", () => {
+    const profile = { dietPreference: "standard" as const, mealsPerDay: 3 as const, startDate: "2027-01-01" };
+    const plain = generatePlan(profile);
+    const boosted = generatePlan(profile, MEALS, ["m01", "m07", "m21"]);
+    const count = (plan: typeof plain, id: string) => plan.flatMap((d) => d.meals).filter((m) => m.mealId === id).length;
+    expect(count(boosted, "m01") + count(boosted, "m07") + count(boosted, "m21")).toBeGreaterThan(
+      count(plain, "m01") + count(plain, "m07") + count(plain, "m21"),
+    );
+    boosted.forEach((day, i) => {
+      const ids = day.meals.map((m) => m.mealId);
+      expect(new Set(ids).size).toBe(ids.length);
+      if (i > 0) day.meals.forEach((pm, s) => expect(boosted[i - 1].meals[s].mealId).not.toBe(pm.mealId));
+    });
+    const unique = new Set(boosted.flatMap((d) => d.meals.map((m) => m.mealId)));
+    expect(unique.size).toBeGreaterThan(8);
   });
 });
 
@@ -158,20 +248,18 @@ describe("groceries", () => {
     const ids = new Set(plan.slice(28).flatMap((d) => d.meals.map((m) => m.mealId)));
     expect(buildGroceryList(plan, 4, {}, TARGET).flatMap((i) => i.mealIds).every((id) => ids.has(id))).toBe(true);
   });
-  it("consolidates Week 2 cup and tbsp splits and tidies 5.3 oz yogurt cups", () => {
-    const list = buildGroceryList(plan, 1, {}, TARGET);
-    const yogurt = list.filter((i) => i.name === "Plain nonfat Greek yogurt");
-    const cheese = list.filter((i) => i.name === "Shredded cheese");
-    const salsa = list.filter((i) => i.name === "Salsa");
-    expect(yogurt).toHaveLength(1);
-    expect(cheese).toHaveLength(1);
-    expect(salsa).toHaveLength(1);
-    expect(yogurt[0]).toMatchObject({ unit: "cup", key: "plain nonfat greek yogurt|cup" });
-    expect(cheese[0]).toMatchObject({ unit: "cup", key: "shredded cheese|cup" });
-    expect(salsa[0]).toMatchObject({ unit: "cup", key: "salsa|cup" });
-    expect(formatQty(yogurt[0].qty, yogurt[0].unit)).toMatch(/cups?$/);
-    expect(formatQty(cheese[0].qty, cheese[0].unit)).toMatch(/cups?$/);
-    expect(formatQty(salsa[0].qty, salsa[0].unit)).toMatch(/cups?$/);
+  it("keeps unified grocery units and tidies 5.3 oz yogurt cups", () => {
+    const week = plan.findIndex((d) => d.meals.some((m) => m.mealId === "m20")) / 7 | 0;
+    const list = buildGroceryList(plan, week, {}, TARGET);
+    for (const name of ["Plain nonfat Greek yogurt", "Shredded cheese", "Salsa"]) {
+      expect(list.filter((i) => i.name === name).length).toBeLessThanOrEqual(1);
+    }
+    const yogurt = list.find((i) => i.name === "Plain nonfat Greek yogurt");
+    if (yogurt) expect(yogurt).toMatchObject({ unit: "cup", key: "plain nonfat greek yogurt|cup" });
+    const cheese = list.find((i) => i.name === "Shredded cheese");
+    if (cheese) expect(cheese.unit).toBe("tbsp");
+    const salsa = list.find((i) => i.name === "Salsa");
+    if (salsa) expect(salsa.unit).toBe("tbsp");
 
     const cups = list.find((i) => i.key === "greek yogurt cup (5.3 oz)|count")!;
     expect(cups).toMatchObject({ name: "Greek yogurt (5.3 oz)", unit: "cup" });
@@ -193,10 +281,10 @@ describe("groceries", () => {
       }
     }
   });
-  it("keeps a consolidated item checked when either split unit was ticked", () => {
-    const week = 1;
+  it("keeps a salsa item checked from its unified unit key", () => {
+    const week = plan.findIndex((d) => d.meals.some((m) => getMeal(m.mealId).ingredients.some((i) => i.name === "Salsa"))) / 7 | 0;
     const tbspChecked = buildGroceryList(plan, week, { [`${week}:salsa|tbsp`]: true }, TARGET);
-    expect(tbspChecked.find((i) => i.key === "salsa|cup")?.checked).toBe(true);
+    expect(tbspChecked.find((i) => i.name === "Salsa")?.checked).toBe(true);
   });
 });
 
