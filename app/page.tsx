@@ -1,5 +1,7 @@
+import { redirect } from "next/navigation";
 import { Close } from "@/components/site/Close";
 import { DriveThru } from "@/components/site/DriveThru";
+import { FilmingExit } from "@/components/site/FilmingExit";
 import { Hero } from "@/components/site/Hero";
 import { PlanProvider } from "@/components/site/PlanChoice";
 import { SiteNav } from "@/components/site/SiteNav";
@@ -9,10 +11,17 @@ import { WholeJob } from "@/components/site/WholeJob";
 import { business } from "@/lib/server/business";
 import "@/components/site/site.css";
 
-export default function LandingPage() {
+export default async function LandingPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  if (params.demo === "1") redirect("/today?demo=1");
   return (
     <PlanProvider>
       <div id="top" className="landing">
+        <FilmingExit />
         <SiteNav />
         <main>
           <Hero />

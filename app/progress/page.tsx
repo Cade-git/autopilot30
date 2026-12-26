@@ -21,7 +21,7 @@ import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
 import { weightSeries } from "@/lib/calc";
 import { targetsOn } from "@/lib/checkin";
 import { formatShortDate } from "@/lib/dates";
-import { isDemo } from "@/lib/demo";
+import { isDemo, isFilming } from "@/lib/demo";
 import { adherence, missedDays, streak } from "@/lib/progress";
 import { useApp } from "@/lib/store";
 import { formatWeight, formatWeightChange } from "@/lib/units";
@@ -38,6 +38,7 @@ function Progress({ state }: { state: ReadyState }) {
   const [confirming, setConfirming] = useState(false);
   const { profile, plan, logs } = state;
   const demo = isDemo(state);
+  const filming = isFilming(state);
   const changes = state.adjustments.filter((a) => a.approved);
   const { today } = app;
 
@@ -98,13 +99,13 @@ function Progress({ state }: { state: ReadyState }) {
         <div className="mb-3 flex flex-wrap justify-center gap-x-6">
           {demo ? (
             <Link href={state.access === "paid" ? "/onboarding" : "/#price"} className={footerLink}>Get my own plan</Link>
-          ) : (
+          ) : filming ? null : (
             <>
               <Link href="/onboarding?edit=1" className={footerLink}>Edit my stats</Link>
               <Link href="/account" className={footerLink}>Account</Link>
             </>
           )}
-          {state.access === "paid" && <ManageSubscription className={footerLink} />}
+          {state.access === "paid" && !filming && <ManageSubscription className={footerLink} />}
           {demo && <button type="button" className={footerLink} onClick={async () => { if (await app.reloadDemo(16)) router.push("/today"); else toast(NO_CONNECTION); }}>Preview a plan check-in</button>}
           {demo && <button type="button" className={footerLink} onClick={() => setConfirming(true)}>Reset demo data</button>}
         </div>

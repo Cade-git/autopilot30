@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createDemoState } from "@/lib/demoSeed";
+import { createDemoState, createFilmingState } from "@/lib/demoSeed";
 import { isAppState } from "@/lib/storage/validate";
 
 const damaged = (change: (s: ReturnType<typeof createDemoState>) => unknown) => {
@@ -10,6 +10,7 @@ const damaged = (change: (s: ReturnType<typeof createDemoState>) => unknown) => 
 
 describe("saved data", () => {
   it("accepts what the app writes", () => expect(damaged(() => {})).toBe(true));
+  it("accepts the filming sample", () => expect(isAppState(createFilmingState("2027-01-12"))).toBe(true));
   it("rejects anything a screen would crash on", () => {
     const set = (path: string, value: unknown) => (s: object) => {
       const keys = path.split(".");
