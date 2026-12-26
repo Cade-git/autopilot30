@@ -66,7 +66,7 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
             transition={spring}
           >
             <div className="mt-3 flex items-center gap-4">
-              <Dish meal={meal} className="size-28 sm:size-36" />
+              <Dish meal={meal} className="size-28 sm:size-36" priority />
               <div className="min-w-0">
                 <h3 className="text-balance font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] sm:text-[28px]">{meal.name}</h3>
                 <p className="mt-2 text-sm leading-relaxed tabular-nums text-muted">
@@ -110,7 +110,7 @@ export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMe
         {order ? (
           <span className="grid size-14 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted"><Store size={22} aria-hidden /></span>
         ) : (
-          <Dish meal={meal} className="size-14" />
+          <Dish meal={meal} className="size-14" priority />
         )}
         <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
           <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}</span>

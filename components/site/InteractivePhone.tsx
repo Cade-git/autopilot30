@@ -231,7 +231,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                                 <Store size={18} aria-hidden />
                               </span>
                             ) : (
-                              <Dish meal={meal} className="size-11" />
+                              <Dish meal={meal} className="size-11" priority />
                             )}
                             <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
                               <span className="block text-[11px] text-muted">{SLOT_LABEL[planned.slot]}</span>
@@ -478,7 +478,7 @@ function FocusedMeal({
               <Store size={26} aria-hidden />
             </span>
           ) : (
-            <Dish meal={meal} className="size-[72px]" />
+            <Dish meal={meal} className="size-[72px]" priority />
           )}
           <div className="min-w-0">
             <h3 className="text-[16px] font-bold leading-[1.15] tracking-[-0.03em]">{order ? order.chain : meal.name}</h3>

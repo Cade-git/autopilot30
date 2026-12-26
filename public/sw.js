@@ -1,5 +1,5 @@
 // Small app-shell cache. Bump CACHE to drop everything stored by older versions.
-const CACHE = "autopilot30-v3";
+const CACHE = "autopilot30-v4";
 const SHELL = ["/", "/today", "/meals", "/groceries", "/progress", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -27,7 +27,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
 
   // Hashed build files never change: cache first.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/meals/")) {
     event.respondWith(caches.match(request).then((hit) => hit || fetch(request).then((r) => store(request, r))));
     return;
   }
