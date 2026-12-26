@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
+import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { spring } from "@/components/ui/springs";
@@ -31,6 +32,7 @@ export function QuizStep({ step, total, title, valid, onBack, onContinue, childr
         <button type="button" onClick={onBack} aria-label="Back" className="btn-sheen -ml-1 grid size-11 place-items-center rounded-full border border-line">
           <ArrowLeft size={22} aria-hidden />
         </button>
+        <BrandMark className="size-7" />
         <span className="text-sm text-muted">Step {step} of {total}</span>
       </div>
       <ProgressBar value={step} max={total} label={`Step ${step} of ${total}`} />

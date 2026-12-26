@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { BrandMark } from "@/components/ui/BrandMark";
 import { isDemo } from "@/lib/demo";
 import { APP_NAME } from "@/lib/config";
 import { currentDayNumber } from "@/lib/plan";
@@ -14,7 +15,8 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_srgb,rgb(var(--surface))_90%,transparent)] pt-[env(safe-area-inset-top)] [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]">
       <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4 lg:max-w-6xl lg:px-10">
-        <p className="flex min-w-0 items-baseline gap-2 font-serif text-[17px] font-medium tracking-[-0.04em] sm:text-lg">
+        <p className="flex min-w-0 items-center gap-2 font-serif text-[17px] font-medium tracking-[-0.04em] sm:text-lg">
+          <BrandMark className="size-7 lg:hidden" />
           <span className="shrink-0 lg:hidden">{APP_NAME}</span>
           {!onToday && (
             <span className="truncate font-sans text-xs font-normal tracking-normal text-muted sm:text-sm">

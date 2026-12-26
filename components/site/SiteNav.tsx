@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
+import { BrandMark } from "@/components/ui/BrandMark";
 import { useToast } from "@/components/ui/Toast";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { APP_NAME } from "@/lib/config";
@@ -77,7 +78,8 @@ export function SiteNav() {
   return (
     <>
       <header className="glass-nav fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-40 mx-auto flex max-w-[1200px] items-center justify-between py-1.5 pl-4 pr-1.5 sm:pl-5">
-        <a href="#top" className="flex min-h-11 shrink-0 items-center font-serif text-[16px] font-medium tracking-[-0.05em] sm:text-lg">
+        <a href="#top" className="flex min-h-11 shrink-0 items-center gap-2 font-serif text-[16px] font-medium tracking-[-0.05em] sm:text-lg">
+          <BrandMark className="size-7" />
           {APP_NAME}
         </a>
         <nav aria-label="Site" className="flex items-center gap-1 text-[15px] font-semibold">
