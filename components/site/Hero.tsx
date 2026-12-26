@@ -11,7 +11,7 @@ export function Hero() {
         <div>
           <p className="text-sm font-semibold tracking-[-0.01em] text-action">{APP_NAME}</p>
           <h1 className="mt-2 max-w-[18ch] text-balance font-serif text-[clamp(1.85rem,7.6vw,2.35rem)] font-medium leading-[1.04] tracking-[-0.045em] lg:text-[clamp(3.1rem,5.2vw,4.6rem)]">
-            No macro counting. No gym required. Just follow the screen for 30 days.
+            No macro counting. No{"\u00A0"}gym required. Just follow the screen for 30 days.
           </h1>
           <p className="mt-3 max-w-[34rem] text-[17px] leading-snug text-muted lg:mt-5 lg:text-xl">
             Here's what to eat. Here's what to do. Works with or without a gym — {APP_NAME} handles meals, grocery list, steps, and drive-thru orders.

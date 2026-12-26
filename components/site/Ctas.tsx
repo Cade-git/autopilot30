@@ -90,7 +90,7 @@ export function HeroCtas({ className = "" }: { className?: string }) {
           Get Started
         </motion.button>
       </div>
-      <p className="mt-3 text-sm text-muted">No calorie counting · No gym required · Cancel anytime in 1 tap.</p>
+      <p className="mt-3 text-sm text-muted">No calorie counting · No{"\u00A0"}gym required · Cancel anytime in{"\u00A0"}1{"\u00A0"}tap.</p>
     </div>
   );
 }
