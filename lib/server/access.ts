@@ -1,16 +1,18 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { accessSecret, previousAccessSecret, purchaseMatchesKey, testCheckout } from "./env";
-import { claim, findByRestoreCode, getPurchase, MAX_PLANS } from "./stripe";
+import { accessSecret, previousAccessSecret, testCheckout } from "./env";
+import { claim, findByRestoreCode, getCheckout, getSubscription, isOurSide } from "./stripe";
+import type { Checkout, Subscription } from "./stripe";
 
 /**
  * Who has paid. Stripe holds the record; the browser holds a signed, HttpOnly cookie naming
- * the purchase. The cookie is re-checked with Stripe hourly, so refunds end access.
+ * the subscription. It is re-checked with Stripe every few minutes, so when a subscription ends, so
+ * does access. Webhooks are not needed for that, so a missed one cannot lock anybody out.
  */
 export const ACCESS_COOKIE = "__Host-ap30_access";
 export const CHECKOUT_COOKIE = "__Host-ap30_checkout";
 
 const DAY = 86_400;
-const RECHECK_AFTER = 3_600;
+const RECHECK_AFTER = 300;
 /** How long to trust a purchase while Stripe cannot be reached. */
 const GRACE = 7 * DAY;
 export const ACCESS_MAX_AGE = 400 * DAY; // the longest browsers allow
@@ -65,13 +67,13 @@ export async function checkAccess(cookie: string | undefined): Promise<Access> {
   const token = readToken(cookie);
   if (!token) return { paid: false };
   if (token.purchase === TEST_PURCHASE) return { paid: testCheckout(), purchase: TEST_PURCHASE };
-  if (!purchaseMatchesKey(token.purchase)) return { paid: false };
+  if (!isOurSide(token.purchase)) return { paid: false };
 
   const age = now() - token.checkedAt;
   if (age < RECHECK_AFTER) return { paid: true, purchase: token.purchase };
-  const purchase = await getPurchase(token.purchase);
-  if (purchase === "unreachable") return { paid: age < GRACE, purchase: token.purchase };
-  if (!purchase?.valid) return { paid: false };
+  const sub = await getSubscription(token.purchase);
+  if (sub === "unreachable") return { paid: age < GRACE, purchase: token.purchase };
+  if (!sub?.valid) return { paid: false };
   return { paid: true, purchase: token.purchase, renewed: issueToken(token.purchase) ?? undefined };
 }
 
@@ -95,55 +97,46 @@ export function sameText(a: string, b: string): boolean {
 
 /** Gives this browser its access token if it made this purchase and paid. */
 export async function redeem(id: string, nonce: string): Promise<{ token: string } | "unpaid" | "retry"> {
-  if (id === TEST_PURCHASE) {
-    if (!testCheckout()) return "unpaid";
-  } else {
-    const purchase = await getPurchase(id);
-    if (purchase === "unreachable") return "retry";
-    if (!purchase?.valid || !sameText(purchase.browser, hashNonce(nonce))) return "unpaid";
+  if (id !== TEST_PURCHASE) {
+    const checkout = await getCheckout(id);
+    return checkout === "unreachable" ? "retry" : redeemCheckout(checkout, nonce);
   }
-  const token = issueToken(id);
+  const token = testCheckout() && issueToken(TEST_PURCHASE);
+  return token ? { token } : "unpaid";
+}
+export function redeemCheckout(checkout: Checkout | null, nonce: string): { token: string } | "unpaid" | "retry" {
+  if (!checkout?.paid || !checkout.subscription?.valid || !sameText(checkout.browser, hashNonce(nonce))) return "unpaid";
+  const token = issueToken(checkout.subscription.id);
   return token ? { token } : "retry";
 }
 
-/** Whether a purchase can still make plans. If not, its owner may buy again. */
-export async function canMakePlans(id: string): Promise<boolean> {
-  if (id === TEST_PURCHASE) return testCheckout();
-  const purchase = await getPurchase(id);
-  return purchase === "unreachable" || (!!purchase?.valid && purchase.plansMade < MAX_PLANS);
+/** The subscription this browser holds, paid up or not, so its owner can always manage it. */
+export async function ownedSubscription(cookie: string | undefined): Promise<Subscription | null | "unreachable"> {
+  const token = readToken(cookie);
+  return token && token.purchase !== TEST_PURCHASE ? getSubscription(token.purchase) : null;
 }
 
-/** The payment page this browser already opened, if it is still waiting to be paid. */
-export async function openCheckout(id: string, nonce: string): Promise<string | null> {
-  const purchase = await getPurchase(id);
-  return purchase && purchase !== "unreachable" && sameText(purchase.browser, hashNonce(nonce)) ? purchase.openUrl : null;
-}
-
-/** Opens a purchase on another device. */
+/** Opens a subscription on another device. */
 export async function restore(code: string): Promise<{ token: string } | "unknown" | "full" | "retry"> {
   if (testCheckout()) {
     const token = code === TEST_RESTORE_CODE && issueToken(TEST_PURCHASE);
     return token ? { token } : "unknown";
   }
-  const id = await findByRestoreCode(code);
-  if (id === "unreachable") return "retry";
-  const purchase = id ? await getPurchase(id) : null;
-  if (purchase === "unreachable") return "retry";
-  if (!id || !purchase?.valid || !purchase.paymentId || !sameText(purchase.restoreCode ?? "", code)) return "unknown";
-  const claimed = await claim(purchase.paymentId, "restores", purchase.restores);
+  const sub = await findByRestoreCode(code);
+  if (sub === "unreachable") return "retry";
+  if (!sub?.valid || !sameText(sub.restoreCode ?? "", code)) return "unknown";
+  const claimed = await claim(sub, "restores");
   if (claimed === "busy") return "retry";
   if (!claimed) return "full";
-  const token = issueToken(id);
+  const token = issueToken(sub.id);
   return token ? { token } : "retry";
 }
 
 /** The buyer's own restore code, or null for anyone else and while Stripe is down. */
 export async function restoreCodeFor(cookie: string | undefined): Promise<string | null> {
-  const { paid, purchase: id } = await checkAccess(cookie);
-  if (!paid || !id) return null;
-  if (id === TEST_PURCHASE) return TEST_RESTORE_CODE;
-  const purchase = await getPurchase(id);
-  return purchase && purchase !== "unreachable" && purchase.valid ? purchase.restoreCode : null;
+  if ((await checkAccess(cookie)).purchase === TEST_PURCHASE) return testCheckout() ? TEST_RESTORE_CODE : null;
+  const sub = await ownedSubscription(cookie);
+  return sub && sub !== "unreachable" && sub.valid ? sub.restoreCode : null;
 }
 
 export const cookieOptions = (maxAge: number) =>

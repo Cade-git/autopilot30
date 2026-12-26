@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 
 const PROBLEMS: Record<number, string> = {
   400: "That code isn't complete. It has 20 letters and numbers.",
-  403: "This code has been used on 10 devices, which is the limit.",
+  403: "This code has been used on 10 devices this year, which is the limit.",
   404: "We couldn't find a purchase with that code. If you just paid, wait a minute and try again.",
   429: "Too many tries. Wait a minute and try again.",
 };

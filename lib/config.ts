@@ -3,6 +3,11 @@ export const APP_NAME = "EasyLean";
 export const APP_TAGLINE = "Just follow the screen for 30 days";
 export const SITE_URL = "https://easylean.app";
 export const SUPPORT_EMAIL = "support@easylean.app";
+/** What the site says it charges. The Stripe prices must match: `npm run check:launch` compares them. */
+export const PRICES = { yearly: 39.99, monthly: 12.99 } as const;
+export type BillingPlan = keyof typeof PRICES;
+export const DEFAULT_BILLING: BillingPlan = "yearly";
+/** Old one-time price. Kept so older launch checks and imports still resolve. */
 export const PRICE_USD = 24;
 export const PLAN_DAYS = 30;
 
