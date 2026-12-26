@@ -23,7 +23,7 @@ const TABS = [
 export function BottomNav() {
   const { state, today } = useApp();
   const pathname = usePathname();
-  if (!state || !today || state.access === "none" || !isReady(state) || !TABS.some((t) => t.href === pathname)) return null;
+  if (!state || !today || state.access === "none" || !isReady(state) || !(TABS.some((t) => t.href === pathname) || pathname === "/settings")) return null;
   return <Bar pathname={pathname} alertOnToday={getCheckIn(state, today) !== null} />;
 }
 

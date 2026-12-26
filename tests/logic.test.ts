@@ -57,8 +57,8 @@ describe("dates", () => {
 });
 
 describe("seed data", () => {
-  it("has 56 meals and 10 orders under 600 kcal", () => {
-    expect(MEALS.map((m) => m.id)).toEqual(Array.from({ length: 56 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`));
+  it("has 68 meals and 10 orders under 600 kcal", () => {
+    expect(MEALS.map((m) => m.id)).toEqual(Array.from({ length: 68 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`));
     expect(FAST_FOOD).toHaveLength(10);
     expect(FAST_FOOD.every((f) => f.calories < 600)).toBe(true);
     expect(MEALS.every((m) => m.steps.length >= 3 && m.steps.length <= 4)).toBe(true);

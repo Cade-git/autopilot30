@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
+import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
@@ -41,6 +42,7 @@ const TITLES = [
   "How active are you right now?",
   "Any food preferences?",
   "How many meals a day?",
+  "Foods you like or avoid",
 ];
 
 /** Text fields stay as typed text until they are read. */
@@ -56,11 +58,13 @@ interface Draft {
   activity: ActivityLevel | null;
   diet: DietPreference | null;
   meals: 2 | 3 | null;
+  foodDislikes: string[];
+  foodLikes: string[];
 }
 
 const EMPTY: Draft = {
   units: "imperial", sex: null, age: "", feet: "", inches: "", cm: "", weight: "", goal: "",
-  activity: null, diet: null, meals: null,
+  activity: null, diet: null, meals: null, foodDislikes: [], foodLikes: [],
 };
 
 /** kg keeps two decimals so switching units back and forth returns the same lb value. */
@@ -72,12 +76,13 @@ function heightText(cm: number) {
   return { feet: String(Math.floor(total / 12)), inches: String(total % 12), cm: String(Math.round(cm)) };
 }
 
-function draftFrom(p: UserProfile): Draft {
+function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: string[] = []): Draft {
   return {
     units: p.units, sex: p.sex, age: String(p.age), ...heightText(p.heightCm),
     weight: weightText(p.startWeightKg, p.units),
     goal: weightText(p.goalWeightKg, p.units),
     activity: p.activityLevel, diet: p.dietPreference, meals: p.mealsPerDay,
+    foodDislikes, foodLikes,
   };
 }
 
@@ -103,13 +108,13 @@ function convertUnits(d: Draft, units: UnitSystem): Draft {
   return { ...d, units, ...(cm === null ? {} : heightText(cm)), weight: convert(d.weight), goal: convert(d.goal) };
 }
 
-function Quiz({ existing, demo = false }: { existing: UserProfile | null; demo?: boolean }) {
+function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { existing: UserProfile | null; demo?: boolean; foodDislikes?: string[]; foodLikes?: string[] }) {
   const { completeQuiz } = useApp();
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
-  const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing) : EMPTY));
+  const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes) : EMPTY));
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
 
   const age = parseNumber(d.age);
@@ -126,7 +131,7 @@ function Quiz({ existing, demo = false }: { existing: UserProfile | null; demo?:
   const weightTooLow = weightOk && tooLow(weightKg);
   const goalTooLow = goalOk && tooLow(goalKg);
   const lowest = heightOk ? `${Math.ceil(toDisplayWeight(minHealthyKg(heightCm), d.units))} ${weightUnit(d.units)}` : "";
-  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, !!d.diet, !!d.meals][step - 1];
+  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, !!d.diet, !!d.meals, true][step - 1];
 
   const goTo = (n: number) => {
     setStep(n);
@@ -143,6 +148,7 @@ function Quiz({ existing, demo = false }: { existing: UserProfile | null; demo?:
         activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals,
       },
       !!existing,
+      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes },
     );
     setBusy(false);
     if (failure === "unpaid") return router.push("/paywall");
@@ -222,6 +228,16 @@ function Quiz({ existing, demo = false }: { existing: UserProfile | null; demo?:
           <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
       )}
+      {step === 6 && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
+          <FoodPrefEditor
+            dislikes={d.foodDislikes}
+            likes={d.foodLikes}
+            onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
+          />
+        </div>
+      )}
     </QuizStep>
   );
 }
@@ -245,5 +261,5 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
 
   if (!state) return <Skeleton />;
   if (!editing && previewReady && !demo) return <Skeleton />;
-  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} />;
+  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} foodDislikes={state.foodDislikes} foodLikes={state.foodLikes} />;
 }

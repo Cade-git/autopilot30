@@ -1,6 +1,6 @@
 import { isDemo, isFilming } from "./demo";
-import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { emptyState } from "./state";
+import { hydrateState } from "./stateHydrate";
 import { isAppState } from "./storage/validate";
 import type { AppState } from "./types";
 
@@ -64,8 +64,7 @@ export function loadDemoState(): AppState | null {
     if (!raw) return null;
     const state = JSON.parse(raw) as unknown;
     if (!isAppState(state) || isFilming(state) || isDemo(state)) return null;
-    const merged = { ...emptyState(), ...state };
-    return { ...merged, favoriteMealIds: normalizeFavoriteMealIds(merged.favoriteMealIds) };
+    return hydrateState({ ...emptyState(), ...state });
   } catch {
     return null;
   }

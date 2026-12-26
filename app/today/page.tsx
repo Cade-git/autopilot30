@@ -98,7 +98,25 @@ function Today({ state }: { state: ReadyState }) {
             </p>
           )}
 
-          <TodayMacros day={day} calorieTarget={targets.calorieTarget} />
+          <TodayMacros day={day} calorieTarget={targets.calorieTarget} extraFoods={log?.extraFoods} />
+          {(log?.extraFoods?.length ?? 0) > 0 && (
+            <Card className="space-y-2 rounded-[22px]">
+              <p className="text-sm font-semibold">Logged foods</p>
+              <ul className="divide-y divide-line">
+                {log!.extraFoods!.map((food) => (
+                  <li key={food.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{food.name}</span>
+                      <span className="block text-xs tabular-nums text-muted">{Math.round(food.calories)} kcal · {Math.round(food.proteinG)}g protein</span>
+                    </span>
+                    <button type="button" className="min-h-11 min-w-11 text-sm font-semibold text-muted" onClick={() => app.removeLoggedFood(day.date, food.id)}>
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
 
           <section id="meals" className="scroll-mt-4 space-y-2" aria-label="Meals">
             {focus && (

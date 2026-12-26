@@ -3,6 +3,9 @@ import { getFastFood } from "../data/fastFood";
 import { MEALS } from "../data/meals";
 import { isDateKey } from "../dates";
 import { readPlanInput } from "../planRequest";
+import { isFoodPrefList } from "../logic/foodPrefs";
+import { isLoggedFoods } from "../logic/loggedFood";
+import { isNotificationPrefs } from "../logic/notifications";
 import { LOG_FIELDS } from "../sync";
 import type { AppState } from "../types";
 
@@ -35,6 +38,7 @@ const LOG_CHECKS: Record<(typeof LOG_FIELDS)[number], (v: unknown) => boolean> =
   forgiven: isBool,
   water: (n) => Number.isInteger(n) && within(n, 0, 4),
   workout: isBool,
+  extraFoods: isLoggedFoods,
 };
 const isLog = ([date, log]: [string, unknown]) =>
   isDateKey(date) && isRecord(log) && isBool(log.stepsDone) && LOG_FIELDS.every((f) => optional(log[f], LOG_CHECKS[f]));
@@ -67,6 +71,9 @@ export function isAppState(v: unknown): v is AppState {
     isRecord(v.settings) &&
     optional(v.adjustments, (a) => Array.isArray(a) && a.every(isAdjustment)) &&
     optional(v.favoriteMealIds, isFavoriteMealIds) &&
+    optional(v.foodDislikes, isFoodPrefList) &&
+    optional(v.foodLikes, isFoodPrefList) &&
+    isNotificationPrefs((v.settings as { notifications?: unknown }).notifications) &&
     // A profile is only usable together with its targets and plan.
     (v.profile === null || (isProfile(v.profile) && isTargets(v.targets) && v.plan.length === PLAN_DAYS))
   );
@@ -74,7 +81,7 @@ export function isAppState(v: unknown): v is AppState {
 
 const PLAN_ID = /^[\w-]{1,40}$/;
 const only = (v: Rec, names: string[]) => Object.keys(v).every((k) => names.includes(k));
-const PROFILE_FIELDS = ["id", "units", "sex", "age", "heightCm", "startWeightKg", "goalWeightKg", "activityLevel", "dietPreference", "mealsPerDay", "startDate", "createdAt"];
+const PROFILE_FIELDS = ["id", "units", "sex", "age", "heightCm", "startWeightKg", "goalWeightKg", "activityLevel", "dietPreference", "mealsPerDay", "pace", "dailyStepTarget", "startDate", "createdAt"];
 const isTimestamp = (v: unknown) => typeof v === "string" && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v;
 const shortText = (v: unknown) => typeof v === "string" && v.length <= 60;
 
@@ -93,6 +100,7 @@ export function isEntry(key: string, value: unknown): boolean {
       isTargets(value.targets) && Object.keys(value.targets as Rec).length === 6;
   }
   if (key === "favorites") return value === null || isFavoriteMealIds(value);
+  if (key === "foodDislikes" || key === "foodLikes") return value === null || isFoodPrefList(value);
   if (!PLAN_ID.test(a ?? "")) return false;
   if (kind === "adjust") {
     return b === undefined && (value === null || (Array.isArray(value) && value.length <= 20 && value.every((x) => isAdjustment(x) && Object.keys(x as Rec).length === 5)));

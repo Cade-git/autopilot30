@@ -6,6 +6,7 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { FAST_FOOD_NOTE, FastFoodCard, NO_VEGETARIAN_ORDERS } from "@/components/meals/FastFoodCard";
 import { FilterPills } from "@/components/meals/FilterPills";
 import type { MealFilter } from "@/components/meals/FilterPills";
+import { FoodSearch } from "@/components/meals/FoodSearch";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +16,7 @@ import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { FAST_FOOD } from "@/lib/data/fastFood";
 import { MEALS } from "@/lib/data/meals";
+import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
 import { currentDayNumber, fastFoodAllowed, fitsSlot, getMeal, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import type { FastFoodOrder } from "@/lib/types";
@@ -22,6 +24,7 @@ import type { FastFoodOrder } from "@/lib/types";
 const TABS = [
   { id: "plan", label: "30-Day Plan" },
   { id: "library", label: "Meal Library" },
+  { id: "search", label: "Food Search" },
 ] as const;
 
 export default function MealsPage() {
@@ -43,7 +46,8 @@ function Meals({ state }: { state: ReadyState }) {
         }}
         layoutId="meals-tabs"
         ariaLabel="Meals views"
-        className="max-w-md"
+        className="max-w-md shrink-0"
+        scroll
       />
       <button
         type="button"
@@ -55,9 +59,15 @@ function Meals({ state }: { state: ReadyState }) {
       >
         Stuck Out / Fast Food
       </button>
-      {fastFood ? <FastFood state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : <Library state={state} />}
+      {fastFood ? <FastFood state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : <Library state={state} />}
     </>
   );
+}
+
+function Search({ state }: { state: ReadyState }) {
+  const app = useApp();
+  const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
+  return <FoodSearch date={day.date} />;
 }
 
 function Library({ state }: { state: ReadyState }) {
@@ -70,6 +80,7 @@ function Library({ state }: { state: ReadyState }) {
 
   const meals = MEALS.filter(
     (m) =>
+      mealAllowedByPrefs(m, state.foodDislikes) &&
       (showAll || passesDietFilter(m, diet)) &&
       (!filter.slot || fitsSlot(m, filter.slot)) &&
       filter.tags.every((t) => m.tags.includes(t)) &&

@@ -1,5 +1,6 @@
 import { isDateKey } from "./dates";
-import type { UserProfile } from "./types";
+import type { Pace, UserProfile } from "./types";
+import { STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
 import { isPlausibleWeightKg } from "./units";
 
 /** What the plan is built from. Nothing here identifies the person. */
@@ -11,7 +12,7 @@ const isNumber = (v: unknown): v is number => typeof v === "number" && Number.is
 /** Returns a clean copy with only the known fields, or null when anything is off. */
 export function readPlanInput(v: unknown): PlanInput | null {
   if (typeof v !== "object" || v === null) return null;
-  const { sex, age, heightCm, startWeightKg, goalWeightKg, activityLevel, dietPreference, mealsPerDay, startDate } =
+  const { sex, age, heightCm, startWeightKg, goalWeightKg, activityLevel, dietPreference, mealsPerDay, startDate, pace, dailyStepTarget } =
     v as Record<string, unknown>;
   if (
     !oneOf(sex, ["female", "male"] as const) ||
@@ -22,9 +23,15 @@ export function readPlanInput(v: unknown): PlanInput | null {
     !oneOf(activityLevel, ["sedentary", "light", "moderate", "very"] as const) ||
     !oneOf(dietPreference, ["standard", "no_pork", "vegetarian", "microwave_only"] as const) ||
     !oneOf(mealsPerDay, [2, 3] as const) ||
-    !isDateKey(startDate)
+    !isDateKey(startDate) ||
+    (pace !== undefined && !oneOf(pace, ["gentle", "steady", "faster"] as const)) ||
+    (dailyStepTarget !== undefined && (!isNumber(dailyStepTarget) || dailyStepTarget < STEP_TARGET_MIN || dailyStepTarget > STEP_TARGET_MAX))
   ) {
     return null;
   }
-  return { sex, age, heightCm, startWeightKg, goalWeightKg, activityLevel, dietPreference, mealsPerDay, startDate };
+  return {
+    sex, age, heightCm, startWeightKg, goalWeightKg, activityLevel, dietPreference, mealsPerDay, startDate,
+    ...(pace !== undefined ? { pace: pace as Pace } : {}),
+    ...(dailyStepTarget !== undefined ? { dailyStepTarget } : {}),
+  };
 }

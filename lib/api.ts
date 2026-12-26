@@ -6,10 +6,10 @@ import type { AppState, DailyPlan, Targets } from "./types";
 export type Failure = "unpaid" | "limit" | "unhealthy" | "offline";
 
 /** Who is signed in (null: nobody) and whether they subscribe. null when the server cannot be reached. */
-export async function fetchAccess(): Promise<{ paid: boolean; user: string | null } | null> {
+export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null } | null> {
   try {
     const res = await fetch("/api/access", { cache: "no-store" });
-    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null }) : null;
+    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null; email?: string | null }) : null;
   } catch {
     return null;
   }
@@ -53,12 +53,17 @@ export async function fetchDemo(today: string, day: 7 | 16): Promise<AppState | 
   }
 }
 
-export async function fetchPlan(input: PlanInput, favoriteMealIds: string[] = []): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
+export async function fetchPlan(
+  input: PlanInput,
+  favoriteMealIds: string[] = [],
+  foodDislikes: string[] = [],
+  foodLikes: string[] = [],
+): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
   try {
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, favoriteMealIds }),
+      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes }),
     });
     if (res.status === 402) return "unpaid";
     if (res.status === 403) return "limit";

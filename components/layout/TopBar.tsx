@@ -1,6 +1,7 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Settings, X } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { isDemo } from "@/lib/demo";
@@ -25,6 +26,7 @@ export function TopBar() {
             </span>
           )}
         </p>
+        <div className="flex items-center gap-1">
         {(isDemo(state) || demoSessionActive()) && !state.settings.demoPillDismissed && (
           <button
             type="button"
@@ -37,6 +39,10 @@ export function TopBar() {
             </span>
           </button>
         )}
+        <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full text-ink">
+          <Settings size={20} aria-hidden />
+        </Link>
+        </div>
       </div>
     </header>
   );
