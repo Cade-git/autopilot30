@@ -9,7 +9,7 @@ export default async function ResetPage({ searchParams }: { searchParams: Promis
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
       <h1 className="mb-6 text-[32px] font-extrabold leading-tight">Choose a new password</h1>
-      {typeof token === "string" ? <NewPasswordForm token={token} /> : <Link href="/login" className="font-semibold text-action">Ask for a new link</Link>}
+      {typeof token === "string" ? <NewPasswordForm token={token} /> : <Link href="/signin" className="font-semibold text-action">Ask for a new link</Link>}
     </main>
   );
 }

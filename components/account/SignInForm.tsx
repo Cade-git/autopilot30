@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Clickwrap } from "@/components/legal/Clickwrap";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
+import { clickwrapReady } from "@/lib/clickwrap";
 import type { BillingPlan } from "@/lib/config";
 import { TextField } from "./TextField";
 
@@ -14,7 +16,7 @@ const PROBLEMS: Record<string, string> = {
   email_taken: "This email already has an account. Sign in instead.",
   wrong_login: "That email and password don't match. If you've used Google with this email, continue with Google.",
   slow_down: "Too many tries. Wait a while and try again.",
-  not_open: "Accounts aren't open yet. You can try the free demo.",
+  not_open: "Accounts aren't open yet. Please try again in a little while.",
 };
 export const problemText = (error: unknown) => PROBLEMS[String(error)] ?? "That didn't work just now. Check your connection and try again.";
 
@@ -31,20 +33,25 @@ interface Props {
   google: boolean;
   googleFailed: boolean;
   legal: boolean;
+  start?: Mode;
 }
 
-export function SignInForm({ next, google, googleFailed, legal }: Props) {
-  const [mode, setMode] = useState<Mode>(next ? "signup" : "signin");
+export function SignInForm({ next, google, googleFailed, legal, start }: Props) {
+  const [mode, setMode] = useState<Mode>(start ?? (next ? "signup" : "signin"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(googleFailed ? "Google sign-in didn't finish. Please try again." : null);
-  const here = next ? `/login?next=${next}` : "/login";
+  const here = next ? `/signin?next=${next}` : "/signin";
+  const needsAgreement = mode === "signup";
+  const ready = !needsAgreement || clickwrapReady(agreed);
 
   const change = (m: Mode) => { setMode(m); setError(null); setSent(false); };
 
   async function submit() {
+    if (!ready) return;
     setBusy(true);
     setError(null);
     const { status, data } = await postJson(`/api/auth/${mode}`, mode === "forgot" ? { email } : { email, password });
@@ -61,9 +68,18 @@ export function SignInForm({ next, google, googleFailed, legal }: Props) {
       <p className="mb-6 mt-2 text-muted">
         {mode === "forgot" ? "We'll email you a link to choose a new one." : "Your plan and progress are saved to your account, on every device you sign in on."}
       </p>
+      {needsAgreement && (
+        <div className="mb-4">
+          <Clickwrap checked={agreed} onChange={setAgreed} />
+        </div>
+      )}
       {google && mode !== "forgot" && (
         <>
-          <a href={`/api/auth/google${next ? `?next=${next}` : ""}`} className={buttonClass("neutral")}>Continue with Google</a>
+          {ready ? (
+            <a href={`/api/auth/google${next ? `?next=${next}` : ""}`} className={buttonClass("neutral")}>Continue with Google</a>
+          ) : (
+            <span className={`${buttonClass("neutral")} pointer-events-none opacity-50`} aria-disabled="true">Continue with Google</span>
+          )}
           <p className="my-4 text-center text-sm text-muted">or</p>
         </>
       )}
@@ -80,7 +96,9 @@ export function SignInForm({ next, google, googleFailed, legal }: Props) {
             />
           )}
           {error && <p role="alert" className="text-sm text-streak-dark">{error}</p>}
-          <Button type="submit" disabled={busy}>{busy ? "One moment…" : TEXT[mode].button}</Button>
+          <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
+            {busy ? "One moment…" : ready ? TEXT[mode].button : "Agree to continue"}
+          </Button>
         </form>
       )}
       <div className="mt-3 flex flex-wrap justify-center">
@@ -90,7 +108,7 @@ export function SignInForm({ next, google, googleFailed, legal }: Props) {
       </div>
       {legal && mode === "signup" && (
         <p className="mt-3 text-center text-sm text-muted">
-          By creating an account you agree to the <Link href="/terms" className="underline">terms</Link> and <Link href="/privacy" className="underline">privacy policy</Link>.
+          Read the <Link href="/terms" target="_blank" rel="noopener noreferrer" className="underline">terms</Link> and <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">privacy policy</Link> before you continue.
         </p>
       )}
     </>

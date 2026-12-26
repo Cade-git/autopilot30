@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
+import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { checkAccess, needsCard, TEST_STATUS } from "@/lib/server/access";
 import type { Account } from "@/lib/server/account";
 
@@ -21,7 +22,7 @@ function subscriptionText(a: Account, paid: boolean): string {
 /** Works without a paid subscription too, so anyone can fix a card, cancel, sign out or delete the account. */
 export default async function AccountPage() {
   const access = await checkAccess();
-  if (access !== "unreachable" && !access.account) redirect("/login");
+  if (access !== "unreachable" && !access.account) redirect("/signin");
   const account = access !== "unreachable" ? access.account : null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
@@ -31,7 +32,8 @@ export default async function AccountPage() {
       ) : (
         <>
           <p className="mt-2 break-words text-muted">Signed in as {account.email}</p>
-          <p className="mb-4 mt-4">{subscriptionText(account, access.paid)}</p>
+          <p className="mb-2 mt-4">{subscriptionText(account, access.paid)}</p>
+          <p className="mb-4 text-sm text-muted">{REFUND_PROMISE}</p>
           <div className="space-y-2">
             {account.stripe_subscription_id && (access.paid || needsCard(account)) && (
               <ManageSubscription className="flex min-h-11 w-full items-center justify-center font-semibold text-action" />

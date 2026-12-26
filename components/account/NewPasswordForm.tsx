@@ -16,7 +16,7 @@ export function NewPasswordForm({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     const { status, data } = await postJson("/api/auth/reset", { token, password });
-    if (status === 200) return window.location.assign("/login");
+    if (status === 200) return window.location.assign("/signin");
     setBusy(false);
     setError(data.error ?? "failed");
   }
@@ -27,7 +27,7 @@ export function NewPasswordForm({ token }: { token: string }) {
         onChange={(e) => setPassword(e.target.value)} hint="At least 8 characters. Your other devices will be signed out."
       />
       {error === "bad_link" ? (
-        <p role="alert" className="text-sm text-streak-dark">This link has expired or was already used. <Link href="/login" className="underline">Ask for a new one</Link>.</p>
+        <p role="alert" className="text-sm text-streak-dark">This link has expired or was already used. <Link href="/signin" className="underline">Ask for a new one</Link>.</p>
       ) : (
         !!error && <p role="alert" className="text-sm text-streak-dark">{problemText(error)}</p>
       )}
