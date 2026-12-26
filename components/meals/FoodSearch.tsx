@@ -1,5 +1,6 @@
 "use client";
 
+import { Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
@@ -57,14 +58,25 @@ export function FoodSearch({ date }: { date: string }) {
 
   return (
     <div className="space-y-3">
-      <label className="block">
+      <label className="relative block">
         <span className="sr-only">Search foods</span>
+        <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search foods, brands, ingredients"
-          className="glass min-h-11 w-full rounded-full px-4 text-[16px] text-ink placeholder:text-detail"
+          className="glass min-h-12 w-full rounded-full py-3 pl-11 pr-12 text-[16px] text-ink placeholder:text-detail"
         />
+        {query && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => setQuery("")}
+            className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted"
+          >
+            <X size={18} aria-hidden />
+          </button>
+        )}
       </label>
       {query.trim().length >= 2 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Serving size">
@@ -90,7 +102,7 @@ export function FoodSearch({ date }: { date: string }) {
       {hits.some((hit) => hit.source === "off") && (
         <p className="px-1 text-xs text-muted">
           Some results from{" "}
-          <a href="https://world.openfoodfacts.org" className="font-semibold text-action underline" target="_blank" rel="noreferrer">
+          <a href="https://world.openfoodfacts.org" className="inline-flex min-h-11 items-center font-semibold text-action underline" target="_blank" rel="noreferrer">
             Open Food Facts
           </a>
           {" "}(ODbL).

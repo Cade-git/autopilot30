@@ -107,8 +107,16 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
         {mode === "signin" && <button type="button" className={link} onClick={() => change("forgot")}>Forgot password?</button>}
       </div>
       {legal && mode === "signup" && (
-        <p className="mt-3 text-center text-sm text-muted">
-          Read the <Link href="/terms" target="_blank" rel="noopener noreferrer" className="inline-block py-4 -my-3.5 leading-none underline">terms</Link> and <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-block py-4 -my-3.5 leading-none underline">privacy policy</Link> before you continue.
+        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-1 text-center text-sm text-muted">
+          <span>Read the</span>
+          <Link href="/terms" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-1.5 underline">
+            terms
+          </Link>
+          <span>and</span>
+          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-1.5 underline">
+            privacy policy
+          </Link>
+          <span>before you continue.</span>
         </p>
       )}
     </>

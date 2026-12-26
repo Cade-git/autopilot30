@@ -455,6 +455,11 @@ function useAppStore() {
         return next;
       },
 
+      /** Restores the meal that was on this slot before the last swap. */
+      undoSwap: (date: string, slot: MealSlot, mealId: string, swapCount: number) =>
+        update((s) => patchMeal(s, date, slot, { mealId, swapCount })),
+
+
       /** Puts a library meal on the given day. Returns the slot, or null if it is already there. */
       placeMeal: (date: string, mealId: string): MealSlot | null => {
         const day = ref.current.plan.find((d) => d.date === date);

@@ -44,7 +44,7 @@ export function BonusWorkoutSheet({
         <RoutineCard routine={noGym} kicker="Option 1 · 15-min no-gym circuit" />
         <RoutineCard routine={gym} kicker="Option 2 · 20-min quick gym" />
       </div>
-      <div className="sticky bottom-0 -mx-4 mt-3 border-t border-line bg-surface px-4 pb-[calc(8px+env(safe-area-inset-bottom))] pt-3">
+      <div className="sticky bottom-0 -mx-4 mt-3 border-t border-white/70 bg-[rgb(255_255_255_/_0.86)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgb(15_23_42_/_0.06)] [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]">
         <p className="mb-3 text-sm text-muted">
           Walks count, and you can mark this done after your own workout. Skipping extras never breaks your streak.
         </p>

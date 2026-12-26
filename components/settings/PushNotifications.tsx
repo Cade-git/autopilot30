@@ -111,14 +111,14 @@ export function PushNotifications() {
     }
   }
 
-  const timeClass = "min-h-11 rounded-control border border-line bg-surface px-3 text-[16px]";
+  const timeClass = "min-h-11 max-w-[9.75rem] rounded-control border border-line bg-surface px-3 text-[16px]";
 
   return (
     <div className="space-y-3">
       {iosHint && (
         <Card className="rounded-[22px] bg-pale">
           <p className="font-semibold text-link">Add to Home Screen for iPhone notifications</p>
-          <p className="mt-1 text-sm text-muted">On iPhone, tap Share, then Add to Home Screen. Open EasyLean from that icon to enable push notifications.</p>
+          <p className="mt-1 text-sm text-muted">On iPhone, add EasyLean to your Home Screen to get notifications. Tap Share, then Add to Home Screen, and open the app from that icon.</p>
         </Card>
       )}
       <Card className="divide-y divide-line overflow-hidden rounded-[22px] p-0">

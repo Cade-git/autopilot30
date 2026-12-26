@@ -1,7 +1,20 @@
 .landing {
-  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
   background: rgb(var(--page));
-  padding-bottom: var(--buy-clearance);
+}
+
+.landing-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+}
+
+.landing-nav {
+  background: rgb(255 255 255 / 0.94);
 }
 
 .landing-glow {

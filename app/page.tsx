@@ -21,17 +21,20 @@ export default async function LandingPage({
   if (params.demo === "1") redirect("/demo");
   return (
     <PlanProvider>
-      <div id="top" className="landing">
-        <FilmingExit />
+      <div className="landing">
+        <div id="landing-scroll" className="landing-scroll">
+          <div id="top" />
+          <FilmingExit />
+          <main>
+            <Hero />
+            <WholeJob />
+            <SwapDemo />
+            <DriveThru />
+            <StallDemo />
+            <Close legal={business() !== null} />
+          </main>
+        </div>
         <SiteNav />
-        <main>
-          <Hero />
-          <WholeJob />
-          <SwapDemo />
-          <DriveThru />
-          <StallDemo />
-          <Close legal={business() !== null} />
-        </main>
       </div>
     </PlanProvider>
   );

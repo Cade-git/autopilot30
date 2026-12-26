@@ -1,7 +1,9 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -10,7 +12,9 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Disclaimer } from "@/components/ui/Disclaimer";
 import { Segmented } from "@/components/ui/Segmented";
+import { Sheet } from "@/components/ui/Sheet";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
@@ -19,7 +23,7 @@ import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
 import type { DietPreference, Pace } from "@/lib/types";
-import { fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
+import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
 
 const DIETS: { id: DietPreference; label: string }[] = [
   { id: "standard", label: "Standard" },
@@ -27,6 +31,10 @@ const DIETS: { id: DietPreference; label: string }[] = [
   { id: "vegetarian", label: "Vegetarian" },
   { id: "microwave_only", label: "Microwave-only" },
 ];
+
+const section = "mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted";
+const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
+const group = "divide-y divide-line overflow-hidden rounded-[22px] p-0";
 
 export default function SettingsPage() {
   return <AppScreen>{(state) => <Settings state={state} />}</AppScreen>;
@@ -39,6 +47,7 @@ function Settings({ state }: { state: ReadyState }) {
   const demo = isDemo(state);
   const filming = isFilming(state);
   const quizDemo = demoSessionActive();
+  const localOnly = demo || filming || quizDemo;
   const units = profile.units;
 
   const [weight, setWeight] = useState(String(Number(toDisplayWeight(profile.startWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
@@ -50,6 +59,8 @@ function Settings({ state }: { state: ReadyState }) {
   const [dislikes, setDislikes] = useState(state.foodDislikes);
   const [likes, setLikes] = useState(state.foodLikes);
   const [busy, setBusy] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
 
   const preview = useMemo(() => {
     const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
@@ -83,6 +94,7 @@ function Settings({ state }: { state: ReadyState }) {
     });
     setBusy(false);
     if (failure) return toast(failureText(failure));
+    setPlanOpen(false);
     toast("Plan updated. Calories and protein were recalculated.");
   }
 
@@ -91,76 +103,95 @@ function Settings({ state }: { state: ReadyState }) {
     const failure = await app.saveFoodPrefs(dislikes, likes);
     setBusy(false);
     if (failure) return toast(failureText(failure));
+    setPrefsOpen(false);
     toast("Food likes and dislikes saved. Upcoming meals were updated.");
   }
 
-  const section = "text-xs font-semibold uppercase tracking-wide text-muted px-1 mb-2";
-  const row = "flex min-h-11 items-center justify-between gap-3 px-4 py-3";
+  const initial = (app.accountEmail?.[0] ?? profile.sex?.[0] ?? "E").toUpperCase();
+  const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
+  const prefSummary = `${likes.length} like${likes.length === 1 ? "" : "s"} · ${dislikes.length} dislike${dislikes.length === 1 ? "" : "s"}`;
 
   return (
     <>
       <h1 className="screen-title">Settings</h1>
 
+      <Card className="flex items-center gap-3 rounded-[22px]">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-pale text-lg font-semibold text-link" aria-hidden>
+          {initial}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
+          <p className="text-sm text-muted">
+            {state.access === "paid" ? "Plan active" : "EasyLean"} · {formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}
+          </p>
+        </div>
+      </Card>
+
       <section>
-        <p className={section}>Edit your plan</p>
-        <Card className="space-y-4 rounded-[22px]">
-          <div className="grid grid-cols-2 gap-3">
-            <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} />
-            <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} />
+        <p className={section}>Edit Your Plan</p>
+        <Card className={group}>
+          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
+            <span>Current weight</span>
+            <span className="flex items-center gap-1 text-muted">
+              {formatWeight(profile.startWeightKg, units)}
+              <ChevronRight size={18} aria-hidden />
+            </span>
+          </button>
+          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
+            <span>Goal weight</span>
+            <span className="flex items-center gap-1 text-muted">
+              {formatWeight(profile.goalWeightKg, units)}
+              <ChevronRight size={18} aria-hidden />
+            </span>
+          </button>
+          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
+            <span>Step goal</span>
+            <span className="flex items-center gap-1 tabular-nums text-muted">
+              {(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")}
+              <ChevronRight size={18} aria-hidden />
+            </span>
+          </button>
+          <div className={row}>
+            <span>Calories</span>
+            <span className="tabular-nums text-muted">{state.targets.calorieTarget.toLocaleString("en-US")} kcal</span>
           </div>
-          <Segmented label="Pace" options={[["gentle", "Gentle"], ["steady", "Steady"], ["faster", "Faster"]]} value={pace} onChange={setPace} />
-          <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
-          <div>
-            <p className="mb-1.5 text-sm font-medium">Diet</p>
-            <div className="grid grid-cols-2 gap-2">
-              {DIETS.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  aria-pressed={diet === option.id}
-                  onClick={() => setDiet(option.id)}
-                  className={`min-h-11 rounded-full px-3 text-sm font-semibold ${diet === option.id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+          <div className={row}>
+            <span>Protein floor</span>
+            <span className="tabular-nums text-muted">{state.targets.proteinFloorG} g</span>
           </div>
-          <NumberField label="Daily step target" unit="steps" value={steps} onChange={setSteps} />
-          <div className="rounded-[18px] bg-pale px-4 py-3">
-            <p className="text-sm font-semibold text-link">Live preview</p>
-            <p className="mt-1 text-[15px] tabular-nums">
-              {preview.calorieTarget.toLocaleString("en-US")} kcal · {preview.proteinFloorG} g protein · {preview.stepTarget.toLocaleString("en-US")} steps
-            </p>
-            <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of start and goal, clamped 90–210 g.</p>
+          <div className={row}>
+            <span>Meals per day</span>
+            <span className="text-muted">{profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack"}</span>
           </div>
-          <Button disabled={busy} onClick={savePlan}>Save plan</Button>
         </Card>
       </section>
 
       <section>
-        <p className={section}>Food likes & dislikes</p>
-        <Card className="space-y-4 rounded-[22px]">
-          <FoodPrefEditor dislikes={dislikes} likes={likes} onChange={({ dislikes: nextDislikes, likes: nextLikes }) => { setDislikes(nextDislikes); setLikes(nextLikes); }} />
-          <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
+        <p className={section}>Food Likes & Dislikes</p>
+        <Card className={group}>
+          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPrefsOpen(true)}>
+            <span className="min-w-0">
+              <span className="block">Foods you like or avoid</span>
+              <span className="mt-0.5 block text-sm text-muted">{prefSummary}</span>
+            </span>
+            <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden />
+          </button>
         </Card>
       </section>
 
       <section>
-        <p className={section}>Push notifications</p>
+        <p className={section}>Push Notifications</p>
         <PushNotifications />
       </section>
 
       <section>
-        <p className={section}>Account & sync</p>
-        <Card className="divide-y divide-line overflow-hidden rounded-[22px] p-0">
+        <p className={section}>Account & Sync</p>
+        <Card className={group}>
           <div className={row}>
             <span className="text-muted">Status</span>
-            <span className="font-semibold">
-              {filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device"}
-            </span>
+            <span className="font-semibold">{status}</span>
           </div>
-          {app.accountEmail && !demo && !filming && !quizDemo && (
+          {app.accountEmail && !localOnly && (
             <div className={row}>
               <span className="text-muted">Email</span>
               <span className="max-w-[60%] truncate font-semibold">{app.accountEmail}</span>
@@ -168,37 +199,120 @@ function Settings({ state }: { state: ReadyState }) {
           )}
           <div className={row}>
             <span className="text-muted">Last synced</span>
-            <span className="font-semibold">{app.lastSyncedAt ? new Date(app.lastSyncedAt).toLocaleString() : filming || demo || quizDemo ? "Stays on this device" : "Not yet"}</span>
+            <span className="max-w-[58%] truncate text-right font-semibold">
+              {app.lastSyncedAt ? new Date(app.lastSyncedAt).toLocaleString() : localOnly ? "Stays on this device" : "Not yet"}
+            </span>
           </div>
-          {!demo && !filming && !quizDemo && (
-            <Link href="/account" className={`${row} font-semibold text-action`}>Sign out & account</Link>
+          {!localOnly && (
+            <Link href="/account" className={`${row} font-semibold text-action`}>
+              Sign out & account
+              <ChevronRight size={18} aria-hidden />
+            </Link>
           )}
         </Card>
       </section>
 
       <section>
         <p className={section}>Billing & Refunds</p>
-        <Card className="space-y-3 rounded-[22px]">
-          <p className="text-sm text-muted">{REFUND_PROMISE}</p>
-          <Link href="/refunds" className="flex min-h-11 items-center font-semibold text-action">Refunds & cancellation</Link>
-          {state.access === "paid" && !filming && !quizDemo && !demo ? (
-            <div className="space-y-2">
-              <ManageSubscription className="flex min-h-11 w-full items-center justify-center font-semibold text-action" />
+        <Card className={group}>
+          <div className="px-4 py-3 text-sm text-muted">{REFUND_PROMISE}</div>
+          <Link href="/refunds" className={`${row} font-semibold text-action`}>
+            Refunds & cancellation
+            <ChevronRight size={18} aria-hidden />
+          </Link>
+          {state.access === "paid" && !localOnly ? (
+            <div className="divide-y divide-line">
+              <ManageSubscription className={`${row} w-full font-semibold text-action`} />
             </div>
           ) : (
-            <p className="text-sm text-muted">Billing tools appear here after you subscribe.</p>
+            <p className="px-4 py-3 text-sm text-muted">Billing tools appear here after you subscribe.</p>
           )}
         </Card>
       </section>
 
       <section>
-        <p className={section}>Privacy, terms & support</p>
-        <Card className="divide-y divide-line overflow-hidden rounded-[22px] p-0">
-          <Link href="/privacy" className={`${row} font-semibold`}>Privacy</Link>
-          <Link href="/terms" className={`${row} font-semibold`}>Terms</Link>
-          <a href={`mailto:${SUPPORT_EMAIL}`} className={`${row} font-semibold`}>{SUPPORT_EMAIL}</a>
+        <p className={section}>Legal & Support</p>
+        <Card className={group}>
+          <Link href="/privacy" className={`${row} font-semibold`}>
+            Privacy
+            <ChevronRight size={18} className="text-muted" aria-hidden />
+          </Link>
+          <Link href="/terms" className={`${row} font-semibold`}>
+            Terms
+            <ChevronRight size={18} className="text-muted" aria-hidden />
+          </Link>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className={`${row} font-semibold`}>
+            {SUPPORT_EMAIL}
+            <ChevronRight size={18} className="text-muted" aria-hidden />
+          </a>
+          <div className="px-4 py-3">
+            <Disclaimer />
+          </div>
         </Card>
       </section>
+
+      {!localOnly && app.accountEmail && (
+        <section>
+          <p className={section}>Danger Zone</p>
+          <Card className={group}>
+            <AccountActions subscribed={state.access === "paid"} showSignOut={false} showDelete />
+          </Card>
+        </section>
+      )}
+
+      {planOpen && (
+        <Sheet title="Edit your plan" onClose={() => setPlanOpen(false)}>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} />
+              <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} />
+            </div>
+            <Segmented label="Pace" options={[["gentle", "Gentle"], ["steady", "Steady"], ["faster", "Faster"]]} value={pace} onChange={setPace} />
+            <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
+            <div>
+              <p className="mb-1.5 text-sm font-medium">Diet</p>
+              <div className="grid grid-cols-2 gap-2">
+                {DIETS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={diet === option.id}
+                    onClick={() => setDiet(option.id)}
+                    className={`min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold ${diet === option.id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <NumberField label="Daily step target" unit="steps" value={steps} onChange={setSteps} />
+            <div className="rounded-[18px] bg-pale px-4 py-3">
+              <p className="text-sm font-semibold text-link">Live preview</p>
+              <p className="mt-1 text-[15px] tabular-nums">
+                {preview.calorieTarget.toLocaleString("en-US")} kcal · {preview.proteinFloorG} g protein · {preview.stepTarget.toLocaleString("en-US")} steps
+              </p>
+              <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of start and goal, clamped 90–210 g.</p>
+            </div>
+            <Button disabled={busy} onClick={savePlan}>Save plan</Button>
+          </div>
+        </Sheet>
+      )}
+
+      {prefsOpen && (
+        <Sheet title="Food likes & dislikes" onClose={() => setPrefsOpen(false)}>
+          <div className="space-y-4">
+            <FoodPrefEditor
+              dislikes={dislikes}
+              likes={likes}
+              onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
+                setDislikes(nextDislikes);
+                setLikes(nextLikes);
+              }}
+            />
+            <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }
