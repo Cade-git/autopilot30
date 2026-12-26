@@ -4,12 +4,12 @@ import { FAST_FOOD } from "@/lib/data/fastFood";
 import { MEALS } from "@/lib/data/meals";
 import { addDays, daysBetween } from "@/lib/dates";
 import { createDemoState } from "@/lib/demoSeed";
-import { buildGroceryList } from "@/lib/groceries";
+import { buildGroceryList, WEEK_COUNT } from "@/lib/groceries";
 import { currentDayNumber, fastFoodAllowed, findSwap, fitsSlot, generatePlan, getMeal, passesDietFilter } from "@/lib/plan";
 import { dayPortions, scaleIngredient } from "@/lib/portions";
 import { adherence, missedDays, streak } from "@/lib/progress";
 import type { DailyLog, DailyPlan, DietPreference } from "@/lib/types";
-import { inToCm, lbToKg } from "@/lib/units";
+import { formatQty, inToCm, lbToKg } from "@/lib/units";
 
 const TODAY = "2027-01-07";
 const DIETS: DietPreference[] = ["standard", "no_pork", "vegetarian", "microwave_only"];
@@ -157,6 +157,46 @@ describe("groceries", () => {
   it("covers only days 29–30 in week 5", () => {
     const ids = new Set(plan.slice(28).flatMap((d) => d.meals.map((m) => m.mealId)));
     expect(buildGroceryList(plan, 4, {}, TARGET).flatMap((i) => i.mealIds).every((id) => ids.has(id))).toBe(true);
+  });
+  it("consolidates Week 2 cup and tbsp splits and tidies 5.3 oz yogurt cups", () => {
+    const list = buildGroceryList(plan, 1, {}, TARGET);
+    const yogurt = list.filter((i) => i.name === "Plain nonfat Greek yogurt");
+    const cheese = list.filter((i) => i.name === "Shredded cheese");
+    const salsa = list.filter((i) => i.name === "Salsa");
+    expect(yogurt).toHaveLength(1);
+    expect(cheese).toHaveLength(1);
+    expect(salsa).toHaveLength(1);
+    expect(yogurt[0]).toMatchObject({ unit: "cup", key: "plain nonfat greek yogurt|cup" });
+    expect(cheese[0]).toMatchObject({ unit: "cup", key: "shredded cheese|cup" });
+    expect(salsa[0]).toMatchObject({ unit: "cup", key: "salsa|cup" });
+    expect(formatQty(yogurt[0].qty, yogurt[0].unit)).toMatch(/cups?$/);
+    expect(formatQty(cheese[0].qty, cheese[0].unit)).toMatch(/cups?$/);
+    expect(formatQty(salsa[0].qty, salsa[0].unit)).toMatch(/cups?$/);
+
+    const cups = list.find((i) => i.key === "greek yogurt cup (5.3 oz)|count")!;
+    expect(cups).toMatchObject({ name: "Greek yogurt (5.3 oz)", unit: "cup" });
+    expect(Number.isInteger(cups.qty)).toBe(true);
+    expect(`${cups.name} ${formatQty(cups.qty, cups.unit)}`).toMatch(/^Greek yogurt \(5\.3 oz\) \d+ cups?$/);
+    expect(list.some((i) => i.name === "Greek yogurt cup (5.3 oz)")).toBe(false);
+  });
+  it("never lists the same ingredient as both cups and tablespoons", () => {
+    for (let week = 0; week < WEEK_COUNT; week++) {
+      const list = buildGroceryList(plan, week, {}, TARGET);
+      const units = new Map<string, Set<string>>();
+      for (const item of list) {
+        const set = units.get(item.name) ?? new Set<string>();
+        set.add(item.unit);
+        units.set(item.name, set);
+      }
+      for (const [name, set] of units) {
+        expect(set.has("cup") && set.has("tbsp"), `${name} week ${week + 1}`).toBe(false);
+      }
+    }
+  });
+  it("keeps a consolidated item checked when either split unit was ticked", () => {
+    const week = 1;
+    const tbspChecked = buildGroceryList(plan, week, { [`${week}:salsa|tbsp`]: true }, TARGET);
+    expect(tbspChecked.find((i) => i.key === "salsa|cup")?.checked).toBe(true);
   });
 });
 

@@ -47,7 +47,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
 export function Close({ legal }: { legal: boolean }) {
   return (
     <>
-      <section id="price" className="mx-auto grid max-w-[1200px] scroll-mt-20 gap-16 px-5 py-20 lg:grid-cols-[1.1fr_1fr] lg:gap-24 lg:px-10 lg:py-32">
+      <section id="price" className="mx-auto grid max-w-[1200px] scroll-mt-0 gap-16 bg-[rgb(var(--page))] px-5 pb-20 pt-[calc(5rem+env(safe-area-inset-top))] lg:grid-cols-[1.1fr_1fr] lg:gap-24 lg:px-10 lg:pb-32 lg:pt-32">
         <Pricing />
         <Reveal delay={0.08}>
           <h2 className="mb-2 font-serif text-2xl font-medium tracking-[-0.035em]">Questions</h2>
@@ -76,8 +76,8 @@ export function Close({ legal }: { legal: boolean }) {
           </div>
           {legal && (
             <p className="mt-3 flex gap-5 text-sm text-white/80">
-              <Link href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-2">Privacy</Link>
-              <Link href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-2">Terms</Link>
+              <Link href="/privacy" className="inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2">Privacy</Link>
+              <Link href="/terms" className="inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2">Terms</Link>
             </p>
           )}
         </div>
