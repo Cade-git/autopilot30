@@ -1,33 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { nextWater, prevWater, readDayExtras, writeDayExtras, type DayExtras } from "@/lib/dayExtras";
+import { nextWater, prevWater } from "@/lib/dayExtras";
+import { useApp } from "@/lib/store";
 
-const EMPTY: DayExtras = { water: 0, workout: false };
-
-/** Per-day optional extras. Reloads when the viewed date changes. */
+/** The day's optional extras. They are part of the day's log, so they follow the account to every device. */
 export function useDayExtras(date: string) {
-  const [extras, setExtras] = useState<DayExtras>(EMPTY);
-
-  useEffect(() => {
-    setExtras(readDayExtras(date));
-  }, [date]);
-
-  const save = useCallback(
-    (fn: (prev: DayExtras) => DayExtras) => {
-      setExtras((prev) => {
-        const next = fn(prev);
-        writeDayExtras(date, next);
-        return next;
-      });
-    },
-    [date],
-  );
-
+  const { state, setWater, setWorkout } = useApp();
+  const log = state?.logs[date];
+  const extras = { water: log?.water ?? 0, workout: log?.workout ?? false };
   return {
     extras,
-    addWater: () => save((prev) => ({ ...prev, water: nextWater(prev.water) })),
-    removeWater: () => save((prev) => ({ ...prev, water: prevWater(prev.water) })),
-    toggleWorkout: () => save((prev) => ({ ...prev, workout: !prev.workout })),
+    addWater: () => setWater(date, nextWater(extras.water)),
+    removeWater: () => setWater(date, prevWater(extras.water)),
+    toggleWorkout: () => setWorkout(date, !extras.workout),
   };
 }

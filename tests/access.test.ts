@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 let jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
   cookies: async () => ({
+    getAll: () => [...jar].map(([name, value]) => ({ name, value })),
     get: (k: string) => (jar.has(k) ? { value: jar.get(k)! } : undefined),
     set: (k: string, v: string, o: { maxAge: number }) => void (o.maxAge > 0 ? jar.set(k, v) : jar.delete(k)),
   }),
@@ -24,14 +25,16 @@ import { POST as makePlan } from "@/app/api/plan/route";
 import { POST as portal } from "@/app/api/portal/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { POST as sync } from "@/app/api/sync/route";
-import { SESSION_COOKIE, issueSession, readSession } from "@/lib/server/account";
 import { billingCustomer } from "@/lib/server/billing";
 import { network } from "@/lib/server/request";
 import { validSignature } from "@/lib/server/stripe";
+import { SESSION_COOKIE } from "@/lib/server/supabase";
 import { emptyState } from "@/lib/state";
 import { changesSince, fromEntries, markSent, merge, mergeTab, toEntries } from "@/lib/sync";
 import type { Entries } from "@/lib/sync";
 import type { AppState, UserProfile } from "@/lib/types";
+import { NextRequest } from "next/server";
+import { proxy } from "@/proxy";
 import { FakeStripe, nowSeconds } from "./fakeStripe";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 
@@ -53,10 +56,15 @@ const buy = async (body: unknown = {}) => urlOf(await checkout(post("/api/checko
 const back = async () => (await comeBack(get("/api/checkout/return"))).headers.get("location");
 const join = async (email = "a@example.com", password: unknown = PASSWORD) => (await signup(post("/api/auth/signup", { email, password }))).status;
 const enter = async (email = "a@example.com", password: unknown = PASSWORD) => (await signin(post("/api/auth/signin", { email, password }))).status;
-const row = async (id: string) => (await supabase.pg.query<Record<string, unknown>>("select * from public.accounts where id = $1", [id])).rows[0];
+const row = async (id: string) => (await supabase.pg.query<Record<string, unknown>>("select * from public.subscriptions s join public.profiles p using (user_id) where user_id = $1", [id])).rows[0];
+/** The token inside this device's cookies: what somebody could take out of their own browser. */
+const tokenOf = () => {
+  const text = [...jar].filter(([k]) => k === SESSION_COOKIE || /\.\d+$/.test(k)).sort().map(([, v]) => v).join("").replace("base64-", "");
+  return (JSON.parse(Buffer.from(text, "base64url").toString()) as { access_token: string }).access_token;
+};
 const useDevice = (other: Map<string, string>) => { jar = other; };
 /** Pretends the copy of the subscription was read a while ago. */
-const age = (seconds: number) => supabase.pg.exec(`update public.accounts set billing_checked_at = now() - interval '${seconds} seconds'`);
+const age = (seconds: number) => supabase.pg.exec(`update public.subscriptions set checked_at = now() - interval '${seconds} seconds'`);
 
 let stripe: FakeStripe;
 let supabase: FakeSupabase;
@@ -79,9 +87,9 @@ beforeEach(async () => {
   jar = new Map();
   await supabase.clear();
   stripe = new FakeStripe();
-  vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => (url.startsWith(SUPABASE) ? supabase : stripe).fetch(url, init)));
+  vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => (String(url).startsWith(SUPABASE) ? supabase : stripe).fetch(url, init)));
   for (const [k, v] of Object.entries({
-    ACCESS_SECRET: "s".repeat(40), SUPABASE_URL: SUPABASE, SUPABASE_SECRET_KEY: "sb_secret_x", STRIPE_SECRET_KEY: "sk_test_x",
+    SUPABASE_URL: SUPABASE, SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x", STRIPE_SECRET_KEY: "sk_test_x",
     STRIPE_PRICE_YEARLY: "price_year", STRIPE_PRICE_MONTHLY: "price_month", STRIPE_WEBHOOK_SECRET: "whsec_x",
     SITE_URL: "https://real.example", TEST_CHECKOUT: "",
   })) vi.stubEnv(k, v);
@@ -95,7 +103,7 @@ describe("accounts", () => {
     const { user, paid } = await who();
     expect(paid).toBe(false);
     expect((await row(user!)).email).toBe("a@example.com");
-    expect(supabase.sent[0].body.email_confirm).toBe(true);
+    expect(supabase.sent.find((x) => x.path.endsWith("/admin/users"))!.body.email_confirm).toBe(true);
     await signout(post("/api/auth/signout"));
     expect((await who()).user).toBeNull();
     expect(await enter("a@example.com")).toBe(200);
@@ -128,17 +136,53 @@ describe("accounts", () => {
     expect(supabase.sent.filter((s) => s.path.endsWith("/token")).at(-1)!.headers.get("sb-forwarded-for")).toBe("2.2.2.2");
   });
 
-  it("ignores forged, foreign and old cookies", async () => {
+  it("ignores forged and damaged cookies", async () => {
     await join();
-    const id = (await who()).user!;
     const good = jar.get(SESSION_COOKIE)!;
-    const [body, mac] = good.split(".");
-    const other = Buffer.from(JSON.stringify({ id: "someone-else", no: 0, at: Date.now() })).toString("base64url");
-    for (const bad of [`${other}.${mac}`, body, `${body}.`, `${good}.x`, "x", `${body}.${"A".repeat(43)}`]) expect(readSession(bad)).toBeNull();
-    vi.stubEnv("ACCESS_SECRET", "n".repeat(40));
-    expect(readSession(good)).toBeNull();
-    vi.stubEnv("ACCESS_SECRET_PREVIOUS", "s".repeat(40)); // changing the secret keeps people signed in
-    expect(readSession(good)?.id).toBe(id);
+    const forged = (sub: string) => `base64-${Buffer.from(JSON.stringify({
+      access_token: `x.${Buffer.from(JSON.stringify({ sub, session_id: "00000000-0000-0000-0000-000000000000", exp: nowSeconds() + 999 })).toString("base64url")}.x`,
+      refresh_token: "x", expires_at: nowSeconds() + 999, token_type: "bearer", user: { id: sub },
+    })).toString("base64url")}`;
+    for (const bad of [forged((await who()).user!), "x", "base64-", "base64-e30", good.slice(0, 80)]) {
+      jar = new Map([[SESSION_COOKIE, bad]]);
+      expect((await who()).user, bad).toBeNull();
+      expect(await plan()).toBe(402);
+    }
+  });
+
+  it("keeps its cookies out of reach of scripts", async () => {
+    await join();
+    const page = await proxy(new NextRequest("https://real.example/today", { headers: { cookie: `${SESSION_COOKIE}=x` } }));
+    expect(page.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    supabase.lasts = 30; // about to run out
+    await enter();
+    const old = jar.get(SESSION_COOKIE)!;
+    supabase.lasts = 3600;
+    const res = await proxy(new NextRequest("https://real.example/today", { headers: { cookie: `${SESSION_COOKIE}=${old}` } }));
+    const fresh = res.cookies.get(SESSION_COOKIE)!;
+    expect(fresh.value).not.toBe(old);
+    expect(fresh).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+    expect(fresh.maxAge).toBeGreaterThan(300 * DAY);
+    // The page being opened already gets the renewed sign-in.
+    expect(res.headers.get("x-middleware-request-cookie")).toContain(fresh.value);
+    jar.set(SESSION_COOKIE, fresh.value);
+    expect((await who()).user).not.toBeNull();
+  });
+
+  it("signs out for good, even for a copied cookie", async () => {
+    await join();
+    const copy = new Map(jar);
+    await signout(post("/api/auth/signout"));
+    expect(jar.size).toBe(0);
+    useDevice(copy);
+    expect((await who()).user).toBeNull();
+  });
+
+  it("signs this device out while Supabase is down", async () => {
+    await join();
+    supabase.down = true;
+    expect((await signout(post("/api/auth/signout"))).status).toBe(200);
+    expect(jar.size).toBe(0);
   });
 
   it("refuses requests from other websites", async () => {
@@ -222,25 +266,46 @@ describe("Google", () => {
 
     it("with a sign-in whose password was checked just before it was retired", async () => {
       await join("victim@example.com");
-      jar.clear();
-      await interrupt("/open_account", () => enter("victim@example.com"));
-    });
-    it("with a sign-up that is not finished", async () => {
-      await interrupt("/open_account", () => join("victim@example.com"));
-    });
-    it("with an old session that is being renewed", async () => {
-      await join("victim@example.com");
-      const { user } = await who();
-      jar.set(SESSION_COOKIE, issueSession(user!, 0, Date.now() - 40 * DAY * 1000));
-      const renewing = access(get("/api/access"));
-      await renewing;
+      await signout(post("/api/auth/signout"));
+      // The attack's cookie arrives only after the owner has come in.
+      let release = () => {};
+      const held = new Promise<void>((done) => { release = done; });
+      const real = supabase.fetch;
+      let first = true;
+      supabase.fetch = async (input, init) => {
+        const res = await real(input, init);
+        if (first && String(input).includes("grant_type=password")) { first = false; await held; }
+        return res;
+      };
       const intruder = jar;
+      const attack = enter("victim@example.com");
+      await vi.waitFor(() => expect(first).toBe(false));
       useDevice(new Map());
       await start();
       await finish(await supabase.google("victim@example.com"));
+      supabase.fetch = real;
       useDevice(intruder);
+      release();
+      await attack;
       expect((await who()).user).toBeNull();
     });
+    it("with a sign-up that is not finished", async () => {
+      await interrupt("/token", () => join("victim@example.com"));
+    });
+  });
+
+  it("starts over when the old password could not be retired", async () => {
+    await join("victim@example.com", "attacker's password");
+    useDevice(new Map());
+    await start();
+    supabase.before = (method, path) => { if (method === "PUT" && path.includes("/admin/users/")) throw new TypeError("connection lost"); };
+    expect(await finish(await supabase.google("victim@example.com"))).toBe("/login?problem=google");
+    expect((await who()).user).toBeNull();
+    supabase.before = null;
+    await start();
+    await finish(await supabase.google("victim@example.com"));
+    expect((await who()).user).not.toBeNull();
+    expect(await enter("victim@example.com", "attacker's password")).toBe(401);
   });
 });
 
@@ -269,8 +334,7 @@ describe("a forgotten password", () => {
     const intruder = jar;
     useDevice(new Map());
     await forgot(post("/x", { email: "a@example.com" }));
-    let ends = 0;
-    supabase.before = (_, path) => { if (path.endsWith("/end_sessions") && ++ends === 2) throw new TypeError("connection lost"); };
+    supabase.before = (_, path) => { if (path.endsWith("/token")) throw new TypeError("connection lost"); };
     expect((await reset(post("/x", { token: `token-${user}`, password: "a new password" }))).status).toBe(502);
     supabase.before = null;
     expect(await enter("a@example.com", "a new password")).toBe(200);
@@ -308,8 +372,9 @@ describe("subscribing", () => {
     expect(await paid()).toBe(true);
     expect(await plan()).toBe(200);
     const saved = await row((await who()).user!);
-    expect(saved).toMatchObject({ subscription_status: "active", billing_plan: "yearly" });
-    expect(String(saved.subscription)).toMatch(/^test:sub_/);
+    expect(saved).toMatchObject({ status: "active", plan_interval: "yearly", livemode: false });
+    expect(String(saved.stripe_subscription_id)).toMatch(/^sub_/);
+    expect(saved.current_period_end).not.toBeNull();
   });
 
   it("sells nothing unclear, and nothing while a setting is missing", async () => {
@@ -317,7 +382,7 @@ describe("subscribing", () => {
     for (const bad of [{ interval: "weekly" }, { interval: 1 }, { interval: null }, { plan: "monthly" }, [1], "monthly"]) {
       expect((await checkout(post("/api/checkout", bad))).status).toBe(400);
     }
-    for (const [name, value] of [["ACCESS_SECRET", "short"], ["STRIPE_SECRET_KEY", ""], ["STRIPE_PRICE_YEARLY", ""], ["SITE_URL", ""], ["SUPABASE_URL", ""], ["SUPABASE_SECRET_KEY", ""]]) {
+    for (const [name, value] of [["SUPABASE_PUBLISHABLE_KEY", ""], ["STRIPE_SECRET_KEY", ""], ["STRIPE_PRICE_YEARLY", ""], ["SITE_URL", ""], ["SUPABASE_URL", ""], ["SUPABASE_SECRET_KEY", ""]]) {
       const before = process.env[name];
       vi.stubEnv(name, value);
       expect((await checkout(post("/api/checkout"))).status, name).toBe(503);
@@ -404,7 +469,7 @@ describe("subscribing", () => {
     expect(await paid()).toBe(false);
     await buy();
     expect(stripe.sent.filter((s) => s.path === "customers")).toHaveLength(2);
-    expect((await row((await who()).user!)).stripe_customer).toMatch(/^live:/);
+    expect(await row((await who()).user!)).toMatchObject({ livemode: true, stripe_subscription_id: null, status: null });
   });
 
   it("offers pretend purchases only locally and without a Stripe key", async () => {
@@ -421,9 +486,9 @@ describe("subscribing", () => {
   it("limits new plans each month", async () => {
     await join();
     await subscribe();
-    await supabase.pg.exec(`update public.accounts set plans_month = '${new Date().toISOString().slice(0, 7)}', plans_used = 29`);
+    await supabase.pg.exec(`update public.subscriptions set plans_month = '${new Date().toISOString().slice(0, 7)}', plans_used = 29`);
     expect((await Promise.all([plan(), plan(), plan()])).sort()).toEqual([200, 403, 403]);
-    await supabase.pg.exec("update public.accounts set plans_month = '2020-01'");
+    await supabase.pg.exec("update public.subscriptions set plans_month = '2020-01'");
     expect(await plan()).toBe(200);
   });
 
@@ -441,7 +506,7 @@ describe("webhooks", () => {
     const { user } = await who();
     await buy();
     const sub = stripe.pay();
-    const status = async () => (await row(user!)).subscription_status;
+    const status = async () => (await row(user!)).status;
     expect(await hook(event("checkout.session.completed", sub.customer))).toBe(200);
     expect(await status()).toBe("active");
     sub.cancel_at_period_end = true;
@@ -506,7 +571,7 @@ describe("deleting an account", () => {
     expect(sub.status).toBe("canceled");
     expect(jar.size).toBe(0);
     expect(supabase.users.size).toBe(0);
-    for (const table of ["accounts", "entries"]) expect((await supabase.pg.query(`select 1 from public.${table}`)).rows).toHaveLength(0);
+    for (const table of ["profiles", "subscriptions", "daily_logs", "grocery_checks"]) expect((await supabase.pg.query(`select 1 from public.${table}`)).rows).toHaveLength(0);
   });
 
   it("never leaves a payment page open behind it", async () => {
@@ -525,7 +590,7 @@ describe("deleting an account", () => {
     const id = (await who()).user!;
     let updates = 0;
     supabase.before = async (_, path) => {
-      if (path.endsWith("/update_account") && ++updates === 2) await supabase.pg.query("delete from auth.users where id = $1", [id]);
+      if (path.endsWith("/save_subscription") && ++updates === 2) await supabase.pg.query("delete from auth.users where id = $1", [id]);
     };
     expect((await checkout(post("/api/checkout"))).status).toBe(401);
     expect(stripe.lastSession().status).toBe("expired");
@@ -685,8 +750,9 @@ describe("syncing", () => {
     expect(laptop.state).toEqual(phone.state);
     expect(laptop.state.planId).toBe("new");
     expect(laptop.state.logs[D].water).toBe(4);
-    const { rows } = await supabase.pg.query("select 1 from public.entries where user_id = $1 and key like 'meal:old:%'", [user]);
-    expect(rows).toHaveLength(0);
+    const { rows } = await supabase.pg.query<{ meals_eaten: object }>("select meals_eaten from public.daily_logs where user_id = $1", [user]);
+    expect(rows).toHaveLength(30);
+    expect(rows.every((d) => Object.keys(d.meals_eaten).length === 0)).toBe(true);
   });
 
   it("keeps people apart", async () => {
@@ -722,7 +788,7 @@ describe("syncing", () => {
     useDevice(phone.cookies);
     const send = async (changes: unknown, since: unknown = 0) => (await sync(post("/x", { user, since, changes }))).status;
     const bad: Entries[] = [
-      { junk: 1 }, { "log:2027-01-01:notes": "x" }, { "log:2027-13-01:water": 1 }, { "log:2027-01-01:water": 1.5 }, { "log:2027-01-01:water": 999 },
+      { junk: 1 }, { "log:2027-01-01:notes": "x" }, { "log:2027-13-01:water": 1 }, { "log:2027-01-01:water": 1.5 }, { "log:2027-01-01:water": 5 }, { core: { ...core, profile: { ...core.profile, createdAt: "yesterday" } } },
       { "log:2027-01-01:water:x": 1 }, { "log:2027-01-01:weightKg": "80" }, { "log:__proto__:water": 1 }, { core: null }, { core: { ...core, extra: "x".repeat(1000) } },
       { core: { ...core, profile: { ...core.profile, age: 12 } } }, { core: { ...core, profile: { ...core.profile, bio: "x" } } }, { "meal:p:31:lunch": null },
       { "meal:p:1:lunch": { mealId: "nope", originalMealId: "nope", swapCount: 0, eaten: true } }, { "meal:p:1:lunch": null }, { "grocery:p:0:eggs": "yes" },
@@ -731,29 +797,101 @@ describe("syncing", () => {
     for (const changes of [...bad, null, [], "x"]) expect(await send(changes), JSON.stringify(changes)).toBe(400);
     for (const since of [-1, 1.5, "0", null]) expect(await send({}, since)).toBe(400);
     expect((await sync(post("/x", { user, since: 0, changes: { "grocery:p:0:x": "x".repeat(400_000) } }))).status).toBe(413);
-    expect((await supabase.pg.query("select 1 from public.entries")).rows).toHaveLength(0);
+    expect((await supabase.pg.query("select 1 from public.daily_logs")).rows).toHaveLength(0);
   });
 });
 
 describe("the database", () => {
-  it("is closed to browsers, even with a valid sign-in", async () => {
-    await join();
-    const calls = ["select * from public.accounts", "select * from public.entries", "select * from public.attempts", "select public.get_account(gen_random_uuid())",
-      "select public.sync_entries(gen_random_uuid(), 0, '{}')", "select public.update_account(gen_random_uuid(), '{}')", "select public.open_account(gen_random_uuid(), 'x')",
-      "select public.use_plan(gen_random_uuid(), 'x', 1)", "select public.take_attempt('x', 1, 1)", "select public.get_account_by_customer('x')",
-      "select public.session_of('x')", "select public.end_sessions(gen_random_uuid())"];
-    for (const role of ["anon", "authenticated"]) {
-      for (const q of calls) {
-        await expect(supabase.pg.transaction(async (tx) => { await tx.exec(`set local role ${role}`); await tx.exec(q); }), `${role}: ${q}`).rejects.toThrow(/permission denied/);
-      }
-    }
+  const D = "2027-01-01";
+  const TABLES = ["profiles", "subscriptions", "daily_logs", "grocery_checks"];
+  /** A subscriber with a plan, a logged day and a checked grocery item. */
+  const resident = async (email: string) => {
+    useDevice(new Map());
+    await join(email);
+    await subscribe();
+    const user = (await who()).user!;
+    const made = await json<Pick<AppState, "plan" | "targets">>(await makePlan(post("/api/plan", ANSWERS)));
+    const state = {
+      ...emptyState(), ...made, planId: "p", profile: { ...ANSWERS, id: "user-1", units: "imperial", createdAt: "2027-01-01T00:00:00.000Z" } as UserProfile,
+      logs: { [D]: { date: D, stepsDone: true, steps: 8000, weightKg: 97.159485654, water: 3, workout: true } }, groceryChecks: { "0:eggs|count": true },
+    } as AppState;
+    state.plan[0].meals[0] = { ...state.plan[0].meals[0], eaten: true };
+    state.plan[0].meals[1] = { ...state.plan[0].meals[1], mealId: state.plan[1].meals[1].mealId, swapCount: 1 };
+    expect((await sync(post("/x", { user, since: 0, changes: toEntries(state) }))).status).toBe(200);
+    return { user, token: tokenOf(), state };
+  };
+
+  it("keeps each day in its own readable row", async () => {
+    const { user, state } = await resident("a@example.com");
+    const { rows } = await supabase.pg.query<Record<string, unknown>>("select * from public.daily_logs where user_id = $1 order by log_date", [user]);
+    expect(rows).toHaveLength(30);
+    const [eaten, swapped] = state.plan[0].meals;
+    expect(rows[0]).toMatchObject({ day_index: 1, steps_done: true, water_bottles: 3, bonus_workout: true, meals_eaten: { [eaten.slot]: true }, meal_swaps: { [swapped.slot]: { mealId: swapped.mealId, swapCount: 1 } } });
+    expect(Number(rows[0].weight_lb)).toBeCloseTo(214.2, 6);
+    expect(await row(user)).toMatchObject({ sex: "female", age: 35, diet: "standard", activity: "light", plan_id: "p" });
+    expect((await supabase.pg.query("select week_index, checked_items from public.grocery_checks")).rows).toEqual([{ week_index: 0, checked_items: { "eggs|count": true } }]);
   });
 
-  it("changes only the fields it is given", async () => {
+  it("shows and changes only your own rows", async () => {
+    const other = await resident("b@example.com");
+    const me = await resident("a@example.com");
+    for (const table of TABLES) {
+      const seen = await supabase.as<{ user_id: string }>(me.token, `select user_id from public.${table}`);
+      expect(new Set(seen.map((x) => x.user_id)), table).toEqual(new Set([me.user]));
+      await expect(supabase.as(null, `select * from public.${table}`), table).rejects.toThrow(/permission denied/);
+    }
+    const mine = async (sql: string) => (await supabase.as(me.token, sql, [other.user])).length;
+    expect(await mine("update public.daily_logs set steps = 1 where user_id = $1 returning 1")).toBe(0);
+    expect(await mine("update public.profiles set age = 99 where user_id = $1 returning 1")).toBe(0);
+    expect(await mine("delete from public.grocery_checks where user_id = $1 returning 1")).toBe(0);
+    await expect(mine("insert into public.daily_logs (user_id, log_date) values ($1, '2027-05-05')")).rejects.toThrow(/row-level security/);
+    await expect(mine("update public.daily_logs set user_id = $1")).rejects.toThrow(/row-level security/);
+  });
+
+  it("lets nobody give themselves a subscription or more plans", async () => {
+    await join();
+    const token = tokenOf();
+    const { user } = await who();
+    for (const sql of [
+      "update public.subscriptions set status = 'active'", "insert into public.subscriptions (user_id) values (gen_random_uuid())", "delete from public.subscriptions",
+      `select public.save_subscription('${user}', '{"status":"active"}')`, `select public.get_subscription('${user}')`, "select public.get_subscription_by_customer('x')",
+      `select public.count_plan('${user}', 'x', 1)`, "select public.take_attempt('x', 1, 1)", "select * from public.attempts",
+      "update public.profiles set email = 'x'", "delete from public.profiles",
+    ]) await expect(supabase.as(token, sql), sql).rejects.toThrow(/permission denied/);
+    await expect(supabase.as(null, "select public.sync_my_data(0, '{}')")).rejects.toThrow(/permission denied/);
+  });
+
+  it("closes at once to a token whose sign-in was ended", async () => {
+    await resident("b@example.com"); // stays signed in
+    const { token } = await resident("a@example.com");
+    expect(await supabase.as(token, "select 1 from public.daily_logs")).toHaveLength(30);
+    await signout(post("/api/auth/signout"));
+    for (const table of TABLES) expect(await supabase.as(token, `select 1 from public.${table}`), table).toHaveLength(0);
+    expect(await supabase.as(token, "select public.sync_my_data(0, '{}') as v")).toEqual([{ v: null }]);
+  });
+
+  it("saves daily data as the person, never with the secret key", async () => {
+    await resident("a@example.com");
+    const saves = supabase.sent.filter((s) => s.path.endsWith("/sync_my_data"));
+    expect(saves).toHaveLength(1);
+    expect(saves[0].headers.get("apikey")).toBe("sb_publishable_x");
+    expect(saves[0].headers.get("authorization")).toBe(`Bearer ${tokenOf()}`);
+  });
+
+  it("changes only the subscription fields it is given", async () => {
     await join();
     const { user } = await who();
-    await supabase.pg.query("select public.update_account($1, $2)", [user, JSON.stringify({ checkout: "cs_1", rev: 99, id: "00000000-0000-0000-0000-000000000000", email: "x" })]);
-    expect(await row(user!)).toMatchObject({ id: user, email: "a@example.com", checkout: "cs_1", rev: 0, google_linked: false });
+    await supabase.pg.query("select public.save_subscription($1, $2)", [user, JSON.stringify({ checkout_session_id: "cs_1", plans_used: 99, user_id: "00000000-0000-0000-0000-000000000000" })]);
+    expect(await row(user!)).toMatchObject({ user_id: user, checkout_session_id: "cs_1", plans_used: 0, status: null });
+  });
+
+  it("can be added next to the first version's tables, and picks up accounts that already exist", async () => {
+    const db = await FakeSupabase.start(`
+      create table public.accounts (id uuid primary key); create table public.attempts (key text primary key, count integer not null, resets_at timestamptz not null);
+      create function public.take_attempt(p_key text, p_max integer, p_seconds integer) returns boolean language sql as 'select true';
+      insert into auth.users values ('00000000-0000-0000-0000-000000000001', 'early@example.com');`);
+    expect((await db.pg.query("select email from public.profiles join public.subscriptions using (user_id)")).rows).toEqual([{ email: "early@example.com" }]);
+    await db.pg.close();
   });
 });
 
@@ -761,12 +899,5 @@ describe("limits", () => {
   it("counts a home's IPv6 addresses as one visitor", () => {
     expect(network("2001:db8::1")).toBe(network("2001:0db8:0:0:ffff::9"));
     expect(network("2001:db8:1::1")).not.toBe(network("2001:db8:2::1"));
-  });
-  it("renews a sign-in that is getting old", async () => {
-    await join();
-    const { user } = await who();
-    jar.set(SESSION_COOKIE, issueSession(user!, 0, Date.now() - 40 * DAY * 1000));
-    await access(get("/api/access"));
-    expect(Date.now() - readSession(jar.get(SESSION_COOKIE))!.at).toBeLessThan(10_000);
   });
 });

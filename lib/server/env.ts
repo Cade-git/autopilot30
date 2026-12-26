@@ -22,27 +22,18 @@ export const webhookSecret = () => text("STRIPE_WEBHOOK_SECRET");
 /** Accounts and saved plans. The secret key opens everything, so it must never get a NEXT_PUBLIC_ name. */
 export function supabaseUrl(): string | null {
   try {
-    const url = text("SUPABASE_URL");
+    const url = text("SUPABASE_URL") ?? text("NEXT_PUBLIC_SUPABASE_URL");
     return url ? new URL(url).origin : null;
   } catch {
     return null;
   }
 }
 export const supabaseKey = () => text("SUPABASE_SECRET_KEY") ?? text("SUPABASE_SERVICE_ROLE_KEY");
+/** The key without rights of its own. What it opens depends on who is signed in. */
+export const supabasePublicKey = () =>
+  text("SUPABASE_PUBLISHABLE_KEY") ?? text("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") ?? text("SUPABASE_ANON_KEY") ?? text("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 /** Without all three nobody could sign in. */
-export const accountsReady = () => !!supabaseUrl() && !!supabaseKey() && !!accessSecret();
-
-/** Signs the sign-in cookie. Short secrets are refused because they can be guessed. */
-export function accessSecret(): string | null {
-  const secret = text("ACCESS_SECRET");
-  return secret && secret.length >= 32 ? secret : null;
-}
-
-/** Set to the old secret while changing ACCESS_SECRET, so people stay signed in. Never keep a leaked one here. */
-export function previousAccessSecret(): string | null {
-  const secret = text("ACCESS_SECRET_PREVIOUS");
-  return secret && secret.length >= 32 ? secret : null;
-}
+export const accountsReady = () => !!supabaseUrl() && !!supabaseKey() && !!supabasePublicKey();
 
 /** Pretend purchases for local testing. Impossible on Vercel or once Stripe is connected. */
 export const testCheckout = () => process.env.TEST_CHECKOUT === "true" && !process.env.VERCEL && !text("STRIPE_SECRET_KEY");

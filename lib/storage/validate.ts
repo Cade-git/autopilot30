@@ -33,7 +33,7 @@ const LOG_CHECKS: Record<(typeof LOG_FIELDS)[number], (v: unknown) => boolean> =
   stepsDone: isBool,
   weightKg: (n) => within(n, 1, 1000),
   forgiven: isBool,
-  water: (n) => Number.isInteger(n) && within(n, 0, 50),
+  water: (n) => Number.isInteger(n) && within(n, 0, 4),
   workout: isBool,
 };
 const isLog = ([date, log]: [string, unknown]) =>
@@ -70,6 +70,7 @@ export function isAppState(v: unknown): v is AppState {
 const PLAN_ID = /^[\w-]{1,40}$/;
 const only = (v: Rec, names: string[]) => Object.keys(v).every((k) => names.includes(k));
 const PROFILE_FIELDS = ["id", "units", "sex", "age", "heightCm", "startWeightKg", "goalWeightKg", "activityLevel", "dietPreference", "mealsPerDay", "startDate", "createdAt"];
+const isTimestamp = (v: unknown) => typeof v === "string" && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v;
 const shortText = (v: unknown) => typeof v === "string" && v.length <= 60;
 
 /** One synced value (see lib/sync.ts). The server saves nothing that fails this. */
@@ -83,7 +84,7 @@ export function isEntry(key: string, value: unknown): boolean {
   if (key === "core") {
     return isRecord(value) && only(value, ["planId", "profile", "targets"]) && PLAN_ID.test(String(value.planId)) &&
       isProfile(value.profile) && only(value.profile as Rec, PROFILE_FIELDS) &&
-      shortText((value.profile as Rec).id) && shortText((value.profile as Rec).createdAt) &&
+      shortText((value.profile as Rec).id) && isTimestamp((value.profile as Rec).createdAt) &&
       isTargets(value.targets) && Object.keys(value.targets as Rec).length === 6;
   }
   if (!PLAN_ID.test(a ?? "")) return false;

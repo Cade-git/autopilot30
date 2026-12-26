@@ -1,1 +1,2 @@
-export const OAUTH_COOKIE = "__Host-ap30_google";
+/** Remembers which plan was chosen while the visitor is at Google. */
+export const NEXT_COOKIE = "__Host-easylean_next";

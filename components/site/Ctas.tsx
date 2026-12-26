@@ -9,7 +9,7 @@ import { isDemo } from "@/lib/demo";
 import { useApp } from "@/lib/store";
 import type { AppState } from "@/lib/types";
 import { usePlanChoice } from "./PlanChoice";
-import { PLANS } from "./pricing";
+import { PLANS } from "./plans";
 import { pressSpring, tap } from "./springs";
 
 export function useCheckout() {

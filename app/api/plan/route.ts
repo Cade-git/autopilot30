@@ -31,9 +31,9 @@ export async function POST(req: Request) {
   if (!input) return fail(400, "bad_request");
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
-  if (overLimit(`plan|${account.id}`, 10)) return fail(429, "slow_down");
+  if (overLimit(`plan|${account.user_id}`, 10)) return fail(429, "slow_down");
   try {
-    if (!(await db<boolean>("use_plan", { p_id: account.id, p_month: new Date().toISOString().slice(0, 7), p_max: MAX_PLANS }))) return fail(403, "plan_limit");
+    if (!(await db<boolean>("count_plan", { p_user: account.user_id, p_month: new Date().toISOString().slice(0, 7), p_max: MAX_PLANS }))) return fail(403, "plan_limit");
   } catch {
     return fail(503, "try_again");
   }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { currentAccount } from "@/lib/server/account";
 import { siteUrl } from "@/lib/server/env";
 import { fail, limited, readFields } from "@/lib/server/request";
-import { portalUrl, stripeId } from "@/lib/server/stripe";
+import { customerId, portalUrl, subscriptionId } from "@/lib/server/stripe";
 
 /**
  * Returns the address of Stripe's page for managing this account's subscription. With { cancel: true } it
@@ -17,8 +17,8 @@ export async function POST(req: Request) {
   const account = await currentAccount();
   if (account === "unreachable") return fail(503, "try_again");
   if (!account) return fail(401, "signed_out");
-  const customer = stripeId(account.stripe_customer);
-  const subscription = stripeId(account.subscription);
+  const customer = customerId(account);
+  const subscription = subscriptionId(account);
   if (!customer || !subscription) return fail(404, "no_subscription");
   try {
     const url = await portalUrl(customer, `${site}/account`, body.cancel === true ? subscription : null);

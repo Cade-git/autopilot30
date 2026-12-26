@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { readEmail, tooMany, tooManyFromVisitor } from "@/lib/server/account";
+import { readEmail, sendReset, tooMany, tooManyFromVisitor } from "@/lib/server/account";
 import { accountsReady } from "@/lib/server/env";
 import { fail, readFields, visitorIp } from "@/lib/server/request";
-import { sendReset } from "@/lib/server/supabase";
 
 /** Emails a link for choosing a new password. The answer is the same whether or not the account exists. */
 export async function POST(req: Request) {

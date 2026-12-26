@@ -25,20 +25,21 @@ const stripe = (path, init = {}) =>
   fetch(`https://api.stripe.com/v1/${path}`, { ...init, headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` }, signal: AbortSignal.timeout(15_000) });
 
 console.log("Settings");
-await check("ACCESS_SECRET", () => (env.ACCESS_SECRET ?? "").length >= 32, "needs at least 32 random characters");
 await check("STRIPE_SECRET_KEY", () => /^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY ?? ""), "needs a live key (sk_live_ or rk_live_)");
 await check("SITE_URL", () => env.SITE_URL?.replace(/\/$/, "") === site && site.startsWith("https://"), "must be this site's https address");
 await check("BUSINESS_NAME and SUPPORT_EMAIL", () => !!env.BUSINESS_NAME && !!env.SUPPORT_EMAIL, "needed for the privacy and terms pages");
 await check("STRIPE_WEBHOOK_SECRET", () => /^whsec_/.test(env.STRIPE_WEBHOOK_SECRET ?? ""), "comes from the webhook endpoint in Stripe");
 await check("SUPABASE_URL", () => /^https:\/\/\S+$/.test(env.SUPABASE_URL ?? ""), "comes from the Supabase project settings");
+await check("SUPABASE_PUBLISHABLE_KEY", () => /^sb_publishable_/.test(env.SUPABASE_PUBLISHABLE_KEY ?? ""), "needs the publishable key (sb_publishable_)");
 await check("SUPABASE_SECRET_KEY", () => /^sb_secret_/.test(env.SUPABASE_SECRET_KEY ?? ""), "needs a secret key (sb_secret_)");
 await check("TEST_CHECKOUT", () => env.TEST_CHECKOUT !== "true", "remove it");
 
 console.log("\nSupabase");
 const supabase = (path, init = {}, key = env.SUPABASE_SECRET_KEY) =>
   fetch(env.SUPABASE_URL + path, { ...init, headers: { apikey: key, "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000) });
-const lookUp = { method: "POST", body: JSON.stringify({ p_id: "00000000-0000-0000-0000-000000000000" }) };
-await check("database is set up", async () => (await supabase("/rest/v1/rpc/get_account", lookUp)).ok, "run the files in supabase/migrations");
+const lookUp = { method: "POST", body: JSON.stringify({ p_user: "00000000-0000-0000-0000-000000000000" }) };
+await check("database is set up", async () => (await supabase("/rest/v1/rpc/get_subscription", lookUp)).ok, "run supabase/migrations/001_easylean_init.sql");
+await check("database is closed to strangers", async () => (await supabase("/rest/v1/rpc/get_subscription", lookUp, env.SUPABASE_PUBLISHABLE_KEY)).status === 401, "the publishable key may not run server functions");
 await check("Google sign-in", async () => (await (await supabase("/auth/v1/settings")).json()).external?.google === true, "is off, so the button is hidden: add the Google provider");
 await check("new accounts", async () => (await (await supabase("/auth/v1/settings")).json()).disable_signup === false, "sign-ups are switched off");
 
@@ -84,7 +85,7 @@ await check("logs are locked", async () => (await post("/api/sync")).status === 
 await check("checkout asks for an account", async () => {
   const res = await post("/api/checkout");
   const { url = "" } = await res.json();
-  if (res.status === 503) return "closed: check ACCESS_SECRET, STRIPE_SECRET_KEY, SITE_URL, both prices and the Supabase settings on the host, then redeploy";
+  if (res.status === 503) return "closed: check STRIPE_SECRET_KEY, SITE_URL, both prices and the Supabase settings on the host, then redeploy";
   return url === "/login?next=yearly";
 }, "failed");
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import type { PlanInterval } from "./pricing";
+import type { PlanInterval } from "./plans";
 
 const PlanContext = createContext<{ interval: PlanInterval; setInterval: (interval: PlanInterval) => void } | null>(null);
 

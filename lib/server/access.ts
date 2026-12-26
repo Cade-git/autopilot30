@@ -1,7 +1,7 @@
-import { currentAccount, updateAccount } from "./account";
+import { currentSession, updateAccount } from "./account";
 import type { Account } from "./account";
 import { testCheckout } from "./env";
-import { currentSubscription, stripeId, UNPAID } from "./stripe";
+import { currentSubscription, customerId, subscriptionId, UNPAID } from "./stripe";
 
 /**
  * Who has paid. The account holds a copy of what Stripe says about its subscription. Webhooks
@@ -17,31 +17,31 @@ const LATE_PAYMENT_GRACE = 7 * 86_400_000;
 export const TEST_STATUS = "test";
 
 export function isPaid(a: Account): boolean {
-  if (a.subscription_status === TEST_STATUS) return testCheckout();
-  if (!stripeId(a.subscription) || Date.now() - Date.parse(a.billing_checked_at ?? "") > TRUST) return false;
-  if (a.subscription_status === "active" || a.subscription_status === "trialing") return true;
+  if (a.status === TEST_STATUS) return testCheckout();
+  if (!subscriptionId(a) || Date.now() - Date.parse(a.checked_at ?? "") > TRUST) return false;
+  if (a.status === "active" || a.status === "trialing") return true;
   // The period moves on at renewal even when the card fails, so it starts on the day the card first failed.
-  return a.subscription_status === "past_due" && Date.now() - Date.parse(a.period_start ?? "") < LATE_PAYMENT_GRACE;
+  return a.status === "past_due" && Date.now() - Date.parse(a.current_period_start ?? "") < LATE_PAYMENT_GRACE;
 }
-export const needsCard = (a: Account) => !!stripeId(a.subscription) && UNPAID.includes(a.subscription_status ?? "");
+export const needsCard = (a: Account) => !!subscriptionId(a) && UNPAID.includes(a.status ?? "");
 
 const iso = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 
 /** Copies the subscription from Stripe to the account. Order and repeats don't matter: it always reads the present. */
 export async function refreshBilling(account: Account): Promise<Account | "unreachable"> {
-  const customer = stripeId(account.stripe_customer);
+  const customer = customerId(account);
   if (!customer) return account;
   const sub = await currentSubscription(customer);
   if (sub === "unreachable") return "unreachable";
   try {
-    const saved = await updateAccount(account.id, {
-      subscription: sub && `${account.stripe_customer!.split(":")[0]}:${sub.id}`,
-      subscription_status: sub?.status ?? null,
-      billing_plan: sub?.plan ?? null,
-      period_start: iso(sub?.periodStart ?? null),
-      period_end: iso(sub?.periodEnd ?? null),
+    const saved = await updateAccount(account.user_id, {
+      stripe_subscription_id: sub?.id ?? null,
+      status: sub?.status ?? null,
+      plan_interval: sub?.plan ?? null,
+      current_period_start: iso(sub?.periodStart ?? null),
+      current_period_end: iso(sub?.periodEnd ?? null),
       cancels_at: iso(sub?.cancelsAt ?? null),
-      billing_checked_at: new Date().toISOString(),
+      checked_at: new Date().toISOString(),
     });
     return saved ?? "unreachable";
   } catch (error) {
@@ -53,17 +53,20 @@ export async function refreshBilling(account: Account): Promise<Account | "unrea
 export interface Access {
   account: Account | null;
   paid: boolean;
+  /** For reading and saving their data, see asPerson. */
+  token: string | null;
 }
 
 /** "unreachable" means the database is down, so nobody can tell. */
 export async function checkAccess(): Promise<Access | "unreachable"> {
-  let account = await currentAccount();
-  if (account === "unreachable") return account;
-  if (!account) return { account: null, paid: false };
-  const age = Date.now() - Date.parse(account.billing_checked_at ?? "1970-01-01");
-  if (stripeId(account.stripe_customer) && age > (isPaid(account) ? RECHECK_AFTER : RECHECK_UNPAID_AFTER)) {
+  const session = await currentSession();
+  if (session === "unreachable") return session;
+  if (!session) return { account: null, paid: false, token: null };
+  let { account } = session;
+  const age = Date.now() - Date.parse(account.checked_at ?? "1970-01-01");
+  if (customerId(account) && age > (isPaid(account) ? RECHECK_AFTER : RECHECK_UNPAID_AFTER)) {
     const fresh = await refreshBilling(account);
     if (fresh !== "unreachable") account = fresh;
   }
-  return { account, paid: isPaid(account) };
+  return { account, paid: isPaid(account), token: session.token };
 }

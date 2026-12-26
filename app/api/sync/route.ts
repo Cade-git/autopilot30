@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { fail, limited, overLimit, readFields } from "@/lib/server/request";
-import { db } from "@/lib/server/supabase";
+import { asPerson } from "@/lib/server/supabase";
 import { isEntry } from "@/lib/storage/validate";
 
 /**
@@ -14,11 +14,11 @@ export async function POST(req: Request) {
   if (body instanceof Response) return body;
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
-  const { account, paid } = access;
-  if (!account) return fail(401, "signed_out");
+  const { account, paid, token } = access;
+  if (!account || !token) return fail(401, "signed_out");
   // Another tab may have switched accounts. One person's log must never land in another's.
-  if (body.user !== account.id) return fail(409, "other_account");
-  if (overLimit(`sync|${account.id}`, 120)) return fail(429, "slow_down");
+  if (body.user !== account.user_id) return fail(409, "other_account");
+  if (overLimit(`sync|${account.user_id}`, 120)) return fail(429, "slow_down");
 
   const { since, changes } = body;
   if (!Number.isSafeInteger(since) || (since as number) < 0) return fail(400, "bad_request");
@@ -27,9 +27,10 @@ export async function POST(req: Request) {
   if (entries.length && !paid) return fail(402, "not_paid");
   if (entries.length > 3_000 || !entries.every(([k, v]) => isEntry(k, v))) return fail(400, "bad_request");
   try {
-    const result = await db<{ rev: number; entries: Record<string, unknown> } | null>("sync_entries", {
-      p_id: account.id, p_since: since, p_changes: changes,
-    });
+    // As the signed-in person, so the database itself refuses anybody else's rows.
+    const { data, error } = await asPerson(token).rpc("sync_my_data", { p_since: since, p_changes: changes });
+    if (error) throw new Error(`Database sync_my_data failed: ${error.message}`);
+    const result = data as { rev: number; entries: Record<string, unknown> } | null;
     return result ? NextResponse.json(result, { headers: { "Cache-Control": "no-store" } }) : fail(401, "signed_out");
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Sync failed");

@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { BillingPlan } from "../config";
 import { liveKey, stripeKey, stripePriceId } from "./env";
+import type { Account } from "./account";
 
 /** The few Stripe calls the app needs, over plain HTTPS. What they say is copied to the account by lib/server/access.ts. */
 const STRIPE = "https://api.stripe.com/v1";
@@ -41,19 +42,19 @@ async function read<T>(path: string): Promise<T | null | Unreachable> {
 
 const secureUrl = (url: string | null | undefined) => (url?.startsWith("https://") ? url : null);
 
-/** Saved ids say which side of Stripe they are from, so a test purchase is worth nothing on the live site. */
-export const withSide = (id: string, live: boolean) => `${live ? "live" : "test"}:${id}`;
-/** The part of a saved id that Stripe knows, or null if it belongs to the other side. */
-export function stripeId(id: string | null): string | null {
-  const [, side, raw] = /^(live|test):((?:sub|cus)_[A-Za-z0-9_]{1,200})$/.exec(id ?? "") ?? [];
+type Ids = Pick<Account, "stripe_customer_id" | "stripe_subscription_id" | "livemode">;
+/** Live and test data are separate worlds in Stripe, so an id counts only on the side it came from. */
+const thisSide = (a: Ids, id: string | null) => {
   const live = liveKey();
-  return raw && (live === null || live === (side === "live")) ? raw : null;
-}
+  return id && (live === null || live === a.livemode) ? id : null;
+};
+export const customerId = (a: Ids) => thisSide(a, a.stripe_customer_id);
+export const subscriptionId = (a: Ids) => thisSide(a, a.stripe_subscription_id);
 
 /** One Stripe customer per account. Requests that arrive together get the same one. */
 export async function createCustomer(userId: string, email: string): Promise<string> {
   const { id } = await create("customers", { email, "metadata[product]": PRODUCT, "metadata[user]": userId }, `customer-${userId}-${Math.floor(Date.now() / 3_600_000)}`);
-  return withSide(id, liveKey() === true);
+  return id;
 }
 
 /**

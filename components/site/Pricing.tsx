@@ -3,7 +3,7 @@
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { usePlanChoice } from "./PlanChoice";
 import { PriceCtas } from "./Ctas";
-import { PLANS, type PlanInterval } from "./pricing";
+import { PLANS, type PlanInterval } from "./plans";
 import { Reveal } from "./Reveal";
 
 const TIERS: PlanInterval[] = ["yearly", "monthly"];

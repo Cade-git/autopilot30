@@ -54,6 +54,8 @@ function useAppStore() {
   /** The account whose data has been read since the app was opened. */
   const readFrom = useRef<string | null>(null);
 
+  /** The sample user as it was loaded. */
+  const sample = useRef<AppState | null>(null);
   /** What this tab last saw stored on the device. */
   const stored = useRef<Entries>({});
   /** The server refused a sync, so what we believe about who is signed in or paying is out of date. */
@@ -64,7 +66,13 @@ function useAppStore() {
 
   const store = useCallback(() => {
     if (left.current) return;
-    storage.save({ state: ref.current, sync: mark.current });
+    let state = ref.current;
+    if (isDemo(state)) {
+      // The sample is there to look around in: taps show on screen, but are never saved anywhere.
+      sample.current ??= state;
+      state = { ...sample.current, access: state.access, settings: state.settings };
+    } else sample.current = null;
+    storage.save({ state, sync: mark.current });
     stored.current = toEntries(ref.current);
   }, []);
   const show = useCallback((s: AppState) => {
@@ -121,6 +129,7 @@ function useAppStore() {
     mark.current = saved?.sync ?? null;
     ref.current = saved?.state ?? emptyState();
     stored.current = toEntries(ref.current);
+    sample.current = isDemo(ref.current) ? ref.current : null;
     setState(ref.current);
 
     let first = true;
@@ -205,6 +214,7 @@ function useAppStore() {
         if (s.profile && s.access !== "none") return true;
         const demo = await fetchDemo(todayKey(), 7);
         if (!demo) return false;
+        sample.current = null;
         update(() => ({ ...demo, access: s.access === "paid" ? "paid" : "demo" }));
         return true;
       },
@@ -214,6 +224,7 @@ function useAppStore() {
         if (!isDemo(ref.current)) return false;
         const demo = await fetchDemo(todayKey(), day);
         if (!demo) return false;
+        sample.current = null;
         offered.current.clear();
         update((s) => ({ ...demo, access: s.access }));
         return true;

@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { currentAccount, endSession } from "@/lib/server/account";
+import { currentAccount, deleteUser, endSession } from "@/lib/server/account";
 import { fail, limited, readFields } from "@/lib/server/request";
-import { endBilling, stripeId } from "@/lib/server/stripe";
-import { deleteUser } from "@/lib/server/supabase";
+import { customerId, endBilling } from "@/lib/server/stripe";
 
 /** Ends the subscription, then deletes the account and everything logged. There is no way back. Body: { confirm: "DELETE" }. */
 export async function POST(req: Request) {
@@ -15,9 +14,9 @@ export async function POST(req: Request) {
   if (!account) return fail(401, "signed_out");
   try {
     // First, so that nobody is ever charged for an account that is gone.
-    const customer = stripeId(account.stripe_customer);
+    const customer = customerId(account);
     if (customer) await endBilling(customer);
-    if (!(await deleteUser(account.id))) throw new Error("Supabase could not delete the account");
+    if (!(await deleteUser(account.user_id))) throw new Error("Supabase could not delete the account");
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Could not delete the account");
     return fail(502, "delete_failed");

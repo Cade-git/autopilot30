@@ -23,15 +23,26 @@ Everything personal needs an account with a subscription:
 2. Stripe's webhooks and `GET /api/checkout/return` copy the subscription to the account. The copy is read again when it is older than 5 minutes, so a missed webhook heals itself.
 3. `POST /api/plan` builds plans only for a subscribed account, 30 a month.
 
-To test locally, copy `.env.example` to `.env.local`, fill in `ACCESS_SECRET` and the two Supabase settings, and set `TEST_CHECKOUT=true`: subscribing is then free. That switch is ignored on Vercel and whenever a Stripe key is set. Use `http://localhost`, where browsers accept secure cookies.
+To test locally, copy `.env.example` to `.env.local`, fill in the three Supabase settings, and set `TEST_CHECKOUT=true`: subscribing is then free. That switch is ignored on Vercel and whenever a Stripe key is set. Use `http://localhost`, where browsers accept secure cookies.
 
 ## Accounts and syncing
 
-The browser never talks to Supabase. Our server checks the password or Google account with Supabase Auth once and then sets its own signed, HttpOnly cookie. The tables (`supabase/migrations/`) are closed to the public keys, so never give Supabase's secret key a `NEXT_PUBLIC_` name, and don't add `supabase-js` to the browser.
+Supabase Auth keeps the accounts and Postgres the data, through `@supabase/ssr` and `@supabase/supabase-js`. Both run on our server only. The sign-in is in HttpOnly cookies that page scripts cannot read, so the browser never talks to Supabase and the content policy in `proxy.ts` needs no exception for it. `proxy.ts` also renews the sign-in, which lasts an hour at a time.
+
+| Table | What | Who may write |
+| --- | --- | --- |
+| `profiles` | Quiz answers, targets, the plan | its owner |
+| `subscriptions` | Stripe ids, interval, status, period end | only our server, after asking Stripe |
+| `daily_logs` | One row a day: meals eaten, swaps, steps, weight, water, workout | its owner |
+| `grocery_checks` | One row a week | its owner |
+
+Row level security (`auth.uid() = user_id`) shows a row to its owner and nobody else, and stops at once when that sign-in is ended. Daily data is saved as the signed-in person (`asPerson`), so those rules hold even if our own code has a mistake. The secret key (`asServer`) is for accounts and subscriptions; never give it a `NEXT_PUBLIC_` name.
 
 Sign-up does not verify the email address. So the first "Continue with Google" on an address, and any password reset, retires the old password and signs out all other devices. Keep that if you change sign-in.
 
-`lib/sync.ts` splits the app's state into small values (one meal, one day's water, one grocery check). Each syncs on its own: when two devices change the same value, the last one to sync wins, and everything else is kept. Devices sync when the app opens, comes back into view or goes online, and a second after each change. To save something new for each day, add it to `DailyLog`, `LOG_FIELDS` and `LOG_CHECKS`.
+`lib/sync.ts` splits the app's state into small values (one meal, one day's water, one grocery check). Each syncs on its own: when two devices change the same value, the last one to sync wins, and everything else is kept. Devices sync when the app opens, comes back into view or goes online, and a second after each change. To save something new for each day, add it to `DailyLog`, `LOG_FIELDS`, `LOG_CHECKS`, and in a new migration to `daily_logs` and `sync_my_data`.
+
+The demo is a sample to look around in. Taps show on screen but are saved nowhere, and nothing of it reaches the database.
 
 For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, done)`, saved in `state.logs[date]`.
 
@@ -70,8 +81,8 @@ An approved change starts the next day, resizes portions and groceries from then
 
 ## Setting up Supabase
 
-1. Create a project just for this app and run the files in `supabase/migrations/` in its SQL editor.
-2. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (starts with `sb_secret_`) on the host.
+1. Create a project just for this app and run `supabase/migrations/001_easylean_init.sql` in its SQL editor. It can also be added next to the tables of the first version (`accounts`, `entries`). Once the new version is live, those are unused and can be dropped with their functions.
+2. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_`) and `SUPABASE_SECRET_KEY` (`sb_secret_`) on the host. The usual `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` work too. Do the database first: without it nobody can sign in.
 3. Authentication > URL Configuration: set the Site URL to the site's address, and add `<site>/api/auth/callback` to the redirect URLs, for the preview site too.
 4. Authentication > Rate Limits: turn on IP address forwarding. Without it, all visitors share one limit and a busy hour locks people out.
 5. Google: in Google Cloud, create an OAuth client with the callback address Supabase shows, and put its id and secret under Authentication > Providers > Google. The "Continue with Google" button appears by itself within a minute.
@@ -82,7 +93,7 @@ Nobody has to confirm an email address, whatever that setting says.
 ## Going live with Stripe
 
 1. In Stripe, create two recurring prices: $39.99 every year and $12.99 every month. Set `STRIPE_PRICE_YEARLY` and `STRIPE_PRICE_MONTHLY`.
-2. Set `ACCESS_SECRET`, `STRIPE_SECRET_KEY` and `SITE_URL` (see `.env.example`). Until all are set, the buy button says checkout isn't open and nobody is charged.
+2. Set `STRIPE_SECRET_KEY` and `SITE_URL` (see `.env.example`). Until all are set, the buy button says checkout isn't open and nobody is charged.
 3. In Stripe's customer portal settings, turn on cancelling (at the end of the billing period) and updating the payment method, then save. The portal does not open until it has been saved once.
 4. In Stripe's subscription settings, keep retries of failed payments to 2 weeks at most, cancel the subscription when all retries of a failed payment fail, and when a payment is disputed. In its email settings, turn on emails for successful payments, renewals and failed payments.
 5. Add a webhook endpoint at `/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted` and `invoice.payment_failed`, and set `STRIPE_WEBHOOK_SECRET`.
@@ -99,8 +110,7 @@ Nobody has to confirm an email address, whatever that setting says.
 - People manage everything at `/account`: card, invoices, cancelling, signing out and deleting the account. Deleting ends the subscription first.
 - With a restricted Stripe key, allow writing Checkout Sessions, Customers, Subscriptions and Customer portal.
 - `/privacy` and `/terms` appear once `BUSINESS_NAME` and `SUPPORT_EMAIL` are set. They are drafts, not legal advice.
-- To change `ACCESS_SECRET`, put the old value in `ACCESS_SECRET_PREVIOUS` for a few weeks. If the old one leaked, leave that empty: everyone then signs in again.
-- Stripe test keys (`sk_test_`) are refused on the Vercel production site, because anyone can pay with a public test card. Use them on preview deployments, with a different `ACCESS_SECRET`.
+- Stripe test keys (`sk_test_`) are refused on the Vercel production site, because anyone can pay with a public test card. Use them on preview deployments.
 - One account can make 30 plans a month.
 - Someone who pays but closes the tab before returning has access as soon as the webhook arrives, or when they next open the app. Pressing the buy button again does not charge them twice.
 - Rate limits need the visitor's address: automatic on Vercel, `CLIENT_IP_HEADER` elsewhere. They are per server instance. Add a firewall rule on the host for `/api/*`.

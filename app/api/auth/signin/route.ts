@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { readEmail, sessionOf, signIn, tooMany, tooManyFromVisitor } from "@/lib/server/account";
+import { readEmail, signIn, tooMany, tooManyFromVisitor } from "@/lib/server/account";
 import { accountsReady } from "@/lib/server/env";
 import { fail, readFields, visitorIp } from "@/lib/server/request";
-import { checkPassword } from "@/lib/server/supabase";
 
 export async function POST(req: Request) {
   const body = await readFields(req, 1_000);
@@ -16,14 +15,9 @@ export async function POST(req: Request) {
     // high, or one stranger could keep someone out of their own account.
     if (await tooManyFromVisitor(req, "signin", 20, 900)) return fail(429, "slow_down");
     if (await tooMany("signin-email", email, 300, 3600)) return fail(429, "slow_down");
-    const no = await sessionOf(email);
-    const found = await checkPassword(email, password, visitorIp(req));
-    if ("error" in found) {
-      if (found.status === 429) return fail(429, "slow_down");
-      if (found.status === 400) return fail(401, "wrong_login");
-      throw new Error(`Supabase could not check a password: ${found.error}`);
-    }
-    await signIn(found.user, no);
+    const result = await signIn(email, password, visitorIp(req));
+    if (result === "slow_down") return fail(429, "slow_down");
+    if (result === "wrong") return fail(401, "wrong_login");
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Sign-in failed");

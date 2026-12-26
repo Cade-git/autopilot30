@@ -11,11 +11,11 @@ const day = (iso: string | null) =>
   iso && new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 function subscriptionText(a: Account, paid: boolean): string {
-  const name = a.billing_plan === "yearly" ? "Yearly subscription" : a.billing_plan === "monthly" ? "Monthly subscription" : "Subscription";
-  if (a.subscription_status === TEST_STATUS) return `${name} (test)`;
+  const name = a.plan_interval === "yearly" ? "Yearly subscription" : a.plan_interval === "monthly" ? "Monthly subscription" : "Subscription";
+  if (a.status === TEST_STATUS) return `${name} (test)`;
   if (needsCard(a)) return `${name}: the last payment failed. Update your card to keep your plan.`;
   if (!paid) return "No active subscription.";
-  return a.cancels_at ? `${name}, cancelled. It stays open until ${day(a.cancels_at)}.` : `${name}. Renews ${day(a.period_end) ?? "automatically"}.`;
+  return a.cancels_at ? `${name}, cancelled. It stays open until ${day(a.cancels_at)}.` : `${name}. Renews ${day(a.current_period_end) ?? "automatically"}.`;
 }
 
 /** Works without a paid subscription too, so anyone can fix a card, cancel, sign out or delete the account. */
@@ -33,10 +33,10 @@ export default async function AccountPage() {
           <p className="mt-2 break-words text-muted">Signed in as {account.email}</p>
           <p className="mb-4 mt-4">{subscriptionText(account, access.paid)}</p>
           <div className="space-y-2">
-            {account.subscription && (access.paid || needsCard(account)) && (
+            {account.stripe_subscription_id && (access.paid || needsCard(account)) && (
               <ManageSubscription className="flex min-h-11 w-full items-center justify-center font-semibold text-action" />
             )}
-            <AccountActions subscribed={!!account.subscription && (access.paid || needsCard(account))} />
+            <AccountActions subscribed={!!account.stripe_subscription_id && (access.paid || needsCard(account))} />
           </div>
           <Link href={access.paid ? "/today" : "/#price"} className="mt-6 flex min-h-11 items-center justify-center font-semibold text-action">
             {access.paid ? "Back to my plan" : "See the plans"}
