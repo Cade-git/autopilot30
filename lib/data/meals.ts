@@ -10,7 +10,7 @@ const pantry = make("pantry_frozen");
 
 /** Meal IDs that currently have a photo under /public/meals. */
 export const MEAL_PHOTO_IDS: ReadonlySet<string> = new Set(
-  Array.from({ length: 56 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`),
+  Array.from({ length: 68 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`),
 );
 
 export function mealPhotoSrc(mealId: string): string | null {

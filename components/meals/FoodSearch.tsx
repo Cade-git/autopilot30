@@ -87,6 +87,15 @@ export function FoodSearch({ date }: { date: string }) {
       {!busy && query.trim().length >= 2 && hits.length === 0 && (
         <Card className="py-8 text-center text-muted">No foods matched. Try a simpler name.</Card>
       )}
+      {hits.some((hit) => hit.source === "off") && (
+        <p className="px-1 text-xs text-muted">
+          Some results from{" "}
+          <a href="https://world.openfoodfacts.org" className="font-semibold text-action underline" target="_blank" rel="noreferrer">
+            Open Food Facts
+          </a>
+          {" "}(ODbL).
+        </p>
+      )}
       <ul className="space-y-2">
         {hits.map((hit) => (
           <li key={hit.id}>

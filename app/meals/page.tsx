@@ -8,11 +8,11 @@ import { FilterPills } from "@/components/meals/FilterPills";
 import type { MealFilter } from "@/components/meals/FilterPills";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
+import { MyRecipes } from "@/components/meals/MyRecipes";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
-import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { FAST_FOOD } from "@/lib/data/fastFood";
 import { MEALS } from "@/lib/data/meals";
@@ -25,6 +25,7 @@ const TABS = [
   { id: "plan", label: "30-Day Plan" },
   { id: "library", label: "Meal Library" },
   { id: "search", label: "Food Search" },
+  { id: "recipes", label: "My Recipes" },
 ] as const;
 
 export default function MealsPage() {
@@ -37,18 +38,26 @@ function Meals({ state }: { state: ReadyState }) {
   return (
     <>
       <h1 className="screen-title">Meals</h1>
-      <SlidingPills
-        items={[...TABS]}
-        value={tab}
-        onChange={(id) => {
-          setTab(id);
-          setFastFood(false);
-        }}
-        layoutId="meals-tabs"
-        ariaLabel="Meals views"
-        className="max-w-md shrink-0"
-        scroll
-      />
+      <div role="tablist" aria-label="Meals views" className="grid max-w-md shrink-0 grid-cols-2 gap-1 rounded-[22px] border border-line bg-surface p-1">
+        {TABS.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setTab(item.id);
+                setFastFood(false);
+              }}
+              className={`flex min-h-11 items-center justify-center rounded-full px-3 text-sm font-semibold ${active ? "bg-pale text-link" : "text-ink"}`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
       <button
         type="button"
         aria-pressed={fastFood}
@@ -59,7 +68,7 @@ function Meals({ state }: { state: ReadyState }) {
       >
         Stuck Out / Fast Food
       </button>
-      {fastFood ? <FastFood state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : <Library state={state} />}
+      {fastFood ? <FastFood state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : tab === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
     </>
   );
 }

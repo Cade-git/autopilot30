@@ -1,6 +1,6 @@
 import { calcTargets, isHealthyPlan } from "./calc";
-import { MEALS } from "./data/meals";
-import { generatePlan } from "./plan";
+import type { CustomRecipe } from "./logic/customRecipes";
+import { generatePlan, mealsForPlan, setCustomMeals } from "./plan";
 import { raiseProtein } from "./protein";
 import { emptyState } from "./state";
 import type { AppState, UserProfile } from "./types";
@@ -13,6 +13,7 @@ export interface PlanBuildPrefs {
   favoriteMealIds?: readonly string[];
   foodDislikes?: readonly string[];
   foodLikes?: readonly string[];
+  customRecipes?: readonly CustomRecipe[];
 }
 
 /** Same targets and meals the paid `/api/plan` route would build, without an account. */
@@ -20,14 +21,17 @@ export function buildPersonalizedPlan(profile: UserProfile, prefs: PlanBuildPref
   const favoriteMealIds = prefs.favoriteMealIds ?? [];
   const foodDislikes = prefs.foodDislikes ?? [];
   const foodLikes = prefs.foodLikes ?? [];
+  const customRecipes = prefs.customRecipes ?? [];
+  setCustomMeals(customRecipes);
   const targets = calcTargets(profile);
   const plan = raiseProtein(
-    generatePlan(profile, MEALS, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }),
+    generatePlan(profile, mealsForPlan(customRecipes), favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }),
     profile,
     targets,
     favoriteMealIds,
     foodDislikes,
     foodLikes,
+    customRecipes,
   );
   return { targets, plan };
 }
@@ -37,6 +41,7 @@ function prefsOf(state: AppState, extra?: PlanBuildPrefs): PlanBuildPrefs {
     favoriteMealIds: extra?.favoriteMealIds ?? state.favoriteMealIds,
     foodDislikes: extra?.foodDislikes ?? state.foodDislikes,
     foodLikes: extra?.foodLikes ?? state.foodLikes,
+    customRecipes: extra?.customRecipes ?? state.customRecipes,
   };
 }
 
@@ -73,6 +78,7 @@ export function applyLocalQuiz(
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? [])],
     foodDislikes: [...(nextPrefs.foodDislikes ?? [])],
     foodLikes: [...(nextPrefs.foodLikes ?? [])],
+    customRecipes: [...(nextPrefs.customRecipes ?? state.customRecipes ?? [])],
     settings: state.settings,
   };
 }

@@ -1,5 +1,6 @@
 import { addDays } from "./dates";
 import { isDemo } from "./demo";
+import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
@@ -79,6 +80,7 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
     foodLikes: entries.foodLikes === undefined
       ? normalizeFoodPrefList(device.foodLikes)
       : normalizeFoodPrefList(entries.foodLikes),
+    customRecipes: normalizeCustomRecipes(device.customRecipes),
   };
 }
 

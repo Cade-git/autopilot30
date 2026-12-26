@@ -1,3 +1,4 @@
+import type { CustomRecipe } from "./logic/customRecipes";
 import type { PlanInput } from "./planRequest";
 import type { Entries } from "./sync";
 import type { AppState, DailyPlan, Targets } from "./types";
@@ -58,12 +59,13 @@ export async function fetchPlan(
   favoriteMealIds: string[] = [],
   foodDislikes: string[] = [],
   foodLikes: string[] = [],
+  customRecipes: CustomRecipe[] = [],
 ): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
   try {
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes }),
+      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes }),
     });
     if (res.status === 402) return "unpaid";
     if (res.status === 403) return "limit";
@@ -71,5 +73,34 @@ export async function fetchPlan(
     return res.ok ? await res.json() : "offline";
   } catch {
     return "offline";
+  }
+}
+
+export async function fetchCustomRecipes(): Promise<CustomRecipe[] | null> {
+  try {
+    const res = await fetch("/api/recipes", { cache: "no-store" });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { recipes?: CustomRecipe[] };
+    return json.recipes ?? [];
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCustomRecipeRemote(recipe: CustomRecipe): Promise<boolean> {
+  const { status } = await postJson("/api/recipes", recipe);
+  return status === 200;
+}
+
+export async function deleteCustomRecipeRemote(id: string): Promise<boolean> {
+  try {
+    const res = await fetch("/api/recipes", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }

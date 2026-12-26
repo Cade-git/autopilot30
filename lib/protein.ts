@@ -1,7 +1,7 @@
 import { CALORIE_FLOOR } from "./calc";
-import { MEALS } from "./data/meals";
+import type { CustomRecipe } from "./logic/customRecipes";
 import { mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
-import { fitsSlot, getMeal, passesDietFilter } from "./plan";
+import { fitsSlot, getMeal, mealsForPlan, passesDietFilter } from "./plan";
 import { dayPortions } from "./portions";
 import type { DailyPlan, Meal, Targets, UserProfile } from "./types";
 
@@ -24,8 +24,9 @@ export function raiseProtein(
   favoriteMealIds: readonly string[] = [],
   foodDislikes: readonly string[] = [],
   foodLikes: readonly string[] = [],
+  customRecipes: readonly CustomRecipe[] = [],
 ): DailyPlan[] {
-  const dietMeals = MEALS.filter((m) => passesDietFilter(m, dietPreference));
+  const dietMeals = mealsForPlan(customRecipes).filter((m) => passesDietFilter(m, dietPreference));
   const allowed = dietMeals.filter((m) => mealAllowedByPrefs(m, foodDislikes));
   const pool = allowed.length ? allowed : dietMeals;
   const favorites = new Set(favoriteMealIds);

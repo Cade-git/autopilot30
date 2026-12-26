@@ -3,14 +3,14 @@ import { GET } from "@/app/api/foods/search/route";
 import { MEALS, mealPhotoSrc } from "@/lib/data/meals";
 import { searchCuratedFoods } from "@/lib/data/foods";
 import { clearFoodSearchCache, searchFoods } from "@/lib/foods/search";
-import { dedupeFoods, foodQueryScore, normalizeOffFood, normalizeUsdaFood } from "@/lib/foods/normalize";
+import { dedupeFoods, foodQueryScore, formatServingSize, normalizeOffFood, normalizeUsdaFood } from "@/lib/foods/normalize";
 import { computeEatenMacros } from "@/lib/logic";
 import { generatePlan } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import { isAppState } from "@/lib/storage/validate";
 
 describe("curated meals m57–m68", () => {
-  it("adds 12 meals with integer macros, ingredients, and emoji fallbacks", () => {
+  it("adds 12 meals with integer macros, ingredients, and photos", () => {
     const extra = MEALS.filter((m) => Number(m.id.slice(1)) >= 57);
     expect(extra.map((m) => m.id)).toEqual(["m57", "m58", "m59", "m60", "m61", "m62", "m63", "m64", "m65", "m66", "m67", "m68"]);
     expect(new Set(extra.map((m) => m.slot)).size).toBeGreaterThanOrEqual(3);
@@ -20,7 +20,7 @@ describe("curated meals m57–m68", () => {
       }
       expect(meal.ingredients.length).toBeGreaterThan(0);
       expect(meal.ingredients.every((i) => i.name && i.qty > 0 && i.unit && i.aisle)).toBe(true);
-      expect(mealPhotoSrc(meal.id)).toBeNull();
+      expect(mealPhotoSrc(meal.id)).toBe(`/meals/${meal.id}.webp`);
     }
     expect(extra.some((m) => m.tags.includes("vegetarian") && !m.ingredients.some((i) => /milk|yogurt|cheese|egg/i.test(i.name)))).toBe(true);
     expect(extra.some((m) => m.tags.includes("no_cook"))).toBe(true);
@@ -50,6 +50,24 @@ describe("food search normalization", () => {
       serving_size: "170 g",
       nutriments: { "energy-kcal_serving": 90, proteins_serving: 16, carbohydrates_serving: 6, fat_serving: 0, fiber_serving: 0 },
     })).toMatchObject({ name: "Greek Yogurt", brand: "Fage", calories: 90, proteinG: 16, source: "off" });
+  });
+
+  it("formats USDA and OFF serving sizes to at most 1 clean decimal", () => {
+    expect(formatServingSize("0.8999999761581421 g")).toBe("0.9 g");
+    expect(formatServingSize("100.0 g")).toBe("100 g");
+    expect(normalizeUsdaFood({
+      fdcId: 2,
+      description: "Olive oil",
+      servingSize: 0.8999999761581421,
+      servingSizeUnit: "g",
+      foodNutrients: [{ nutrientId: 1008, value: 884 }],
+    })?.servingSize).toBe("0.9 g");
+    expect(normalizeOffFood({
+      code: "9",
+      product_name: "Sparkling water",
+      serving_size: "100.0 g",
+      nutriments: { "energy-kcal_100g": 1, proteins_100g: 0, carbohydrates_100g: 0, fat_100g: 0 },
+    })?.servingSize).toBe("100 g");
   });
 
   it("dedupes hits and keeps curated fallbacks for common queries", () => {

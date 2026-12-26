@@ -3,6 +3,16 @@ import type { FoodHit } from "../data/foods";
 const round = (n: number) => Math.max(0, Math.round(n));
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 
+/** At most 1 decimal, stripping trailing .0: 0.8999999761581421 g → 0.9 g, 100.0 g → 100 g. */
+export function formatServingSize(serving: string): string {
+  return serving.replace(/-?\d+(?:\.\d+)?/g, (raw) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return raw;
+    const rounded = Math.round((n + 1e-9) * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  });
+}
+
 function nutrient(food: Record<string, unknown>, ids: number[], numbers: string[], names: string[]): number {
   const list = Array.isArray(food.foodNutrients) ? food.foodNutrients : [];
   for (const row of list) {
@@ -28,11 +38,13 @@ export function normalizeUsdaFood(raw: unknown): FoodHit | null {
   const servingGrams = num(food.servingSize);
   const unit = String(food.servingSizeUnit ?? "").toLowerCase();
   const factor = servingGrams && unit.startsWith("g") ? servingGrams / 100 : 1;
-  const serving = servingGrams && food.servingSizeUnit
-    ? `${servingGrams} ${food.servingSizeUnit}`
-    : food.householdServingFullText
-      ? String(food.householdServingFullText)
-      : "100 g";
+  const serving = formatServingSize(
+    servingGrams && food.servingSizeUnit
+      ? `${servingGrams} ${food.servingSizeUnit}`
+      : food.householdServingFullText
+        ? String(food.householdServingFullText)
+        : "100 g",
+  );
   return {
     id: `usda-${food.fdcId ?? name}`,
     name,
@@ -54,7 +66,7 @@ export function normalizeOffFood(raw: unknown): FoodHit | null {
   const name = String(food.product_name ?? food.product_name_en ?? "").trim();
   if (!name) return null;
   const nutriments = (typeof food.nutriments === "object" && food.nutriments !== null ? food.nutriments : {}) as Record<string, unknown>;
-  const serving = String(food.serving_size ?? "").trim() || "100 g";
+  const serving = formatServingSize(String(food.serving_size ?? "").trim() || "100 g");
   const useServing = serving !== "100 g";
   const pick = (servingKey: string, hundredKey: string) => {
     const served = num(nutriments[servingKey]);

@@ -20,7 +20,9 @@ const STEP_TARGET: Record<ActivityLevel, number> = {
 export const CALORIE_FLOOR: Record<Sex, number> = { female: 1350, male: 1600 };
 
 export const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
-const roundTo = (x: number, step: number) => Math.round(x / step) * step;
+const roundTo = (x: number, step: number) => Math.round((x + 1e-9) / step) * step;
+/** Undo lb→kg→lb float drift so exact .5 protein boundaries round consistently. */
+const cleanLb = (lb: number) => Math.round((lb + 1e-9) * 10) / 10;
 
 type BodyInput = Pick<
   UserProfile,
@@ -55,7 +57,7 @@ export function calcTargets(p: BodyInput): Targets {
   const paceDeficit = p.pace ? PACE_DEFICIT[p.pace] : null;
   const deficit = maintaining ? 0 : paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
   const floor = CALORIE_FLOOR[p.sex];
-  const referenceLb = Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg));
+  const referenceLb = cleanLb(Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg)));
   const steps = p.dailyStepTarget !== undefined ? clamp(Math.round(p.dailyStepTarget), STEP_TARGET_MIN, STEP_TARGET_MAX) : STEP_TARGET[p.activityLevel];
 
   return {

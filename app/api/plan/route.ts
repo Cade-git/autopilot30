@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { calcTargets, isHealthyPlan } from "@/lib/calc";
 import { MEALS } from "@/lib/data/meals";
+import { normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { normalizeFavoriteMealIds } from "@/lib/logic/favorites";
 import { isFoodPrefList, normalizeFoodPrefList } from "@/lib/logic/foodPrefs";
-import { generatePlan } from "@/lib/plan";
+import { generatePlan, mealsForPlan, setCustomMeals } from "@/lib/plan";
 import { readPlanInput } from "@/lib/planRequest";
 import { raiseProtein } from "@/lib/protein";
 import { checkAccess } from "@/lib/server/access";
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
   if (!account || !paid) return fail(402, "not_paid");
   if (limited(req, "plan", 30)) return fail(429, "slow_down");
 
-  const body = await readBody(req, 2_000);
+  const body = await readBody(req, 80_000);
   if (body === null) return fail(413, "too_large");
   let json: unknown;
   try {
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
   const foodDislikes = readFoodPrefs(json, "foodDislikes");
   const foodLikes = readFoodPrefs(json, "foodLikes");
   if (!foodDislikes || !foodLikes) return fail(400, "bad_request");
+  const customRecipes = normalizeCustomRecipes((json as { customRecipes?: unknown }).customRecipes);
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
   if (overLimit(`plan|${account.user_id}`, 10)) return fail(429, "slow_down");
@@ -64,8 +66,10 @@ export async function POST(req: Request) {
     return fail(503, "try_again");
   }
   const targets = calcTargets(input);
+  setCustomMeals(customRecipes);
+  const meals = mealsForPlan(customRecipes);
   return NextResponse.json(
-    { targets, plan: raiseProtein(generatePlan(input, MEALS, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }), input, targets, favoriteMealIds, foodDislikes, foodLikes) },
+    { targets, plan: raiseProtein(generatePlan(input, meals, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }), input, targets, favoriteMealIds, foodDislikes, foodLikes, customRecipes) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -1,3 +1,4 @@
+import type { CustomRecipe } from "./logic/customRecipes";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
 
@@ -130,6 +131,7 @@ export interface AppState {
   favoriteMealIds: string[]; // hearted library meals; default []
   foodDislikes: string[]; // category ids and custom exclusions; default []
   foodLikes: string[]; // preference ids and custom likes; default []
+  customRecipes: CustomRecipe[]; // user recipes; default []
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;
