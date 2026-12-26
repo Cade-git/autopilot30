@@ -66,7 +66,7 @@ export function OptionalExtras({ date }: { date: string }) {
           {extras.workout && <span className="sr-only"> done</span>}
         </button>
       </div>
-      <p className="mt-2 text-xs text-muted">Optional. Skipping these never breaks your streak.</p>
+      <p className="mt-2 text-xs text-muted">Walks count. Gym sessions are optional. Skipping extras never breaks your streak.</p>
     </section>
   );
 }

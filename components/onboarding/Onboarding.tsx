@@ -201,8 +201,11 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
         </div>
       )}
       {step === 3 && (
-        <div role="radiogroup" aria-label={TITLES[2]} className="space-y-3">
-          {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
+        <div className="space-y-3">
+          <p className="text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
+          <div role="radiogroup" aria-label={TITLES[2]} className="space-y-3">
+            {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
+          </div>
         </div>
       )}
       {step === 4 && (
