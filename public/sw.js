@@ -1,5 +1,5 @@
 // Small app-shell cache. Bump CACHE to drop everything stored by older versions.
-const CACHE = "autopilot30-v4";
+const CACHE = "autopilot30-v5";
 const SHELL = ["/", "/today", "/meals", "/groceries", "/progress", "/manifest.json"];
 
 self.addEventListener("install", (event) => {

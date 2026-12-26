@@ -10,6 +10,7 @@ import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { MealCard, MealRow } from "@/components/today/MealCard";
 import { OptionalExtras } from "@/components/today/OptionalExtras";
+import { TodayMacros } from "@/components/today/TodayMacros";
 import { PaceCard } from "@/components/today/PaceCard";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
@@ -96,6 +97,8 @@ function Today({ state }: { state: ReadyState }) {
               <CircleCheck size={24} aria-hidden /> Day {day.dayNumber} complete. EasyLean on.
             </p>
           )}
+
+          <TodayMacros day={day} calorieTarget={targets.calorieTarget} />
 
           <section id="meals" className="scroll-mt-4 space-y-2" aria-label="Meals">
             {focus && (

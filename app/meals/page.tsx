@@ -43,14 +43,15 @@ function Library({ state }: { state: ReadyState }) {
   const toast = useToast();
   const diet = state.profile.dietPreference;
   const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
-  const [filter, setFilter] = useState<MealFilter>({ slot: null, tags: [] });
+  const [filter, setFilter] = useState<MealFilter>({ slot: null, tags: [], favorites: false });
   const [showAll, setShowAll] = useState(false);
 
   const meals = MEALS.filter(
     (m) =>
       (showAll || passesDietFilter(m, diet)) &&
       (!filter.slot || fitsSlot(m, filter.slot)) &&
-      filter.tags.every((t) => m.tags.includes(t)),
+      filter.tags.every((t) => m.tags.includes(t)) &&
+      (!filter.favorites || state.favoriteMealIds.includes(m.id)),
   );
   const hidesSome = MEALS.some((m) => !passesDietFilter(m, diet));
 
@@ -71,7 +72,13 @@ function Library({ state }: { state: ReadyState }) {
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
         {meals.map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} onUse={() => handleUse(m.id)} priority={i < 4} />)}
       </div>
-      {!meals.length && <p className="py-10 text-center text-muted">No meals match those filters. Try removing one.</p>}
+      {!meals.length && (
+        <p className="py-10 text-center text-muted">
+          {filter.favorites && state.favoriteMealIds.length === 0
+            ? "No favorites yet. Tap ♥ on a meal to keep it here."
+            : "No meals match those filters. Try removing one."}
+        </p>
+      )}
     </>
   );
 }

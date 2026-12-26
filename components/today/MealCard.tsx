@@ -4,6 +4,7 @@ import { Check, ChevronDown, RefreshCw, Store } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Dish } from "@/components/meals/Dish";
+import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
 import { MealDetails } from "@/components/meals/MealDetails";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -33,9 +34,12 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
 
   return (
     <Card className="!p-5">
-      <p className="text-sm font-semibold text-muted">
-        <span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · {order ? "eating out" : formatPortion(size.portion)}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-muted">
+          <span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · {order ? "eating out" : formatPortion(size.portion)}
+        </p>
+        {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
+      </div>
       <AnimatePresence mode="wait" initial={false}>
         {order ? (
           <motion.div
@@ -117,6 +121,7 @@ export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMe
           <span className="block font-semibold leading-snug tracking-[-0.015em]">{name}</span>
         </span>
       </button>
+      {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
       <button type="button" aria-pressed={planned.eaten} aria-label={`${name} eaten`} onClick={onToggleEaten} className="-mr-2 grid size-12 shrink-0 place-items-center">
         <CheckCircle done={planned.eaten} />
       </button>
