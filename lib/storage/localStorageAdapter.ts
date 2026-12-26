@@ -1,9 +1,22 @@
 import { STORAGE_KEY } from "../config";
 import { emptyState } from "../state";
-import type { StorageAdapter } from "./StorageAdapter";
+import type { Saved, StorageAdapter, SyncMark } from "./StorageAdapter";
 import { isAppState } from "./validate";
 
-const SET_ASIDE_KEY = `${STORAGE_KEY}:set-aside`;
+const isMark = (v: unknown): v is SyncMark => {
+  const m = v as Partial<SyncMark> | null;
+  return typeof m?.user === "string" && Number.isSafeInteger(m.rev) && typeof m.saved === "object" && m.saved !== null;
+};
+
+function read(raw: string): Saved | null {
+  try {
+    const { sync, ...state } = JSON.parse(raw) as { sync?: unknown };
+    // Fields added since the data was saved get their defaults.
+    return isAppState(state) ? { state: { ...emptyState(), ...state }, sync: isMark(sync) ? sync : null } : null;
+  } catch {
+    return null; // corrupt
+  }
+}
 
 export const localStorageAdapter: StorageAdapter = {
   load() {
@@ -11,19 +24,19 @@ export const localStorageAdapter: StorageAdapter = {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
-      const parsed: unknown = JSON.parse(raw);
-      // Fields added since the data was saved get their defaults.
-      if (isAppState(parsed)) return { ...emptyState(), ...parsed };
+      const saved = read(raw);
+      if (saved) return saved;
     } catch {
-      // Corrupt JSON or blocked storage: fall through and start fresh.
+      // Blocked storage: fall through and start fresh.
     }
     this.clear();
     return null;
   },
-  save(state) {
+  save({ state, sync }: Saved) {
     if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Together in one item, so another tab can never see one without the other.
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, sync }));
     } catch {
       // Private mode or full quota: keep running in memory.
     }
@@ -36,21 +49,11 @@ export const localStorageAdapter: StorageAdapter = {
       // Storage is blocked, so there is nothing to clear.
     }
   },
-  setAside() {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) window.localStorage.setItem(SET_ASIDE_KEY, raw);
-    } catch {
-      // Nothing was saved, so there is nothing to protect.
-    }
-  },
-  takeBack() {
-    try {
-      const parsed: unknown = JSON.parse(window.localStorage.getItem(SET_ASIDE_KEY) ?? "null");
-      window.localStorage.removeItem(SET_ASIDE_KEY);
-      return isAppState(parsed) ? { ...emptyState(), ...parsed } : null;
-    } catch {
-      return null;
-    }
+  watch(changed) {
+    const listen = (e: StorageEvent) => {
+      if (e.key === null || e.key === STORAGE_KEY) changed(e.key && e.newValue ? read(e.newValue) : null);
+    };
+    window.addEventListener("storage", listen);
+    return () => window.removeEventListener("storage", listen);
   },
 };

@@ -30,7 +30,17 @@ await check("STRIPE_SECRET_KEY", () => /^(sk|rk)_live_/.test(env.STRIPE_SECRET_K
 await check("SITE_URL", () => env.SITE_URL?.replace(/\/$/, "") === site && site.startsWith("https://"), "must be this site's https address");
 await check("BUSINESS_NAME and SUPPORT_EMAIL", () => !!env.BUSINESS_NAME && !!env.SUPPORT_EMAIL, "needed for the privacy and terms pages");
 await check("STRIPE_WEBHOOK_SECRET", () => /^whsec_/.test(env.STRIPE_WEBHOOK_SECRET ?? ""), "comes from the webhook endpoint in Stripe");
+await check("SUPABASE_URL", () => /^https:\/\/\S+$/.test(env.SUPABASE_URL ?? ""), "comes from the Supabase project settings");
+await check("SUPABASE_SECRET_KEY", () => /^sb_secret_/.test(env.SUPABASE_SECRET_KEY ?? ""), "needs a secret key (sb_secret_)");
 await check("TEST_CHECKOUT", () => env.TEST_CHECKOUT !== "true", "remove it");
+
+console.log("\nSupabase");
+const supabase = (path, init = {}, key = env.SUPABASE_SECRET_KEY) =>
+  fetch(env.SUPABASE_URL + path, { ...init, headers: { apikey: key, "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000) });
+const lookUp = { method: "POST", body: JSON.stringify({ p_id: "00000000-0000-0000-0000-000000000000" }) };
+await check("database is set up", async () => (await supabase("/rest/v1/rpc/get_account", lookUp)).ok, "run the files in supabase/migrations");
+await check("Google sign-in", async () => (await (await supabase("/auth/v1/settings")).json()).external?.google === true, "is off, so the button is hidden: add the Google provider");
+await check("new accounts", async () => (await (await supabase("/auth/v1/settings")).json()).disable_signup === false, "sign-ups are switched off");
 
 console.log("\nStripe");
 // Made-up ids: "not found" proves the key was allowed to look, and nothing is changed.
@@ -38,7 +48,6 @@ const allowed = async (path) => (await stripe(path, { method: "POST", body: new 
 await check("key can read checkouts", async () => (await stripe("checkout/sessions?limit=1")).ok, "allow Checkout Sessions: write");
 await check("key can update subscriptions", () => allowed("subscriptions/sub_launchcheck000"), "allow Subscriptions: write, or buyers get locked out");
 await check("key can update customers", () => allowed("customers/cus_launchcheck000"), "allow Customers: write");
-await check("key can search subscriptions", async () => (await stripe(`subscriptions/search?limit=1&query=${encodeURIComponent('metadata["product"]:"autopilot30"')}`)).ok, "restore codes need it (search does not work for accounts in India)");
 for (const [name, amount, interval] of [["STRIPE_PRICE_YEARLY", 3999, "year"], ["STRIPE_PRICE_MONTHLY", 1299, "month"]]) {
   await check(name, async () => {
     if (!env[name]) return "is not set";
@@ -66,18 +75,18 @@ await check("prices shown", async () => {
   return text.includes("39.99") && text.includes("12.99");
 }, "the page should show 39.99 and 12.99");
 await check("webhook is on", async () => (await post("/api/stripe/webhook")).status === 400, "set STRIPE_WEBHOOK_SECRET on the host");
-await check("portal is locked", async () => (await post("/api/portal")).status === 404, "opens without a subscription");
+await check("portal is locked", async () => (await post("/api/portal")).status === 401, "opens without signing in");
 await check("quiz is locked", async () => [303, 307].includes((await get("/onboarding")).status), "opens without paying");
 await check("plans are locked", async () => (await post("/api/plan")).status === 402, "can be made without paying");
 await check("demo", async () => (await get("/api/demo?today=2027-01-01")).status === 200, "does not load");
 await check("privacy and terms", async () => (await get("/privacy")).status === 200 && (await get("/terms")).status === 200, "set BUSINESS_NAME and SUPPORT_EMAIL on the host");
-await check("checkout opens Stripe", async () => {
+await check("logs are locked", async () => (await post("/api/sync")).status === 401, "open without signing in");
+await check("checkout asks for an account", async () => {
   const res = await post("/api/checkout");
   const { url = "" } = await res.json();
-  if (res.status === 503) return "closed: check ACCESS_SECRET, STRIPE_SECRET_KEY, SITE_URL and both prices on the host, then redeploy";
-  if (url.startsWith("/")) return "test purchases are on: remove TEST_CHECKOUT";
-  return new URL(url).protocol === "https:";
+  if (res.status === 503) return "closed: check ACCESS_SECRET, STRIPE_SECRET_KEY, SITE_URL, both prices and the Supabase settings on the host, then redeploy";
+  return url === "/login?next=yearly";
 }, "failed");
 
-console.log(failed ? `\n${failed} to fix.` : "\nReady. Now subscribe once for real, restore it on a second device, cancel in the app, and refund yourself.");
+console.log(failed ? `\n${failed} to fix.` : "\nReady. Now sign up and subscribe once for real, sign in on a second device, reset the password, cancel in the app, and refund yourself.");
 process.exit(failed ? 1 : 0);

@@ -1,10 +1,23 @@
+import type { Entries } from "../sync";
 import type { AppState } from "../types";
 
+/** What the account's copy on the server is known to hold, so changes made offline can be told apart. */
+export interface SyncMark {
+  user: string;
+  rev: number;
+  saved: Entries;
+}
+
+export interface Saved {
+  state: AppState;
+  sync: SyncMark | null;
+}
+
+/** The copy on this device: it makes the app open at once and work offline. */
 export interface StorageAdapter {
-  load(): AppState | null;
-  save(state: AppState): void;
+  load(): Saved | null;
+  save(saved: Saved): void;
   clear(): void;
-  /** Keeps a copy of a real plan while its owner looks at the demo. */
-  setAside(): void;
-  takeBack(): AppState | null;
+  /** Reports what other tabs save, or null when they clear it. Returns a way to stop. */
+  watch(changed: (saved: Saved | null) => void): () => void;
 }

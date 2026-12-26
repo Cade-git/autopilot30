@@ -1,6 +1,6 @@
 # Autopilot30
 
-30-Day Lazy Fat-Loss Autopilot: a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. Personal data stays in `localStorage`. The server checks who has paid and builds the plans; it stores nothing.
+30-Day Lazy Fat-Loss Autopilot: a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. Accounts and everything people log are in Supabase; a copy on the device keeps the app fast and working offline. Stripe handles subscriptions.
 
 ## Run
 
@@ -17,13 +17,23 @@ The sales site (`/`) and the app are both responsive: a floating tab bar on phon
 
 "Try the free demo" loads one sample user on Day 7 of 30, from `app/api/demo`. It cannot build a personal plan. At the bottom of Progress, "Preview a plan check-in" jumps the sample user to Day 16 with a flat weight, and "Reset demo data" starts over.
 
-Everything personal needs a purchase:
+Everything personal needs an account with a subscription:
 
-1. `POST /api/checkout` opens Stripe Checkout and gives the browser a one-time code. Its hash travels with the purchase.
-2. `GET /api/checkout/return` asks Stripe whether that purchase was paid and whether this browser made it, then sets a signed, HttpOnly access cookie.
-3. `POST /api/plan` builds plans only for a browser holding that cookie. It is checked with Stripe again every 5 minutes, so access ends when the subscription does. If Stripe is down, access holds for up to 7 days.
+1. `POST /api/checkout` sends people without an account to `/login?next=yearly|monthly`, which carries on to Stripe Checkout after they sign up.
+2. Stripe's webhooks and `GET /api/checkout/return` copy the subscription to the account. The copy is read again when it is older than 5 minutes, so a missed webhook heals itself.
+3. `POST /api/plan` builds plans only for a subscribed account, 30 a month.
 
-To test buying locally, copy `.env.example` to `.env.local`, set `ACCESS_SECRET`, and set `TEST_CHECKOUT=true`. That switch is ignored on Vercel and whenever a Stripe key is set. Use `http://localhost`, where browsers accept secure cookies.
+To test locally, copy `.env.example` to `.env.local`, fill in `ACCESS_SECRET` and the two Supabase settings, and set `TEST_CHECKOUT=true`: subscribing is then free. That switch is ignored on Vercel and whenever a Stripe key is set. Use `http://localhost`, where browsers accept secure cookies.
+
+## Accounts and syncing
+
+The browser never talks to Supabase. Our server checks the password or Google account with Supabase Auth once and then sets its own signed, HttpOnly cookie. The tables (`supabase/migrations/`) are closed to the public keys, so never give Supabase's secret key a `NEXT_PUBLIC_` name, and don't add `supabase-js` to the browser.
+
+Sign-up does not verify the email address. So the first "Continue with Google" on an address, and any password reset, retires the old password and signs out all other devices. Keep that if you change sign-in.
+
+`lib/sync.ts` splits the app's state into small values (one meal, one day's water, one grocery check). Each syncs on its own: when two devices change the same value, the last one to sync wins, and everything else is kept. Devices sync when the app opens, comes back into view or goes online, and a second after each change. To save something new for each day, add it to `DailyLog`, `LOG_FIELDS` and `LOG_CHECKS`.
+
+For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, done)`, saved in `state.logs[date]`.
 
 ## Where things are
 
@@ -34,7 +44,8 @@ To test buying locally, copy `.env.example` to `.env.local`, set `ACCESS_SECRET`
 | `lib/data/` | 28 meals, 10 fast-food orders |
 | `components/site/` | The sales site |
 | `lib/store.tsx` | `AppProvider` / `useApp()`: all state changes |
-| `lib/server/`, `app/api/` | Paid access, Stripe, request checks |
+| `lib/server/`, `app/api/` | Accounts, subscriptions, Stripe, Supabase, request checks |
+| `lib/sync.ts`, `supabase/migrations/` | What is saved to the account, and the database |
 | `proxy.ts`, `next.config.ts` | Script policy and security headers |
 | `lib/storage/` | `StorageAdapter` interface and implementations |
 
@@ -57,6 +68,17 @@ To test buying locally, copy `.env.example` to `.env.local`, set `ACCESS_SECRET`
 
 An approved change starts the next day, resizes portions and groceries from then on, and pauses check-ins for two weeks. "Not now" asks again after a week. The check-in shows when the app is opened; there are no push notifications.
 
+## Setting up Supabase
+
+1. Create a project just for this app and run the files in `supabase/migrations/` in its SQL editor.
+2. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (starts with `sb_secret_`) on the host.
+3. Authentication > URL Configuration: set the Site URL to the site's address, and add `<site>/api/auth/callback` to the redirect URLs, for the preview site too.
+4. Authentication > Rate Limits: turn on IP address forwarding. Without it, all visitors share one limit and a busy hour locks people out.
+5. Google: in Google Cloud, create an OAuth client with the callback address Supabase shows, and put its id and secret under Authentication > Providers > Google. The "Continue with Google" button appears by itself within a minute.
+6. Password reset emails: set up your own email provider under Authentication > SMTP (Supabase's own only mails your team). In the "Reset password" template, make the link `{{ .SiteURL }}/reset?token={{ .TokenHash }}`.
+
+Nobody has to confirm an email address, whatever that setting says.
+
 ## Going live with Stripe
 
 1. In Stripe, create two recurring prices: $39.99 every year and $12.99 every month. Set `STRIPE_PRICE_YEARLY` and `STRIPE_PRICE_MONTHLY`.
@@ -64,7 +86,7 @@ An approved change starts the next day, resizes portions and groceries from then
 3. In Stripe's customer portal settings, turn on cancelling (at the end of the billing period) and updating the payment method, then save. The portal does not open until it has been saved once.
 4. In Stripe's subscription settings, keep retries of failed payments to 2 weeks at most, cancel the subscription when all retries of a failed payment fail, and when a payment is disputed. In its email settings, turn on emails for successful payments, renewals and failed payments.
 5. Add a webhook endpoint at `/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted` and `invoice.payment_failed`, and set `STRIPE_WEBHOOK_SECRET`.
-6. On a preview deployment with Stripe test keys and test prices, subscribe with a test card, restore, and cancel. The tests here use a stand-in for Stripe, which cannot notice everything the real one refuses.
+6. On a preview deployment with Stripe test keys and test prices, sign up, subscribe with a test card (4242 4242 4242 4242), sign in on a second device, and cancel. Set `SITE_URL` to the preview's address there. Test keys are refused on the live site. The tests here use a stand-in for Stripe, which cannot notice everything the real one refuses.
 7. Put the same settings in `.env.launch` (ignored by git) and run `npm run check:launch -- https://your-site.com`. It charges nobody.
 
 | Endpoint | Body | Answer |
@@ -72,20 +94,16 @@ An approved change starts the next day, resizes portions and groceries from then
 | `POST /api/checkout` | `{ "interval": "yearly" }` or `{ "interval": "monthly" }`; yearly if empty | `{ url }` to send the buyer to |
 | `POST /api/portal` | nothing, or `{ "cancel": true }` to open right on the cancel step | `{ url }` of Stripe's portal |
 
-- Stripe is the only record of who subscribes. Access is re-read from it at most 5 minutes later, so webhooks are logged but not relied on. `recordBilling` in `lib/server/billing.ts` is the place to add a database or emails.
+- Stripe decides who is subscribed. Its webhooks update the account at once; `refreshBilling` in `lib/server/billing.ts` also re-reads it when the copy is older than 5 minutes.
 - A cancelled subscription keeps access until the paid period ends. A failed renewal keeps it for 7 days. A refund alone does not end a subscription: cancel it in Stripe too.
-- Every subscription gets a restore code. It is on Stripe's invoices, in the customer portal, on `/success`, and at `/restore`. It opens the subscription on up to 10 more devices a year. Whoever has the code can also open the portal, so it is private. Plans and weigh-ins do not move between devices.
-- With a restricted Stripe key, allow writing Checkout Sessions, Customers, Subscriptions and Customer portal. Restore uses Stripe search, which is not offered to accounts in India.
+- People manage everything at `/account`: card, invoices, cancelling, signing out and deleting the account. Deleting ends the subscription first.
+- With a restricted Stripe key, allow writing Checkout Sessions, Customers, Subscriptions and Customer portal.
 - `/privacy` and `/terms` appear once `BUSINESS_NAME` and `SUPPORT_EMAIL` are set. They are drafts, not legal advice.
-- To change `ACCESS_SECRET`, put the old value in `ACCESS_SECRET_PREVIOUS` for a few weeks. If the old one leaked, leave that empty: buyers get back in with their restore code.
+- To change `ACCESS_SECRET`, put the old value in `ACCESS_SECRET_PREVIOUS` for a few weeks. If the old one leaked, leave that empty: everyone then signs in again.
 - Stripe test keys (`sk_test_`) are refused on the Vercel production site, because anyone can pay with a public test card. Use them on preview deployments, with a different `ACCESS_SECRET`.
-- One subscription can make 30 plans a month. The count is kept in its Stripe metadata, and its status is checked on every new plan.
-- A buyer who pays but closes the tab before returning gets access by pressing the buy button again in the same browser within 30 days. They are not charged twice.
+- One account can make 30 plans a month.
+- Someone who pays but closes the tab before returning has access as soon as the webhook arrives, or when they next open the app. Pressing the buy button again does not charge them twice.
 - Rate limits need the visitor's address: automatic on Vercel, `CLIENT_IP_HEADER` elsewhere. They are per server instance. Add a firewall rule on the host for `/api/*`.
-
-## Connecting Supabase (stubbed)
-
-Implement `lib/storage/supabaseAdapter.ts` and change the `storage` constant in `lib/store.tsx`. The interface is synchronous, so keep `localStorage` as the cache and sync in the background.
 
 ## Differences from the blueprint
 

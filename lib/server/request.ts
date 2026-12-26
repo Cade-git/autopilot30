@@ -4,6 +4,10 @@ import { clientIpHeader } from "./env";
 export const fail = (status: number, error: string) =>
   NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 
+/** Only for addresses inside this site. */
+export const redirectTo = (path: string) =>
+  new Response(null, { status: 303, headers: { Location: path, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+
 /** False when a browser says another website sent this. */
 export function fromOurSite(req: Request): boolean {
   const site = req.headers.get("sec-fetch-site");
@@ -36,6 +40,26 @@ export async function readBody(req: Request, limit: number): Promise<string | nu
   }
 }
 
+/** The visitor's address, or null when there is none we can trust. */
+export function visitorIp(req: Request): string | null {
+  const header = clientIpHeader();
+  return (header && req.headers.get(header)?.trim()) || null;
+}
+
+/** The body as fields, or a ready-made refusal. */
+export async function readFields(req: Request, limit: number): Promise<Record<string, unknown> | Response> {
+  if (!fromOurSite(req)) return fail(403, "wrong_site");
+  const body = await readBody(req, limit);
+  if (body === null) return fail(413, "too_large");
+  try {
+    const v: unknown = body ? JSON.parse(body) : {};
+    if (typeof v === "object" && v !== null && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    // Refused below.
+  }
+  return fail(400, "bad_request");
+}
+
 const hits = new Map<string, { count: number; resetsAt: number }>();
 const MAX_KEYS = 10_000;
 
@@ -44,8 +68,7 @@ const MAX_KEYS = 10_000;
  * a firewall rule at the host is what stops a determined flood.
  */
 export function limited(req: Request, name: string, max: number, windowMs = 60_000): boolean {
-  const header = clientIpHeader();
-  const ip = header && req.headers.get(header)?.trim();
+  const ip = visitorIp(req);
   // Without an address we can trust, one shared count would let anyone lock everyone out.
   return ip ? overLimit(`${name}|${network(ip)}`, max, windowMs) : false;
 }

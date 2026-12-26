@@ -1,143 +1,69 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { accessSecret, previousAccessSecret, testCheckout } from "./env";
-import { claim, findByRestoreCode, getCheckout, getSubscription, isOurSide } from "./stripe";
-import type { Checkout, Subscription } from "./stripe";
+import { currentAccount, updateAccount } from "./account";
+import type { Account } from "./account";
+import { testCheckout } from "./env";
+import { currentSubscription, stripeId, UNPAID } from "./stripe";
 
 /**
- * Who has paid. Stripe holds the record; the browser holds a signed, HttpOnly cookie naming
- * the subscription. It is re-checked with Stripe every few minutes, so when a subscription ends, so
- * does access. Webhooks are not needed for that, so a missed one cannot lock anybody out.
+ * Who has paid. The account holds a copy of what Stripe says about its subscription. Webhooks
+ * refresh the copy at once, and it is read again when it gets old, so a missed webhook heals itself.
  */
-export const ACCESS_COOKIE = "__Host-ap30_access";
-export const CHECKOUT_COOKIE = "__Host-ap30_checkout";
+const RECHECK_AFTER = 5 * 60_000;
+const RECHECK_UNPAID_AFTER = 30_000;
+/** How long to trust the copy while Stripe cannot be reached. */
+const TRUST = 7 * 86_400_000;
+/** After a failed renewal, how long access lasts while Stripe retries the card. */
+const LATE_PAYMENT_GRACE = 7 * 86_400_000;
+/** The status of pretend purchases (TEST_CHECKOUT). */
+export const TEST_STATUS = "test";
 
-const DAY = 86_400;
-const RECHECK_AFTER = 300;
-/** How long to trust a purchase while Stripe cannot be reached. */
-const GRACE = 7 * DAY;
-export const ACCESS_MAX_AGE = 400 * DAY; // the longest browsers allow
-export const CHECKOUT_MAX_AGE = 30 * DAY;
-
-export const TEST_PURCHASE = "test";
-const TEST_RESTORE_CODE = "TEST".repeat(5);
-
-interface Token {
-  purchase: string;
-  checkedAt: number;
+export function isPaid(a: Account): boolean {
+  if (a.subscription_status === TEST_STATUS) return testCheckout();
+  if (!stripeId(a.subscription) || Date.now() - Date.parse(a.billing_checked_at ?? "") > TRUST) return false;
+  if (a.subscription_status === "active" || a.subscription_status === "trialing") return true;
+  // The period moves on at renewal even when the card fails, so it starts on the day the card first failed.
+  return a.subscription_status === "past_due" && Date.now() - Date.parse(a.period_start ?? "") < LATE_PAYMENT_GRACE;
 }
+export const needsCard = (a: Account) => !!stripeId(a.subscription) && UNPAID.includes(a.subscription_status ?? "");
 
-const now = () => Math.floor(Date.now() / 1000);
-const sign = (body: string, secret: string) => createHmac("sha256", secret).update(`access:${body}`).digest();
+const iso = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 
-export function issueToken(purchase: string, checkedAt = now()): string | null {
-  const secret = accessSecret();
-  if (!secret) return null;
-  const body = Buffer.from(JSON.stringify({ purchase, checkedAt })).toString("base64url");
-  return `${body}.${sign(body, secret).toString("base64url")}`;
-}
-
-function readToken(value: string | undefined): Token | null {
-  const secret = accessSecret();
-  if (!secret || !value || value.length > 1000) return null;
-  const [body, mac, extra] = value.split(".");
-  if (!body || !mac || extra !== undefined) return null;
-  const given = Buffer.from(mac, "base64url");
-  const signedWith = (key: string | null) => {
-    if (!key) return false;
-    const expected = sign(body, key);
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  };
-  if (!signedWith(secret) && !signedWith(previousAccessSecret())) return null;
+/** Copies the subscription from Stripe to the account. Order and repeats don't matter: it always reads the present. */
+export async function refreshBilling(account: Account): Promise<Account | "unreachable"> {
+  const customer = stripeId(account.stripe_customer);
+  if (!customer) return account;
+  const sub = await currentSubscription(customer);
+  if (sub === "unreachable") return "unreachable";
   try {
-    const t = JSON.parse(Buffer.from(body, "base64url").toString()) as Partial<Token>;
-    return typeof t.purchase === "string" && typeof t.checkedAt === "number" ? (t as Token) : null;
-  } catch {
-    return null;
+    const saved = await updateAccount(account.id, {
+      subscription: sub && `${account.stripe_customer!.split(":")[0]}:${sub.id}`,
+      subscription_status: sub?.status ?? null,
+      billing_plan: sub?.plan ?? null,
+      period_start: iso(sub?.periodStart ?? null),
+      period_end: iso(sub?.periodEnd ?? null),
+      cancels_at: iso(sub?.cancelsAt ?? null),
+      billing_checked_at: new Date().toISOString(),
+    });
+    return saved ?? "unreachable";
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Could not save the subscription");
+    return "unreachable";
   }
 }
 
 export interface Access {
+  account: Account | null;
   paid: boolean;
-  purchase?: string;
-  /** Set when the cookie should be replaced with a freshly checked one. */
-  renewed?: string;
 }
 
-export async function checkAccess(cookie: string | undefined): Promise<Access> {
-  const token = readToken(cookie);
-  if (!token) return { paid: false };
-  if (token.purchase === TEST_PURCHASE) return { paid: testCheckout(), purchase: TEST_PURCHASE };
-  if (!isOurSide(token.purchase)) return { paid: false };
-
-  const age = now() - token.checkedAt;
-  if (age < RECHECK_AFTER) return { paid: true, purchase: token.purchase };
-  const sub = await getSubscription(token.purchase);
-  if (sub === "unreachable") return { paid: age < GRACE, purchase: token.purchase };
-  if (!sub?.valid) return { paid: false };
-  return { paid: true, purchase: token.purchase, renewed: issueToken(token.purchase) ?? undefined };
-}
-
-/**
- * Ties a checkout to the browser that started it, so a shared return link unlocks nothing.
- * The cookie also remembers the last checkout, for buyers who never made it back from Stripe.
- */
-export const newNonce = () => randomBytes(32).toString("base64url");
-export const isNonce = (v: string | undefined): v is string => !!v && /^[\w-]{43}$/.test(v);
-export function readCheckout(cookie: string | undefined): { nonce: string; id: string } | null {
-  const [nonce, id = ""] = (cookie ?? "").split(".");
-  return isNonce(nonce) ? { nonce, id } : null;
-}
-export const hashNonce = (nonce: string) => createHash("sha256").update(nonce).digest("hex");
-
-export function sameText(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
-/** Gives this browser its access token if it made this purchase and paid. */
-export async function redeem(id: string, nonce: string): Promise<{ token: string } | "unpaid" | "retry"> {
-  if (id !== TEST_PURCHASE) {
-    const checkout = await getCheckout(id);
-    return checkout === "unreachable" ? "retry" : redeemCheckout(checkout, nonce);
+/** "unreachable" means the database is down, so nobody can tell. */
+export async function checkAccess(): Promise<Access | "unreachable"> {
+  let account = await currentAccount();
+  if (account === "unreachable") return account;
+  if (!account) return { account: null, paid: false };
+  const age = Date.now() - Date.parse(account.billing_checked_at ?? "1970-01-01");
+  if (stripeId(account.stripe_customer) && age > (isPaid(account) ? RECHECK_AFTER : RECHECK_UNPAID_AFTER)) {
+    const fresh = await refreshBilling(account);
+    if (fresh !== "unreachable") account = fresh;
   }
-  const token = testCheckout() && issueToken(TEST_PURCHASE);
-  return token ? { token } : "unpaid";
+  return { account, paid: isPaid(account) };
 }
-export function redeemCheckout(checkout: Checkout | null, nonce: string): { token: string } | "unpaid" | "retry" {
-  if (!checkout?.paid || !checkout.subscription?.valid || !sameText(checkout.browser, hashNonce(nonce))) return "unpaid";
-  const token = issueToken(checkout.subscription.id);
-  return token ? { token } : "retry";
-}
-
-/** The subscription this browser holds, paid up or not, so its owner can always manage it. */
-export async function ownedSubscription(cookie: string | undefined): Promise<Subscription | null | "unreachable"> {
-  const token = readToken(cookie);
-  return token && token.purchase !== TEST_PURCHASE ? getSubscription(token.purchase) : null;
-}
-
-/** Opens a subscription on another device. */
-export async function restore(code: string): Promise<{ token: string } | "unknown" | "full" | "retry"> {
-  if (testCheckout()) {
-    const token = code === TEST_RESTORE_CODE && issueToken(TEST_PURCHASE);
-    return token ? { token } : "unknown";
-  }
-  const sub = await findByRestoreCode(code);
-  if (sub === "unreachable") return "retry";
-  if (!sub?.valid || !sameText(sub.restoreCode ?? "", code)) return "unknown";
-  const claimed = await claim(sub, "restores");
-  if (claimed === "busy") return "retry";
-  if (!claimed) return "full";
-  const token = issueToken(sub.id);
-  return token ? { token } : "retry";
-}
-
-/** The buyer's own restore code, or null for anyone else and while Stripe is down. */
-export async function restoreCodeFor(cookie: string | undefined): Promise<string | null> {
-  if ((await checkAccess(cookie)).purchase === TEST_PURCHASE) return testCheckout() ? TEST_RESTORE_CODE : null;
-  const sub = await ownedSubscription(cookie);
-  return sub && sub !== "unreachable" && sub.valid ? sub.restoreCode : null;
-}
-
-export const cookieOptions = (maxAge: number) =>
-  ({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge }) as const;

@@ -1,0 +1,16 @@
+import { useId } from "react";
+import type { InputHTMLAttributes } from "react";
+
+export function TextField({ label, hint, ...input }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
+      <input
+        id={id} aria-describedby={hint ? `${id}-hint` : undefined} required
+        className="h-[52px] w-full rounded-control border border-line bg-white px-4 text-base" {...input}
+      />
+      {hint && <p id={`${id}-hint`} className="mt-1.5 text-sm text-muted">{hint}</p>}
+    </div>
+  );
+}
