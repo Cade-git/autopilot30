@@ -44,6 +44,8 @@ Sign-up does not verify the email address. So the first "Continue with Google" o
 
 The demo is a sample to look around in. Taps show on screen but are saved nowhere, and nothing of it reaches the database.
 
+`/?demo=1` (and `/demo`) opens a hidden Creator / Filming Mode on Day 12. It stays on this device only, never writes to Supabase, and is not linked from the sales site.
+
 For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, done)`, saved in `state.logs[date]`.
 
 ## Where things are

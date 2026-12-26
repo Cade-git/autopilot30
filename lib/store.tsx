@@ -6,7 +6,15 @@ import { fetchAccess, fetchDemo, fetchPlan, postJson, postSync } from "./api";
 import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
-import { isDemo } from "./demo";
+import { isDemo, isFilming } from "./demo";
+import {
+  bootFilmingState,
+  filmingQueryOpen,
+  filmingSessionActive,
+  saveFilmingState,
+  startFilmingSession,
+  stripFilmingQuery,
+} from "./filming";
 import { checkKey } from "./groceries";
 import { findSwap, getMeal, recentMealIds, targetSlot } from "./plan";
 import { missedDays } from "./progress";
@@ -63,10 +71,17 @@ function useAppStore() {
   const startAgain = useRef<() => void>(() => {});
   /** Signed out: this page is about to go away and must not write the old account's data back. */
   const left = useRef(false);
+  /** Hidden filming session: local-only, never mixed with the real account copy. */
+  const filming = useRef(false);
 
   const store = useCallback(() => {
     if (left.current) return;
     let state = ref.current;
+    if (filming.current || isFilming(state)) {
+      saveFilmingState(state);
+      stored.current = toEntries(state);
+      return;
+    }
     if (isDemo(state)) {
       // The sample is there to look around in: taps show on screen, but are never saved anywhere.
       sample.current ??= state;
@@ -92,7 +107,7 @@ function useAppStore() {
     const run = async () => {
       for (let round = 0; round < 5; round++) {
         let m = mark.current;
-        if (!m || isDemo(ref.current)) return;
+        if (!m || isDemo(ref.current) || filming.current || isFilming(ref.current)) return;
         const sent = toEntries(ref.current);
         const paid = ref.current.access === "paid";
         const changes = paid ? changesSince(m.saved, sent) : {};
@@ -104,7 +119,7 @@ function useAppStore() {
         }
         const answer = await postSync(m.user, m.rev, changes);
         if (answer === "stop") refused.current = true;
-        if (typeof answer === "string" || mark.current !== m || isDemo(ref.current)) return;
+        if (typeof answer === "string" || mark.current !== m || isDemo(ref.current) || filming.current || isFilming(ref.current)) return;
 
         const now = toEntries(ref.current);
         const merged = merge(answer.entries, m.saved, sent, now);
@@ -125,16 +140,36 @@ function useAppStore() {
   }, [show, store]);
 
   useEffect(() => {
-    const saved = storage.load();
-    mark.current = saved?.sync ?? null;
-    ref.current = saved?.state ?? emptyState();
-    stored.current = toEntries(ref.current);
-    sample.current = isDemo(ref.current) ? ref.current : null;
-    setState(ref.current);
+    const filmingOn = filmingSessionActive();
+    filming.current = filmingOn;
+    if (filmingOn) {
+      startFilmingSession();
+      const todayNow = todayKey();
+      ref.current = bootFilmingState(todayNow, filmingQueryOpen());
+      mark.current = null;
+      sample.current = null;
+      stored.current = toEntries(ref.current);
+      saveFilmingState(ref.current);
+      setState(ref.current);
+      setToday(todayNow);
+      setChecked(true);
+      stripFilmingQuery();
+    } else {
+      const saved = storage.load();
+      mark.current = saved?.sync ?? null;
+      ref.current = saved?.state ?? emptyState();
+      stored.current = toEntries(ref.current);
+      sample.current = isDemo(ref.current) ? ref.current : null;
+      setState(ref.current);
+    }
 
     let first = true;
     /** Asks who is signed in, then brings this device up to date. */
     const start = async () => {
+      if (filming.current) {
+        setChecked(true);
+        return;
+      }
       const access = await fetchAccess();
       if (access) {
         const { user, paid } = access;
@@ -165,6 +200,7 @@ function useAppStore() {
       } else void start();
     };
     const stopWatching = storage.watch((other) => {
+      if (filming.current) return;
       // Signed out or switched accounts in another tab: nothing of the old account may stay here.
       if (mark.current && other?.sync?.user !== mark.current.user) {
         left.current = true;
@@ -211,6 +247,7 @@ function useAppStore() {
       /** Opens the sample user. Returns false when it could not be loaded. */
       startDemo: async (): Promise<boolean> => {
         const s = ref.current;
+        if (filming.current || isFilming(s)) return true;
         if (s.profile && s.access !== "none") return true;
         const demo = await fetchDemo(todayKey(), 7);
         if (!demo) return false;
@@ -356,7 +393,7 @@ function useAppStore() {
       signOut: async (force: boolean): Promise<"done" | "unsaved" | "offline"> => {
         await syncNow(true);
         const m = mark.current;
-        if (!force && m && !isDemo(ref.current) && Object.keys(changesSince(m.saved, toEntries(ref.current))).length) return "unsaved";
+        if (!force && m && !isDemo(ref.current) && !filming.current && !isFilming(ref.current) && Object.keys(changesSince(m.saved, toEntries(ref.current))).length) return "unsaved";
         if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
         left.current = true;
         mark.current = null;
