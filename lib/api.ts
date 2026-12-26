@@ -1,16 +1,46 @@
 import type { PlanInput } from "./planRequest";
+import type { Entries } from "./sync";
 import type { AppState, DailyPlan, Targets } from "./types";
 
 /** Calls to our own server. */
 export type Failure = "unpaid" | "limit" | "unhealthy" | "offline";
 
-/** null when the server cannot be reached. */
-export async function fetchPaid(): Promise<boolean | null> {
+/** Who is signed in (null: nobody) and whether they subscribe. null when the server cannot be reached. */
+export async function fetchAccess(): Promise<{ paid: boolean; user: string | null } | null> {
   try {
     const res = await fetch("/api/access", { cache: "no-store" });
-    return res.ok ? ((await res.json()) as { paid: boolean }).paid : null;
+    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null }) : null;
   } catch {
     return null;
+  }
+}
+
+export interface SyncAnswer {
+  rev: number;
+  entries: Entries;
+}
+/** Sends this device's changes and gets everyone else's. "stop" when trying again would not help. */
+export async function postSync(user: string, since: number, changes: Entries): Promise<SyncAnswer | "stop" | "later"> {
+  try {
+    const res = await fetch("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user, since, changes }),
+    });
+    if (res.ok) return (await res.json()) as SyncAnswer;
+    return res.status === 429 || res.status >= 500 ? "later" : "stop";
+  } catch {
+    return "later";
+  }
+}
+
+/** Runs one of the small account requests. The status is 0 when there is no connection. */
+export async function postJson(path: string, body: object = {}): Promise<{ status: number; data: Record<string, unknown> }> {
+  try {
+    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, data: ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown> };
+  } catch {
+    return { status: 0, data: {} };
   }
 }
 

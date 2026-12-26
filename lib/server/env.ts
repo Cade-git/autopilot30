@@ -19,13 +19,26 @@ export function liveKey(): boolean | null {
 export const stripePriceId = (plan: BillingPlan) => text(plan === "yearly" ? "STRIPE_PRICE_YEARLY" : "STRIPE_PRICE_MONTHLY");
 export const webhookSecret = () => text("STRIPE_WEBHOOK_SECRET");
 
-/** Signs the access cookie. Short secrets are refused because they can be guessed. */
+/** Accounts and saved plans. The secret key opens everything, so it must never get a NEXT_PUBLIC_ name. */
+export function supabaseUrl(): string | null {
+  try {
+    const url = text("SUPABASE_URL");
+    return url ? new URL(url).origin : null;
+  } catch {
+    return null;
+  }
+}
+export const supabaseKey = () => text("SUPABASE_SECRET_KEY") ?? text("SUPABASE_SERVICE_ROLE_KEY");
+/** Without all three nobody could sign in. */
+export const accountsReady = () => !!supabaseUrl() && !!supabaseKey() && !!accessSecret();
+
+/** Signs the sign-in cookie. Short secrets are refused because they can be guessed. */
 export function accessSecret(): string | null {
   const secret = text("ACCESS_SECRET");
   return secret && secret.length >= 32 ? secret : null;
 }
 
-/** Set to the old secret while changing ACCESS_SECRET, so buyers stay signed in. Never keep a leaked one here. */
+/** Set to the old secret while changing ACCESS_SECRET, so people stay signed in. Never keep a leaked one here. */
 export function previousAccessSecret(): string | null {
   const secret = text("ACCESS_SECRET_PREVIOUS");
   return secret && secret.length >= 32 ? secret : null;

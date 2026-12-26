@@ -1,18 +1,22 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { calcTargets, isHealthyPlan } from "@/lib/calc";
 import { generatePlan } from "@/lib/plan";
 import { readPlanInput } from "@/lib/planRequest";
 import { raiseProtein } from "@/lib/protein";
-import { ACCESS_COOKIE, checkAccess, TEST_PURCHASE } from "@/lib/server/access";
+import { checkAccess } from "@/lib/server/access";
 import { fail, fromOurSite, limited, overLimit, readBody } from "@/lib/server/request";
-import { claim, getSubscription } from "@/lib/server/stripe";
+import { db } from "@/lib/server/supabase";
 
-/** Personal plans are built here, for buyers only. Answers are used once and never stored. */
+/** New plans one account can make each month. Far more than one person needs. */
+const MAX_PLANS = 30;
+
+/** Personal plans are built here, for buyers only. The app then saves them to the account (app/api/sync). */
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
-  const { paid, purchase: id } = await checkAccess((await cookies()).get(ACCESS_COOKIE)?.value);
-  if (!paid || !id) return fail(402, "not_paid");
+  const access = await checkAccess();
+  if (access === "unreachable") return fail(503, "try_again");
+  const { account, paid } = access;
+  if (!account || !paid) return fail(402, "not_paid");
   if (limited(req, "plan", 30)) return fail(429, "slow_down");
 
   const body = await readBody(req, 2_000);
@@ -27,16 +31,11 @@ export async function POST(req: Request) {
   if (!input) return fail(400, "bad_request");
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
-  if (overLimit(`plan|${id}`, 10)) return fail(429, "slow_down");
-  // Ask Stripe every time, not just every few minutes: a cancelled one stops new plans at once, and one subscription
-  // cannot supply a crowd by passing its cookie around.
-  if (id !== TEST_PURCHASE) {
-    const sub = await getSubscription(id);
-    if (sub !== "unreachable") {
-      if (!sub?.valid) return fail(402, "not_paid");
-      // A fault at Stripe is not the customer's problem: only a definite "none left" stops them.
-      if ((await claim(sub, "plans")) === false) return fail(403, "plan_limit");
-    }
+  if (overLimit(`plan|${account.id}`, 10)) return fail(429, "slow_down");
+  try {
+    if (!(await db<boolean>("use_plan", { p_id: account.id, p_month: new Date().toISOString().slice(0, 7), p_max: MAX_PLANS }))) return fail(403, "plan_limit");
+  } catch {
+    return fail(503, "try_again");
   }
   const targets = calcTargets(input);
   return NextResponse.json(

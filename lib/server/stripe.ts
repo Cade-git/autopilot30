@@ -1,26 +1,19 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { APP_NAME } from "../config";
 import type { BillingPlan } from "../config";
-import { accessSecret, liveKey, stripeKey } from "./env";
-import { newRestoreCode, showRestoreCode } from "./restoreCode";
+import { liveKey, stripeKey, stripePriceId } from "./env";
 
-/** The few Stripe calls the app needs, over plain HTTPS. Stripe is the only record of who subscribes. */
+/** The few Stripe calls the app needs, over plain HTTPS. What they say is copied to the account by lib/server/access.ts. */
 const STRIPE = "https://api.stripe.com/v1";
 /** Pinned, so a change of the account's default version cannot rename fields under us. */
 const VERSION = "2026-12-16.endive";
 const PRODUCT = "autopilot30";
-/** New plans one subscription can make each month. Far more than one person needs, too few to share around. */
-export const MAX_PLANS = 30;
-/** Times a restore code can open the subscription on another device each year. */
-export const MAX_RESTORES = 10;
-/** After a failed renewal, how long access lasts while Stripe retries the card. */
-const LATE_PAYMENT_GRACE = 7 * 86_400;
 
 type Unreachable = "unreachable";
+type Form = Record<string, string>;
 
-function call(path: string, form?: Record<string, string>, headers: Record<string, string> = {}): Promise<Response> {
+function call(method: "GET" | "POST" | "DELETE", path: string, form?: Form, headers: Record<string, string> = {}): Promise<Response> {
   return fetch(`${STRIPE}/${path}`, {
-    method: form ? "POST" : "GET",
+    method,
     // fetch adds the form Content-Type itself for URLSearchParams.
     body: form && new URLSearchParams(form),
     headers: { Authorization: `Bearer ${stripeKey()}`, "Stripe-Version": VERSION, ...headers },
@@ -29,103 +22,16 @@ function call(path: string, form?: Record<string, string>, headers: Record<strin
   });
 }
 
-async function create(path: string, form: Record<string, string>, key?: string): Promise<{ id: string; url?: string }> {
-  const res = await call(path, form, key ? { "Idempotency-Key": key } : {});
+async function create(path: string, form: Form, key?: string): Promise<{ id: string; url?: string }> {
+  const res = await call("POST", path, form, key ? { "Idempotency-Key": key } : {});
   if (!res.ok) throw new Error(`Stripe refused ${path}: ${res.status}`);
   return (await res.json()) as { id: string; url?: string };
 }
 
-const secureUrl = (url: string | null | undefined) => (url?.startsWith("https://") ? url : null);
-
-/**
- * Creates a hosted checkout page and returns its address and id. `previous` is the last page this
- * browser opened. Requests that arrive together share one key, so Stripe makes one page: a repeat
- * gets the same page, and a different plan is refused. The key changes every ten minutes.
- */
-export async function createCheckout(
-  { site, plan, price, nonceHash, previous }: { site: string; plan: BillingPlan; price: string; nonceHash: string; previous: string },
-): Promise<{ url: string; id: string }> {
-  const attempt = `${nonceHash}-${previous}-${Math.floor(Date.now() / 600_000)}`;
-  const code = newRestoreCode(attempt, accessSecret()!);
-  const key = createHash("sha256").update(attempt).digest("hex");
-  const how = `To use ${APP_NAME} on another device, open ${site}/restore and enter ${showRestoreCode(code)}`;
-  // Made first so the code is printed on every invoice. Checkout adds the buyer's email to it.
-  const customer = await create("customers", { "metadata[product]": PRODUCT, "invoice_settings[footer]": how }, `customer-${key}`);
-  const { url, id } = await create("checkout/sessions", {
-    mode: "subscription",
-    customer: customer.id,
-    // Cards and wallets settle at once, so the return page can trust "paid".
-    "allowed_payment_method_types[0]": "card",
-    "line_items[0][price]": price,
-    "line_items[0][quantity]": "1",
-    "metadata[product]": PRODUCT,
-    "metadata[browser]": nonceHash,
-    "metadata[plan]": plan,
-    "subscription_data[metadata][product]": PRODUCT,
-    "subscription_data[metadata][restore]": code,
-    // Shown in Stripe's customer portal.
-    "subscription_data[description]": how,
-    "custom_text[submit][message]": `Renews automatically every ${plan === "yearly" ? "year" : "month"} until you cancel. Cancel any time at ${site}/restore or in the app, under Progress.`,
-    success_url: `${site}/api/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${site}/#price`,
-  }, `checkout-${key}`);
-  const page = secureUrl(url);
-  if (!page) throw new Error("Stripe returned no checkout address");
-  return { url: page, id };
-}
-
-export interface Subscription {
-  /** "live:sub_…" or "test:sub_…", so one side's purchases never count on the other. */
-  id: string;
-  /** Paid up, or late but still within the grace period. */
-  valid: boolean;
-  /** Not over, but Stripe is waiting for a working card. */
-  needsPayment: boolean;
-  customer: string;
-  restoreCode: string | null;
-  /** Counters, since there is no database: "2026-12:4" is 4 used in that period. */
-  plans?: string;
-  restores?: string;
-}
-
-interface RawSubscription {
-  id: string;
-  livemode: boolean;
-  status: string;
-  customer: string;
-  metadata?: Record<string, string> | null;
-  items?: { data: { current_period_start?: number }[] };
-}
-
-function readSubscription(s: RawSubscription): Subscription {
-  const ours = s.metadata?.product === PRODUCT;
-  const paidUp = s.status === "active" || s.status === "trialing";
-  // The period moves on at renewal even when the card fails, so this is the day it first failed.
-  const renewed = s.items?.data[0]?.current_period_start ?? 0;
-  const late = s.status === "past_due" && Date.now() / 1000 - renewed < LATE_PAYMENT_GRACE;
-  return {
-    id: `${s.livemode ? "live" : "test"}:${s.id}`,
-    valid: ours && (paidUp || late),
-    needsPayment: ours && ["past_due", "unpaid", "paused"].includes(s.status),
-    customer: s.customer,
-    restoreCode: s.metadata?.restore ?? null,
-    plans: s.metadata?.plans,
-    restores: s.metadata?.restores,
-  };
-}
-
-/** The part of our id that Stripe knows, or null if it belongs to the other side (test or live). */
-function stripeId(id: string): string | null {
-  const [, side, sub] = /^(live|test):(sub_[A-Za-z0-9_]{5,200})$/.exec(id) ?? [];
-  const live = liveKey();
-  return sub && (live === null || live === (side === "live")) ? sub : null;
-}
-export const isOurSide = (id: string) => stripeId(id) !== null;
-
 async function read<T>(path: string): Promise<T | null | Unreachable> {
   if (!stripeKey()) return "unreachable";
   try {
-    const res = await call(path);
+    const res = await call("GET", path);
     if (res.status === 404) return null;
     return res.ok ? ((await res.json()) as T) : "unreachable";
   } catch {
@@ -133,43 +39,61 @@ async function read<T>(path: string): Promise<T | null | Unreachable> {
   }
 }
 
-/** null: Stripe has no such subscription. "unreachable": Stripe could not answer right now. */
-export async function getSubscription(id: string): Promise<Subscription | null | Unreachable> {
-  const sub = stripeId(id);
-  if (!sub) return null;
-  const found = await read<RawSubscription>(`subscriptions/${sub}`);
-  return found && found !== "unreachable" ? readSubscription(found) : found;
+const secureUrl = (url: string | null | undefined) => (url?.startsWith("https://") ? url : null);
+
+/** Saved ids say which side of Stripe they are from, so a test purchase is worth nothing on the live site. */
+export const withSide = (id: string, live: boolean) => `${live ? "live" : "test"}:${id}`;
+/** The part of a saved id that Stripe knows, or null if it belongs to the other side. */
+export function stripeId(id: string | null): string | null {
+  const [, side, raw] = /^(live|test):((?:sub|cus)_[A-Za-z0-9_]{1,200})$/.exec(id ?? "") ?? [];
+  const live = liveKey();
+  return raw && (live === null || live === (side === "live")) ? raw : null;
 }
 
-export interface Checkout {
-  paid: boolean;
-  /** Hash of the nonce held by the browser that started it. */
-  browser: string;
-  plan: string;
-  /** The payment page, while it is still waiting to be paid. */
-  openUrl: string | null;
-  subscription: Subscription | null;
+/** One Stripe customer per account. Requests that arrive together get the same one. */
+export async function createCustomer(userId: string, email: string): Promise<string> {
+  const { id } = await create("customers", { email, "metadata[product]": PRODUCT, "metadata[user]": userId }, `customer-${userId}-${Math.floor(Date.now() / 3_600_000)}`);
+  return withSide(id, liveKey() === true);
 }
 
-export async function getCheckout(id: string): Promise<Checkout | null | Unreachable> {
+/**
+ * Creates a hosted checkout page and returns its address and id. `previous` is the last page this
+ * account opened. Requests that arrive together share one key, so Stripe makes one page: a repeat
+ * gets the same page, and a different plan is refused. The key changes every ten minutes.
+ */
+export async function createCheckout(
+  { site, plan, price, userId, customer, previous }:
+  { site: string; plan: BillingPlan; price: string; userId: string; customer: string; previous: string },
+): Promise<{ url: string; id: string }> {
+  const key = createHash("sha256").update(`${customer}-${previous}-${Math.floor(Date.now() / 600_000)}`).digest("hex");
+  const { url, id } = await create("checkout/sessions", {
+    mode: "subscription",
+    customer,
+    // Cards and wallets settle at once, so buyers never wait for access.
+    "allowed_payment_method_types[0]": "card",
+    "line_items[0][price]": price,
+    "line_items[0][quantity]": "1",
+    client_reference_id: userId,
+    "metadata[product]": PRODUCT,
+    "metadata[plan]": plan,
+    "subscription_data[metadata][product]": PRODUCT,
+    "subscription_data[metadata][user]": userId,
+    "custom_text[submit][message]": `Renews automatically every ${plan === "yearly" ? "year" : "month"} until you cancel. Cancel any time at ${site}/account.`,
+    success_url: `${site}/api/checkout/return`,
+    cancel_url: `${site}/#price`,
+  }, `checkout-${key}`);
+  const page = secureUrl(url);
+  if (!page) throw new Error("Stripe returned no checkout address");
+  return { url: page, id };
+}
+
+/** The payment page an account opened last, if it can still be paid. */
+export async function openCheckout(id: string): Promise<{ url: string; plan: string } | null | Unreachable> {
   if (!/^cs_[A-Za-z0-9_]{10,200}$/.test(id)) return null;
-  const s = await read<{
-    mode?: string;
-    status?: string;
-    payment_status?: string;
-    url?: string | null;
-    metadata?: Record<string, string> | null;
-    subscription?: RawSubscription | null;
-  }>(`checkout/sessions/${id}?expand[]=subscription`);
+  const s = await read<{ status?: string; url?: string | null; metadata?: Form | null }>(`checkout/sessions/${id}`);
   if (!s || s === "unreachable") return s;
-  const ours = s.mode === "subscription" && s.metadata?.product === PRODUCT;
-  return {
-    paid: ours && s.payment_status === "paid",
-    browser: s.metadata?.browser ?? "",
-    plan: s.metadata?.plan ?? "",
-    openUrl: ours && s.status === "open" ? secureUrl(s.url) : null,
-    subscription: ours && s.subscription ? readSubscription(s.subscription) : null,
-  };
+  const url = s.status === "open" ? secureUrl(s.url) : null;
+  return url ? { url, plan: s.metadata?.plan ?? "" } : null;
 }
 
 /** Closes a payment page, so it can no longer be paid. */
@@ -177,14 +101,78 @@ export async function closeCheckout(id: string): Promise<void> {
   await create(`checkout/sessions/${id}/expire`, {});
 }
 
+export interface Subscription {
+  id: string;
+  status: string;
+  plan: BillingPlan | null;
+  /** Unix seconds. */
+  periodStart: number | null;
+  periodEnd: number | null;
+  cancelsAt: number | null;
+}
+
+interface RawSubscription {
+  id: string;
+  status: string;
+  created: number;
+  cancel_at?: number | null;
+  cancel_at_period_end?: boolean;
+  metadata?: Form | null;
+  items?: { data: { current_period_start?: number; current_period_end?: number; price?: { id?: string } }[] };
+}
+
+const USABLE = ["active", "trialing"];
+/** Not over, but Stripe is waiting for a working card. */
+export const UNPAID = ["past_due", "unpaid", "paused"];
+const rank = (s: RawSubscription) => (USABLE.includes(s.status) ? 0 : UNPAID.includes(s.status) ? 1 : 2);
+
+async function listSubscriptions(customer: string): Promise<RawSubscription[] | Unreachable> {
+  const found = await read<{ data: RawSubscription[] }>(`subscriptions?customer=${customer}&status=all&limit=100`);
+  if (found === "unreachable") return found;
+  return (found?.data ?? []).filter((s) => s.metadata?.product === PRODUCT);
+}
+
+/** The customer's subscription that matters: a working one, else one waiting for a card, else the newest. */
+export async function currentSubscription(customer: string): Promise<Subscription | null | Unreachable> {
+  const all = await listSubscriptions(customer);
+  if (all === "unreachable") return all;
+  const [s, second] = all.sort((a, b) => rank(a) - rank(b) || b.created - a.created);
+  if (!s) return null;
+  if (second && rank(second) < 2) console.error(`Stripe customer ${customer} has two running subscriptions`);
+  const item = s.items?.data[0];
+  const price = item?.price?.id;
+  return {
+    id: s.id,
+    status: s.status,
+    plan: price === stripePriceId("yearly") ? "yearly" : price === stripePriceId("monthly") ? "monthly" : null,
+    periodStart: item?.current_period_start ?? null,
+    periodEnd: item?.current_period_end ?? null,
+    cancelsAt: s.cancel_at ?? (s.cancel_at_period_end ? (item?.current_period_end ?? null) : null),
+  };
+}
+
+/** Closes every payment page and ends every subscription now, for an account that is being deleted. Throws unless all of it worked. */
+export async function endBilling(customer: string): Promise<void> {
+  // Pages first: one that is still open could be paid after the account is gone.
+  const pages = await read<{ data: { id: string }[] }>(`checkout/sessions?customer=${customer}&status=open&limit=100`);
+  if (pages === "unreachable") throw new Error("Stripe could not be reached");
+  for (const page of pages?.data ?? []) await closeCheckout(page.id);
+  const all = await listSubscriptions(customer);
+  if (all === "unreachable") throw new Error("Stripe could not be reached");
+  for (const s of all) {
+    if (["canceled", "incomplete_expired"].includes(s.status)) continue;
+    const res = await call("DELETE", `subscriptions/${s.id}`);
+    if (!res.ok && res.status !== 404) throw new Error(`Stripe refused to end a subscription: ${res.status}`);
+  }
+}
+
 /** Stripe's own page for changing the card, seeing invoices and cancelling. */
-export async function portalUrl(sub: Subscription, returnTo: string, cancel = false): Promise<string> {
-  const form = { customer: sub.customer, return_url: returnTo };
-  const raw = stripeId(sub.id);
-  if (cancel && raw) {
+export async function portalUrl(customer: string, returnTo: string, cancel: string | null = null): Promise<string> {
+  const form = { customer, return_url: returnTo };
+  if (cancel) {
     // Straight to the cancel step. Stripe refuses this when it is already cancelled; then show the whole portal.
-    const res = await call("billing_portal/sessions", {
-      ...form, "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": raw,
+    const res = await call("POST", "billing_portal/sessions", {
+      ...form, "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": cancel,
     });
     const url = res.ok ? secureUrl(((await res.json()) as { url?: string }).url) : null;
     if (url) return url;
@@ -192,61 +180,6 @@ export async function portalUrl(sub: Subscription, returnTo: string, cancel = fa
   const url = secureUrl((await create("billing_portal/sessions", form)).url);
   if (!url) throw new Error("Stripe returned no portal address");
   return url;
-}
-
-const BUSY_TRIES = 5;
-
-/**
- * Uses up one of this month's plans or this year's restores; false when none are left. Requests can
- * arrive together and read the same count, so each number is claimed with an idempotency key: Stripe
- * lets one request use a key and marks the rest as repeats, which then try the next number.
- * "busy" means Stripe could not count it, so the caller decides whether to go ahead.
- */
-export async function claim(sub: Subscription, what: "plans" | "restores"): Promise<boolean | "busy"> {
-  const raw = stripeId(sub.id);
-  if (!raw) return "busy";
-  const max = what === "plans" ? MAX_PLANS : MAX_RESTORES;
-  const period = new Date().toISOString().slice(0, what === "plans" ? 7 : 4);
-  const [savedPeriod, saved] = (sub[what] ?? "").split(":");
-  const used = savedPeriod === period ? Number(saved) || 0 : 0;
-  let tries = 0;
-  let unanswered = false;
-  for (let n = used + 1; n <= max; n++) {
-    try {
-      const value = `${period}:${n}`;
-      const res = await call(`subscriptions/${raw}`, { [`metadata[${what}]`]: value }, { "Idempotency-Key": `${raw}-${what}-${value}` });
-      // The answer to our own request that got lost: the number is ours.
-      if (unanswered && res.ok) return true;
-      if (res.status === 409 || res.headers.get("idempotent-replayed") === "true") continue;
-      if (res.ok) return true;
-      // Many requests at once: Stripe has locked the subscription. Wait a little, then ask for the same number.
-      if (res.status === 429 && ++tries < BUSY_TRIES) {
-        await new Promise((r) => setTimeout(r, tries * 100 + Math.random() * 100));
-        n--;
-        continue;
-      }
-      console.error(`Could not save the count of ${what}: ${res.status}`);
-    } catch {
-      if (!unanswered) {
-        unanswered = true;
-        n--;
-        continue;
-      }
-      console.error(`Could not save the count of ${what}`);
-    }
-    return "busy";
-  }
-  return false;
-}
-
-/** The subscription a restore code belongs to. New ones take up to a minute to be found. */
-export async function findByRestoreCode(code: string): Promise<Subscription | null | Unreachable> {
-  const query = `metadata["product"]:"${PRODUCT}" AND metadata["restore"]:"${code}"`;
-  const found = await read<{ data?: RawSubscription[] }>(`subscriptions/search?limit=1&query=${encodeURIComponent(query)}`);
-  if (!found || found === "unreachable") return "unreachable";
-  const first = found.data?.[0];
-  // Search can lag behind, so read the subscription itself for its status and counters.
-  return first ? getSubscription(readSubscription(first).id) : null;
 }
 
 /** Checks a `Stripe-Signature` header against the raw request body. */

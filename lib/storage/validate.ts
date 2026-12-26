@@ -3,6 +3,7 @@ import { getFastFood } from "../data/fastFood";
 import { MEALS } from "../data/meals";
 import { isDateKey } from "../dates";
 import { readPlanInput } from "../planRequest";
+import { LOG_FIELDS } from "../sync";
 import type { AppState } from "../types";
 
 /** Saved data can be damaged, outdated, or edited by hand. Anything the screens could trip over fails here. */
@@ -16,18 +17,27 @@ const isBool = (v: unknown) => typeof v === "boolean";
 const MEAL_IDS = new Set(MEALS.map((m) => m.id));
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"];
 
-const isMeal = (m: unknown) =>
-  isRecord(m) && SLOTS.includes(m.slot as string) && MEAL_IDS.has(m.mealId as string) &&
+const isMealValue = (m: unknown) =>
+  isRecord(m) && MEAL_IDS.has(m.mealId as string) &&
   MEAL_IDS.has(m.originalMealId as string) && isBool(m.eaten) &&
   within(m.swapCount, 0, 1e6) && optional(m.fastFoodOrderId, (id) => !!getFastFood(id as string));
+
+const isMeal = (m: unknown) => isRecord(m) && SLOTS.includes(m.slot as string) && isMealValue(m);
 
 const isDay = (d: unknown, i: number) =>
   isRecord(d) && d.dayNumber === i + 1 && isDateKey(d.date) && Array.isArray(d.meals) && d.meals.length > 0 &&
   d.meals.every(isMeal) && new Set(d.meals.map((m) => m.slot)).size === d.meals.length;
 
+const LOG_CHECKS: Record<(typeof LOG_FIELDS)[number], (v: unknown) => boolean> = {
+  steps: isNumber,
+  stepsDone: isBool,
+  weightKg: (n) => within(n, 1, 1000),
+  forgiven: isBool,
+  water: (n) => Number.isInteger(n) && within(n, 0, 50),
+  workout: isBool,
+};
 const isLog = ([date, log]: [string, unknown]) =>
-  isDateKey(date) && isRecord(log) && isBool(log.stepsDone) && optional(log.steps, isNumber) &&
-  optional(log.weightKg, (n) => within(n, 1, 1000)) && optional(log.forgiven, isBool);
+  isDateKey(date) && isRecord(log) && isBool(log.stepsDone) && LOG_FIELDS.every((f) => optional(log[f], LOG_CHECKS[f]));
 
 const isTargets = (t: unknown) =>
   isRecord(t) && [t.bmr, t.tdee, t.calorieTarget, t.proteinFloorG].every((n) => within(n, 1, 20_000)) &&
@@ -47,6 +57,7 @@ export function isAppState(v: unknown): v is AppState {
     v.version === STORAGE_VERSION &&
     ["none", "demo", "paid"].includes(v.access as string) &&
     Array.isArray(v.plan) && v.plan.every(isDay) &&
+    optional(v.planId, (id) => typeof id === "string") &&
     isRecord(v.logs) && Object.entries(v.logs).every(isLog) &&
     isRecord(v.groceryChecks) &&
     isRecord(v.settings) &&
@@ -54,4 +65,34 @@ export function isAppState(v: unknown): v is AppState {
     // A profile is only usable together with its targets and plan.
     (v.profile === null || (isProfile(v.profile) && isTargets(v.targets) && v.plan.length === PLAN_DAYS))
   );
+}
+
+const PLAN_ID = /^[\w-]{1,40}$/;
+const only = (v: Rec, names: string[]) => Object.keys(v).every((k) => names.includes(k));
+const PROFILE_FIELDS = ["id", "units", "sex", "age", "heightCm", "startWeightKg", "goalWeightKg", "activityLevel", "dietPreference", "mealsPerDay", "startDate", "createdAt"];
+const shortText = (v: unknown) => typeof v === "string" && v.length <= 60;
+
+/** One synced value (see lib/sync.ts). The server saves nothing that fails this. */
+export function isEntry(key: string, value: unknown): boolean {
+  if (key.length > 300) return false;
+  const [kind, a, b, c, extra] = key.split(":");
+  if (kind === "log") {
+    const check = LOG_CHECKS[b as keyof typeof LOG_CHECKS];
+    return c === undefined && LOG_FIELDS.includes(b as never) && isDateKey(a) && a >= "2020" && a < "2100" && (value === null || check(value));
+  }
+  if (key === "core") {
+    return isRecord(value) && only(value, ["planId", "profile", "targets"]) && PLAN_ID.test(String(value.planId)) &&
+      isProfile(value.profile) && only(value.profile as Rec, PROFILE_FIELDS) &&
+      shortText((value.profile as Rec).id) && shortText((value.profile as Rec).createdAt) &&
+      isTargets(value.targets) && Object.keys(value.targets as Rec).length === 6;
+  }
+  if (!PLAN_ID.test(a ?? "")) return false;
+  if (kind === "adjust") {
+    return b === undefined && (value === null || (Array.isArray(value) && value.length <= 20 && value.every((x) => isAdjustment(x) && Object.keys(x as Rec).length === 5)));
+  }
+  if (kind === "meal") {
+    return extra === undefined && /^([1-9]|[12]\d|30)$/.test(b ?? "") && SLOTS.includes(c) && isMealValue(value) &&
+      only(value as Rec, ["mealId", "originalMealId", "swapCount", "eaten", "fastFoodOrderId"]);
+  }
+  return kind === "grocery" && /^\d$/.test(b ?? "") && !!c && (value === null || value === true);
 }

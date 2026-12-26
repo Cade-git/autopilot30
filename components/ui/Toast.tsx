@@ -9,7 +9,7 @@ import { spring } from "./springs";
 const ToastContext = createContext<(message: string) => void>(() => {});
 export const NO_CONNECTION = "That needs a connection. Check yours and try again.";
 const UNHEALTHY_GOAL = "That weight or goal is below the healthy range for your height. Change it in Edit my stats.";
-const PLAN_LIMIT = "This purchase has reached its limit of 30 new plans.";
+const PLAN_LIMIT = "You have reached this month's limit of 30 new plans.";
 export const failureText = (f: Failure) => (f === "limit" ? PLAN_LIMIT : f === "unhealthy" ? UNHEALTHY_GOAL : NO_CONNECTION);
 export const useToast = () => useContext(ToastContext);
 

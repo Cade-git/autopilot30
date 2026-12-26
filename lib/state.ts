@@ -5,6 +5,7 @@ export function emptyState(): AppState {
   return {
     version: STORAGE_VERSION,
     access: "none",
+    planId: "",
     profile: null,
     targets: null,
     plan: [],

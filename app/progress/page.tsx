@@ -101,7 +101,7 @@ function Progress({ state }: { state: ReadyState }) {
           ) : (
             <>
               <Link href="/onboarding?edit=1" className={footerLink}>Edit my stats</Link>
-              <Link href="/restore" className={footerLink}>Use on another device</Link>
+              <Link href="/account" className={footerLink}>Account</Link>
             </>
           )}
           {state.access === "paid" && <ManageSubscription className={footerLink} />}

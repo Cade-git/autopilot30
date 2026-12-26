@@ -83,6 +83,9 @@ export interface DailyLog {
   stepsDone: boolean; // steps >= target OR user tapped "Mark steps done"
   weightKg?: number;
   forgiven?: boolean;
+  // Optional extras. They never affect the streak or whether a day is complete.
+  water?: number; // bottles
+  workout?: boolean;
 }
 
 export interface GroceryItem {
@@ -107,6 +110,7 @@ export interface Adjustment {
 export interface AppState {
   version: number;
   access: "none" | "demo" | "paid"; // a copy of the server's answer, for offline use
+  planId: string; // changes with every newly made plan; "" without one
   profile: UserProfile | null;
   targets: Targets | null;
   plan: DailyPlan[];
