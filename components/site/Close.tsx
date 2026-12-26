@@ -13,7 +13,7 @@ import { spring } from "./springs";
 
 const FAQ = [
   ["Who is it not for?", "Anyone under 18 or over 80, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them. If you're pregnant or breastfeeding, have a medical condition, or have had an eating disorder, talk to a doctor first."],
-  ["Do I need a gym?", "No. The only exercise in the plan is walking."],
+  ["Do I need a gym?", "No gym required. EasyLean works whether you walk at home or already lift. The daily plan is simple meals, a step goal, and optional workouts — with no calorie counting or macro math."],
   ["Do I have to count calories or log food?", "No. Your meals are already planned and sized. You don't weigh food, count macros, or snap photos of every plate."],
   ["How is this different from tracking apps?", "Those apps wait for you to record what you ate. This one tells you what to eat and what to do, then you follow the screen."],
   ["What if I eat out?", "Use the Stuck Out / Fast Food list. The order is already written. Pick it and it takes the place of that meal."],

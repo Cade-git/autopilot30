@@ -17,13 +17,13 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", axe
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: `${APP_NAME}: ${APP_TAGLINE}`,
-  description: "Here's what to eat. Here's what to do. Just follow the screen for 30 days.",
+  description: "No macro counting. No gym required. Just follow the screen for 30 days.",
   manifest: "/manifest.json",
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
   openGraph: {
     title: `${APP_NAME}: ${APP_TAGLINE}`,
-    description: "Here's what to eat. Here's what to do. Just follow the screen for 30 days.",
+    description: "No macro counting. No gym required. Just follow the screen for 30 days.",
     url: SITE_URL,
     siteName: APP_NAME,
     type: "website",

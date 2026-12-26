@@ -1,7 +1,7 @@
 {
   "name": "EasyLean",
   "short_name": "EasyLean",
-  "description": "No gym. No macro counting. Just follow the screen for 30 days.",
+  "description": "No macro counting. No gym required. Just follow the screen for 30 days.",
   "id": "/today",
   "start_url": "/today",
   "scope": "/",

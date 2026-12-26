@@ -36,7 +36,7 @@ export function PlanReveal({ profile, targets, plan, today }: Props) {
           </div>
         ))}
       </div>
-      <p className="mt-4">No counting needed — your meals are already picked to fit.</p>
+      <p className="mt-4">No counting needed — your meals are already picked to fit. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
           We set your target at a safe minimum so your plan stays balanced.
