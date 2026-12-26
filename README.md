@@ -53,8 +53,8 @@ For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, d
 | Path | What |
 | --- | --- |
 | `lib/config.ts` | App name, site URL, support email, yearly and monthly prices. The name is also in `public/manifest.json`. |
-| `lib/calc.ts`, `lib/plan.ts`, `lib/portions.ts`, `lib/progress.ts`, `lib/groceries.ts`, `lib/checkin.ts` | All formulas and rules, free of React |
-| `lib/data/` | 28 meals, 10 fast-food orders |
+| `lib/calc.ts`, `lib/plan.ts`, `lib/portions.ts`, `lib/progress.ts`, `lib/groceries.ts`, `lib/checkin.ts`, `lib/logic/` | All formulas and rules, free of React |
+| `lib/data/` | 56 meals, 10 fast-food orders |
 | `/` | Sales site |
 | `/signin` | Log in and sign up |
 | `/app` | Opens `/today` |

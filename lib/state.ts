@@ -12,6 +12,7 @@ export function emptyState(): AppState {
     logs: {},
     groceryChecks: {},
     adjustments: [],
+    favoriteMealIds: [],
     settings: { installBannerDismissed: false, demoPillDismissed: false },
   };
 }

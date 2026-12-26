@@ -51,6 +51,10 @@ const isAdjustment = (a: unknown) =>
 const isProfile = (p: unknown) =>
   isRecord(p) && typeof p.id === "string" && (p.units === "imperial" || p.units === "metric") && !!readPlanInput(p);
 
+const isFavoriteMealIds = (ids: unknown) =>
+  Array.isArray(ids) && ids.length <= MEALS.length && ids.every((id) => typeof id === "string" && MEAL_IDS.has(id)) &&
+  new Set(ids).size === ids.length;
+
 export function isAppState(v: unknown): v is AppState {
   return (
     isRecord(v) &&
@@ -62,6 +66,7 @@ export function isAppState(v: unknown): v is AppState {
     isRecord(v.groceryChecks) &&
     isRecord(v.settings) &&
     optional(v.adjustments, (a) => Array.isArray(a) && a.every(isAdjustment)) &&
+    optional(v.favoriteMealIds, isFavoriteMealIds) &&
     // A profile is only usable together with its targets and plan.
     (v.profile === null || (isProfile(v.profile) && isTargets(v.targets) && v.plan.length === PLAN_DAYS))
   );
@@ -87,6 +92,7 @@ export function isEntry(key: string, value: unknown): boolean {
       shortText((value.profile as Rec).id) && isTimestamp((value.profile as Rec).createdAt) &&
       isTargets(value.targets) && Object.keys(value.targets as Rec).length === 6;
   }
+  if (key === "favorites") return value === null || isFavoriteMealIds(value);
   if (!PLAN_ID.test(a ?? "")) return false;
   if (kind === "adjust") {
     return b === undefined && (value === null || (Array.isArray(value) && value.length <= 20 && value.every((x) => isAdjustment(x) && Object.keys(x as Rec).length === 5)));

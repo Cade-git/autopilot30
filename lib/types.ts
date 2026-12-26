@@ -45,6 +45,9 @@ export interface Meal {
   prepMinutes: number;
   calories: number;
   proteinG: number;
+  carbs: number; // grams, integer
+  fat: number; // grams, integer
+  fiber: number; // grams, integer
   tags: MealTag[];
   ingredients: Ingredient[];
   steps: string[];
@@ -117,5 +120,6 @@ export interface AppState {
   logs: Record<string, DailyLog>; // keyed by date
   groceryChecks: Record<string, boolean>; // weekIndex + ":" + item.key
   adjustments: Adjustment[]; // oldest first
+  favoriteMealIds: string[]; // hearted library meals; default []
   settings: { installBannerDismissed: boolean; demoPillDismissed: boolean };
 }

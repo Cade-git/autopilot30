@@ -53,12 +53,12 @@ export async function fetchDemo(today: string, day: 7 | 16): Promise<AppState | 
   }
 }
 
-export async function fetchPlan(input: PlanInput): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
+export async function fetchPlan(input: PlanInput, favoriteMealIds: string[] = []): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
   try {
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, favoriteMealIds }),
     });
     if (res.status === 402) return "unpaid";
     if (res.status === 403) return "limit";

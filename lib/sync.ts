@@ -1,5 +1,6 @@
 import { addDays } from "./dates";
 import { isDemo } from "./demo";
+import { normalizeFavoriteMealIds } from "./logic/favorites";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
 
 /**
@@ -11,6 +12,7 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./typ
  *   meal:<plan>:<day>:<slot>      one meal and whether it was eaten
  *   grocery:<plan>:<week>:<item>  a checked grocery item
  *   log:<date>:<field>            steps, weight, water, workout and so on
+ *   favorites                     hearted meal IDs
  *
  * A key that is missing or null means "nothing". Settings and the demo stay on the device.
  */
@@ -25,6 +27,7 @@ export function toEntries(s: AppState): Entries {
   for (const [date, log] of Object.entries(s.logs)) {
     for (const field of LOG_FIELDS) if (log[field] !== undefined && log[field] !== false) out[`log:${date}:${field}`] = log[field];
   }
+  out.favorites = normalizeFavoriteMealIds(s.favoriteMealIds);
   if (!s.profile || !s.targets || !s.planId) return out;
   out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
@@ -63,6 +66,9 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
     plan,
     logs,
     groceryChecks,
+    favoriteMealIds: entries.favorites === undefined
+      ? normalizeFavoriteMealIds(device.favoriteMealIds)
+      : normalizeFavoriteMealIds(entries.favorites),
   };
 }
 

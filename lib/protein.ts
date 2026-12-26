@@ -13,8 +13,14 @@ export function dayProteinG(day: DailyPlan, calorieTarget: number): number {
  * The rotation ignores protein, which leaves some days (mostly vegetarian ones) under the
  * protein floor. Checked at today's calories and after the cut a check-in may make. Swaps as few meals as it can on those days, preferring the least used.
  */
-export function raiseProtein(plan: DailyPlan[], { dietPreference, sex }: Pick<UserProfile, "dietPreference" | "sex">, targets: Targets): DailyPlan[] {
+export function raiseProtein(
+  plan: DailyPlan[],
+  { dietPreference, sex }: Pick<UserProfile, "dietPreference" | "sex">,
+  targets: Targets,
+  favoriteMealIds: readonly string[] = [],
+): DailyPlan[] {
   const allowed = MEALS.filter((m) => passesDietFilter(m, dietPreference));
+  const favorites = new Set(favoriteMealIds);
   const levels = [0, 100].map((cut) => Math.min(targets.calorieTarget, Math.max(CALORIE_FLOOR[sex], targets.calorieTarget - cut)));
   const lowest = (day: DailyPlan) => Math.min(...levels.map((kcal) => dayProteinG(day, kcal)));
   const uses = new Map<string, number>();
@@ -35,9 +41,12 @@ export function raiseProtein(plan: DailyPlan[], { dietPreference, sex }: Pick<Us
           }),
       );
       const enough = options.filter((o) => o.protein >= targets.proteinFloorG);
+      const preferFavorite = (a: { in: string; out: string; protein: number }, b: { in: string; out: string; protein: number }) =>
+        Number(favorites.has(b.in)) - Number(favorites.has(a.in)) ||
+        Number(favorites.has(a.out)) - Number(favorites.has(b.out));
       const pick = enough.length
-        ? enough.sort((a, b) => (uses.get(a.in) ?? 0) - (uses.get(b.in) ?? 0) || b.protein - a.protein)[0]
-        : options.sort((a, b) => b.protein - a.protein)[0];
+        ? enough.sort((a, b) => preferFavorite(a, b) || (uses.get(a.in) ?? 0) - (uses.get(b.in) ?? 0) || b.protein - a.protein)[0]
+        : options.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein)[0];
       if (!pick || pick.protein <= protein) break;
       count(pick.out, -1);
       count(pick.in, 1);

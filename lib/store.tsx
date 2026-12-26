@@ -16,6 +16,7 @@ import {
   stripFilmingQuery,
 } from "./filming";
 import { checkKey } from "./groceries";
+import { toggleFavoriteMealIds } from "./logic/favorites";
 import { findSwap, getMeal, recentMealIds, targetSlot } from "./plan";
 import { missedDays } from "./progress";
 import { emptyState } from "./state";
@@ -299,7 +300,7 @@ function useAppStore() {
           startDate: keep?.startDate ?? now,
           createdAt: keep?.createdAt ?? new Date().toISOString(),
         };
-        const made = await fetchPlan(profile);
+        const made = await fetchPlan(profile, ref.current.favoriteMealIds);
         if (typeof made === "string") return made;
         offered.current.clear();
         update((s) => ({
@@ -321,7 +322,7 @@ function useAppStore() {
         const s = ref.current;
         if (!s.profile || !s.targets) return "offline";
         const profile = { ...s.profile, startDate: todayKey() };
-        const made = await fetchPlan(profile);
+        const made = await fetchPlan(profile, s.favoriteMealIds);
         if (typeof made === "string") return made;
         offered.current.clear();
         // Whatever was working at the end of the last 30 days is the new starting point.
@@ -349,6 +350,7 @@ function useAppStore() {
         const next = findSwap(day, slot, s.profile, undefined, {
           recentMealIds: recentMealIds(s.plan, day.dayNumber),
           offeredMealIds: seen,
+          favoriteMealIds: s.favoriteMealIds,
         });
         if (!next) return null;
         // An already-seen pick means the cycle restarted.
@@ -429,6 +431,10 @@ function useAppStore() {
 
       updateSettings: (patch: Partial<AppState["settings"]>) =>
         update((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
+
+      /** Heart or unheart a library meal. Website and app UI can wire this to ♥. */
+      toggleFavoriteMeal: (mealId: string) =>
+        update((s) => ({ ...s, favoriteMealIds: toggleFavoriteMealIds(s.favoriteMealIds, mealId) })),
     }),
     [show, syncNow, update],
   );
