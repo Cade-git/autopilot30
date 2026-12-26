@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
+import { BrandMark } from "@/components/ui/BrandMark";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { APP_NAME } from "@/lib/config";
 import { CloseCtas } from "./Ctas";
@@ -66,7 +67,10 @@ export function Close({ legal }: { legal: boolean }) {
       </section>
       <footer className="bg-pine px-5 pb-[calc(32px+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[1120px] border-t border-white/15 pt-8 text-white">
-          <p className="mb-3 font-serif text-lg font-medium tracking-[-0.04em]">{APP_NAME}</p>
+          <p className="mb-3 flex items-center gap-2 font-serif text-lg font-medium tracking-[-0.04em]">
+            <BrandMark className="size-7" />
+            {APP_NAME}
+          </p>
           <div className="max-w-3xl [&_p]:text-white/70">
             <Disclaimer />
           </div>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { BrandMark } from "@/components/ui/BrandMark";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import type { BillingPlan } from "@/lib/config";
@@ -55,6 +56,7 @@ export function SignInForm({ next, google, googleFailed, legal }: Props) {
 
   return (
     <>
+      <BrandMark className="mb-4 size-10 rounded-lg" />
       <h1 className="text-[32px] font-extrabold leading-tight">{TEXT[mode].title}</h1>
       <p className="mb-6 mt-2 text-muted">
         {mode === "forgot" ? "We'll email you a link to choose a new one." : "Your plan and progress are saved to your account, on every device you sign in on."}
