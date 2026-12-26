@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { useToast } from "@/components/ui/Toast";
-import { clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE } from "@/lib/clickwrap";
+import { clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE, SIGN_UP_PATH } from "@/lib/clickwrap";
+import { isPaywallEnabled } from "@/lib/flags";
 import { usePlanChoice } from "./PlanChoice";
 import { PLANS } from "./plans";
 import { pressSpring, tap } from "./springs";
@@ -57,7 +58,11 @@ export function HeroCtas({ className = "" }: { className?: string }) {
           Get Started
         </Link>
       </motion.div>
-      <p className="mt-3 text-sm text-muted">No calorie counting · No{"\u00A0"}gym required · Cancel anytime in{"\u00A0"}1{"\u00A0"}tap.</p>
+      <p className="mt-3 text-sm text-muted">
+        {isPaywallEnabled()
+          ? <>No calorie counting · No{"\u00A0"}gym required · Cancel anytime in{"\u00A0"}1{"\u00A0"}tap.</>
+          : <>Free to start · No calorie counting · No{"\u00A0"}gym required.</>}
+      </p>
     </div>
   );
 }
@@ -69,6 +74,28 @@ export function PriceCtas({ className = "" }: { className?: string }) {
   const plan = PLANS[interval];
   const [agreed, setAgreed] = useState(false);
   const ready = clickwrapReady(agreed);
+  if (!isPaywallEnabled()) {
+    return (
+      <div className={`flex flex-col gap-3 ${className}`}>
+        <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring}>
+          <Link href={GET_STARTED_PATH} className={`${base} btn-action mt-1 w-full`}>
+            Start Free
+          </Link>
+        </motion.div>
+        <Link href={SIGN_UP_PATH} className={`${base} btn-sheen w-full border border-line text-ink`}>
+          Create Free Account
+        </Link>
+        <p className="text-sm leading-snug text-muted">
+          Take the quiz, create a free account, and follow the screen. Your plan is saved to your account.
+        </p>
+        <p className="text-sm">
+          <Link href="/signin" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+            Already have an account?
+          </Link>
+        </p>
+      </div>
+    );
+  }
   return (
     <div className={`flex flex-col gap-3 ${className}`}>
       <Clickwrap checked={agreed} onChange={setAgreed} />

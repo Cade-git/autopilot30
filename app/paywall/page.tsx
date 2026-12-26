@@ -1,8 +1,17 @@
+import { redirect } from "next/navigation";
 import { PublicPaywall } from "@/components/site/PublicPaywall";
+import { SIGN_UP_PATH } from "@/lib/clickwrap";
+import { isPaywallEnabled } from "@/lib/flags";
+import { checkAccess } from "@/lib/server/access";
 
 export const metadata = { title: "Start your plan", robots: { index: false } };
 
 /** Public paywall after the Day-1 preview. Clickwrap stays required; demo skip never appears here. */
-export default function PaywallPage() {
+export default async function PaywallPage() {
+  if (!isPaywallEnabled()) {
+    const access = await checkAccess();
+    if (access !== "unreachable" && access.account) redirect("/today");
+    redirect(SIGN_UP_PATH);
+  }
   return <PublicPaywall />;
 }

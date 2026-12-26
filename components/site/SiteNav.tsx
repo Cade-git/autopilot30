@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { GET_STARTED_PATH, SIGN_IN_PATH } from "@/lib/clickwrap";
 import { APP_NAME } from "@/lib/config";
+import { isPaywallEnabled } from "@/lib/flags";
 import { scrollToPrice } from "./Ctas";
 import { pressSpring, tap } from "./springs";
 
@@ -128,7 +129,7 @@ export function SiteNav() {
               onClick={scrollToPrice}
               className="btn-action flex min-h-14 w-full items-center justify-center rounded-full text-[17px] font-bold"
             >
-              Start Your Plan
+              {isPaywallEnabled() ? "Start Your Plan" : "Start Free"}
             </button>
           </div>
         </div>

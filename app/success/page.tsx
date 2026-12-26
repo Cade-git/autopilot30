@@ -2,10 +2,12 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { buttonClass } from "@/components/ui/Button";
+import { isPaywallEnabled } from "@/lib/flags";
 import { checkAccess } from "@/lib/server/access";
 
 /** Only shows a purchase that is already recorded. Opening this page grants nothing. */
 export default async function SuccessPage() {
+  if (!isPaywallEnabled()) redirect("/today");
   const access = await checkAccess();
   if (access !== "unreachable" && !access.paid) redirect("/#price");
   return (

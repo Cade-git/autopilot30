@@ -2,6 +2,7 @@
 
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
+import { isPaywallEnabled } from "@/lib/flags";
 import { usePlanChoice } from "./PlanChoice";
 import { PriceCtas } from "./Ctas";
 import { PLANS, type PlanInterval } from "./plans";
@@ -11,57 +12,64 @@ const TIERS: PlanInterval[] = ["yearly", "monthly"];
 
 export function Pricing() {
   const { interval, setInterval } = usePlanChoice();
+  const paywall = isPaywallEnabled();
 
   return (
     <Reveal>
-      <p className="text-sm font-semibold text-action">Simple pricing</p>
+      <p className="text-sm font-semibold text-action">{paywall ? "Simple pricing" : "Free to start"}</p>
       <h2 className="mt-2 font-serif text-[clamp(2.2rem,6vw,3.6rem)] font-medium leading-[0.96] tracking-[-0.045em]">
-        Pick a plan. Follow the screen.
+        {paywall ? "Pick a plan. Follow the screen." : "Start free. Follow the screen."}
       </h2>
       <p className="mt-3 max-w-[28rem] text-lg leading-snug text-muted">
-        Meals, grocery list, steps, and drive-thru orders are already decided. {REFUND_PROMISE}.
+        {paywall
+          ? <>Meals, grocery list, steps, and drive-thru orders are already decided. {REFUND_PROMISE}.</>
+          : "Meals, grocery list, steps, and drive-thru orders are already decided. Create a free account and keep your plan on every device."}
       </p>
 
-      <div className="mt-6">
-        <SlidingPills
-          items={[
-            { id: "yearly", label: "Yearly" },
-            { id: "monthly", label: "Monthly" },
-          ]}
-          value={interval}
-          onChange={setInterval}
-          layoutId="price-interval"
-          ariaLabel="Billing interval"
-          role="radiogroup"
-        />
-      </div>
+      {paywall && (
+        <>
+          <div className="mt-6">
+            <SlidingPills
+              items={[
+                { id: "yearly", label: "Yearly" },
+                { id: "monthly", label: "Monthly" },
+              ]}
+              value={interval}
+              onChange={setInterval}
+              layoutId="price-interval"
+              ariaLabel="Billing interval"
+              role="radiogroup"
+            />
+          </div>
 
-      <div className="mt-4 grid gap-3">
-        {TIERS.map((id) => {
-          const plan = PLANS[id];
-          const selected = interval === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => setInterval(id)}
-              className={`rounded-card border p-5 text-left transition-colors ${
-                selected ? "border-action bg-pale shadow-card" : "border-line bg-surface"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-semibold text-ink">{plan.name}</p>
-                {plan.badge && (
-                  <span className="rounded-full bg-action px-2.5 py-1 text-xs font-bold text-white">{plan.badge}</span>
-                )}
-              </div>
-              <p className="mt-2 font-serif text-[34px] font-medium leading-none tracking-[-0.04em]">{plan.price}</p>
-              <p className="mt-2 text-sm text-muted">{plan.detail}</p>
-            </button>
-          );
-        })}
-      </div>
+          <div className="mt-4 grid gap-3">
+            {TIERS.map((id) => {
+              const plan = PLANS[id];
+              const selected = interval === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setInterval(id)}
+                  className={`rounded-card border p-5 text-left transition-colors ${
+                    selected ? "border-action bg-pale shadow-card" : "border-line bg-surface"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm font-semibold text-ink">{plan.name}</p>
+                    {plan.badge && (
+                      <span className="rounded-full bg-action px-2.5 py-1 text-xs font-bold text-white">{plan.badge}</span>
+                    )}
+                  </div>
+                  <p className="mt-2 font-serif text-[34px] font-medium leading-none tracking-[-0.04em]">{plan.price}</p>
+                  <p className="mt-2 text-sm text-muted">{plan.detail}</p>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       <PriceCtas className="mt-6" />
     </Reveal>

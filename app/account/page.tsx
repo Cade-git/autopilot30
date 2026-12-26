@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
-import { checkAccess, needsCard, TEST_STATUS } from "@/lib/server/access";
+import { isPaywallEnabled } from "@/lib/flags";
+import { checkAccess, isPaid, needsCard, TEST_STATUS } from "@/lib/server/access";
 import type { Account } from "@/lib/server/account";
 
 export const metadata = { title: "Your account", robots: { index: false } };
@@ -26,6 +27,8 @@ export default async function AccountPage() {
   const access = await checkAccess();
   if (access !== "unreachable" && !access.account) redirect("/signin");
   const account = access !== "unreachable" ? access.account : null;
+  const paywall = isPaywallEnabled();
+  const subscribed = !!account && isPaid(account);
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-10">
       <h1 className="screen-title">Your account</h1>
@@ -39,20 +42,22 @@ export default async function AccountPage() {
             </span>
             <div className="min-w-0">
               <p className="truncate font-semibold">{account.email}</p>
-              <p className="text-sm text-muted">{subscriptionText(account, access.paid)}</p>
+              <p className="text-sm text-muted">
+                {paywall ? subscriptionText(account, subscribed) : "Free access. Your plan is saved to this account."}
+              </p>
             </div>
           </div>
-          <p className="mt-4 px-1 text-sm text-muted">{REFUND_PROMISE}</p>
+          {paywall && <p className="mt-4 px-1 text-sm text-muted">{REFUND_PROMISE}</p>}
           <div className="surface-card mt-4 divide-y divide-line overflow-hidden rounded-[22px]">
-            {account.stripe_subscription_id && (access.paid || needsCard(account)) && (
+            {paywall && account.stripe_subscription_id && (subscribed || needsCard(account)) && (
               <ManageSubscription className={`${row} w-full font-semibold text-action`} />
             )}
             <div className="space-y-2 p-3">
-              <AccountActions subscribed={!!account.stripe_subscription_id && (access.paid || needsCard(account))} />
+              <AccountActions subscribed={paywall && !!account.stripe_subscription_id && (subscribed || needsCard(account))} />
             </div>
           </div>
-          <Link href={access.paid ? "/today" : "/#price"} className="mt-6 flex min-h-11 items-center justify-center font-semibold text-action">
-            {access.paid ? "Back to my plan" : "See the plans"}
+          <Link href={!paywall || access.paid ? "/today" : "/#price"} className="mt-6 flex min-h-11 items-center justify-center font-semibold text-action">
+            {!paywall || access.paid ? "Back to my plan" : "See the plans"}
           </Link>
         </>
       )}

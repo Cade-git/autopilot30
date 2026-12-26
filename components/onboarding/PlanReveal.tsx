@@ -5,6 +5,8 @@ import { buttonClass } from "@/components/ui/Button";
 import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
+import { SIGN_UP_PATH } from "@/lib/clickwrap";
+import { isPaywallEnabled } from "@/lib/flags";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions, formatPortion } from "@/lib/portions";
 import type { DailyPlan, Targets, UserProfile } from "@/lib/types";
@@ -61,8 +63,17 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           );
         })}
       </div>
-      <Link href={demo ? "/demo/paywall" : preview ? "/paywall" : "/today"} className={`${buttonClass()} mb-6 mt-6`}>
-        {demo || preview ? "Continue" : dayNumber === 1 ? "Start Day 1" : `Back to Day ${dayNumber}`}
+      <Link
+        href={demo ? "/demo/paywall" : preview ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/today"}
+        className={`${buttonClass()} mb-6 mt-6`}
+      >
+        {preview && !demo && !isPaywallEnabled()
+          ? "Create Free Account"
+          : demo || preview
+            ? "Continue"
+            : dayNumber === 1
+              ? "Start Day 1"
+              : `Back to Day ${dayNumber}`}
       </Link>
       <Disclaimer />
     </main>

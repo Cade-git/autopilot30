@@ -15,9 +15,11 @@ The sales site (`/`) and the app are both responsive: a floating tab bar on phon
 
 ## Sign-up, the app, and paid access
 
-The sales site (`/`) sends people to **Log in** (`/signin`) or **Get Started** (`/onboarding`). Get Started opens the quiz, then a personalized Day-1 plan preview, then the paywall. `/app` opens `/today`. `/login` still works and forwards to `/signin`, because checkout and Google return there.
+The sales site (`/`) sends people to **Log in** (`/signin`) or **Get Started** (`/onboarding`). Get Started opens the quiz, then a personalized Day-1 plan preview, then **Create Free Account** (`/signin?mode=signup`) while the paywall is off, or the Stripe paywall when `NEXT_PUBLIC_PAYWALL_ENABLED=true`. `/app` opens `/today`. `/login` still works and forwards to `/signin`, because checkout and Google return there.
 
-Everything personal needs an account with a subscription:
+The paywall is a feature flag. Leave `NEXT_PUBLIC_PAYWALL_ENABLED` unset (or anything other than `true`) and any signed-in account can use the full app. Set it to `true` to require a subscription again. Stripe routes, webhooks, and `/paywall` stay in the tree either way.
+
+Everything personal needs an account. A subscription is required only while the paywall is on:
 
 1. `POST /api/checkout` sends people without an account to `/login?next=yearly|monthly`, which carries on to Stripe Checkout after they sign up.
 2. Stripe's webhooks and `GET /api/checkout/return` copy the subscription to the account. The copy is read again when it is older than 5 minutes, so a missed webhook heals itself.
@@ -55,6 +57,7 @@ Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× 
 | Path | What |
 | --- | --- |
 | `lib/config.ts` | App name, site URL, support email, yearly and monthly prices. The name is also in `public/manifest.json`. |
+| `lib/flags.ts` | `isPaywallEnabled()`: Stripe gating, off unless `NEXT_PUBLIC_PAYWALL_ENABLED=true`. |
 | `lib/calc.ts`, `lib/plan.ts`, `lib/portions.ts`, `lib/progress.ts`, `lib/groceries.ts`, `lib/checkin.ts`, `lib/logic/` | All formulas and rules, free of React |
 | `lib/data/` | 68 meals, 10 fast-food orders |
 | `/` | Sales site |

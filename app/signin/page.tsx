@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ContinueToCheckout } from "@/components/account/ContinueToCheckout";
 import { SignInForm } from "@/components/account/SignInForm";
+import { isPaywallEnabled } from "@/lib/flags";
 import { checkAccess } from "@/lib/server/access";
 import { readNext } from "@/lib/server/account";
 import { business } from "@/lib/server/business";
@@ -15,7 +16,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const access = await checkAccess();
   const account = access !== "unreachable" && access.account;
   if (account) {
-    if (access.paid) redirect("/today");
+    if (!isPaywallEnabled() || access.paid) redirect("/today");
     if (!next) redirect("/#price");
   }
   return (

@@ -229,7 +229,7 @@ function useAppStore() {
         const before = ref.current;
         if (user && (mark.current?.user !== user || demoIsOver)) {
           // Somebody else's data, or the sample user's: start from what the account holds.
-          // Keep a quiz preview already built on this device so checkout can attach it after payment.
+          // Keep a quiz preview already built on this device so sign-up can attach it to the account.
           const keepPreview = !!ref.current.profile && !!ref.current.targets && ref.current.plan.length > 0 && !isDemo(ref.current) && !isFilming(ref.current);
           mark.current = { user, rev: 0, saved: {} };
           if (!keepPreview && (paid || !isDemo(ref.current))) ref.current = { ...emptyState(), settings: ref.current.settings };
