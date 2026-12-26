@@ -21,6 +21,7 @@ import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
+import { isPaywallEnabled } from "@/lib/flags";
 import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
 import type { DietPreference, Pace } from "@/lib/types";
@@ -124,7 +125,7 @@ function Settings({ state }: { state: ReadyState }) {
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
           <p className="text-sm text-muted">
-            {state.access === "paid" ? "Plan active" : "EasyLean"} · {formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}
+            {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · {formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}
           </p>
         </div>
       </Card>
@@ -219,19 +220,27 @@ function Settings({ state }: { state: ReadyState }) {
       </section>
 
       <section>
-        <p className={section}>Billing & Refunds</p>
+        <p className={section}>{isPaywallEnabled() ? "Billing & Refunds" : "Access"}</p>
         <Card className={group}>
-          <div className="px-4 py-3 text-sm text-muted">{REFUND_PROMISE}</div>
-          <Link href="/refunds" className={`${row} font-semibold text-action`}>
-            Refunds & cancellation
-            <ChevronRight size={18} aria-hidden />
-          </Link>
-          {state.access === "paid" && !localOnly ? (
-            <div className="divide-y divide-line">
-              <ManageSubscription className={`${row} w-full font-semibold text-action`} />
-            </div>
+          {isPaywallEnabled() ? (
+            <>
+              <div className="px-4 py-3 text-sm text-muted">{REFUND_PROMISE}</div>
+              <Link href="/refunds" className={`${row} font-semibold text-action`}>
+                Refunds & cancellation
+                <ChevronRight size={18} aria-hidden />
+              </Link>
+              {state.access === "paid" && !localOnly ? (
+                <div className="divide-y divide-line">
+                  <ManageSubscription className={`${row} w-full font-semibold text-action`} />
+                </div>
+              ) : (
+                <p className="px-4 py-3 text-sm text-muted">Billing tools appear here after you subscribe.</p>
+              )}
+            </>
           ) : (
-            <p className="px-4 py-3 text-sm text-muted">Billing tools appear here after you subscribe.</p>
+            <div className="px-4 py-3 text-sm text-muted">
+              {localOnly ? "This session stays on this device." : "Free access. Your plan and progress are saved to your account."}
+            </div>
           )}
         </Card>
       </section>
@@ -261,7 +270,7 @@ function Settings({ state }: { state: ReadyState }) {
         <section>
           <p className={section}>Danger Zone</p>
           <Card className={group}>
-            <AccountActions subscribed={state.access === "paid"} showSignOut={false} showDelete />
+            <AccountActions subscribed={isPaywallEnabled() && state.access === "paid"} showSignOut={false} showDelete />
           </Card>
         </section>
       )}

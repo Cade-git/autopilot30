@@ -8,6 +8,7 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
 import type { BillingPlan } from "@/lib/config";
+import { isPaywallEnabled } from "@/lib/flags";
 import { TextField } from "./TextField";
 
 const PROBLEMS: Record<string, string> = {
@@ -26,6 +27,10 @@ const TEXT: Record<Mode, { title: string; button: string }> = {
   signin: { title: "Welcome back", button: "Sign in" },
   forgot: { title: "Reset your password", button: "Email me a link" },
 };
+const signupCopy = () =>
+  isPaywallEnabled()
+    ? TEXT.signup
+    : { title: "Create Free Account", button: "Create Free Account" };
 const link = "min-h-11 px-2 font-semibold text-action";
 
 interface Props {
@@ -64,7 +69,7 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
   return (
     <>
       <BrandMark className="mb-4 size-10 rounded-lg" />
-      <h1 className="text-[32px] font-extrabold leading-tight">{TEXT[mode].title}</h1>
+      <h1 className="text-[32px] font-extrabold leading-tight">{mode === "signup" ? signupCopy().title : TEXT[mode].title}</h1>
       <p className="mb-6 mt-2 text-muted">
         {mode === "forgot" ? "We'll email you a link to choose a new one." : "Your plan and progress are saved to your account, on every device you sign in on."}
       </p>
@@ -97,7 +102,7 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
           )}
           {error && <p role="alert" className="text-sm text-streak-dark">{error}</p>}
           <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
-            {busy ? "One moment…" : ready ? TEXT[mode].button : "Agree to continue"}
+            {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy().button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>
       )}

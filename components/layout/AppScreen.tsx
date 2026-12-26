@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
+import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { demoSessionActive } from "@/lib/demoSession";
+import { isPaywallEnabled } from "@/lib/flags";
 import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
 import { TopBar } from "./TopBar";
@@ -28,7 +30,11 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
       else if (locked) router.replace("/demo/paywall");
       return;
     }
-    if (locked) router.replace(state?.profile && state.targets ? "/paywall" : "/signin");
+    if (locked) {
+      router.replace(
+        state?.profile && state.targets ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/signin",
+      );
+    }
     else if (needsProfile) router.replace("/onboarding");
   }, [checked, demo, locked, needsProfile, router, state]);
 

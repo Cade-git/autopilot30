@@ -92,6 +92,7 @@ beforeEach(async () => {
     SUPABASE_URL: SUPABASE, SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x", STRIPE_SECRET_KEY: "sk_test_x",
     STRIPE_PRICE_YEARLY: "price_year", STRIPE_PRICE_MONTHLY: "price_month", STRIPE_WEBHOOK_SECRET: "whsec_x",
     SITE_URL: "https://real.example", TEST_CHECKOUT: "",
+    NEXT_PUBLIC_PAYWALL_ENABLED: "true",
   })) vi.stubEnv(k, v);
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });

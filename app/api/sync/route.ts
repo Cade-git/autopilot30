@@ -6,7 +6,7 @@ import { isEntry } from "@/lib/storage/validate";
 
 /**
  * Saves a device's changes to the signed-in account and returns what other devices changed.
- * Body: { user, since, changes }. Lapsed subscribers can read what they logged but not add to it.
+ * Body: { user, since, changes }. With the paywall on, lapsed subscribers can read what they logged but not add to it.
  */
 export async function POST(req: Request) {
   if (limited(req, "sync", 240)) return fail(429, "slow_down");

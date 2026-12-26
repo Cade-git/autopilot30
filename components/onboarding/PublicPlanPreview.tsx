@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/layout/AppScreen";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
 import { useApp } from "@/lib/store";
 
-/** Shows the visitor's generated Day-1 meals, then continues to the public paywall. */
+/** Shows the visitor's generated Day-1 meals, then continues to checkout or free sign-up. */
 export function PublicPlanPreview() {
   const { state, today, checked } = useApp();
   const router = useRouter();

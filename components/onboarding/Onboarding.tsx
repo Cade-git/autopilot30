@@ -11,7 +11,9 @@ import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { minHealthyKg } from "@/lib/calc";
+import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isDemo } from "@/lib/demo";
+import { isPaywallEnabled } from "@/lib/flags";
 import { useApp } from "@/lib/store";
 import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
 import {
@@ -151,7 +153,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { e
       { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes },
     );
     setBusy(false);
-    if (failure === "unpaid") return router.push("/paywall");
+    if (failure === "unpaid") return router.push(isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH);
     if (failure) return toast(failureText(failure));
     if (demo) return router.push(existing ? "/today" : "/demo/plan");
     if (existing) return router.push("/today");

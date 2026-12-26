@@ -18,6 +18,7 @@ import { Disclaimer } from "@/components/ui/Disclaimer";
 import { Sheet } from "@/components/ui/Sheet";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
+import { isPaywallEnabled } from "@/lib/flags";
 import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
 import { weightSeries } from "@/lib/calc";
 import { targetsOn } from "@/lib/checkin";
@@ -117,8 +118,8 @@ function Progress({ state }: { state: ReadyState }) {
               <Link href="/account" className={footerLink}>Account</Link>
             </>
           )}
-          {state.access === "paid" && !filming && !quizDemo && <ManageSubscription className={footerLink} />}
-          {state.access === "paid" && !filming && !quizDemo && <p className="w-full text-center text-sm text-muted">{REFUND_PROMISE}</p>}
+          {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <ManageSubscription className={footerLink} />}
+          {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <p className="w-full text-center text-sm text-muted">{REFUND_PROMISE}</p>}
           {demo && <button type="button" className={footerLink} onClick={async () => { if (await app.reloadDemo(16)) router.push("/today"); else toast(NO_CONNECTION); }}>Preview a plan check-in</button>}
           {demo && <button type="button" className={footerLink} onClick={() => setConfirming(true)}>Reset demo data</button>}
         </div>

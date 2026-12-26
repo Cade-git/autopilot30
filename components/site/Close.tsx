@@ -7,12 +7,13 @@ import { useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { APP_NAME } from "@/lib/config";
+import { isPaywallEnabled } from "@/lib/flags";
 import { CloseCtas } from "./Ctas";
 import { Pricing } from "./Pricing";
 import { Reveal } from "./Reveal";
 import { spring } from "./springs";
 
-const FAQ = [
+const FAQ: [string, string][] = [
   ["Who is it not for?", "Anyone under 18 or over 80, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them. If you're pregnant or breastfeeding, have a medical condition, or have had an eating disorder, talk to a doctor first."],
   ["Do I need a gym?", "No gym required. EasyLean works whether you walk at home or already lift. The daily plan is simple meals, a step goal, and optional workouts — with no calorie counting or macro math."],
   ["Do I have to count calories or log food?", "No. Your meals are already planned and sized. You don't weigh food, count macros, or snap photos of every plate."],
@@ -21,6 +22,11 @@ const FAQ = [
   ["What if I miss a day?", "Tap once to reset without guilt. Your weigh-ins stay, and you carry on from today."],
   ["Does it work on iPhone and Android?", "Yes, and on your computer. It runs in your browser and can be added to your home screen."],
   ["How does billing work?", "Yearly is $39.99 and renews each year. Monthly is $12.99 and renews each month. Cancel anytime in 1 tap · Easy refunds (support@easylean.app)."],
+];
+
+const FREE_FAQ: [string, string][] = [
+  ...FAQ.slice(0, -1),
+  ["Is EasyLean free right now?", "Yes. Take the quiz, create a free account, and use the full app. Your plan and progress stay saved to your account."],
 ];
 
 function FaqItem({ q, a }: { q: string; a: string }) {
@@ -45,6 +51,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
 }
 
 export function Close({ legal }: { legal: boolean }) {
+  const faq = isPaywallEnabled() ? FAQ : FREE_FAQ;
   return (
     <>
       <section id="price" className="mx-auto grid max-w-[1200px] scroll-mt-0 gap-16 bg-[rgb(var(--page))] px-5 pb-20 pt-[calc(5rem+env(safe-area-inset-top))] lg:grid-cols-[1.1fr_1fr] lg:gap-24 lg:px-10 lg:pb-32 lg:pt-32">
@@ -52,7 +59,7 @@ export function Close({ legal }: { legal: boolean }) {
         <Reveal delay={0.08}>
           <h2 className="mb-2 font-serif text-2xl font-medium tracking-[-0.035em]">Questions</h2>
           <div className="border-t border-line">
-            {FAQ.map(([q, a]) => (
+            {faq.map(([q, a]) => (
               <FaqItem key={q} q={q} a={a} />
             ))}
           </div>

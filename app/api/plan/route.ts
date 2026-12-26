@@ -32,7 +32,7 @@ function readFoodPrefs(json: unknown, key: "foodDislikes" | "foodLikes"): string
   return normalizeFoodPrefList(ids);
 }
 
-/** Personal plans are built here, for buyers only. The app then saves them to the account (app/api/sync). */
+/** Personal plans are built here for signed-in accounts. With the paywall on, that also needs a subscription. The app then saves them (app/api/sync). */
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
   const access = await checkAccess();

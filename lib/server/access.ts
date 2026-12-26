@@ -1,3 +1,4 @@
+import { isPaywallEnabled } from "@/lib/flags";
 import { currentSession, updateAccount } from "./account";
 import type { Account } from "./account";
 import { testCheckout } from "./env";
@@ -24,6 +25,15 @@ export function isPaid(a: Account): boolean {
   return a.status === "past_due" && Date.now() - Date.parse(a.current_period_start ?? "") < LATE_PAYMENT_GRACE;
 }
 export const needsCard = (a: Account) => !!subscriptionId(a) && UNPAID.includes(a.status ?? "");
+
+/**
+ * Who may use the signed-in app. Authentication is unchanged: no account means no access.
+ * With the paywall off, any signed-in account is enough. With it on, Stripe still decides.
+ */
+export function hasAppAccess(account: Account | null): boolean {
+  if (!account) return false;
+  return !isPaywallEnabled() || isPaid(account);
+}
 
 const iso = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 
@@ -64,9 +74,10 @@ export async function checkAccess(): Promise<Access | "unreachable"> {
   if (!session) return { account: null, paid: false, token: null };
   let { account } = session;
   const age = Date.now() - Date.parse(account.checked_at ?? "1970-01-01");
-  if (customerId(account) && age > (isPaid(account) ? RECHECK_AFTER : RECHECK_UNPAID_AFTER)) {
+  // Free launch does not need Stripe. Keep the copy fresh only while the paywall is on.
+  if (isPaywallEnabled() && customerId(account) && age > (isPaid(account) ? RECHECK_AFTER : RECHECK_UNPAID_AFTER)) {
     const fresh = await refreshBilling(account);
     if (fresh !== "unreachable") account = fresh;
   }
-  return { account, paid: isPaid(account), token: session.token };
+  return { account, paid: hasAppAccess(account), token: session.token };
 }
