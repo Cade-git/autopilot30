@@ -25,6 +25,7 @@ import { targetsOn } from "@/lib/checkin";
 import { formatShortDate } from "@/lib/dates";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
+import { isFreshStartDay } from "@/components/progress/pace";
 import { currentDayNumber } from "@/lib/plan";
 import { adherence, missedDays, paceBadge, projectGoal, streak, weeklyConsistency } from "@/lib/progress";
 import { needsSampleTrend, withSampleTrend } from "@/lib/sampleTrend";
@@ -66,7 +67,7 @@ function Progress({ state }: { state: ReadyState }) {
     { label: "7-day average", value: latest === undefined ? "—" : formatWeight(latest, profile.units) },
     { label: "Since start", value: change === null ? "—" : formatWeightChange(change, profile.units), good: change !== null && change < 0 },
     { label: "Current streak", value: `${streak(view.plan, view.logs, today)} d` },
-    { label: "Adherence", value: `${adherence(view.plan, view.logs, today)}%` },
+    { label: "Adherence", value: isFreshStartDay(view.plan, today) ? "Day 1" : `${adherence(view.plan, view.logs, today)}%` },
   ];
   const footerLink = "flex min-h-11 items-center text-sm font-medium text-muted underline underline-offset-4";
 

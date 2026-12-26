@@ -74,11 +74,18 @@ export function raiseProtein(
     }
     return best;
   });
-  return rebalanceUses(raised, pool, targets.proteinFloorG, sex, targets.calorieTarget);
+  return rebalanceUses(raised, pool, targets.proteinFloorG, sex, targets.calorieTarget, favorites);
 }
 
 /** After protein is raised, spread any meal that landed more than MAX_MEAL_USES times. */
-function rebalanceUses(plan: DailyPlan[], pool: Meal[], proteinFloorG: number, sex: UserProfile["sex"], calorieTarget: number): DailyPlan[] {
+function rebalanceUses(
+  plan: DailyPlan[],
+  pool: Meal[],
+  proteinFloorG: number,
+  sex: UserProfile["sex"],
+  calorieTarget: number,
+  favorites: ReadonlySet<string> = new Set(),
+): DailyPlan[] {
   const uses = new Map<string, number>();
   const count = (id: string, by: number) => uses.set(id, (uses.get(id) ?? 0) + by);
   plan.forEach((d) => d.meals.forEach((m) => count(m.mealId, 1)));
@@ -89,6 +96,7 @@ function rebalanceUses(plan: DailyPlan[], pool: Meal[], proteinFloorG: number, s
     let best = day;
     for (const planned of day.meals) {
       if ((uses.get(planned.mealId) ?? 0) <= MAX_MEAL_USES) continue;
+      if (favorites.has(planned.mealId)) continue;
       const replacement = pool
         .filter((m) => fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id) && (uses.get(m.id) ?? 0) < MAX_MEAL_USES)
         .map((m) => {

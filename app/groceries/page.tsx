@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { useState } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
+import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
@@ -12,9 +13,10 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
-import { AISLES, buildGroceryList, formatGroceryCost, groceryCost, groceryText, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { AISLES, buildGroceryList, formatGroceryCost, groceryCost, groceryText, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
+import type { GroceryItem } from "@/lib/types";
 import { copyText } from "@/lib/copyText";
 
 export default function GroceriesPage() {
@@ -28,9 +30,12 @@ function Groceries({ state }: { state: ReadyState }) {
   const [confirming, setConfirming] = useState(false);
 
   const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
+  const { mains, staples } = splitPantryStaples(items);
   const checked = items.filter((i) => i.checked).length;
   const { from, to } = weekRange(week);
   const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
+
+  const toggle = (item: GroceryItem) => app.setGrocery(week, item.keys, !item.checked);
 
   async function copyList() {
     const left = checked < items.length ? items.length - checked : items.length;
@@ -72,9 +77,10 @@ function Groceries({ state }: { state: ReadyState }) {
           </Card>
           <div className="lg:columns-2 lg:gap-4">
           {AISLES.map(({ id, label }) => (
-            <AisleGroup key={`${week}-${id}`} label={label} items={items.filter((i) => i.aisle === id)} onToggle={(item) => app.setGrocery(week, item.keys, !item.checked)} />
+            <AisleGroup key={`${week}-${id}`} label={label} items={mains.filter((i) => i.aisle === id)} onToggle={toggle} />
           ))}
           </div>
+          <PantryStaples items={staples} onToggle={toggle} />
           <div className="space-y-4 lg:max-w-md">
           <div>
             <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>

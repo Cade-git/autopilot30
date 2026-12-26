@@ -10,6 +10,8 @@ import { useApp } from "@/lib/store";
 
 const round = (n: number) => Math.round(n);
 
+const EXAMPLE_SEARCHES = ["Rotisserie chicken", "Greek yogurt", "Eggs", "Chipotle bowl", "Avocado"] as const;
+
 export function FoodSearch({ date }: { date: string }) {
   const app = useApp();
   const toast = useToast();
@@ -93,6 +95,23 @@ export function FoodSearch({ date }: { date: string }) {
               {value}×
             </button>
           ))}
+        </div>
+      )}
+      {query.trim() === "" && (
+        <div className="space-y-2.5">
+          <p className="px-1 text-[13px] leading-5 text-muted">Search USDA foods & brands to log or add to your plan</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Example food searches">
+            {EXAMPLE_SEARCHES.map((example) => (
+              <button
+                key={example}
+                type="button"
+                onClick={() => setQuery(example)}
+                className="btn-sheen min-h-11 min-w-11 rounded-full border border-line px-3.5 text-sm font-semibold text-ink transition-transform duration-150 active:scale-[0.97]"
+              >
+                {example}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {busy && <p className="text-sm text-muted">Searching…</p>}

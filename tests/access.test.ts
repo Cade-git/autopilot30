@@ -834,7 +834,7 @@ describe("syncing recipes, reminders and edit times", () => {
       profile: { ...ANSWERS, id: "user-1", units: "imperial", createdAt: "2027-01-01T00:00:00.000Z", pace: "steady", dailyStepTarget: 9000 } as UserProfile,
       logs: { [D]: { date: D, stepsDone: true, steps: 9100, weightKg: 80.5, water: 3, workout: true, extraFoods: [{ id: "f1", name: "Oat bar", servingSize: "1 bar", multiplier: 1, calories: 190, proteinG: 4, carbs: 29, fat: 7, fiber: 2, source: "usda" } satisfies LoggedFood] } },
       groceryChecks: { "0:eggs|count": true }, favoriteMealIds: ["m01"], foodDislikes: ["mushrooms"], foodLikes: ["chicken"],
-      customRecipes: [own], adjustments: [{ decidedOn: D, startsOn: "2027-01-02", approved: true, calorieTarget: 1500, stepTarget: 8000 }],
+      cycleNumber: 3, cycleStartDate: "2027-01-01", customRecipes: [own], adjustments: [{ decidedOn: D, startsOn: "2027-01-02", approved: true, calorieTarget: 1500, stepTarget: 8000 }],
       settings: { ...emptyState().settings, reminders: REMINDERS },
     };
     state.plan[0].meals[2] = { ...state.plan[0].meals[2], mealId: own.id, swapCount: 1, eaten: true };

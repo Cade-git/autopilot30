@@ -7,7 +7,8 @@ import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
-import { applyDemoQuiz, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
+import { applyCycleAdaptation } from "./adaptation";
+import { applyDemoQuiz, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
 import type { PlanBuildPrefs } from "./demoPlan";
 import {
   bootDemoState,
@@ -444,6 +445,8 @@ function useAppStore() {
           plan: keep ? made.plan.map((d, i) => (d.date < now ? s.plan[i] : d)) : made.plan,
           logs: isDemo(s) ? {} : s.logs,
           groceryChecks: {},
+          cycleNumber: keep ? (s.cycleNumber ?? 1) : 1,
+          cycleStartDate: keep ? (s.cycleStartDate || profile.startDate) : profile.startDate,
           foodDislikes: prefs?.foodDislikes ? normalizeFoodPrefList(prefs.foodDislikes) : s.foodDislikes,
           foodLikes: prefs?.foodLikes ? normalizeFoodPrefList(prefs.foodLikes) : s.foodLikes,
           // Approved changes still hold unless the new answers lead to a new target.
@@ -468,7 +471,25 @@ function useAppStore() {
         offered.current.clear();
         // Whatever was working at the end of the last 30 days is the new starting point.
         const targets = targetsOn({ targets: s.targets, adjustments: s.adjustments }, todayKey());
-        update((cur) => ({ ...cur, planId: newPlanId(), profile, targets, plan: made.plan, groceryChecks: {}, adjustments: [] }));
+        update((cur) => ({
+          ...cur,
+          planId: newPlanId(),
+          profile,
+          targets,
+          plan: made.plan,
+          groceryChecks: {},
+          adjustments: [],
+          cycleNumber: (cur.cycleNumber ?? 1) + 1,
+          cycleStartDate: profile.startDate,
+        }));
+        return null;
+      },
+
+      startNextCycle: async (): Promise<Failure | null> => {
+        const next = applyCycleAdaptation(ref.current, todayKey());
+        if (!next) return "offline";
+        offered.current.clear();
+        update(() => next);
         return null;
       },
 
@@ -500,6 +521,16 @@ function useAppStore() {
         offered.current.set(key, seen.has(next.id) ? new Set([planned.mealId, next.id]) : seen.add(next.id));
         update((st) => patchMeal(st, date, slot, { mealId: next.id, swapCount: planned.swapCount + 1 }));
         return next;
+      },
+
+      /** Put a chosen swap option on this slot. */
+      chooseSwapMeal: (date: string, slot: MealSlot, mealId: string): Meal | null => {
+        const s = ref.current;
+        const day = s.plan.find((d) => d.date === date);
+        const planned = day?.meals.find((m) => m.slot === slot);
+        if (!day || !planned || planned.mealId === mealId) return null;
+        update((st) => patchMeal(st, date, slot, { mealId, swapCount: planned.swapCount + 1, fastFoodOrderId: undefined }));
+        return getMeal(mealId);
       },
 
       /** Restores the meal that was on this slot before the last swap. */
@@ -581,9 +612,12 @@ function useAppStore() {
       updateSettings: (patch: Partial<AppState["settings"]>) =>
         update((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
 
-      /** Heart or unheart a library meal. Website and app UI can wire this to ♥. */
+      /** Heart or unheart a library meal, then re-weight tomorrow onward. Today stays intact. */
       toggleFavoriteMeal: (mealId: string) =>
-        update((s) => ({ ...s, favoriteMealIds: toggleFavoriteMealIds(s.favoriteMealIds, mealId) })),
+        update((s) => {
+          const favoriteMealIds = toggleFavoriteMealIds(s.favoriteMealIds, mealId);
+          return rebuildFuturePlan({ ...s, favoriteMealIds }, todayKey(), { favoriteMealIds });
+        }),
 
       saveFoodPrefs: async (foodDislikes: string[], foodLikes: string[]): Promise<Failure | null> => {
         const s = ref.current;

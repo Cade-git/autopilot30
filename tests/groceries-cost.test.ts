@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MEALS } from "@/lib/data/meals";
-import { AISLES, buildGroceryList, consolidateGroceryUnits, formatGroceryCost, groceryCost, groceryText, sameName, WEEK_COUNT } from "@/lib/groceries";
+import { AISLES, buildGroceryList, consolidateGroceryUnits, formatGroceryCost, groceryCost, groceryText, isPantryStaple, sameName, WEEK_COUNT } from "@/lib/groceries";
 import { ingredientCost, priceFor, storeAisle } from "@/lib/groceryPrices";
 import { normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { generatePlan, getMeal, setCustomMeals } from "@/lib/plan";
@@ -110,7 +110,7 @@ describe("copy", () => {
   it("puts every item of a real week in exactly one aisle", () => {
     const list = buildGroceryList(plan, 0, {}, target);
     const lines = groceryText(list).split("\n").filter(Boolean);
-    expect(lines).toHaveLength(list.length + new Set(list.map((i) => i.aisle)).size);
+    expect(lines).toHaveLength(list.length + new Set(list.map((i) => (isPantryStaple(i) ? "staples" : i.aisle))).size);
     expect(list.every((i) => AISLES.some((a) => a.id === i.aisle))).toBe(true);
   });
 });

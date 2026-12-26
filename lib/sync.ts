@@ -1,5 +1,7 @@
 import { addDays } from "./dates";
 import { isDemo } from "./demo";
+import { cycleStartDateOf, normalizeCycleNumber } from "./cycle";
+import { isDateKey } from "./dates";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
@@ -39,6 +41,8 @@ export function toEntries(s: AppState): Entries {
   out.foodLikes = normalizeFoodPrefList(s.foodLikes);
   for (const recipe of normalizeCustomRecipes(s.customRecipes)) out[`recipe:${recipe.id}`] = recipe;
   if (s.settings.reminders) out.reminders = normalizePushPreferences(s.settings.reminders);
+  out.cycleNumber = normalizeCycleNumber(s.cycleNumber);
+  out.cycleStartDate = cycleStartDateOf(s);
   if (!s.profile || !s.targets || !s.planId) return out;
   out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
@@ -91,6 +95,14 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
     // Newest first, in the same order on every device.
     customRecipes: normalizeCustomRecipes(recipes).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)),
     settings: entries.reminders ? { ...device.settings, reminders: normalizePushPreferences(entries.reminders) } : device.settings,
+    cycleNumber: entries.cycleNumber === undefined
+      ? normalizeCycleNumber(device.cycleNumber)
+      : normalizeCycleNumber(entries.cycleNumber),
+    cycleStartDate: entries.cycleStartDate === undefined
+      ? cycleStartDateOf(device)
+      : typeof entries.cycleStartDate === "string" && (entries.cycleStartDate === "" || isDateKey(entries.cycleStartDate))
+        ? entries.cycleStartDate
+        : cycleStartDateOf(device),
   };
 }
 

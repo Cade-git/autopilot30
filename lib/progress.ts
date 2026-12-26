@@ -207,7 +207,7 @@ export function paceBadge(state: ProgressState, today: string): PaceBadge {
   if (projection.kind === "reached") return { kind: "reached", label: "Goal reached", reason: "Your 7-day average is at your goal weight." };
   const adjust = (reason: string): PaceBadge => ({ kind: "adjust", label: "Adjust Pace", reason });
   if (plan.filter((d) => d.date < today && !logs[d.date]?.forgiven).length < 3) {
-    return { kind: "starting", label: "Just started", reason: "Three days of meals and steps are enough for a first read." };
+    return { kind: "starting", label: "Fresh start", reason: "Three days of meals and steps are enough for a first read." };
   }
 
   const week = weeklyConsistency(plan, logs, today);

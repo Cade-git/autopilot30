@@ -108,7 +108,7 @@ describe("weekly consistency", () => {
 
 describe("pace badge", () => {
   it("waits for three days, then says on track or what to adjust", () => {
-    expect(paceBadge(person(), START).label).toBe("Just started");
+    expect(paceBadge(person(), START).label).toBe("Fresh start");
     const good = lived(22, (i) => 84 - i * 0.08);
     expect(paceBadge(good.s, good.today).label).toBe("On Track");
     const skipped = lived(10, () => undefined, false);

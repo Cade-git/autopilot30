@@ -1,6 +1,6 @@
 import { rollingAverage } from "@/lib/calc";
 import { addDays } from "@/lib/dates";
-import type { DailyLog, UnitSystem } from "@/lib/types";
+import type { DailyLog, DailyPlan, UnitSystem } from "@/lib/types";
 import { formatWeightChange } from "@/lib/units";
 
 type Logs = Record<string, DailyLog>;
@@ -28,4 +28,10 @@ export function todayPaceStatus(doneCount: number, mealsEaten: number, complete:
   if (complete) return "All core targets hit";
   if (doneCount > 0 || mealsEaten > 0) return "On pace today";
   return "Today is still open";
+}
+
+/** Day 1 with nothing missed yet: a brand-new plan, not a catch-up. */
+export function isFreshStartDay(plan: DailyPlan[], today: string): boolean {
+  const elapsed = plan.filter((d) => d.date <= today);
+  return elapsed.length === 1 && elapsed[0].date === today;
 }

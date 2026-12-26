@@ -1,5 +1,5 @@
 -- Recipes and reminder settings join the rest of the sync, and the latest edit wins between devices.
--- Apply after 004. Only adds things: the app version from before this keeps working with sync_my_data.
+-- Apply after 005. Only adds things: the app version from before this keeps working with sync_my_data.
 
 alter table public.custom_recipes
   add column if not exists portion_multiplier numeric not null default 1 check (portion_multiplier in (0.75, 1, 1.25, 1.5)),
@@ -153,6 +153,12 @@ begin
     end if;
 
     -- favorites: hearted meal IDs, kept across new 30-day plans
+    if p_changes ? 'cycleNumber' then
+      my.cycle_number := greatest(1, coalesce((p_changes ->> 'cycleNumber')::integer, 1));
+    end if;
+    if coalesce(p_changes ->> 'cycleStartDate', '') <> '' then
+      my.cycle_start_date := (p_changes ->> 'cycleStartDate')::date;
+    end if;
     if p_changes ? 'favorites' then
       my.favorites := coalesce(nullif(p_changes -> 'favorites', 'null'::jsonb), '[]'::jsonb);
     end if;
@@ -221,7 +227,8 @@ begin
     end if;
     update public.profiles set
       rev = v_rev, plan = my.plan, adjustments = my.adjustments, favorites = my.favorites,
-      food_dislikes = my.food_dislikes, food_likes = my.food_likes, plan_rev = greatest(plan_rev, my.plan_rev)
+      food_dislikes = my.food_dislikes, food_likes = my.food_likes,
+      cycle_number = coalesce(my.cycle_number, 1), cycle_start_date = my.cycle_start_date, plan_rev = greatest(plan_rev, my.plan_rev)
       where user_id = me;
   end if;
 
@@ -252,7 +259,9 @@ begin
     v_out := v_out || jsonb_build_object(
       'favorites', coalesce(my.favorites, '[]'::jsonb),
       'foodDislikes', coalesce(my.food_dislikes, '[]'::jsonb),
-      'foodLikes', coalesce(my.food_likes, '[]'::jsonb));
+      'foodLikes', coalesce(my.food_likes, '[]'::jsonb),
+      'cycleNumber', coalesce(my.cycle_number, 1),
+      'cycleStartDate', coalesce(to_char(coalesce(my.cycle_start_date, my.start_date), 'YYYY-MM-DD'), ''));
   end if;
 
   select jsonb_object_agg('log:' || d.log_date || ':' || f.name, f.value) into v_part

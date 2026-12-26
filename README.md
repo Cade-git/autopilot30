@@ -40,9 +40,9 @@ Row level security (`auth.uid() = user_id`) shows a row to its owner and nobody 
 
 Sign-up does not verify the email address. So the first "Continue with Google" on an address, and any password reset, retires the old password and signs out all other devices. Keep that if you change sign-in.
 
-`lib/sync.ts` splits the app's state into small values (one meal, one day's water, one grocery check). Each syncs on its own: when two devices change the same value, the latest edit wins, whichever device syncs last, and everything else is kept. Recipes and reminder settings sync the same way. Devices sync when the app opens, comes back into view or goes online, and a second after each change. To save something new for each day, add it to `DailyLog`, `LOG_FIELDS`, `LOG_CHECKS`, and in a new migration to `daily_logs` and `sync_my_data`.
+`lib/sync.ts` splits the app's state into small values (one meal, one day's water, one grocery check). Each syncs on its own: when two devices change the same value, the latest edit wins, whichever device syncs last, and everything else is kept. Recipes and reminder settings sync the same way. Devices sync when the app opens, comes back into view or goes online, and a second after each change. To save something new for each day, add it to `DailyLog`, `LOG_FIELDS`, `LOG_CHECKS`, and in a new migration to `daily_logs` and `sync_my_data_v2`.
 
-Run `supabase/migrations/005_sync_everything.sql` **before** deploying this version. It only adds to the database, so the version already online keeps working. Until it has run, daily data still syncs, but recipes and reminder settings wait on the device.
+Run `supabase/migrations/006_sync_everything.sql` **before** deploying this version. It only adds to the database, so the version already online keeps working. Until it has run, daily data still syncs, but recipes and reminder settings wait on the device.
 
 `GET /api/export?format=json|csv` gives signed-in people everything the database holds about them. Grocery prices are in `lib/groceryPrices.ts` (typical US prices, an estimate). The goal date and pace badge are in `lib/progress.ts`.
 
@@ -51,6 +51,8 @@ The demo is a sample to look around in. Taps show on screen but are saved nowher
 `/demo` (and `/?demo=1`) opens a hidden quiz demo on question 1. Answers build a personal 30-day plan on this device, the paywall can be skipped, and nothing is written to Supabase. `/film` (and `/?film=1`) opens the hidden Creator / Filming Mode on Day 12. Neither path is linked from the sales site.
 
 For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, done)`, saved in `state.logs[date]`.
+
+Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× more often. After Day 30, or anytime from Settings → **Review & Adapt Next Month**, EasyLean previews calorie, protein, and step changes and can start Month N+1. Apply `supabase/migrations/005_cycle_adaptation.sql` so `cycleNumber` and `cycleStartDate` follow the account.
 
 ## Where things are
 

@@ -33,11 +33,36 @@ function roundQty(qty: number, unit: string): number {
 }
 
 const YOGURT_CUP_NAME = "Greek yogurt cup (5.3 oz)";
+const STAPLE_NAME = /\b(salt|pepper|garlic powder|cinnamon|turmeric|curry powder|seasoning|spice|spices)\b/i;
+const SMALL_STAPLE = /\b(seasoning|honey|olive oil|oil)\b/i;
 
-/** Store-friendly label: name on the left, quantity and unit on the right. */
+/** Store-friendly label: name on the left, quantity on the right. Package cups stay a count. */
 export function tidyGroceryItem(item: GroceryItem): GroceryItem {
   if (item.name !== YOGURT_CUP_NAME) return item;
-  return { ...item, name: "Greek yogurt (5.3 oz)", unit: "cup" };
+  return { ...item, name: "Greek yogurt (5.3 oz)", unit: "count" };
+}
+
+/** 8 tbsp or more reads more clearly as cups, rounded to the nearest ¼ cup. */
+export function tbspToCups(item: GroceryItem): GroceryItem {
+  if (item.unit !== "tbsp" || item.qty < 8) return item;
+  const cups = Math.max(0.25, Math.round((item.qty / 16) * 4 + 1e-9) / 4);
+  return {
+    ...item,
+    qty: cups,
+    unit: "cup",
+    key: `${item.name.trim().toLowerCase()}|cup`,
+  };
+}
+
+export function isPantryStaple(item: GroceryItem): boolean {
+  if (STAPLE_NAME.test(item.name)) return true;
+  return item.unit === "tsp" && item.qty <= 1 && SMALL_STAPLE.test(item.name);
+}
+
+export function splitPantryStaples(items: readonly GroceryItem[]): { mains: GroceryItem[]; staples: GroceryItem[] } {
+  const staples = items.filter(isPantryStaple);
+  const mains = items.filter((item) => !isPantryStaple(item));
+  return { mains, staples };
 }
 
 /** Units that measure the same thing, each with its size. */
@@ -117,10 +142,15 @@ export function buildGroceryList(
   }
 
   for (const item of items.values()) item.cost = ingredientCost(item.name, item.qty, item.unit, item.aisle);
-  return consolidateGroceryUnits([...items.values()])
+  return consolidateGroceryUnits([...items.values()].map((item) => {
+    // Eight tablespoons or more are listed as cups, and may have been ticked as cups.
+    if (item.unit !== "tbsp") return item;
+    const cupKey = `${item.name.trim().toLowerCase()}|cup`;
+    return { ...item, keys: [...item.keys, cupKey], checked: item.checked || !!checks[checkKey(weekIndex, cupKey)] };
+  }))
     .map((item) => {
       const rounded = { ...item, qty: roundQty(item.qty, item.unit) };
-      return tidyGroceryItem(rounded);
+      return tidyGroceryItem(tbspToCups(rounded));
     })
     .sort((a, b) => a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
 }
@@ -147,8 +177,10 @@ export function formatGroceryCost({ total, perDay, days }: GroceryCost): string 
 /** Plain lines, so Notes keeps the headings and Reminders makes one entry per line. Leaves out what is already ticked. */
 export function groceryText(items: readonly GroceryItem[]): string {
   const left = items.some((i) => !i.checked) ? items.filter((i) => !i.checked) : items;
-  return AISLES.map(({ id, label }) => {
-    const lines = left.filter((i) => i.aisle === id).map((i) => `${i.name}, ${formatQty(i.qty, i.unit)}`);
-    return lines.length ? [label.toUpperCase(), ...lines].join("\n") : "";
-  }).filter(Boolean).join("\n\n");
+  const { mains, staples } = splitPantryStaples(left);
+  const groups = [...AISLES.map(({ id, label }) => ({ label, items: mains.filter((i) => i.aisle === id) })), { label: "Pantry staples", items: staples }];
+  return groups
+    .filter((g) => g.items.length)
+    .map((g) => [g.label.toUpperCase(), ...g.items.map((i) => `${i.name}, ${formatQty(i.qty, i.unit)}`)].join("\n"))
+    .join("\n\n");
 }

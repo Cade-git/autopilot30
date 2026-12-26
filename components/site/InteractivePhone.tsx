@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck, Check, Flame, RefreshCw, ShoppingCart, Store, TrendingDown } from "lucide-react";
+import { CalendarCheck, Check, Flame, RefreshCw, ShoppingCart, Store, TrendingDown, Utensils } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useMemo, useState } from "react";
 import { Dish } from "@/components/meals/Dish";
@@ -29,13 +29,14 @@ import {
 import { PhoneFrame } from "./PhoneFrame";
 import { spring } from "./springs";
 
-type Tab = "today" | "list" | "trend";
+type Tab = "today" | "meals" | "list" | "trend";
 type Overlay = "out" | null;
 
 const TABS: { id: Tab; label: string; Icon: typeof CalendarCheck }[] = [
   { id: "today", label: "Today", Icon: CalendarCheck },
-  { id: "list", label: "List", Icon: ShoppingCart },
-  { id: "trend", label: "Trend", Icon: TrendingDown },
+  { id: "meals", label: "Meals", Icon: Utensils },
+  { id: "list", label: "Groceries", Icon: ShoppingCart },
+  { id: "trend", label: "Progress", Icon: TrendingDown },
 ];
 
 const R = 16;
@@ -260,6 +261,53 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
               </motion.div>
             )}
 
+            {tab === "meals" && (
+              <motion.div
+                key="meals"
+                initial={reduce ? false : { opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reduce ? undefined : { opacity: 0, x: -12 }}
+                transition={spring}
+              >
+                <p className="text-[22px] font-bold tracking-[-0.04em]">Meals</p>
+                <p className="text-xs text-muted">Day 7 · tap a meal to open it on Today</p>
+                <ul className="mt-3 space-y-2">
+                  {day.meals.map((planned) => {
+                    const meal = getMeal(planned.mealId);
+                    const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
+                    const name = order ? order.chain : meal.name;
+                    return (
+                      <li key={planned.slot}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocus(planned.slot);
+                            setTab("today");
+                            setOverlay(null);
+                          }}
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-[18px] border border-line bg-white px-2.5 py-2 text-left shadow-card"
+                        >
+                          {order ? (
+                            <span className="grid size-11 shrink-0 place-items-center rounded-full border border-line bg-canvas text-muted">
+                              <Store size={18} aria-hidden />
+                            </span>
+                          ) : (
+                            <Dish meal={meal} className="size-11" />
+                          )}
+                          <span className="min-w-0">
+                            <span className="block text-[11px] text-muted">{SLOT_LABEL[planned.slot]}</span>
+                            <span className={`block truncate text-[13px] font-semibold leading-snug ${planned.eaten ? "text-muted" : ""}`}>
+                              {name}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </motion.div>
+            )}
+
             {tab === "list" && (
               <motion.div
                 key="list"
@@ -268,7 +316,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                 exit={reduce ? undefined : { opacity: 0, x: -12 }}
                 transition={spring}
               >
-                <p className="text-[22px] font-bold tracking-[-0.04em]">This week’s list</p>
+                <p className="text-[22px] font-bold tracking-[-0.04em]">Groceries</p>
                 <p className="text-xs text-muted">Days 1–7 · updates when you swap</p>
                 <div className="mt-3 space-y-3">
                   {AISLES.map(({ id, label }) => {
@@ -354,12 +402,12 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                     setTab(id);
                     setOverlay(null);
                   }}
-                  className={`relative z-10 flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold ${
+                  className={`relative z-10 flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 text-[10px] font-semibold leading-none tracking-[-0.03em] ${
                     active ? "text-link" : "text-[rgb(var(--tab-ink))]"
                   }`}
                 >
-                  <Icon size={18} strokeWidth={active ? 2.35 : 2} aria-hidden />
-                  <span>{label}</span>
+                  <Icon size={17} strokeWidth={active ? 2.35 : 2} aria-hidden />
+                  <span className="whitespace-nowrap text-center">{label}</span>
                 </button>
               );
             })}
