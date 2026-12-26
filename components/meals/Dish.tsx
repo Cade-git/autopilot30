@@ -6,8 +6,8 @@ import type { Meal } from "@/lib/types";
 
 /**
  * Overhead meal photo for a library meal. Photos live under /public/meals so they
- * stay on this origin and satisfy img-src 'self'. Meals without a photo yet
- * (m29–m56 until PR #10) keep a quiet emoji fallback.
+ * stay on this origin and satisfy img-src 'self'. A missing file keeps a quiet
+ * emoji fallback instead of a broken-image icon.
  */
 export const Dish = memo(function Dish({
   meal,
