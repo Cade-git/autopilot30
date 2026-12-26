@@ -14,10 +14,12 @@ interface Props {
   targets: Targets;
   plan: DailyPlan[];
   today: string;
+  demo?: boolean;
+  preview?: boolean;
 }
 
-export function PlanReveal({ profile, targets, plan, today }: Props) {
-  const dayNumber = currentDayNumber(profile.startDate, today);
+export function PlanReveal({ profile, targets, plan, today, demo = false, preview = false }: Props) {
+  const dayNumber = preview || demo ? 1 : currentDayNumber(profile.startDate, today);
   const day = plan[dayNumber - 1];
   const portions = dayPortions(day, targets.calorieTarget);
   const stats = [
@@ -27,7 +29,9 @@ export function PlanReveal({ profile, targets, plan, today }: Props) {
   ];
   return (
     <main className="mx-auto max-w-md animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
-      <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">Your 30-day EasyLean plan is ready.</h1>
+      <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">
+        {preview || demo ? "Your personalized Day-1 plan" : "Your 30-day EasyLean plan is ready."}
+      </h1>
       <div className="mt-6 grid grid-cols-3 gap-2">
         {stats.map((s) => (
           <div key={s.label} className="rounded-card bg-pale px-1 py-4 text-center">
@@ -42,7 +46,7 @@ export function PlanReveal({ profile, targets, plan, today }: Props) {
           We set your target at a safe minimum so your plan stays balanced.
         </p>
       )}
-      <h2 className="card-title mb-3 mt-8">Day {dayNumber} meals</h2>
+      <h2 className="card-title mb-3 mt-8">{preview || demo ? "Day 1 meals" : `Day ${dayNumber} meals`}</h2>
       <div className="space-y-2">
         {day.meals.map((pm) => {
           const meal = getMeal(pm.mealId);
@@ -57,8 +61,8 @@ export function PlanReveal({ profile, targets, plan, today }: Props) {
           );
         })}
       </div>
-      <Link href="/today" className={`${buttonClass()} mb-6 mt-6`}>
-        {dayNumber === 1 ? "Start Day 1" : `Back to Day ${dayNumber}`}
+      <Link href={demo ? "/demo/paywall" : preview ? "/paywall" : "/today"} className={`${buttonClass()} mb-6 mt-6`}>
+        {demo || preview ? "Continue" : dayNumber === 1 ? "Start Day 1" : `Back to Day ${dayNumber}`}
       </Link>
       <Disclaimer />
     </main>

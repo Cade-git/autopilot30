@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { isDemo } from "@/lib/demo";
+import { demoSessionActive } from "@/lib/demoSession";
 import { APP_NAME } from "@/lib/config";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
@@ -24,7 +25,7 @@ export function TopBar() {
             </span>
           )}
         </p>
-        {isDemo(state) && !state.settings.demoPillDismissed && (
+        {(isDemo(state) || demoSessionActive()) && !state.settings.demoPillDismissed && (
           <button
             type="button"
             onClick={() => updateSettings({ demoPillDismissed: true })}

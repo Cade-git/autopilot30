@@ -13,12 +13,13 @@ interface Props {
   total: number;
   title: string;
   valid: boolean;
+  continueLabel?: string;
   onBack: () => void;
   onContinue: () => void;
   children: ReactNode;
 }
 
-export function QuizStep({ step, total, title, valid, onBack, onContinue, children }: Props) {
+export function QuizStep({ step, total, title, valid, continueLabel = "Continue", onBack, onContinue, children }: Props) {
   const reduce = useReducedMotion();
   return (
     <form
@@ -49,7 +50,7 @@ export function QuizStep({ step, total, title, valid, onBack, onContinue, childr
           {children}
         </motion.div>
       </AnimatePresence>
-      <Button type="submit" disabled={!valid}>Continue</Button>
+      <Button type="submit" disabled={!valid}>{continueLabel}</Button>
     </form>
   );
 }

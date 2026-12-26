@@ -17,7 +17,8 @@ export default async function LandingPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  if (params.demo === "1") redirect("/today?demo=1");
+  if (params.film === "1") redirect("/today?film=1");
+  if (params.demo === "1") redirect("/demo");
   return (
     <PlanProvider>
       <div id="top" className="landing">

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { CLICKWRAP_AGREEMENT, clickwrapReady, REFUND_PROMISE, SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/clickwrap";
+import { CLICKWRAP_AGREEMENT, clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE, SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/clickwrap";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -31,6 +31,7 @@ describe("clickwrap", () => {
       "components/account/SignInForm.tsx",
       "components/account/ContinueToCheckout.tsx",
       "components/site/Ctas.tsx",
+      "components/site/PublicPaywall.tsx",
     ]) {
       expect(read(file)).toMatch(/Clickwrap|CLICKWRAP_AGREEMENT/);
     }
@@ -41,6 +42,8 @@ describe("clickwrap", () => {
     expect(read("components/site/Close.tsx")).toContain("min-h-11");
     expect(read("components/account/SignInForm.tsx")).toContain('mode === "signup"');
     expect(read("components/site/Ctas.tsx")).toContain("disabled={busy || !ready}");
+    expect(read("components/site/PublicPaywall.tsx")).toContain("Clickwrap");
+    expect(read("components/site/PublicPaywall.tsx")).toContain("disabled={busy || !ready}");
   });
 
   it("keeps grocery week chips, price anchor, and closed-checkout notice usable on a phone", () => {
@@ -82,13 +85,28 @@ describe("public launch routes", () => {
     expect(landing).not.toMatch(/Try Demo/);
     expect(read("components/site/SiteNav.tsx")).toContain("Log in");
     expect(read("components/site/SiteNav.tsx")).toContain("Get Started");
+    expect(read("components/site/SiteNav.tsx")).toContain("GET_STARTED_PATH");
+    expect(read("components/site/SiteNav.tsx")).toContain("SIGN_IN_PATH");
     expect(read("components/site/Ctas.tsx")).toContain("Get Started");
+    expect(read("components/site/Ctas.tsx")).toContain("GET_STARTED_PATH");
+    expect(GET_STARTED_PATH).toBe("/onboarding");
+    expect(read("components/site/Hero.tsx")).toContain("No macro counting. No");
+    expect(read("components/site/Hero.tsx")).not.toMatch(/Founding 100/);
+    expect(read("app/page.tsx")).toContain('params.film === "1"');
+    expect(read("app/page.tsx")).toContain('redirect("/today?film=1")');
     expect(read("app/page.tsx")).toContain('params.demo === "1"');
-    expect(read("app/demo/page.tsx")).toContain('redirect("/?demo=1")');
+    expect(read("app/page.tsx")).toContain('redirect("/demo")');
+    expect(read("app/demo/page.tsx")).toContain("DemoQuiz");
+    expect(read("app/demo/page.tsx")).not.toContain('redirect("/?demo=1")');
+    expect(read("app/film/page.tsx")).toContain('redirect("/?film=1")');
+    expect(read("components/site/Hero.tsx")).not.toContain("/demo");
+    expect(read("components/site/Hero.tsx")).not.toContain("/film");
+    expect(read("components/site/SiteNav.tsx")).not.toContain("/demo");
+    expect(read("components/site/SiteNav.tsx")).not.toContain("/film");
   });
 
   it("shows the refund promise on the paywall, account, progress, and terms", () => {
-    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "app/account/page.tsx", "app/progress/page.tsx", "app/terms/page.tsx"]) {
+    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "components/site/PublicPaywall.tsx", "app/account/page.tsx", "app/progress/page.tsx", "app/terms/page.tsx"]) {
       expect(read(file)).toContain("REFUND_PROMISE");
     }
   });

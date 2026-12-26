@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
@@ -103,7 +103,7 @@ function convertUnits(d: Draft, units: UnitSystem): Draft {
   return { ...d, units, ...(cm === null ? {} : heightText(cm)), weight: convert(d.weight), goal: convert(d.goal) };
 }
 
-function Quiz({ existing }: { existing: UserProfile | null }) {
+function Quiz({ existing, demo = false }: { existing: UserProfile | null; demo?: boolean }) {
   const { completeQuiz } = useApp();
   const router = useRouter();
   const toast = useToast();
@@ -145,9 +145,11 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
       !!existing,
     );
     setBusy(false);
-    if (failure === "unpaid") return router.push("/#price");
+    if (failure === "unpaid") return router.push("/paywall");
     if (failure) return toast(failureText(failure));
-    goTo(TITLES.length + 1);
+    if (demo) return router.push(existing ? "/today" : "/demo/plan");
+    if (existing) return router.push("/today");
+    router.push("/onboarding/plan");
   }
 
   if (step > TITLES.length) return <Reveal />;
@@ -164,7 +166,8 @@ function Quiz({ existing }: { existing: UserProfile | null }) {
       total={TITLES.length}
       title={TITLES[step - 1]}
       valid={valid && !busy}
-      onBack={() => (step === 1 ? router.back() : goTo(step - 1))}
+      continueLabel={step === TITLES.length ? "See my plan" : "Continue"}
+      onBack={() => (step === 1 ? (demo ? router.push(existing ? "/progress" : "/") : router.push("/")) : goTo(step - 1))}
       onContinue={next}
     >
       {step === 1 && (
@@ -229,9 +232,18 @@ function Reveal() {
   return <PlanReveal profile={state.profile} targets={state.targets} plan={state.plan} today={today} />;
 }
 
-export function Onboarding() {
+export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edit?: boolean }) {
   const { state } = useApp();
-  const editing = useSearchParams().get("edit") === "1";
+  const router = useRouter();
+  const editing = edit || useSearchParams().get("edit") === "1";
+  const previewReady = !!state?.profile && !!state.targets && state.plan.length > 0;
+
+  useEffect(() => {
+    if (!state || demo || editing || !previewReady) return;
+    router.replace(state.access === "paid" ? "/today" : "/onboarding/plan");
+  }, [demo, editing, previewReady, router, state]);
+
   if (!state) return <Skeleton />;
-  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} />;
+  if (!editing && previewReady && !demo) return <Skeleton />;
+  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} />;
 }

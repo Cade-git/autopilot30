@@ -7,12 +7,26 @@ import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
+import { applyDemoQuiz, applyLocalQuiz, enterDemoApp as unlockDemoApp, restartDemoPlan } from "./demoPlan";
+import {
+  bootDemoState,
+  demoEntryReset,
+  demoPathOpen,
+  demoQueryOpen,
+  demoSessionActive,
+  saveDemoState,
+  startDemoSession,
+  stopDemoSession,
+  stripDemoQuery,
+} from "./demoSession";
 import {
   bootFilmingState,
+  filmingPathOpen,
   filmingQueryOpen,
   filmingSessionActive,
   saveFilmingState,
   startFilmingSession,
+  stopFilmingSession,
   stripFilmingQuery,
 } from "./filming";
 import { checkKey } from "./groceries";
@@ -74,12 +88,19 @@ function useAppStore() {
   const left = useRef(false);
   /** Hidden filming session: local-only, never mixed with the real account copy. */
   const filming = useRef(false);
+  /** Hidden quiz demo session: local-only, never mixed with filming fixtures or a real account. */
+  const demoSession = useRef(false);
 
   const store = useCallback(() => {
     if (left.current) return;
     let state = ref.current;
     if (filming.current || isFilming(state)) {
       saveFilmingState(state);
+      stored.current = toEntries(state);
+      return;
+    }
+    if (demoSession.current) {
+      saveDemoState(state);
       stored.current = toEntries(state);
       return;
     }
@@ -108,7 +129,7 @@ function useAppStore() {
     const run = async () => {
       for (let round = 0; round < 5; round++) {
         let m = mark.current;
-        if (!m || isDemo(ref.current) || filming.current || isFilming(ref.current)) return;
+        if (!m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
         const sent = toEntries(ref.current);
         const paid = ref.current.access === "paid";
         const changes = paid ? changesSince(m.saved, sent) : {};
@@ -120,7 +141,7 @@ function useAppStore() {
         }
         const answer = await postSync(m.user, m.rev, changes);
         if (answer === "stop") refused.current = true;
-        if (typeof answer === "string" || mark.current !== m || isDemo(ref.current) || filming.current || isFilming(ref.current)) return;
+        if (typeof answer === "string" || mark.current !== m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
 
         const now = toEntries(ref.current);
         const merged = merge(answer.entries, m.saved, sent, now);
@@ -141,12 +162,16 @@ function useAppStore() {
   }, [show, store]);
 
   useEffect(() => {
-    const filmingOn = filmingSessionActive();
+    const demoEntry = demoQueryOpen() || demoPathOpen();
+    const filmingOn = filmingQueryOpen() || filmingPathOpen() || (!demoEntry && filmingSessionActive());
+    const demoOn = !filmingOn && (demoEntry || demoSessionActive());
     filming.current = filmingOn;
+    demoSession.current = demoOn;
     if (filmingOn) {
+      stopDemoSession();
       startFilmingSession();
       const todayNow = todayKey();
-      ref.current = bootFilmingState(todayNow, filmingQueryOpen());
+      ref.current = bootFilmingState(todayNow, filmingQueryOpen() || filmingPathOpen());
       mark.current = null;
       sample.current = null;
       stored.current = toEntries(ref.current);
@@ -155,6 +180,19 @@ function useAppStore() {
       setToday(todayNow);
       setChecked(true);
       stripFilmingQuery();
+    } else if (demoOn) {
+      stopFilmingSession();
+      startDemoSession();
+      const todayNow = todayKey();
+      ref.current = bootDemoState(demoEntryReset());
+      mark.current = null;
+      sample.current = null;
+      stored.current = toEntries(ref.current);
+      saveDemoState(ref.current);
+      setState(ref.current);
+      setToday(todayNow);
+      setChecked(true);
+      stripDemoQuery();
     } else {
       const saved = storage.load();
       mark.current = saved?.sync ?? null;
@@ -167,7 +205,7 @@ function useAppStore() {
     let first = true;
     /** Asks who is signed in, then brings this device up to date. */
     const start = async () => {
-      if (filming.current) {
+      if (filming.current || demoSession.current) {
         setChecked(true);
         return;
       }
@@ -180,8 +218,10 @@ function useAppStore() {
         const before = ref.current;
         if (user && (mark.current?.user !== user || demoIsOver)) {
           // Somebody else's data, or the sample user's: start from what the account holds.
+          // Keep a quiz preview already built on this device so checkout can attach it after payment.
+          const keepPreview = !!ref.current.profile && !!ref.current.targets && ref.current.plan.length > 0 && !isDemo(ref.current) && !isFilming(ref.current);
           mark.current = { user, rev: 0, saved: {} };
-          if (paid || !isDemo(ref.current)) ref.current = { ...emptyState(), settings: ref.current.settings };
+          if (!keepPreview && (paid || !isDemo(ref.current))) ref.current = { ...emptyState(), settings: ref.current.settings };
         }
         const level = paid ? "paid" : isDemo(ref.current) ? "demo" : "none";
         if (ref.current.access !== level || before !== ref.current) show({ ...ref.current, access: level });
@@ -201,7 +241,7 @@ function useAppStore() {
       } else void start();
     };
     const stopWatching = storage.watch((other) => {
-      if (filming.current) return;
+      if (filming.current || demoSession.current) return;
       // Signed out or switched accounts in another tab: nothing of the old account may stay here.
       if (mark.current && other?.sync?.user !== mark.current.user) {
         left.current = true;
@@ -248,7 +288,7 @@ function useAppStore() {
       /** Opens the sample user. Returns false when it could not be loaded. */
       startDemo: async (): Promise<boolean> => {
         const s = ref.current;
-        if (filming.current || isFilming(s)) return true;
+        if (filming.current || demoSession.current || isFilming(s)) return true;
         if (s.profile && s.access !== "none") return true;
         const demo = await fetchDemo(todayKey(), 7);
         if (!demo) return false;
@@ -281,6 +321,21 @@ function useAppStore() {
        * Otherwise a new 30 days starts now (and sample demo logs are dropped).
        */
       completeQuiz: async (answers: QuizAnswers, edit: boolean): Promise<Failure | null> => {
+        if (demoSession.current) {
+          const made = applyDemoQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile);
+          if (made === "unhealthy") return "unhealthy";
+          offered.current.clear();
+          update(() => made);
+          return null;
+        }
+        // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
+        if (ref.current.access !== "paid") {
+          const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile);
+          if (made === "unhealthy") return "unhealthy";
+          offered.current.clear();
+          update(() => made);
+          return null;
+        }
         // A new device must first learn whether the account already has a plan, or this one would replace it.
         if (!ref.current.profile || isDemo(ref.current)) {
           if (isDemo(ref.current)) {
@@ -321,6 +376,13 @@ function useAppStore() {
       startNewThirtyDays: async (): Promise<Failure | null> => {
         const s = ref.current;
         if (!s.profile || !s.targets) return "offline";
+        if (demoSession.current) {
+          const next = restartDemoPlan(s, todayKey());
+          if (!next) return "offline";
+          offered.current.clear();
+          update(() => next);
+          return null;
+        }
         const profile = { ...s.profile, startDate: todayKey() };
         const made = await fetchPlan(profile, s.favoriteMealIds);
         if (typeof made === "string") return made;
@@ -395,7 +457,7 @@ function useAppStore() {
       signOut: async (force: boolean): Promise<"done" | "unsaved" | "offline"> => {
         await syncNow(true);
         const m = mark.current;
-        if (!force && m && !isDemo(ref.current) && !filming.current && !isFilming(ref.current) && Object.keys(changesSince(m.saved, toEntries(ref.current))).length) return "unsaved";
+        if (!force && m && !isDemo(ref.current) && !filming.current && !demoSession.current && !isFilming(ref.current) && Object.keys(changesSince(m.saved, toEntries(ref.current))).length) return "unsaved";
         if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
         left.current = true;
         mark.current = null;
@@ -435,6 +497,30 @@ function useAppStore() {
       /** Heart or unheart a library meal. Website and app UI can wire this to ♥. */
       toggleFavoriteMeal: (mealId: string) =>
         update((s) => ({ ...s, favoriteMealIds: toggleFavoriteMealIds(s.favoriteMealIds, mealId) })),
+
+      /** Fresh client-only quiz demo. Opening `/demo` always starts on question 1. */
+      resetDemoSession: () => {
+        stopFilmingSession();
+        filming.current = false;
+        demoSession.current = true;
+        startDemoSession();
+        mark.current = null;
+        sample.current = null;
+        offered.current.clear();
+        const next = bootDemoState(true);
+        ref.current = next;
+        stored.current = toEntries(next);
+        saveDemoState(next);
+        setState(next);
+        setToday(todayKey());
+        setChecked(true);
+      },
+
+      /** Demo-only: keep the quiz-generated plan and open the live app without Stripe. */
+      enterDemoApp: () => {
+        if (!demoSession.current) return;
+        update((s) => unlockDemoApp(s));
+      },
     }),
     [show, syncNow, update],
   );

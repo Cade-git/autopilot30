@@ -56,10 +56,11 @@ describe("filming mode seed", () => {
 });
 
 describe("filming query", () => {
-  it("opens only for demo=1", () => {
-    expect(filmingQueryOpen("?demo=1")).toBe(true);
-    expect(filmingQueryOpen("demo=1")).toBe(true);
-    expect(filmingQueryOpen("?demo=0")).toBe(false);
+  it("opens only for film=1", () => {
+    expect(filmingQueryOpen("?film=1")).toBe(true);
+    expect(filmingQueryOpen("film=1")).toBe(true);
+    expect(filmingQueryOpen("?film=0")).toBe(false);
+    expect(filmingQueryOpen("?demo=1")).toBe(false);
     expect(filmingQueryOpen("")).toBe(false);
     expect(filmingQueryOpen("?foo=1")).toBe(false);
   });

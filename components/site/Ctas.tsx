@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { useToast } from "@/components/ui/Toast";
-import { clickwrapReady, REFUND_PROMISE, SIGN_UP_PATH } from "@/lib/clickwrap";
+import { clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE } from "@/lib/clickwrap";
 import { usePlanChoice } from "./PlanChoice";
 import { PLANS } from "./plans";
 import { pressSpring, tap } from "./springs";
@@ -47,13 +47,13 @@ export function scrollToPrice() {
 
 const base = "inline-flex min-h-14 items-center justify-center rounded-full px-7 text-[17px] font-bold tracking-[-0.01em]";
 
-/** Hero action: one primary start into sign-up. */
+/** Hero action: one primary start into the quiz. */
 export function HeroCtas({ className = "" }: { className?: string }) {
   const reduce = useReducedMotion();
   return (
     <div className={className}>
       <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring} className="inline-flex">
-        <Link href={SIGN_UP_PATH} className={`${base} btn-action`}>
+        <Link href={GET_STARTED_PATH} className={`${base} btn-action`}>
           Get Started
         </Link>
       </motion.div>
@@ -100,20 +100,16 @@ export function PriceCtas({ className = "" }: { className?: string }) {
   );
 }
 
-/** Final closer: send people to the pricing card so the renewal terms stay next to checkout. */
+/** Final closer: same quiz-first Get Started path as the hero. */
 export function CloseCtas({ className = "" }: { className?: string }) {
   const reduce = useReducedMotion();
   return (
     <div className={className}>
-      <motion.button
-        type="button"
-        onClick={scrollToPrice}
-        whileTap={reduce ? undefined : tap}
-        transition={pressSpring}
-        className={`${base} btn-action w-full sm:w-auto`}
-      >
-        Get Started
-      </motion.button>
+      <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring} className="w-full sm:w-auto">
+        <Link href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto`}>
+          Get Started
+        </Link>
+      </motion.div>
     </div>
   );
 }
