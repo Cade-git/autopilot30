@@ -65,6 +65,8 @@ function Groceries({ state }: { state: ReadyState }) {
         ariaLabel="Grocery week"
         role="group"
         scroll
+        className="w-full"
+        itemClassName="min-w-0 flex-1 px-1 text-[12px] sm:flex-none sm:px-3.5 sm:text-sm"
       />
 
       {items.length ? (

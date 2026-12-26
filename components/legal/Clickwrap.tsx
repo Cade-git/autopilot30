@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId } from "react";
 
-const legalLink = "font-semibold text-link underline underline-offset-2";
+const legalLink = "inline-block py-4 -my-3.5 font-semibold leading-none text-link underline underline-offset-2";
 
 /** Required agreement with Terms and Privacy opening in a new tab so the form stays put. */
 export function Clickwrap({

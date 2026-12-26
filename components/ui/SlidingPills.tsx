@@ -20,6 +20,8 @@ interface Props<T extends string> {
   itemClassName?: string;
 }
 
+const DEFAULT_ITEM = "px-3.5 text-sm";
+
 /** Exclusive pill bar. The highlight slides with translate3d on a solid track. */
 export function SlidingPills<T extends string>({
   items,
@@ -30,7 +32,7 @@ export function SlidingPills<T extends string>({
   role = "tablist",
   scroll = false,
   className = "",
-  itemClassName = "",
+  itemClassName = DEFAULT_ITEM,
 }: Props<T>) {
   const track = useSlidingPill<HTMLDivElement>("[data-active='true']", `${layoutId}:${value}`);
   const itemRole = role === "tablist" ? "tab" : role === "radiogroup" ? "radio" : undefined;
@@ -49,7 +51,7 @@ export function SlidingPills<T extends string>({
       ref={track}
       role={role}
       aria-label={ariaLabel}
-      className={`pill-track flex min-w-0 p-[5px] ${scroll ? "w-full max-w-full overflow-x-auto [scrollbar-width:none]" : ""} ${className}`}
+      className={`pill-track flex min-w-0 p-[5px] ${scroll ? "w-full max-w-full overflow-x-auto overscroll-x-contain scroll-px-2 pr-2 [scrollbar-width:none]" : ""} ${className}`}
     >
       <span className="sled nav-sled-pill" aria-hidden />
       {items.map((item) => {
@@ -64,7 +66,7 @@ export function SlidingPills<T extends string>({
             aria-checked={role === "radiogroup" ? active : undefined}
             aria-pressed={role === "group" ? active : undefined}
             onClick={() => onChange(item.id)}
-            className={`relative z-10 flex min-h-11 shrink-0 items-center justify-center rounded-full px-3.5 text-sm font-semibold transition-colors duration-150 ${
+            className={`relative z-10 flex min-h-11 shrink-0 items-center justify-center rounded-full font-semibold transition-colors duration-150 ${
               scroll ? "" : "flex-1"
             } ${active ? "text-link" : "text-[rgb(var(--tab-ink))]"} ${itemClassName}`}
           >

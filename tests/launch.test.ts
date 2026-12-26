@@ -36,8 +36,23 @@ describe("clickwrap", () => {
     }
     expect(read("components/legal/Clickwrap.tsx")).toContain("Terms of Service");
     expect(read("components/legal/Clickwrap.tsx")).toContain("Privacy Policy");
+    expect(read("components/legal/Clickwrap.tsx")).toContain("py-4");
+    expect(read("components/account/SignInForm.tsx")).toContain("py-4");
+    expect(read("components/site/Close.tsx")).toContain("min-h-11");
     expect(read("components/account/SignInForm.tsx")).toContain('mode === "signup"');
     expect(read("components/site/Ctas.tsx")).toContain("disabled={busy || !ready}");
+  });
+
+  it("keeps grocery week chips, price anchor, and closed-checkout notice usable on a phone", () => {
+    expect(read("components/ui/SlidingPills.tsx")).toContain("shrink-0");
+    expect(read("components/ui/SlidingPills.tsx")).toContain("overflow-x-auto");
+    expect(read("app/groceries/page.tsx")).toContain("itemClassName");
+    expect(read("components/site/Close.tsx")).toContain('id="price"');
+    expect(read("components/site/Close.tsx")).toContain("scroll-mt-0");
+    expect(read("components/site/Close.tsx")).toContain("safe-area-inset-top");
+    expect(read("components/site/Ctas.tsx")).toContain("Checkout isn't open yet");
+    expect(read("components/site/Ctas.tsx")).toContain("role=\"status\"");
+    expect(read("components/site/Ctas.tsx")).not.toContain("toast(\"Checkout isn't open yet");
   });
 });
 

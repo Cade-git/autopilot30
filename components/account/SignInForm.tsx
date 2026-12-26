@@ -108,7 +108,7 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
       </div>
       {legal && mode === "signup" && (
         <p className="mt-3 text-center text-sm text-muted">
-          Read the <Link href="/terms" target="_blank" rel="noopener noreferrer" className="underline">terms</Link> and <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">privacy policy</Link> before you continue.
+          Read the <Link href="/terms" target="_blank" rel="noopener noreferrer" className="inline-block py-4 -my-3.5 leading-none underline">terms</Link> and <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-block py-4 -my-3.5 leading-none underline">privacy policy</Link> before you continue.
         </p>
       )}
     </>

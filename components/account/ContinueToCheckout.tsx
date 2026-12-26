@@ -29,7 +29,7 @@ export function ContinueToCheckout({ interval }: { interval: BillingPlan }) {
       <p className="mb-4 mt-2 text-muted">You're signed in. Confirm the agreement, then continue to checkout.</p>
       <Clickwrap checked={agreed} onChange={setAgreed} />
       <p className="mb-4 mt-3 text-sm text-muted">{REFUND_PROMISE}</p>
-      {problem && <p role="alert" className="mb-4 text-center">{problem}</p>}
+      {problem && <p role="alert" className="mb-4 rounded-2xl border border-line bg-pale px-4 py-3 text-center text-sm leading-snug">{problem}</p>}
       <Button disabled={!ready || busy} aria-disabled={!ready || busy} onClick={() => { setProblem(null); void go(); }}>
         {busy ? "Opening…" : ready ? "Continue to checkout" : "Agree to continue"}
       </Button>

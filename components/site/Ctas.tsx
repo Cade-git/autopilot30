@@ -14,9 +14,11 @@ export function useCheckout() {
   const toast = useToast();
   const { interval } = usePlanChoice();
   const [busy, setBusy] = useState(false);
+  const [closed, setClosed] = useState(false);
 
   async function checkout() {
     setBusy(true);
+    setClosed(false);
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
@@ -24,7 +26,7 @@ export function useCheckout() {
         body: JSON.stringify({ interval }),
       });
       if (res.status === 503) {
-        toast("Checkout isn't open yet. Please try again in a little while.");
+        setClosed(true);
         setBusy(false);
         return;
       }
@@ -36,7 +38,7 @@ export function useCheckout() {
       setBusy(false);
     }
   }
-  return { checkout, busy, interval };
+  return { checkout, busy, interval, closed };
 }
 
 export function scrollToPrice() {
@@ -62,14 +64,19 @@ export function HeroCtas({ className = "" }: { className?: string }) {
 
 /** Price-section checkout, with the selected plan's renewal terms beside the button. */
 export function PriceCtas({ className = "" }: { className?: string }) {
-  const { checkout, busy, interval } = useCheckout();
+  const { checkout, busy, interval, closed } = useCheckout();
   const reduce = useReducedMotion();
   const plan = PLANS[interval];
   const [agreed, setAgreed] = useState(false);
   const ready = clickwrapReady(agreed);
   return (
-    <div className={className}>
+    <div className={`flex flex-col gap-3 ${className}`}>
       <Clickwrap checked={agreed} onChange={setAgreed} />
+      {closed && (
+        <p role="status" className="rounded-2xl border border-line bg-pale px-4 py-3 text-sm leading-snug text-ink">
+          Checkout isn't open yet. Please try again in a little while.
+        </p>
+      )}
       <motion.button
         type="button"
         onClick={checkout}
@@ -77,14 +84,14 @@ export function PriceCtas({ className = "" }: { className?: string }) {
         aria-disabled={busy || !ready}
         whileTap={reduce || !ready ? undefined : tap}
         transition={pressSpring}
-        className={`${base} btn-action mt-4 w-full disabled:cursor-not-allowed disabled:bg-disabled disabled:shadow-none`}
+        className={`${base} btn-action mt-1 w-full disabled:cursor-not-allowed disabled:bg-disabled disabled:shadow-none`}
       >
         {busy ? "Opening…" : ready ? "Start Your Plan" : "Agree to continue"}
       </motion.button>
-      <p className="mt-3 text-sm leading-snug text-muted">
+      <p className="text-sm leading-snug text-muted">
         {plan.renew} {REFUND_PROMISE}
       </p>
-      <p className="mt-1 text-sm">
+      <p className="text-sm">
         <Link href="/restore" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
           Already bought it?
         </Link>

@@ -26,6 +26,56 @@ function roundQty(qty: number, unit: string): number {
   return Math.ceil(qty - 1e-9);
 }
 
+const TBSP_PER_CUP = 16;
+const YOGURT_CUP_NAME = "Greek yogurt cup (5.3 oz)";
+
+/** Store-friendly label: name on the left, quantity and unit on the right. */
+export function tidyGroceryItem(item: GroceryItem): GroceryItem {
+  if (item.name !== YOGURT_CUP_NAME) return item;
+  return { ...item, name: "Greek yogurt (5.3 oz)", unit: "cup" };
+}
+
+/**
+ * Same ingredient listed as both cups and tablespoons becomes one cup amount.
+ * 16 tbsp = 1 cup. Checks on either old key stay ticked.
+ */
+export function consolidateGroceryUnits(
+  items: GroceryItem[],
+  weekIndex: number,
+  checks: Record<string, boolean>,
+): GroceryItem[] {
+  const cups = new Map<string, GroceryItem>();
+  const tbsps = new Map<string, GroceryItem>();
+  const rest: GroceryItem[] = [];
+
+  for (const item of items) {
+    const name = item.name.trim().toLowerCase();
+    if (item.unit === "cup") cups.set(name, item);
+    else if (item.unit === "tbsp") tbsps.set(name, item);
+    else rest.push(item);
+  }
+
+  const merged: GroceryItem[] = [...rest];
+  const names = new Set([...cups.keys(), ...tbsps.keys()]);
+  for (const name of names) {
+    const cup = cups.get(name);
+    const tbsp = tbsps.get(name);
+    if (cup && tbsp) {
+      const mealIds = [...cup.mealIds];
+      for (const id of tbsp.mealIds) if (!mealIds.includes(id)) mealIds.push(id);
+      merged.push({
+        ...cup,
+        qty: cup.qty + tbsp.qty / TBSP_PER_CUP,
+        mealIds,
+        checked: cup.checked || tbsp.checked || !!checks[checkKey(weekIndex, tbsp.key)],
+      });
+    } else {
+      merged.push((cup ?? tbsp)!);
+    }
+  }
+  return merged;
+}
+
 export function buildGroceryList(
   plan: DailyPlan[],
   weekIndex: number,
@@ -62,7 +112,10 @@ export function buildGroceryList(
     }
   }
 
-  return [...items.values()]
-    .map((i) => ({ ...i, qty: roundQty(i.qty, i.unit) }))
+  return consolidateGroceryUnits([...items.values()], weekIndex, checks)
+    .map((item) => {
+      const rounded = { ...item, qty: roundQty(item.qty, item.unit) };
+      return tidyGroceryItem(rounded);
+    })
     .sort((a, b) => a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
 }
