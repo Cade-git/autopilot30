@@ -10,12 +10,12 @@ import type { Meal } from "@/lib/types";
 import { Dish } from "./Dish";
 import { MealDetails } from "./MealDetails";
 
-export function MealLibraryCard({ meal, fitsDiet, onUse }: { meal: Meal; fitsDiet: boolean; onUse: () => void }) {
+export function MealLibraryCard({ meal, fitsDiet, onUse, priority = false }: { meal: Meal; fitsDiet: boolean; onUse: () => void; priority?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <Card className="self-start">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-start gap-3 text-left">
-        <Dish meal={meal} className="size-20" />
+        <Dish meal={meal} className="size-20" priority={priority} />
         <span className="min-w-0 flex-1">
           <span className="block text-xs text-muted">{SLOT_LABEL[meal.slot]}</span>
           <span className="card-title block">{meal.name}</span>
