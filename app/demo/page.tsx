@@ -1,6 +1,14 @@
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { DemoQuiz } from "@/components/demo/DemoQuiz";
+import { Skeleton } from "@/components/layout/AppScreen";
 
-/** Hidden filming entry. Keeps the public demo CTA flow unchanged. */
+export const metadata = { title: "EasyLean demo", robots: { index: false } };
+
+/** Hidden quiz demo. Starts on question 1 with a fresh client-only session. */
 export default function DemoEntryPage() {
-  redirect("/?demo=1");
+  return (
+    <Suspense fallback={<Skeleton />}>
+      <DemoQuiz reset />
+    </Suspense>
+  );
 }

@@ -6,6 +6,8 @@ export const REFUND_PROMISE = "Cancel anytime in 1 tap · Easy refunds (support@
 
 export const SIGN_IN_PATH = "/signin";
 export const SIGN_UP_PATH = "/signin?mode=signup";
+/** Public Get Started opens the quiz first, then the Day-1 preview and paywall. */
+export const GET_STARTED_PATH = "/onboarding";
 
 /** Continue, sign-up, and checkout stay blocked until the box is checked. */
 export function clickwrapReady(agreed: boolean): boolean {

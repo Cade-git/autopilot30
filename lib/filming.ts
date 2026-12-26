@@ -6,18 +6,22 @@ import { emptyState } from "./state";
 import { isAppState } from "./storage/validate";
 import type { AppState } from "./types";
 
-/** Tab-only flag so filming stays on after `?demo=1` is stripped from the URL. */
+/** Tab-only flag so filming stays on after `?film=1` is stripped from the URL. */
 export const FILMING_SESSION_KEY = "autopilot30:filming";
 /** Isolated from the real account copy in `STORAGE_KEY`. */
 export const FILMING_STORAGE_KEY = "autopilot30:filming-state";
 
 export function filmingQueryOpen(search = typeof window === "undefined" ? "" : window.location.search): boolean {
-  return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("demo") === "1";
+  return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("film") === "1";
+}
+
+export function filmingPathOpen(pathname = typeof window === "undefined" ? "" : window.location.pathname): boolean {
+  return pathname === "/film";
 }
 
 export function filmingSessionActive(): boolean {
   if (typeof window === "undefined") return false;
-  if (filmingQueryOpen()) return true;
+  if (filmingQueryOpen() || filmingPathOpen()) return true;
   try {
     return sessionStorage.getItem(FILMING_SESSION_KEY) === "1";
   } catch {
@@ -67,7 +71,7 @@ export function saveFilmingState(state: AppState): void {
   }
 }
 
-/** Fresh Day 12 take when `?demo=1` opens, otherwise the in-progress local copy. */
+/** Fresh Day 12 take when `?film=1` opens, otherwise the in-progress local copy. */
 export function bootFilmingState(today: string, reset: boolean): AppState {
   if (!reset) {
     const saved = loadFilmingState();
@@ -76,11 +80,11 @@ export function bootFilmingState(today: string, reset: boolean): AppState {
   return createFilmingState(today);
 }
 
-/** Drop `?demo=1` after entry so the address bar stays a normal app URL. */
+/** Drop `?film=1` after entry so the address bar stays a normal app URL. */
 export function stripFilmingQuery(): void {
   if (typeof window === "undefined" || !filmingQueryOpen()) return;
   const url = new URL(window.location.href);
-  url.searchParams.delete("demo");
+  url.searchParams.delete("film");
   const next = `${url.pathname}${url.search}${url.hash}`;
   window.history.replaceState(window.history.state, "", next);
 }

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useToast } from "@/components/ui/Toast";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
-import { SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/clickwrap";
+import { GET_STARTED_PATH, SIGN_IN_PATH } from "@/lib/clickwrap";
 import { APP_NAME } from "@/lib/config";
 import { scrollToPrice } from "./Ctas";
 import { pressSpring, tap } from "./springs";
@@ -105,7 +105,7 @@ export function SiteNav() {
           </Link>
           <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring}>
             <Link
-              href={SIGN_UP_PATH}
+              href={GET_STARTED_PATH}
               className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold sm:px-5 sm:text-[15px]"
             >
               Get Started

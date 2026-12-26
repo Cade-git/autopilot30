@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
+import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
 import { TopBar } from "./TopBar";
@@ -16,14 +17,20 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   const { state, today, checked } = useApp();
   const router = useRouter();
 
+  const demo = typeof window !== "undefined" && demoSessionActive();
   const locked = state?.access === "none";
   const needsProfile = !!state && !isReady(state);
 
   useEffect(() => {
     if (!checked) return;
-    if (locked) router.replace("/signin");
+    if (demo) {
+      if (needsProfile) router.replace("/demo");
+      else if (locked) router.replace("/demo/paywall");
+      return;
+    }
+    if (locked) router.replace(state?.profile && state.targets ? "/paywall" : "/signin");
     else if (needsProfile) router.replace("/onboarding");
-  }, [checked, locked, needsProfile, router]);
+  }, [checked, demo, locked, needsProfile, router, state]);
 
   if (!state || !today || locked || !isReady(state)) return <Skeleton />;
   return (

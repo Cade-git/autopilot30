@@ -15,13 +15,13 @@ The sales site (`/`) and the app are both responsive: a floating tab bar on phon
 
 ## Sign-up, the app, and paid access
 
-The sales site (`/`) sends people to **Log in** (`/signin`) or **Get Started** (`/signin?mode=signup`). `/app` opens `/today`. `/login` still works and forwards to `/signin`, because checkout and Google return there.
+The sales site (`/`) sends people to **Log in** (`/signin`) or **Get Started** (`/onboarding`). Get Started opens the quiz, then a personalized Day-1 plan preview, then the paywall. `/app` opens `/today`. `/login` still works and forwards to `/signin`, because checkout and Google return there.
 
 Everything personal needs an account with a subscription:
 
 1. `POST /api/checkout` sends people without an account to `/login?next=yearly|monthly`, which carries on to Stripe Checkout after they sign up.
 2. Stripe's webhooks and `GET /api/checkout/return` copy the subscription to the account. The copy is read again when it is older than 5 minutes, so a missed webhook heals itself.
-3. `POST /api/plan` builds plans only for a subscribed account, 30 a month.
+3. `POST /api/plan` builds plans only for a subscribed account, 30 a month. The pre-paywall Day-1 preview is built on the device from the same formulas.
 
 To test locally, copy `.env.example` to `.env.local`, fill in the three Supabase settings, and set `TEST_CHECKOUT=true`: subscribing is then free. That switch is ignored on Vercel and whenever a Stripe key is set. Use `http://localhost`, where browsers accept secure cookies.
 
@@ -44,7 +44,7 @@ Sign-up does not verify the email address. So the first "Continue with Google" o
 
 The demo is a sample to look around in. Taps show on screen but are saved nowhere, and nothing of it reaches the database.
 
-`/?demo=1` (and `/demo`) opens a hidden Creator / Filming Mode on Day 12. It stays on this device only, never writes to Supabase, and is not linked from the sales site.
+`/demo` (and `/?demo=1`) opens a hidden quiz demo on question 1. Answers build a personal 30-day plan on this device, the paywall can be skipped, and nothing is written to Supabase. `/film` (and `/?film=1`) opens the hidden Creator / Filming Mode on Day 12. Neither path is linked from the sales site.
 
 For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, done)`, saved in `state.logs[date]`.
 

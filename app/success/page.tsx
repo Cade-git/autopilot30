@@ -14,8 +14,8 @@ export default async function SuccessPage() {
         <Check size={32} strokeWidth={3} aria-hidden />
       </span>
       <h1 className="mt-6 font-serif text-[32px] font-medium leading-tight tracking-[-0.04em]">You&apos;re in!</h1>
-      <p className="mb-8 mt-2 text-muted">Answer five quick questions and your 30 days are planned.</p>
-      <Link href="/onboarding" className={buttonClass()}>Build my plan</Link>
+      <p className="mb-8 mt-2 text-muted">Your plan is ready. Follow the screen for the next 30 days.</p>
+      <Link href="/today" className={buttonClass()}>Open my plan</Link>
       <Link href="/account" className="mt-2 flex min-h-11 items-center justify-center text-sm font-semibold text-muted underline underline-offset-2">Manage or cancel subscription</Link>
     </main>
   );
