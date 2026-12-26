@@ -3,6 +3,7 @@ import { getFastFood } from "../data/fastFood";
 import { MEALS } from "../data/meals";
 import { isDateKey } from "../dates";
 import { readPlanInput } from "../planRequest";
+import { isCustomRecipeId, isCustomRecipeList, normalizeCustomRecipes } from "../logic/customRecipes";
 import { isFoodPrefList } from "../logic/foodPrefs";
 import { isLoggedFoods } from "../logic/loggedFood";
 import { isNotificationPrefs } from "../logic/notifications";
@@ -19,17 +20,18 @@ const isBool = (v: unknown) => typeof v === "boolean";
 
 const MEAL_IDS = new Set(MEALS.map((m) => m.id));
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"];
+const knownMealId = (id: unknown, extra: ReadonlySet<string>) => typeof id === "string" && (MEAL_IDS.has(id) || extra.has(id) || isCustomRecipeId(id));
 
-const isMealValue = (m: unknown) =>
-  isRecord(m) && MEAL_IDS.has(m.mealId as string) &&
-  MEAL_IDS.has(m.originalMealId as string) && isBool(m.eaten) &&
+const isMealValue = (m: unknown, extra: ReadonlySet<string> = new Set()) =>
+  isRecord(m) && knownMealId(m.mealId, extra) &&
+  knownMealId(m.originalMealId, extra) && isBool(m.eaten) &&
   within(m.swapCount, 0, 1e6) && optional(m.fastFoodOrderId, (id) => !!getFastFood(id as string));
 
-const isMeal = (m: unknown) => isRecord(m) && SLOTS.includes(m.slot as string) && isMealValue(m);
+const isMeal = (m: unknown, extra: ReadonlySet<string>) => isRecord(m) && SLOTS.includes(m.slot as string) && isMealValue(m, extra);
 
-const isDay = (d: unknown, i: number) =>
+const isDay = (d: unknown, i: number, extra: ReadonlySet<string>) =>
   isRecord(d) && d.dayNumber === i + 1 && isDateKey(d.date) && Array.isArray(d.meals) && d.meals.length > 0 &&
-  d.meals.every(isMeal) && new Set(d.meals.map((m) => m.slot)).size === d.meals.length;
+  d.meals.every((meal) => isMeal(meal, extra)) && new Set(d.meals.map((m) => m.slot)).size === d.meals.length;
 
 const LOG_CHECKS: Record<(typeof LOG_FIELDS)[number], (v: unknown) => boolean> = {
   steps: isNumber,
@@ -60,11 +62,12 @@ const isFavoriteMealIds = (ids: unknown) =>
   new Set(ids).size === ids.length;
 
 export function isAppState(v: unknown): v is AppState {
+  const extra = new Set(normalizeCustomRecipes(isRecord(v) ? v.customRecipes : []).map((r) => r.id));
   return (
     isRecord(v) &&
     v.version === STORAGE_VERSION &&
     ["none", "demo", "paid"].includes(v.access as string) &&
-    Array.isArray(v.plan) && v.plan.every(isDay) &&
+    Array.isArray(v.plan) && v.plan.every((day, i) => isDay(day, i, extra)) &&
     optional(v.planId, (id) => typeof id === "string") &&
     isRecord(v.logs) && Object.entries(v.logs).every(isLog) &&
     isRecord(v.groceryChecks) &&
@@ -73,6 +76,7 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.favoriteMealIds, isFavoriteMealIds) &&
     optional(v.foodDislikes, isFoodPrefList) &&
     optional(v.foodLikes, isFoodPrefList) &&
+    optional(v.customRecipes, isCustomRecipeList) &&
     isNotificationPrefs((v.settings as { notifications?: unknown }).notifications) &&
     // A profile is only usable together with its targets and plan.
     (v.profile === null || (isProfile(v.profile) && isTargets(v.targets) && v.plan.length === PLAN_DAYS))

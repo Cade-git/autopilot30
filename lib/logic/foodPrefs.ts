@@ -1,3 +1,4 @@
+import { isCustomRecipeId } from "./customRecipes";
 import type { Meal } from "../types";
 
 /** Chip ids stored in `foodDislikes`. Custom exclusions are stored as the typed text. */
@@ -159,6 +160,7 @@ export function mealLikeScore(meal: Meal, foodLikes: readonly string[] | undefin
 }
 
 export function mealAllowedByPrefs(meal: Meal, foodDislikes: readonly string[] | undefined): boolean {
+  if (isCustomRecipeId(meal.id)) return true;
   return !mealIsDisliked(meal, foodDislikes);
 }
 

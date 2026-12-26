@@ -5,19 +5,18 @@ import { useMemo, useState } from "react";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
+import { PushNotifications } from "@/components/settings/PushNotifications";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Segmented } from "@/components/ui/Segmented";
-import { SwitchRow } from "@/components/ui/Switch";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
-import { NOTIFICATION_KEYS, NOTIFICATION_LABELS, normalizeNotifications } from "@/lib/logic/notifications";
 import { useApp } from "@/lib/store";
 import type { DietPreference, Pace } from "@/lib/types";
 import { fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
@@ -51,7 +50,6 @@ function Settings({ state }: { state: ReadyState }) {
   const [dislikes, setDislikes] = useState(state.foodDislikes);
   const [likes, setLikes] = useState(state.foodLikes);
   const [busy, setBusy] = useState(false);
-  const notifications = normalizeNotifications(state.settings.notifications);
 
   const preview = useMemo(() => {
     const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
@@ -150,30 +148,7 @@ function Settings({ state }: { state: ReadyState }) {
 
       <section>
         <p className={section}>Push notifications</p>
-        <Card className="divide-y divide-line overflow-hidden rounded-[22px] p-0">
-          {NOTIFICATION_KEYS.map((key) => {
-            const pref = notifications[key];
-            return (
-              <div key={key} className="px-4 py-2">
-                <SwitchRow
-                  label={NOTIFICATION_LABELS[key].title}
-                  checked={pref.enabled}
-                  onChange={(enabled) => app.updateNotifications({ ...notifications, [key]: { ...pref, enabled } })}
-                />
-                <p className="pb-1 text-xs text-muted">{NOTIFICATION_LABELS[key].hint}</p>
-                <label className="mb-2 flex min-h-11 items-center justify-between gap-3 text-sm">
-                  Preferred time
-                  <input
-                    type="time"
-                    value={pref.time}
-                    onChange={(e) => app.updateNotifications({ ...notifications, [key]: { ...pref, time: e.target.value } })}
-                    className="min-h-11 rounded-control border border-line bg-surface px-3 text-[16px]"
-                  />
-                </label>
-              </div>
-            );
-          })}
-        </Card>
+        <PushNotifications />
       </section>
 
       <section>
@@ -202,9 +177,10 @@ function Settings({ state }: { state: ReadyState }) {
       </section>
 
       <section>
-        <p className={section}>Billing & easy refunds</p>
+        <p className={section}>Billing & Refunds</p>
         <Card className="space-y-3 rounded-[22px]">
           <p className="text-sm text-muted">{REFUND_PROMISE}</p>
+          <Link href="/refunds" className="flex min-h-11 items-center font-semibold text-action">Refunds & cancellation</Link>
           {state.access === "paid" && !filming && !quizDemo && !demo ? (
             <div className="space-y-2">
               <ManageSubscription className="flex min-h-11 w-full items-center justify-center font-semibold text-action" />

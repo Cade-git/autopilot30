@@ -37,6 +37,11 @@ describe("targets", () => {
       calcTargets({ sex: "female", age: 35, heightCm: inToCm(65), startWeightKg: lbToKg(170), goalWeightKg: lbToKg(160), activityLevel: "light" }).proteinFloorG,
     ).toBe(135);
   });
+  it("rounds a 150 lb reference weight to a 130 g protein floor", () => {
+    expect(
+      calcTargets({ sex: "female", age: 35, heightCm: inToCm(65), startWeightKg: lbToKg(150), goalWeightKg: lbToKg(150), activityLevel: "light" }).proteinFloorG,
+    ).toBe(130);
+  });
   it("clamps protein to 90–210 g and uses the lower of goal and start", () => {
     const base = { sex: "male", age: 30, heightCm: 180, activityLevel: "very" } as const;
     expect(calcTargets({ ...base, startWeightKg: 200, goalWeightKg: 180 }).proteinFloorG).toBe(210);

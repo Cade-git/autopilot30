@@ -16,6 +16,7 @@ export function emptyState(): AppState {
     favoriteMealIds: [],
     foodDislikes: [],
     foodLikes: [],
+    customRecipes: [],
     settings: { installBannerDismissed: false, demoPillDismissed: false, notifications: { ...DEFAULT_NOTIFICATIONS } },
   };
 }

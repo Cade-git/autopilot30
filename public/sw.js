@@ -41,3 +41,38 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+self.addEventListener("push", (event) => {
+  let payload = { title: "EasyLean", body: "Open EasyLean for today's plan.", url: "/today" };
+  try {
+    if (event.data) payload = { ...payload, ...event.data.json() };
+  } catch {
+    const text = event.data && event.data.text();
+    if (text) payload.body = text;
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title || "EasyLean", {
+      body: payload.body || "Open EasyLean for today's plan.",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: payload.url || "/today" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url || "/today";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          client.focus();
+          if ("navigate" in client) client.navigate(url);
+          return;
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
+});

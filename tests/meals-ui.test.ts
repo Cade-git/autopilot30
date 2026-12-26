@@ -11,21 +11,20 @@ import { dayPortions } from "@/lib/portions";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
-const PHOTO_IDS = Array.from({ length: 56 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`);
+const PHOTO_IDS = Array.from({ length: 68 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`);
 const MEAL_IDS = Array.from({ length: 68 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`);
 
 describe("meal photos", () => {
-  it("ships 56 local WebP photos and registers every photographed meal in MEAL_PHOTO_IDS", () => {
+  it("ships 68 local WebP photos and registers every curated meal in MEAL_PHOTO_IDS", () => {
     const files = readdirSync(path.join(root, "public/meals")).filter((name) => name.endsWith(".webp")).sort();
     expect(files).toEqual(PHOTO_IDS.map((id) => `${id}.webp`));
     expect([...MEAL_PHOTO_IDS].sort()).toEqual(PHOTO_IDS);
     expect(MEALS.map((meal) => meal.id)).toEqual(MEAL_IDS);
-    for (const id of PHOTO_IDS) {
+    expect(MEAL_PHOTO_IDS.size).toBe(68);
+    for (const id of MEAL_IDS) {
+      expect(MEAL_PHOTO_IDS.has(id)).toBe(true);
       expect(existsSync(path.join(root, "public/meals", `${id}.webp`))).toBe(true);
       expect(mealPhotoSrc(id)).toBe(`/meals/${id}.webp`);
-    }
-    for (const id of ["m57", "m58", "m59", "m60", "m61", "m62", "m63", "m64", "m65", "m66", "m67", "m68"]) {
-      expect(mealPhotoSrc(id)).toBeNull();
     }
   });
 

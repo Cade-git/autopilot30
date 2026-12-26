@@ -2,6 +2,7 @@ import { clamp } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { MEALS } from "./data/meals";
 import { addDays, daysBetween } from "./dates";
+import { customRecipesToMeals, isCustomRecipeId, type CustomRecipe } from "./logic/customRecipes";
 import { filterMealsForSlot, mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
 import type {
   DailyPlan,
@@ -14,11 +15,26 @@ import type {
 } from "./types";
 
 const MEALS_BY_ID = new Map(MEALS.map((m) => [m.id, m]));
+const CUSTOM_MEALS = new Map<string, Meal>();
+
+/** Keep custom recipes resolvable by getMeal on the client and during plan rebuilds. */
+export function setCustomMeals(recipes: readonly CustomRecipe[] | undefined): void {
+  CUSTOM_MEALS.clear();
+  for (const meal of customRecipesToMeals(recipes)) CUSTOM_MEALS.set(meal.id, meal);
+}
+
+export function mealsForPlan(customRecipes: readonly CustomRecipe[] | undefined = []): Meal[] {
+  return [...MEALS, ...customRecipesToMeals(customRecipes)];
+}
 
 export function getMeal(id: string): Meal {
-  const meal = MEALS_BY_ID.get(id);
+  const meal = MEALS_BY_ID.get(id) ?? CUSTOM_MEALS.get(id);
   if (!meal) throw new Error(`Unknown meal id: ${id}`);
   return meal;
+}
+
+export function mealExists(id: string): boolean {
+  return MEALS_BY_ID.has(id) || CUSTOM_MEALS.has(id);
 }
 
 export const SLOT_LABEL: Record<MealSlot, string> = {
@@ -33,6 +49,7 @@ export function slotsFor(mealsPerDay: 2 | 3): MealSlot[] {
 }
 
 export function passesDietFilter(meal: Meal, diet: DietPreference): boolean {
+  if (isCustomRecipeId(meal.id)) return true;
   switch (diet) {
     case "standard":
       return true;
