@@ -561,29 +561,45 @@ describe("cancelling", () => {
 
 describe("deleting an account", () => {
   const remove = async (body: object = { confirm: "DELETE" }) => (await removeAccount(post("/x", body))).status;
+  const TABLES = ["profiles", "subscriptions", "daily_logs", "grocery_checks", "custom_recipes", "push_subscriptions", "notification_preferences", "notification_sends", "app_reviews"];
 
-  it("ends the subscription, then deletes everything", async () => {
+  it("refuses an active subscription while the paywall is on, and leaves Stripe records alone", async () => {
+    await join();
+    const sub = await subscribe();
+    expect(await remove({})).toBe(400);
+    const blocked = await removeAccount(post("/x", { confirm: "DELETE" }));
+    expect(blocked.status).toBe(409);
+    expect(await json(blocked)).toEqual({ code: "active_subscription" });
+    expect(sub.status).toBe("active");
+    expect(supabase.users.size).toBe(1);
+  });
+
+  it("skips the subscription check while the paywall is off, and still leaves Stripe records", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PAYWALL_ENABLED", "false");
+    await join();
+    const sub = await subscribe();
+    expect(await remove({ confirm: "DELETE", reason: "too_expensive" })).toBe(200);
+    expect(sub.status).toBe("active");
+    expect(stripe.sent.some((s) => s.method === "DELETE")).toBe(false);
+    expect(supabase.users.size).toBe(0);
+    expect((await supabase.pg.query("select reason from public.account_deletion_events")).rows).toEqual([{ reason: "too_expensive" }]);
+  });
+
+  it("deletes app data and the auth user after the subscription has ended, without touching Stripe", async () => {
     await join();
     const sub = await subscribe();
     const id = (await who()).user!;
     await sync(post("/x", { user: id, since: 0, changes: { "log:2027-01-01:water": 3 } }));
-    expect(await remove({})).toBe(400);
-    expect(await remove()).toBe(200);
+    sub.status = "canceled";
+    await supabase.pg.query("update public.subscriptions set status = 'canceled' where user_id = $1", [id]);
+    expect(await remove({ confirm: "DELETE", reason: "reached_goal", user_id: "someone-else" })).toBe(200);
     expect(sub.status).toBe("canceled");
+    expect(stripe.sent.some((s) => s.method === "DELETE")).toBe(false);
     expect(jar.size).toBe(0);
     expect(supabase.users.size).toBe(0);
-    for (const table of ["profiles", "subscriptions", "daily_logs", "grocery_checks"]) expect((await supabase.pg.query(`select 1 from public.${table}`)).rows).toHaveLength(0);
-  });
-
-  it("never leaves a payment page open behind it", async () => {
-    await join();
-    await buy();
-    stripe.noExpire = true;
-    expect(await remove()).toBe(502);
-    expect(supabase.users.size).toBe(1);
-    stripe.noExpire = false;
-    expect(await remove()).toBe(200);
-    expect(() => stripe.pay()).toThrow();
+    for (const table of TABLES) expect((await supabase.pg.query(`select 1 from public.${table}`)).rows, table).toHaveLength(0);
+    const events = (await supabase.pg.query<{ reason: string | null; plan_day: number | null }>("select reason, plan_day from public.account_deletion_events")).rows;
+    expect(events).toEqual([{ reason: "reached_goal", plan_day: null }]);
   });
 
   it("closes a payment page that another tab was just opening", async () => {
@@ -595,14 +611,6 @@ describe("deleting an account", () => {
     };
     expect((await checkout(post("/api/checkout"))).status).toBe(401);
     expect(stripe.lastSession().status).toBe("expired");
-  });
-
-  it("keeps the account when the subscription could not be ended", async () => {
-    await join();
-    await subscribe();
-    stripe.down = true;
-    expect(await remove()).toBe(502);
-    expect(supabase.users.size).toBe(1);
   });
 });
 

@@ -51,7 +51,7 @@ export class FakeSupabase {
     return new FakeSupabase(pg);
   }
   async clear() {
-    await this.pg.exec("delete from auth.users; delete from public.attempts");
+    await this.pg.exec("delete from auth.users; delete from public.attempts; delete from public.account_deletion_events");
     this.users.clear();
     this.sent = [];
     this.down = false;
@@ -99,6 +99,17 @@ export class FakeSupabase {
     const token = bearer === key ? null : bearer;
     const no = (status: number, error_code: string) => Response.json({ code: status, error_code, msg: error_code }, { status });
     const show = (u: FakeUser) => ({ id: u.id, aud: "authenticated", email: u.email, app_metadata: u.app_metadata, user_metadata: {}, created_at: "2027-01-01T00:00:00Z" });
+
+    const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
+    if (table) {
+      if (!secret) return no(401, "not_admin");
+      try {
+        return await this.rest(method, table, url, headers, init.body);
+      } catch (error) {
+        console.error(table, error);
+        return Response.json({ message: String(error) }, { status: 400 });
+      }
+    }
 
     const fn = /^\/rest\/v1\/rpc\/(\w+)$/.exec(url.pathname)?.[1];
     if (fn) {
@@ -179,4 +190,53 @@ export class FakeSupabase {
     }
     return user ? open(user) : no(400, path === "/verify" ? "otp_expired" : "invalid_credentials");
   };
+
+  /** Minimal PostgREST for the service-role table calls the delete route makes. */
+  private async rest(method: string, table: string, url: URL, headers: Headers, raw: BodyInit | null | undefined): Promise<Response> {
+    const ident = (name: string) => {
+      if (!/^[a-z_]+$/.test(name)) throw new Error("bad identifier");
+      return name;
+    };
+    const filters: { column: string; value: string }[] = [];
+    for (const [key, value] of url.searchParams) {
+      if (key === "select" || key === "order" || key === "limit" || key === "offset") continue;
+      const eq = /^eq\.(.*)$/.exec(value);
+      if (!eq) throw new Error(`unsupported filter ${key}`);
+      filters.push({ column: ident(key), value: eq[1] });
+    }
+    const where = filters.length ? ` where ${filters.map((f, i) => `${f.column} = $${i + 1}`).join(" and ")}` : "";
+    const values = filters.map((f) => f.value);
+    const select = url.searchParams.get("select") ?? "*";
+    const columns = select === "*" ? "*" : select.split(",").map((c) => ident(c.trim())).join(", ");
+
+    return this.pg.transaction(async (tx) => {
+      await tx.exec("set local role service_role");
+      if (method === "GET") {
+        const rows = (await tx.query(`select ${columns} from public.${ident(table)}${where}`, values)).rows;
+        if ((headers.get("accept") ?? "").includes("vnd.pgrst.object")) {
+          if (rows.length === 0) return Response.json({ code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" }, { status: 406 });
+          return Response.json(rows[0]);
+        }
+        return Response.json(rows);
+      }
+      if (method === "DELETE") {
+        await tx.query(`delete from public.${ident(table)}${where}`, values);
+        return new Response(null, { status: 204 });
+      }
+      if (method === "POST") {
+        const parsed = raw ? JSON.parse(String(raw)) : {};
+        const rows = Array.isArray(parsed) ? parsed : [parsed];
+        for (const row of rows) {
+          const keys = Object.keys(row).map(ident);
+          const params = keys.map((k) => row[k]);
+          await tx.query(
+            `insert into public.${ident(table)} (${keys.join(", ")}) values (${keys.map((_, i) => `$${i + 1}`).join(", ")})`,
+            params,
+          );
+        }
+        return new Response(null, { status: 201 });
+      }
+      return Response.json({ message: "unsupported" }, { status: 405 });
+    });
+  }
 }

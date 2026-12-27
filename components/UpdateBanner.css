@@ -19,7 +19,8 @@
 
 @media (min-width: 1024px) {
   .update-banner-slot[data-nav="true"] {
-    /* Desktop nav is a side rail, so sit above the safe area. */
+    /* Desktop nav is a 240px side rail, so sit above the safe area and center on the content beside it. */
+    left: calc(50% + 120px);
     bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
 }

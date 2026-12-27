@@ -178,4 +178,10 @@ describe("update plumbing", () => {
     expect(read("app/settings/page.tsx")).toContain("shortBuildId()");
     expect(read("proxy.ts")).not.toContain("/api/version");
   });
+
+  it("centers the desktop banner over the content beside the 240px rail", () => {
+    const css = read("components/UpdateBanner.css");
+    expect(css).toContain("left: 50%");
+    expect(css).toMatch(/@media \(min-width: 1024px\)[\s\S]*data-nav="true"[\s\S]*left: calc\(50% \+ 120px\)/);
+  });
 });
