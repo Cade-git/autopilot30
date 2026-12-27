@@ -298,21 +298,23 @@ function Settings({ state }: { state: ReadyState }) {
         open={openFold === "food"}
         onToggle={() => setOpenFold((cur) => (cur === "food" ? null : "food"))}
       >
-        <Card className="space-y-4 overflow-hidden rounded-[22px]">
-          <div>
-            <p className="font-semibold">Foods you like or avoid</p>
-            <p className="mt-0.5 text-sm text-muted">{prefSummary}</p>
-          </div>
-          <FoodPrefEditor
-            dislikes={dislikes}
-            likes={likes}
-            onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
-              setDislikes(nextDislikes);
-              setLikes(nextLikes);
-            }}
-          />
-          <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
-        </Card>
+        <div className="-mx-4 lg:mx-0">
+          <Card className="space-y-4 overflow-visible rounded-[22px] p-5">
+            <div>
+              <p className="font-semibold">Foods you like or avoid</p>
+              <p className="mt-0.5 text-sm text-muted">{prefSummary}</p>
+            </div>
+            <FoodPrefEditor
+              dislikes={dislikes}
+              likes={likes}
+              onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
+                setDislikes(nextDislikes);
+                setLikes(nextLikes);
+              }}
+            />
+            <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
+          </Card>
+        </div>
       </SettingsFold>
 
       <SettingsFold

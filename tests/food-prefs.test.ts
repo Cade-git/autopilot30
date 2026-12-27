@@ -6,6 +6,10 @@ import { MEALS } from "@/lib/data/meals";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
 import {
+  foodPickerFoods,
+  pickerFoodMatchesMealDb,
+} from "@/lib/logic/foodPicker";
+import {
   applyFoodPrefAdd,
   DEFAULT_DISLIKE_CHIPS,
   DEFAULT_LIKE_CHIPS,
@@ -211,6 +215,28 @@ describe("ConnecTable food preference UI", () => {
     expect(read("app/settings/page.tsx")).toContain("Food Preferences");
     expect(read("app/settings/page.tsx")).toContain("<FoodPrefEditor");
     expect(read("app/settings/page.tsx")).not.toContain("setPrefsOpen");
+  });
+
+  it("keeps chip taps from focusing search or remounting the list", () => {
+    const editor = read("components/food/FoodPrefEditor.tsx");
+    expect(editor).toContain('type="button"');
+    expect(editor).toContain("onPointerDown={(event) => event.preventDefault()}");
+    expect(editor).toContain("data-state={selected ? \"selected\" : \"unselected\"}");
+    expect(editor).toContain("key={item.id}");
+    expect(editor).not.toContain("inputRef.current?.focus()");
+    expect(editor).not.toContain("overflow-x-auto");
+    expect(editor).not.toContain("scrollIntoView");
+    expect(read("components/food/food-pref.css")).toContain("overflow-anchor: none");
+  });
+});
+
+describe("food picker catalog", () => {
+  it("matches every picker food to at least one meal or ingredient in the database", () => {
+    const foods = foodPickerFoods();
+    expect(foods.length).toBeGreaterThan(20);
+    for (const food of foods) {
+      expect(pickerFoodMatchesMealDb(food), `${food.label} (${food.saveAs})`).toBe(true);
+    }
   });
 });
 
