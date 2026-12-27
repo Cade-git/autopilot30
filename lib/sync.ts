@@ -7,6 +7,7 @@ import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { clampWaterTargetOz, normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
+import { reviewPromptFieldsOf } from "./review/prompt";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
 
 /**
@@ -22,6 +23,7 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./typ
  *   foodDislikes / foodLikes      avoided and preferred foods
  *   waterTargetOz / waterUnit     optional hydration goal and display unit
  *   workoutMode / workoutLogs     optional guided-workout preference and history
+ *   reviewPrompt* / reviewSubmittedAt  in-app review prompt schedule
  *
  * A key that is missing or null means "nothing". Settings and the demo stay on the device.
  */
@@ -45,6 +47,11 @@ export function toEntries(s: AppState): Entries {
   out.waterUnit = normalizeWaterUnit(s.waterUnit);
   out.workoutMode = normalizeWorkoutMode(s.workoutMode);
   out.workoutLogs = normalizeWorkoutLogs(s.workoutLogs);
+  const review = reviewPromptFieldsOf(s);
+  out.reviewPromptShownAt = review.reviewPromptShownAt;
+  out.reviewPromptDismissCount = review.reviewPromptDismissCount;
+  out.reviewPromptLastDismissedAt = review.reviewPromptLastDismissedAt;
+  out.reviewSubmittedAt = review.reviewSubmittedAt;
   if (!s.profile || !s.targets || !s.planId) return out;
   out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
@@ -120,6 +127,12 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
     waterUnit: entries.waterUnit === undefined ? normalizeWaterUnit(device.waterUnit) : normalizeWaterUnit(entries.waterUnit),
     workoutMode: entries.workoutMode === undefined ? normalizeWorkoutMode(device.workoutMode) : normalizeWorkoutMode(entries.workoutMode),
     workoutLogs: entries.workoutLogs === undefined ? normalizeWorkoutLogs(device.workoutLogs) : normalizeWorkoutLogs(entries.workoutLogs),
+    ...reviewPromptFieldsOf({
+      reviewPromptShownAt: entries.reviewPromptShownAt === undefined ? device.reviewPromptShownAt : (entries.reviewPromptShownAt as string | null),
+      reviewPromptDismissCount: entries.reviewPromptDismissCount === undefined ? device.reviewPromptDismissCount : (entries.reviewPromptDismissCount as number),
+      reviewPromptLastDismissedAt: entries.reviewPromptLastDismissedAt === undefined ? device.reviewPromptLastDismissedAt : (entries.reviewPromptLastDismissedAt as string | null),
+      reviewSubmittedAt: entries.reviewSubmittedAt === undefined ? device.reviewSubmittedAt : (entries.reviewSubmittedAt as string | null),
+    }),
   };
 }
 

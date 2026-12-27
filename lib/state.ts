@@ -23,6 +23,10 @@ export function emptyState(): AppState {
     waterUnit: "oz",
     workoutMode: "home",
     workoutLogs: [],
+    reviewPromptShownAt: null,
+    reviewPromptDismissCount: 0,
+    reviewPromptLastDismissedAt: null,
+    reviewSubmittedAt: null,
     settings: { installBannerDismissed: false, demoPillDismissed: false, notifications: { ...DEFAULT_NOTIFICATIONS } },
   };
 }
