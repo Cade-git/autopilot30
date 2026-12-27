@@ -6,6 +6,7 @@ import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { normalizeNotifications } from "./logic/notifications";
 import { normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
+import { reviewPromptFieldsOf } from "./review/prompt";
 import { setCustomMeals } from "./plan";
 import { emptyState } from "./state";
 import type { AppState, DailyLog } from "./types";
@@ -39,6 +40,7 @@ export function hydrateState(state: AppState): AppState {
     waterUnit: normalizeWaterUnit(merged.waterUnit),
     workoutMode: normalizeWorkoutMode(merged.workoutMode),
     workoutLogs: normalizeWorkoutLogs(merged.workoutLogs),
+    ...reviewPromptFieldsOf(merged),
     settings: {
       ...emptyState().settings,
       ...merged.settings,

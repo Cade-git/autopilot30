@@ -142,6 +142,10 @@ export interface AppState {
   waterUnit: WaterUnit;
   workoutMode: WorkoutMode;
   workoutLogs: WorkoutLog[];
+  reviewPromptShownAt: string | null;
+  reviewPromptDismissCount: number;
+  reviewPromptLastDismissedAt: string | null;
+  reviewSubmittedAt: string | null;
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;

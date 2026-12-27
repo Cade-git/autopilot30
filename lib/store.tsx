@@ -47,6 +47,7 @@ import { changesForSync, changesSince, fromEntries, markSent, merge, mergeTab, s
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "./syncRetry";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
+import { clipReviewComment, parseReviewSubmission } from "./review/comment";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
 import {
@@ -855,6 +856,41 @@ function useAppStore() {
 
       removeLoggedFood: (date: string, foodId: string) =>
         update((s) => patchLog(s, date, { extraFoods: (s.logs[date]?.extraFoods ?? []).filter((f) => f.id !== foodId) })),
+
+      markReviewPromptShown: () =>
+        update((s) => (s.reviewPromptShownAt ? s : { ...s, reviewPromptShownAt: new Date().toISOString() })),
+
+      dismissReviewPrompt: () =>
+        update((s) => {
+          if (s.reviewSubmittedAt) return s;
+          const now = new Date().toISOString();
+          return {
+            ...s,
+            reviewPromptShownAt: s.reviewPromptShownAt ?? now,
+            reviewPromptDismissCount: (s.reviewPromptDismissCount ?? 0) + 1,
+            reviewPromptLastDismissedAt: now,
+          };
+        }),
+
+      submitAppReview: async (input: { rating: number; comment: string; canFeature: boolean; appDay: number }): Promise<void> => {
+        const review = parseReviewSubmission({
+          rating: input.rating,
+          comment: clipReviewComment(input.comment),
+          canFeature: input.canFeature,
+          appDay: input.appDay,
+        });
+        if (!review) throw new Error("bad_review");
+        if (filming.current || demoSession.current || isFilming(ref.current) || isDemo(ref.current)) {
+          throw new Error("blocked");
+        }
+        const { status } = await postJson("/api/reviews", review);
+        if (status !== 200) throw new Error("review_failed");
+        update((s) => ({
+          ...s,
+          reviewPromptShownAt: s.reviewPromptShownAt ?? new Date().toISOString(),
+          reviewSubmittedAt: new Date().toISOString(),
+        }));
+      },
 
       /** Fresh client-only quiz demo. Opening `/demo` always starts on question 1. */
       resetDemoSession: () => {

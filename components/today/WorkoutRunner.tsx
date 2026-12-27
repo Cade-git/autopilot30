@@ -10,6 +10,7 @@ import {
   totalSets,
   type GuidedRoutine,
 } from "@/lib/logic/workouts";
+import { beginGuidedWorkout, endGuidedWorkout } from "@/lib/review/workoutGate";
 
 type Phase = "ready" | "work" | "rest" | "done";
 
@@ -71,6 +72,11 @@ export function WorkoutRunner({
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    beginGuidedWorkout();
+    return () => endGuidedWorkout();
   }, []);
 
   useEffect(() => {

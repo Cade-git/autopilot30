@@ -9,6 +9,7 @@ import { isLoggedFoods } from "../logic/loggedFood";
 import { isNotificationPrefs } from "../logic/notifications";
 import { isWaterAdds, isWaterUnit, WATER_OZ_MAX, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "../logic/water";
 import { isWorkoutLogList, isWorkoutMode } from "../logic/workouts";
+import { normalizeReviewDismissCount, normalizeReviewTimestamp } from "../review/prompt";
 import { LOG_FIELDS } from "../sync";
 import type { AppState } from "../types";
 
@@ -87,6 +88,10 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.waterUnit, isWaterUnit) &&
     optional(v.workoutMode, isWorkoutMode) &&
     optional(v.workoutLogs, isWorkoutLogList) &&
+    optional(v.reviewPromptShownAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
+    optional(v.reviewPromptDismissCount, (n) => n === normalizeReviewDismissCount(n) && typeof n === "number") &&
+    optional(v.reviewPromptLastDismissedAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
+    optional(v.reviewSubmittedAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
     isNotificationPrefs((v.settings as { notifications?: unknown }).notifications) &&
     // A profile is only usable together with its targets and plan.
     (v.profile === null || (isProfile(v.profile) && isTargets(v.targets) && v.plan.length === PLAN_DAYS))
@@ -121,6 +126,10 @@ export function isEntry(key: string, value: unknown): boolean {
   if (key === "waterUnit") return value === null || isWaterUnit(value);
   if (key === "workoutMode") return value === null || isWorkoutMode(value);
   if (key === "workoutLogs") return value === null || isWorkoutLogList(value);
+  if (key === "reviewPromptShownAt" || key === "reviewPromptLastDismissedAt" || key === "reviewSubmittedAt") {
+    return value === null || normalizeReviewTimestamp(value) === value;
+  }
+  if (key === "reviewPromptDismissCount") return value === null || (typeof value === "number" && normalizeReviewDismissCount(value) === value);
   if (!PLAN_ID.test(a ?? "")) return false;
   if (kind === "adjust") {
     return b === undefined && (value === null || (Array.isArray(value) && value.length <= 20 && value.every((x) => isAdjustment(x) && Object.keys(x as Rec).length === 5)));
