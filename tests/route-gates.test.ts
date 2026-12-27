@@ -19,7 +19,7 @@ import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 const PASSWORD = "long enough";
 const DEMO_KEY = "team-demo-key";
 const FILM_KEY = "team-film-key";
-const APP_ROUTES = ["/today", "/meals", "/groceries", "/progress", "/settings", "/account", "/app", "/success"];
+const APP_ROUTES = ["/today", "/meals", "/groceries", "/progress", "/settings", "/account", "/app", "/success", "/onboarding/finish"];
 
 const locationOf = (res: Response) => res.headers.get("location");
 const cookieHeader = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");

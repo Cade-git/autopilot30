@@ -14,9 +14,11 @@ import { minHealthyKg } from "@/lib/calc";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isDemo } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
-import { hasCompletedQuiz } from "@/lib/onboardingGate";
+import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
+import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
+import type { WorkoutMode } from "@/lib/logic/workouts";
 import {
   cmToIn,
   fromDisplayWeight,
@@ -43,6 +45,7 @@ const TITLES = [
   "Tell us your stats",
   "What's your goal weight?",
   "How active are you right now?",
+  "Do you have gym access?",
   "Any food preferences?",
   "How many meals a day?",
   "Foods you like or avoid",
@@ -59,6 +62,7 @@ interface Draft {
   weight: string;
   goal: string;
   activity: ActivityLevel | null;
+  gym: boolean | null;
   diet: DietPreference | null;
   meals: 2 | 3 | null;
   foodDislikes: string[];
@@ -67,7 +71,7 @@ interface Draft {
 
 const EMPTY: Draft = {
   units: "imperial", sex: null, age: "", feet: "", inches: "", cm: "", weight: "", goal: "",
-  activity: null, diet: null, meals: null, foodDislikes: [], foodLikes: [],
+  activity: null, gym: null, diet: null, meals: null, foodDislikes: [], foodLikes: [],
 };
 
 /** kg keeps two decimals so switching units back and forth returns the same lb value. */
@@ -79,12 +83,12 @@ function heightText(cm: number) {
   return { feet: String(Math.floor(total / 12)), inches: String(total % 12), cm: String(Math.round(cm)) };
 }
 
-function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: string[] = []): Draft {
+function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: string[] = [], workoutMode: WorkoutMode = "home"): Draft {
   return {
     units: p.units, sex: p.sex, age: String(p.age), ...heightText(p.heightCm),
     weight: weightText(p.startWeightKg, p.units),
     goal: weightText(p.goalWeightKg, p.units),
-    activity: p.activityLevel, diet: p.dietPreference, meals: p.mealsPerDay,
+    activity: p.activityLevel, gym: workoutMode === "gym", diet: p.dietPreference, meals: p.mealsPerDay,
     foodDislikes, foodLikes,
   };
 }
@@ -111,14 +115,14 @@ function convertUnits(d: Draft, units: UnitSystem): Draft {
   return { ...d, units, ...(cm === null ? {} : heightText(cm)), weight: convert(d.weight), goal: convert(d.goal) };
 }
 
-function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { existing: UserProfile | null; demo?: boolean; foodDislikes?: string[]; foodLikes?: string[] }) {
+function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], workoutMode = "home" }: { existing: UserProfile | null; demo?: boolean; foodDislikes?: string[]; foodLikes?: string[]; workoutMode?: WorkoutMode }) {
   const { completeQuiz, accountUser, accountEmail, commitOnboarding } = useApp();
   const signedIn = !!accountUser || !!accountEmail;
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
-  const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes) : EMPTY));
+  const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY));
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
 
   const age = parseNumber(d.age);
@@ -135,7 +139,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { e
   const weightTooLow = weightOk && tooLow(weightKg);
   const goalTooLow = goalOk && tooLow(goalKg);
   const lowest = heightOk ? `${Math.ceil(toDisplayWeight(minHealthyKg(heightCm), d.units))} ${weightUnit(d.units)}` : "";
-  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, !!d.diet, !!d.meals, true][step - 1];
+  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, d.gym !== null, !!d.diet, !!d.meals, true][step - 1];
 
   const goTo = (n: number) => {
     setStep(n);
@@ -144,7 +148,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { e
 
   async function next() {
     if (step < TITLES.length) return goTo(step + 1);
-    if (!d.sex || !d.activity || !d.diet || !d.meals || !ageOk || !heightOk || !weightOk || !goalOk) return;
+    if (!d.sex || !d.activity || d.gym === null || !d.diet || !d.meals || !ageOk || !heightOk || !weightOk || !goalOk) return;
     setBusy(true);
     const failure = await completeQuiz(
       {
@@ -152,7 +156,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { e
         activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals,
       },
       !!existing,
-      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes },
+      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, workoutMode: d.gym ? "gym" : "home" },
     );
     setBusy(false);
     if (failure === "unpaid") return router.push(isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH);
@@ -226,17 +230,26 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { e
         </div>
       )}
       {step === 4 && (
-        <div role="radiogroup" aria-label={TITLES[3]} className="space-y-3">
-          {DIETS.map((o) => <OptionCard key={o.id} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+        <div className="space-y-3">
+          <p className="text-sm text-muted">This only changes the optional bonus workouts. Daily steps still come from how active you are.</p>
+          <div role="radiogroup" aria-label={TITLES[3]} className="space-y-3">
+            <OptionCard label="No gym" description="Home circuits, walks, and bodyweight moves" selected={d.gym === false} onSelect={() => set({ gym: false })} />
+            <OptionCard label="Yes, I can use a gym" description="Machine and free-weight sessions" selected={d.gym === true} onSelect={() => set({ gym: true })} />
+          </div>
         </div>
       )}
       {step === 5 && (
         <div role="radiogroup" aria-label={TITLES[4]} className="space-y-3">
+          {DIETS.map((o) => <OptionCard key={o.id} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+        </div>
+      )}
+      {step === 6 && (
+        <div role="radiogroup" aria-label={TITLES[5]} className="space-y-3">
           <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
           <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
       )}
-      {step === 6 && (
+      {step === 7 && (
         <div className="space-y-3">
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
           <FoodPrefEditor
@@ -267,17 +280,23 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
   const previewReady = demo
     ? !!state?.profile && !!state.targets && state.plan.length > 0
     : hasCompletedQuiz(state);
+  const incompletePlan = !demo && hasIncompleteQuizPlan(state);
 
   useEffect(() => {
-    if (!state || demo || editing || !previewReady) return;
+    if (!state || demo || editing) return;
+    if (incompletePlan) {
+      router.replace(signedIn ? FINISH_SETUP_PATH : `/signin?next=${encodeURIComponent(FINISH_SETUP_PATH)}`);
+      return;
+    }
+    if (!previewReady) return;
     if (signedIn) {
       void commitOnboarding().finally(() => router.replace("/today"));
       return;
     }
     router.replace("/onboarding/plan");
-  }, [commitOnboarding, demo, editing, previewReady, router, signedIn, state]);
+  }, [commitOnboarding, demo, editing, incompletePlan, previewReady, router, signedIn, state]);
 
   if (!state) return <Skeleton />;
-  if (!editing && previewReady && !demo) return <Skeleton />;
-  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} foodDislikes={state.foodDislikes} foodLikes={state.foodLikes} />;
+  if (!editing && (previewReady || incompletePlan) && !demo) return <Skeleton />;
+  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} foodDislikes={state.foodDislikes} foodLikes={state.foodLikes} workoutMode={state.workoutMode} />;
 }

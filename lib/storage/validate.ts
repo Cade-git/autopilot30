@@ -3,6 +3,7 @@ import { getFastFood } from "../data/fastFood";
 import { MEALS } from "../data/meals";
 import { isDateKey } from "../dates";
 import { readPlanInput } from "../planRequest";
+import { isRecoverableProfile, missingRequiredQuizFields } from "../profile/required";
 import { isCustomRecipeId, isCustomRecipeList, normalizeCustomRecipes } from "../logic/customRecipes";
 import { isFoodPrefList } from "../logic/foodPrefs";
 import { isLoggedFoods } from "../logic/loggedFood";
@@ -59,8 +60,17 @@ const isAdjustment = (a: unknown) =>
   isRecord(a) && isDateKey(a.decidedOn) && isDateKey(a.startsOn) && isBool(a.approved) &&
   within(a.calorieTarget, 1, 20_000) && within(a.stepTarget, 1, 1e6);
 
-const isProfile = (p: unknown) =>
+const isCompleteProfile = (p: unknown) =>
   isRecord(p) && typeof p.id === "string" && (p.units === "imperial" || p.units === "metric") && !!readPlanInput(p);
+/** Saved plans whose quiz columns are still null must load so the finish-setup gate can recover them. */
+const isIncompleteProfile = (p: unknown) => {
+  if (!isRecoverableProfile(p) || !isRecord(p) || missingRequiredQuizFields(p).length === 0) return false;
+  if (p.units != null && p.units !== "imperial" && p.units !== "metric") return false;
+  if (p.startDate != null && p.startDate !== "" && !isDateKey(p.startDate)) return false;
+  if (p.createdAt != null && p.createdAt !== "" && !isTimestamp(p.createdAt)) return false;
+  return true;
+};
+const isProfile = (p: unknown) => isCompleteProfile(p) || isIncompleteProfile(p);
 
 const isFavoriteMealIds = (ids: unknown) =>
   Array.isArray(ids) && ids.length <= MEALS.length && ids.every((id) => typeof id === "string" && MEAL_IDS.has(id)) &&
@@ -114,7 +124,7 @@ export function isEntry(key: string, value: unknown): boolean {
   }
   if (key === "core") {
     return isRecord(value) && only(value, ["planId", "profile", "targets"]) && PLAN_ID.test(String(value.planId)) &&
-      isProfile(value.profile) && only(value.profile as Rec, PROFILE_FIELDS) &&
+      isCompleteProfile(value.profile) && only(value.profile as Rec, PROFILE_FIELDS) &&
       shortText((value.profile as Rec).id) && isTimestamp((value.profile as Rec).createdAt) &&
       isTargets(value.targets) && Object.keys(value.targets as Rec).length === 6;
   }

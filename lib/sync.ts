@@ -7,6 +7,7 @@ import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { clampWaterTargetOz, normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
+import { readPlanInput } from "./planRequest";
 import { reviewPromptFieldsOf } from "./review/prompt";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
 
@@ -53,6 +54,8 @@ export function toEntries(s: AppState): Entries {
   out.reviewPromptLastDismissedAt = review.reviewPromptLastDismissedAt;
   out.reviewSubmittedAt = review.reviewSubmittedAt;
   if (!s.profile || !s.targets || !s.planId) return out;
+  // Incomplete quiz columns stay on the device until finish-setup fills them; uploading them would fail validation.
+  if (!readPlanInput(s.profile)) return out;
   out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
   for (const day of s.plan) {

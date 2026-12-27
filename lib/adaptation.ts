@@ -1,4 +1,4 @@
-import { calcTargets, CALORIE_FLOOR, clamp, STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
+import { calcTargets, CALORIE_FLOOR, clamp, rollingAverage, STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
 import { buildPersonalizedPlan } from "./demoPlan";
@@ -86,7 +86,9 @@ export function analyzeCycleProgress(state: AppState, today: string): CycleProgr
   }).length;
   const weighIn = latestWeighIn(state.logs, start, today);
   const startWeightKg = state.profile.startWeightKg;
-  const latestWeightKg = weighIn?.weightKg ?? null;
+  // Prefer the 7-day rolling average of real weigh-ins; fall back to the latest logged weight.
+  const averagedKg = weighIn ? rollingAverage(state.logs, weighIn.date) : null;
+  const latestWeightKg = averagedKg ?? weighIn?.weightKg ?? null;
   const weightChangeLb = latestWeightKg === null ? null : kgToLb(latestWeightKg) - kgToLb(startWeightKg);
   const spanDays = weighIn ? Math.max(1, daysBetween(start, weighIn.date) || elapsed) : elapsed;
   const weeks = Math.max(spanDays / 7, 1 / 7);

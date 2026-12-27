@@ -205,6 +205,7 @@ describe("local preview still opens the four tabs", () => {
     expect(screen).toContain("localPreview");
     expect(screen).toContain("hasCompletedQuiz");
     expect(screen).toContain("/signin?next=");
-    expect(screen).not.toContain("isDemo");
+    expect(screen).toContain("shouldShowFinishSetup");
+    expect(screen).toContain("isDemo");
   });
 });
