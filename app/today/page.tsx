@@ -97,7 +97,31 @@ function Today({ state }: { state: ReadyState }) {
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}
           <PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} />
-          <OptionalExtras date={day.date} dayNumber={day.dayNumber} />
+
+          <section id="meals" className="scroll-mt-4 space-y-2" aria-label="Meals">
+            {focus && (
+              <MealCard
+                key={`${day.date}-${focus.slot}`}
+                planned={focus}
+                size={portions[focus.slot]}
+                onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
+                onToggleEaten={() => toggleEaten(focus.slot)}
+                onEatingOut={() => setPickingFor(focus.slot)}
+                onUsePlanned={() => app.setFastFood(day.date, focus.slot, undefined)}
+              />
+            )}
+            <ul className="divide-y divide-line px-1">
+              {day.meals.filter((m) => m !== focus).map((m) => (
+                <MealRow
+                  key={m.slot}
+                  planned={m}
+                  onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
+                  onToggleEaten={() => toggleEaten(m.slot)}
+                />
+              ))}
+            </ul>
+          </section>
+
           {checklist.complete && (
             <p className="flex animate-fade items-center justify-center gap-2 rounded-card bg-brand-tint p-5 text-lg font-semibold text-action">
               <CircleCheck size={24} aria-hidden /> Day {day.dayNumber} complete. EasyLean on.
@@ -124,29 +148,7 @@ function Today({ state }: { state: ReadyState }) {
             </Card>
           )}
 
-          <section id="meals" className="scroll-mt-4 space-y-2" aria-label="Meals">
-            {focus && (
-              <MealCard
-                key={`${day.date}-${focus.slot}`}
-                planned={focus}
-                size={portions[focus.slot]}
-                onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
-                onToggleEaten={() => toggleEaten(focus.slot)}
-                onEatingOut={() => setPickingFor(focus.slot)}
-                onUsePlanned={() => app.setFastFood(day.date, focus.slot, undefined)}
-              />
-            )}
-            <ul className="divide-y divide-line px-1">
-              {day.meals.filter((m) => m !== focus).map((m) => (
-                <MealRow
-                  key={m.slot}
-                  planned={m}
-                  onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
-                  onToggleEaten={() => toggleEaten(m.slot)}
-                />
-              ))}
-            </ul>
-          </section>
+          <OptionalExtras date={day.date} dayNumber={day.dayNumber} />
         </div>
 
         <div className="space-y-4">

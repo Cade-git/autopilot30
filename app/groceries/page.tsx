@@ -1,13 +1,13 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, ShoppingCart } from "lucide-react";
 import { useState } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
@@ -55,8 +55,8 @@ function Groceries({ state }: { state: ReadyState }) {
     <>
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="screen-title">Week {week + 1} grocery list</h1>
-          <p className="text-sm text-muted">Days {from}–{to}</p>
+          <h1 className="screen-title tabular-nums">Week {week + 1} grocery list</h1>
+          <p className="text-sm tabular-nums text-muted">Days {from}–{to}</p>
         </div>
         <div className="-mr-2 flex">
           <button type="button" aria-label="Previous week" className={arrow} disabled={week === 0} onClick={() => setWeek(week - 1)}><ChevronLeft size={22} aria-hidden /></button>
@@ -99,7 +99,11 @@ function Groceries({ state }: { state: ReadyState }) {
           </div>
         </>
       ) : (
-        <Card className="py-10 text-center text-muted">Your list builds itself from your meal plan.</Card>
+        <EmptyState
+          icon={<ShoppingCart size={22} />}
+          title="Your list builds itself"
+          body="Meals from this week write the grocery list. Open Meals if you want to swap a dish first."
+        />
       )}
 
       {confirming && (

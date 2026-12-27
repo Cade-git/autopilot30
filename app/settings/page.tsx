@@ -127,7 +127,7 @@ function Settings({ state }: { state: ReadyState }) {
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
           <p className="text-sm text-muted">
-            {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · {formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}
+            {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · <span className="tabular-nums">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
           </p>
         </div>
       </Card>
@@ -137,14 +137,14 @@ function Settings({ state }: { state: ReadyState }) {
         <Card className={group}>
           <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
             <span>Current weight</span>
-            <span className="flex items-center gap-1 text-muted">
+            <span className="flex items-center gap-1 tabular-nums text-muted">
               {formatWeight(profile.startWeightKg, units)}
               <ChevronRight size={18} aria-hidden />
             </span>
           </button>
           <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
             <span>Goal weight</span>
-            <span className="flex items-center gap-1 text-muted">
+            <span className="flex items-center gap-1 tabular-nums text-muted">
               {formatWeight(profile.goalWeightKg, units)}
               <ChevronRight size={18} aria-hidden />
             </span>
@@ -181,7 +181,7 @@ function Settings({ state }: { state: ReadyState }) {
           <div>
             <p className="font-semibold">Daily water target</p>
             <p className="mt-0.5 text-sm text-muted">
-              Suggested {suggestedWater} oz from your weight. Optional — skipping never breaks your streak.
+              Suggested <span className="tabular-nums">{suggestedWater} oz</span> from your weight. Optional — skipping never breaks your streak.
             </p>
           </div>
           <Segmented
@@ -229,7 +229,7 @@ function Settings({ state }: { state: ReadyState }) {
             </Button>
           </div>
           <p className="text-xs text-muted">
-            Targets stay between {state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}.
+            Targets stay between <span className="tabular-nums">{state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}</span>.
           </p>
           <div>
             <p className="mb-1.5 text-sm font-medium">Default workout style</p>

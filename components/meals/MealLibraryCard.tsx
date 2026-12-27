@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
 import { MealTags, Pill } from "@/components/ui/Pill";
 import { SLOT_LABEL } from "@/lib/plan";
 import type { Meal } from "@/lib/types";
@@ -34,12 +35,12 @@ export function MealLibraryCard({ meal, fitsDiet, onUse, priority = false }: { m
         <MealTags tags={meal.tags} />
         {!fitsDiet && <Pill tone="amber">Outside your food preference</Pill>}
       </div>
-      {open && (
+      <Collapse open={open}>
         <div className="mt-3 space-y-4">
           <MealDetails meal={meal} />
           <Button size="md" className="w-full" onClick={onUse}>Use for today</Button>
         </div>
-      )}
+      </Collapse>
     </Card>
   );
 }

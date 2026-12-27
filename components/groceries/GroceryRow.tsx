@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
+import { Collapse } from "@/components/ui/Collapse";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 import { getMeal } from "@/lib/plan";
 import type { GroceryItem } from "@/lib/types";
@@ -24,9 +25,11 @@ export function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: ()
       </button>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-12 flex-1 py-3 pl-1 text-left leading-6">
         <span className={item.checked ? "text-muted line-through" : ""}>
-          {item.name} <span className="whitespace-nowrap text-muted">{formatQty(item.qty, item.unit)}</span>
+          {item.name} <span className="whitespace-nowrap tabular-nums text-muted">{formatQty(item.qty, item.unit)}</span>
         </span>
-        {open && <span className="block text-sm text-muted">Used in: {item.mealIds.map((id) => getMeal(id).name).join(", ")}</span>}
+        <Collapse open={open}>
+          <span className="block text-sm text-muted">Used in: {item.mealIds.map((id) => getMeal(id).name).join(", ")}</span>
+        </Collapse>
       </button>
     </li>
   );

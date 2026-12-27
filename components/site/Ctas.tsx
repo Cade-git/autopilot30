@@ -82,7 +82,7 @@ export function PriceCtas({ className = "" }: { className?: string }) {
             Start Free
           </Link>
         </motion.div>
-        <Link href={GET_STARTED_PATH} className={`${base} btn-sheen w-full border border-line text-ink`}>
+        <Link href={GET_STARTED_PATH} className="inline-flex min-h-11 w-full items-center justify-center text-[15px] font-semibold text-link underline underline-offset-2">
           Create Free Account
         </Link>
         <p className="text-sm leading-snug text-muted">

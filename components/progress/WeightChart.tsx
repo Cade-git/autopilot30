@@ -2,7 +2,11 @@
 
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { TooltipContentProps } from "recharts";
+import Link from "next/link";
+import { Scale } from "lucide-react";
+import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import type { WeightPoint } from "@/lib/calc";
 import { formatShortDate } from "@/lib/dates";
 import type { UnitSystem } from "@/lib/types";
@@ -26,7 +30,14 @@ const GOAL_LINE_MAX_GAP_KG = 3;
 export function WeightChart({ points, goalKg, units }: Props) {
   const weighIns = points.flatMap((p) => (p.weightKg === null ? [] : [p.weightKg]));
   if (weighIns.length < 2) {
-    return <Card className="py-10 text-center text-muted">Log a few morning weigh-ins to see your trend.</Card>;
+    return (
+      <EmptyState
+        icon={<Scale size={22} />}
+        title="Your trend starts with a weigh-in"
+        body={weighIns.length === 0 ? "Log this morning’s weight on Today. After a few mornings, the 7-day line appears here." : "One weigh-in is saved. Log another morning and the trend line will show up."}
+        action={<Link href="/today#weigh-in" className={`${buttonClass("outline", "md")} w-full`}>Log a weigh-in</Link>}
+      />
+    );
   }
 
   const show = (kg: number | null) => (kg === null ? null : toDisplayWeight(kg, units));
@@ -68,8 +79,8 @@ function ChartTooltip({ active, payload }: TooltipContentProps) {
   return (
     <div className="rounded-control bg-ink px-3 py-2 text-xs text-white shadow-phone">
       <p className="font-semibold">{formatShortDate(row.date)}</p>
-      {row.weight !== null && <p>Weigh-in {row.weight.toFixed(1)}</p>}
-      {row.avg !== null && <p>7-day average {row.avg.toFixed(1)}</p>}
+      {row.weight !== null && <p className="tabular-nums">Weigh-in {row.weight.toFixed(1)}</p>}
+      {row.avg !== null && <p className="tabular-nums">7-day average {row.avg.toFixed(1)}</p>}
     </div>
   );
 }

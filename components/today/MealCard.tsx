@@ -9,6 +9,7 @@ import { MealDetails } from "@/components/meals/MealDetails";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CheckCircle } from "@/components/ui/CheckCircle";
+import { Collapse } from "@/components/ui/Collapse";
 import { spring } from "@/components/ui/springs";
 import { getFastFood } from "@/lib/data/fastFood";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
@@ -52,7 +53,7 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
           >
             <h3 className="font-serif text-2xl font-medium tracking-[-0.035em]">{order.chain}</h3>
             <p className="mt-1 text-[17px] leading-snug">{order.order}</p>
-            <p className="mt-2 text-sm text-muted">approx. {order.calories} kcal · {order.proteinG} g protein</p>
+            <p className="mt-2 text-sm tabular-nums text-muted">approx. {order.calories} kcal · {order.proteinG} g protein</p>
             {order.tip && <p className="mt-1 text-sm text-action">Tip: {order.tip}</p>}
             {size.shortfallKcal >= 100 && (
               <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
@@ -82,9 +83,11 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
             </div>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action">
               {open ? "Hide recipe" : "How to make it"}
-              <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+              <ChevronDown size={18} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
             </button>
-            {open && <div className="mb-4"><MealDetails meal={meal} portion={size.portion} /></div>}
+            <Collapse open={open}>
+              <div className="mb-4"><MealDetails meal={meal} portion={size.portion} /></div>
+            </Collapse>
           </motion.div>
         )}
       </AnimatePresence>

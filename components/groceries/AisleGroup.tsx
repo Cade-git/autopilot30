@@ -9,7 +9,7 @@ export function AisleGroup({ label, items, onToggle }: { label: string; items: G
     <Card className="!pb-1 mb-3 lg:mb-4 lg:break-inside-avoid">
       <h2 className="card-title flex justify-between">
         {label}
-        <span className="text-sm font-normal text-muted">{items.length} {items.length === 1 ? "item" : "items"}</span>
+        <span className="text-sm font-normal tabular-nums text-muted">{items.length} {items.length === 1 ? "item" : "items"}</span>
       </h2>
       <ul className="mt-1 divide-y divide-line">
         {sorted.map((i) => <GroceryRow key={i.key} item={i} onToggle={() => onToggle(i.key)} />)}

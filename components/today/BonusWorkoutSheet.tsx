@@ -60,7 +60,7 @@ export function BonusWorkoutSheet({
 
   return (
       <Sheet title="Bonus workout" onClose={onClose}>
-        <p className="mb-3 text-sm text-muted">Day {dayNumber} of 30 · optional extras</p>
+        <p className="mb-3 text-sm tabular-nums text-muted">Day {dayNumber} of 30 · optional extras</p>
         <div className="mb-3 grid grid-cols-2 gap-2">
           {labels.map(([id, label]) => (
             <button
@@ -77,11 +77,11 @@ export function BonusWorkoutSheet({
         </div>
         <article className="surface-card rounded-card p-4">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
-            {routine.durationMin}-min {mode === "home" ? "no-gym circuit" : mode === "quick10" ? "walk/core" : "guided session"}
+            <span className="tabular-nums">{routine.durationMin}-min</span> {mode === "home" ? "no-gym circuit" : mode === "quick10" ? "walk/core" : "guided session"}
           </p>
           <h3 className="mt-1 font-serif text-lg font-medium tracking-[-0.03em]">{routine.title}</h3>
           <p className="mt-0.5 text-sm text-muted">
-            Warm-up: {routine.warmup} · ~{routine.estKcal} kcal estimated
+            Warm-up: {routine.warmup} · <span className="tabular-nums">~{routine.estKcal} kcal</span> estimated
           </p>
           <ol className="mt-2.5 space-y-2">
             {routine.moves.map((move, index) => (
