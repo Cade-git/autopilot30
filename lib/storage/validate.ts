@@ -7,6 +7,8 @@ import { isCustomRecipeId, isCustomRecipeList, normalizeCustomRecipes } from "..
 import { isFoodPrefList } from "../logic/foodPrefs";
 import { isLoggedFoods } from "../logic/loggedFood";
 import { isNotificationPrefs } from "../logic/notifications";
+import { isWaterAdds, isWaterUnit, WATER_OZ_MAX, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "../logic/water";
+import { isWorkoutLogList, isWorkoutMode } from "../logic/workouts";
 import { LOG_FIELDS } from "../sync";
 import type { AppState } from "../types";
 
@@ -39,6 +41,8 @@ const LOG_CHECKS: Record<(typeof LOG_FIELDS)[number], (v: unknown) => boolean> =
   weightKg: (n) => within(n, 1, 1000),
   forgiven: isBool,
   water: (n) => Number.isInteger(n) && within(n, 0, 4),
+  waterOz: (n) => Number.isInteger(n) && within(n, 0, WATER_OZ_MAX),
+  waterAdds: isWaterAdds,
   workout: isBool,
   extraFoods: isLoggedFoods,
 };
@@ -79,6 +83,10 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.customRecipes, isCustomRecipeList) &&
     optional(v.cycleNumber, (n) => Number.isInteger(n) && within(n, 1, 10_000)) &&
     optional(v.cycleStartDate, (d) => d === "" || isDateKey(d)) &&
+    optional(v.waterTargetOz, (n) => n === null || (Number.isInteger(n) && within(n, WATER_TARGET_MIN_OZ, WATER_TARGET_MAX_OZ))) &&
+    optional(v.waterUnit, isWaterUnit) &&
+    optional(v.workoutMode, isWorkoutMode) &&
+    optional(v.workoutLogs, isWorkoutLogList) &&
     isNotificationPrefs((v.settings as { notifications?: unknown }).notifications) &&
     // A profile is only usable together with its targets and plan.
     (v.profile === null || (isProfile(v.profile) && isTargets(v.targets) && v.plan.length === PLAN_DAYS))
@@ -109,6 +117,10 @@ export function isEntry(key: string, value: unknown): boolean {
   if (key === "foodDislikes" || key === "foodLikes") return value === null || isFoodPrefList(value);
   if (key === "cycleNumber") return value === null || (Number.isInteger(value) && within(value, 1, 10_000));
   if (key === "cycleStartDate") return value === null || value === "" || isDateKey(value);
+  if (key === "waterTargetOz") return value === null || (Number.isInteger(value) && within(value, WATER_TARGET_MIN_OZ, WATER_TARGET_MAX_OZ));
+  if (key === "waterUnit") return value === null || isWaterUnit(value);
+  if (key === "workoutMode") return value === null || isWorkoutMode(value);
+  if (key === "workoutLogs") return value === null || isWorkoutLogList(value);
   if (!PLAN_ID.test(a ?? "")) return false;
   if (kind === "adjust") {
     return b === undefined && (value === null || (Array.isArray(value) && value.length <= 20 && value.every((x) => isAdjustment(x) && Object.keys(x as Rec).length === 5)));

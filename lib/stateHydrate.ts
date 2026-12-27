@@ -4,21 +4,41 @@ import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { normalizeNotifications } from "./logic/notifications";
+import { normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
+import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
 import { setCustomMeals } from "./plan";
 import { emptyState } from "./state";
-import type { AppState } from "./types";
+import type { AppState, DailyLog } from "./types";
+
+function hydrateLog(log: DailyLog): DailyLog {
+  const bottles = typeof log.water === "number" ? log.water : undefined;
+  const staleOz = typeof log.waterOz === "number" && bottles !== undefined && bottles >= 0 && bottles <= 4 && ozToBottles(log.waterOz) !== bottles;
+  const waterOz = staleOz ? bottles * 16 : waterOzFromLog(log);
+  return {
+    ...log,
+    waterOz: waterOz || undefined,
+    water: waterOz ? ozToBottles(waterOz) : log.water,
+    waterAdds: log.waterAdds ? normalizeWaterAdds(log.waterAdds) : undefined,
+  };
+}
 
 /** Fill fields added after a save so older local copies keep working. */
 export function hydrateState(state: AppState): AppState {
   const merged = { ...emptyState(), ...state };
+  const logs = Object.fromEntries(Object.entries(merged.logs ?? {}).map(([date, log]) => [date, hydrateLog(log)]));
   const next = {
     ...merged,
+    logs,
     favoriteMealIds: normalizeFavoriteMealIds(merged.favoriteMealIds),
     foodDislikes: normalizeFoodPrefList(merged.foodDislikes),
     foodLikes: normalizeFoodPrefList(merged.foodLikes),
     customRecipes: normalizeCustomRecipes(merged.customRecipes),
     cycleNumber: normalizeCycleNumber(merged.cycleNumber),
     cycleStartDate: isDateKey(merged.cycleStartDate) ? merged.cycleStartDate : cycleStartDateOf(merged),
+    waterTargetOz: merged.waterTargetOz == null ? null : merged.waterTargetOz,
+    waterUnit: normalizeWaterUnit(merged.waterUnit),
+    workoutMode: normalizeWorkoutMode(merged.workoutMode),
+    workoutLogs: normalizeWorkoutLogs(merged.workoutLogs),
     settings: {
       ...emptyState().settings,
       ...merged.settings,

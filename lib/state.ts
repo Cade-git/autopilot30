@@ -19,6 +19,10 @@ export function emptyState(): AppState {
     customRecipes: [],
     cycleNumber: 1,
     cycleStartDate: "",
+    waterTargetOz: null,
+    waterUnit: "oz",
+    workoutMode: "home",
+    workoutLogs: [],
     settings: { installBannerDismissed: false, demoPillDismissed: false, notifications: { ...DEFAULT_NOTIFICATIONS } },
   };
 }

@@ -45,6 +45,15 @@ import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
+import {
+  addWaterIntake,
+  clampWaterTargetOz,
+  normalizeWaterUnit,
+  undoWaterIntake,
+  waterOzFromLog,
+  type WaterUnit,
+} from "./logic/water";
+import { makeWorkoutLog, normalizeWorkoutLogs, normalizeWorkoutMode, type WorkoutLog, type WorkoutMode } from "./logic/workouts";
 import type { AppState, DailyLog, Meal, MealSlot, PlannedMeal, UserProfile } from "./types";
 
 /** Swap this one line to change where data is stored. */
@@ -518,10 +527,45 @@ function useAppStore() {
 
       setWeight: (date: string, weightKg: number) => update((s) => patchLog(s, date, { weightKg })),
 
-      /** Bottles of water on a day. */
-      setWater: (date: string, water: number) => update((s) => patchLog(s, date, { water })),
+      /** Bottles of water on a day. Kept for older callers; new UI writes ounces. */
+      setWater: (date: string, water: number) =>
+        update((s) => patchLog(s, date, { water, waterOz: water > 0 ? water * 16 : 0, waterAdds: [] })),
+
+      addWater: (date: string, amountOz: number) =>
+        update((s) => {
+          const log = s.logs[date];
+          const next = addWaterIntake(waterOzFromLog(log), log?.waterAdds ?? [], amountOz);
+          return patchLog(s, date, next);
+        }),
+
+      undoWater: (date: string) =>
+        update((s) => {
+          const log = s.logs[date];
+          const next = undoWaterIntake(waterOzFromLog(log), log?.waterAdds ?? []);
+          return patchLog(s, date, next);
+        }),
+
+      setWaterPrefs: (patch: { waterTargetOz?: number | null; waterUnit?: WaterUnit }) =>
+        update((s) => ({
+          ...s,
+          waterTargetOz: patch.waterTargetOz === undefined ? s.waterTargetOz : patch.waterTargetOz == null ? null : clampWaterTargetOz(patch.waterTargetOz),
+          waterUnit: patch.waterUnit === undefined ? s.waterUnit : normalizeWaterUnit(patch.waterUnit),
+        })),
 
       setWorkout: (date: string, workout: boolean) => update((s) => patchLog(s, date, { workout })),
+
+      setWorkoutMode: (workoutMode: WorkoutMode) =>
+        update((s) => ({ ...s, workoutMode: normalizeWorkoutMode(workoutMode) })),
+
+      saveWorkoutLog: (entry: Omit<WorkoutLog, "id"> & { id?: string }) =>
+        update((s) => ({
+          ...s,
+          workoutLogs: normalizeWorkoutLogs([...s.workoutLogs, makeWorkoutLog(entry)]),
+          logs: {
+            ...s.logs,
+            [entry.date]: { ...(s.logs[entry.date] ?? { date: entry.date, stepsDone: false }), workout: true },
+          },
+        })),
 
       /** Sends what is still unsaved, then removes everything from this device. Stops when something can't be saved, unless forced. */
       signOut: async (force: boolean): Promise<"done" | "unsaved" | "offline"> => {

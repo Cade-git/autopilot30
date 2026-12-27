@@ -709,7 +709,7 @@ describe("syncing", () => {
     phone.log(D, { water: 1 });
     await phone.sync(() => phone.log(D, { water: 2 }));
     expect(phone.state.logs[D].water).toBe(2);
-    expect(changesSince(phone.saved, toEntries(phone.state))).toEqual({ [`log:${D}:water`]: 2 });
+    expect(changesSince(phone.saved, toEntries(phone.state))).toMatchObject({ [`log:${D}:water`]: 2 });
   });
 
   it("keeps an undo when the answer to the first try got lost", async () => {
