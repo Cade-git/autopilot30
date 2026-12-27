@@ -104,7 +104,14 @@ function Progress({ state }: { state: ReadyState }) {
       <WorkoutHistory logs={state.workoutLogs} today={today} />
       <ResetButton
         hasMissedDays={missedDays(plan, logs, today).length > 0}
-        onReset={() => { app.forgiveMissedDays(); toast("Fresh start. Today's the only day that matters."); }}
+        onReset={() => {
+          const previous = { ...state.logs };
+          app.forgiveMissedDays();
+          toast("Fresh start. Today's the only day that matters.", {
+            actionLabel: "Undo",
+            onAction: () => app.restoreLogs(previous),
+          });
+        }}
       />
       <Button variant="outline" onClick={openGuide}><Smartphone size={18} aria-hidden /> Add to Home Screen</Button>
       </div>

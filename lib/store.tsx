@@ -36,6 +36,7 @@ import {
 import { checkKey } from "./groceries";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
+import { keepLivedDays } from "./livedPlan";
 import { findSwap, getMeal, mealsForPlan, recentMealIds, setCustomMeals, targetSlot } from "./plan";
 import { missedDays } from "./progress";
 import { emptyState } from "./state";
@@ -43,6 +44,7 @@ import { localStorageAdapter } from "./storage/localStorageAdapter";
 import type { SyncMark } from "./storage/StorageAdapter";
 import { isAppState } from "./storage/validate";
 import { changesForSync, changesSince, fromEntries, markSent, merge, mergeTab, stable, toEntries } from "./sync";
+import { isTransientSyncFailure, SYNC_RETRY_MS } from "./syncRetry";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import type { LoggedFood } from "./logic/loggedFood";
@@ -102,6 +104,8 @@ function useAppStore() {
   const mark = useRef<SyncMark | null>(null);
   const syncing = useRef<Promise<void> | null>(null);
   const timer = useRef(0);
+  const retryTimer = useRef(0);
+  const syncRetries = useRef(0);
   /** The account whose data has been read since the app was opened. */
   const readFrom = useRef<string | null>(null);
 
@@ -155,36 +159,53 @@ function useAppStore() {
   const syncNow = useCallback(async (onlyChanges = false): Promise<void> => {
     if (syncing.current) await syncing.current;
     if (syncing.current) return syncing.current; // someone else waiting got there first
+    const retryLater = () => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      if (syncRetries.current >= 3) return;
+      syncRetries.current += 1;
+      window.clearTimeout(retryTimer.current);
+      retryTimer.current = window.setTimeout(() => void syncNow(true), SYNC_RETRY_MS);
+    };
     const run = async () => {
-      for (let round = 0; round < 5; round++) {
-        let m = mark.current;
-        if (!m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
-        const sent = toEntries(ref.current);
-        const paid = ref.current.access === "paid";
-        const changes = changesForSync(m.saved, ref.current, m.rev, paid);
-        const pending = Object.keys(changes).length > 0;
-        if (!pending && (onlyChanges || round > 0)) return;
-        if (pending) {
-          m = mark.current = { ...m, saved: markSent(m.saved, changes) };
-          store();
-        }
-        const answer = await postSync(m.user, m.rev, changes);
-        if (answer === "stop") refused.current = true;
-        if (typeof answer === "string" || mark.current !== m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
+      try {
+        for (let round = 0; round < 5; round++) {
+          let m = mark.current;
+          if (!m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
+          const sent = toEntries(ref.current);
+          const paid = ref.current.access === "paid";
+          const changes = changesForSync(m.saved, ref.current, m.rev, paid);
+          const pending = Object.keys(changes).length > 0;
+          if (!pending && (onlyChanges || round > 0)) return;
+          if (pending) {
+            m = mark.current = { ...m, saved: markSent(m.saved, changes) };
+            store();
+          }
+          const answer = await postSync(m.user, m.rev, changes);
+          if (answer === "stop") refused.current = true;
+          if (isTransientSyncFailure(answer)) {
+            retryLater();
+            return;
+          }
+          if (typeof answer === "string" || mark.current !== m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
 
-        const now = toEntries(ref.current);
-        const merged = merge(answer.entries, m.saved, sent, now);
-        const next = fromEntries(merged.now, ref.current);
-        if (!isAppState(next)) {
-          console.error("The synced data could not be used");
-          return;
+          const now = toEntries(ref.current);
+          const merged = merge(answer.entries, m.saved, sent, now);
+          const next = fromEntries(merged.now, ref.current);
+          if (!isAppState(next)) {
+            retryLater();
+            return;
+          }
+          mark.current = { user: m.user, rev: answer.rev, saved: merged.saved };
+          readFrom.current = m.user;
+          syncRetries.current = 0;
+          setLastSyncedAt(new Date().toISOString());
+          if (stable(toEntries(next)) === stable(now)) store();
+          else show(next);
+          if (!pending) return;
         }
-        mark.current = { user: m.user, rev: answer.rev, saved: merged.saved };
-        readFrom.current = m.user;
-        setLastSyncedAt(new Date().toISOString());
-        if (stable(toEntries(next)) === stable(now)) store();
-        else show(next);
-        if (!pending) return;
+      } catch {
+        // Local state is already saved. Retry on the next change, reconnect, or this delay.
+        retryLater();
       }
     };
     syncing.current = run().finally(() => { syncing.current = null; });
@@ -336,6 +357,7 @@ function useAppStore() {
     return () => {
       window.clearInterval(clock);
       window.clearTimeout(timer.current);
+      window.clearTimeout(retryTimer.current);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
       window.removeEventListener("pageshow", revive);
@@ -534,6 +556,19 @@ function useAppStore() {
       undoSwap: (date: string, slot: MealSlot, mealId: string, swapCount: number) =>
         update((s) => patchMeal(s, date, slot, { mealId, swapCount })),
 
+      /** Puts back a planned meal after an accidental library or recipe replace. */
+      restorePlannedMeal: (
+        date: string,
+        slot: MealSlot,
+        meal: Pick<PlannedMeal, "mealId" | "swapCount" | "eaten" | "fastFoodOrderId">,
+      ) =>
+        update((s) => patchMeal(s, date, slot, {
+          mealId: meal.mealId,
+          swapCount: meal.swapCount,
+          eaten: meal.eaten,
+          fastFoodOrderId: meal.fastFoodOrderId,
+        })),
+
 
       /** Puts a library meal on the given day. Returns the slot, or null if it is already there. */
       placeMeal: (date: string, mealId: string): MealSlot | null => {
@@ -627,6 +662,11 @@ function useAppStore() {
         await syncNow();
       },
 
+      /** Push pending local changes now, used after Settings saves. */
+      flushSync: async (): Promise<void> => {
+        await syncNow(true);
+      },
+
       /** Sends what is still unsaved, then removes everything from this device. Stops when something can't be saved, unless forced. */
 
       signOut: async (force: boolean): Promise<"done" | "unsaved" | "offline"> => {
@@ -652,6 +692,8 @@ function useAppStore() {
           missedDays(s.plan, s.logs, todayKey()).reduce((acc, d) => patchLog(acc, d.date, { forgiven: true }), s),
         ),
 
+      restoreLogs: (logs: AppState["logs"]) => update((s) => ({ ...s, logs })),
+
       toggleGrocery: (weekIndex: number, itemKey: string) =>
         update((s) => {
           const key = checkKey(weekIndex, itemKey);
@@ -665,6 +707,9 @@ function useAppStore() {
             Object.entries(s.groceryChecks).filter(([k]) => !k.startsWith(`${weekIndex}:`)),
           ),
         })),
+
+      restoreGroceryChecks: (groceryChecks: Record<string, boolean>) =>
+        update((s) => ({ ...s, groceryChecks })),
 
       updateSettings: (patch: Partial<AppState["settings"]>) =>
         update((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
@@ -684,11 +729,12 @@ function useAppStore() {
           update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
           return null;
         }
-        if (demoSession.current || s.access !== "paid") {
+        if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { foodDislikes: nextDislikes, foodLikes: nextLikes });
           if (made === "unhealthy") return "unhealthy";
           offered.current.clear();
           update(() => made);
+          await syncNow(true);
           return null;
         }
         const made = await fetchPlan(s.profile, s.favoriteMealIds, nextDislikes, nextLikes, s.customRecipes);
@@ -700,9 +746,10 @@ function useAppStore() {
           foodDislikes: nextDislikes,
           foodLikes: nextLikes,
           targets: made.targets,
-          plan: made.plan.map((d, i) => (d.date < now ? cur.plan[i] ?? d : d)),
+          plan: keepLivedDays(cur.plan, made.plan, now),
           groceryChecks: {},
         }));
+        await syncNow(true);
         return null;
       },
 
@@ -710,11 +757,12 @@ function useAppStore() {
         const s = ref.current;
         if (!s.profile) return "offline";
         const profile = { ...s.profile, ...patch };
-        if (demoSession.current || s.access !== "paid") {
+        if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), profile);
           if (made === "unhealthy") return "unhealthy";
           offered.current.clear();
           update(() => made);
+          await syncNow(true);
           return null;
         }
         const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes);
@@ -725,10 +773,11 @@ function useAppStore() {
           ...cur,
           profile,
           targets: made.targets,
-          plan: made.plan.map((d, i) => (d.date < now ? cur.plan[i] ?? d : d)),
+          plan: keepLivedDays(cur.plan, made.plan, now),
           groceryChecks: {},
           adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
         }));
+        await syncNow(true);
         return null;
       },
 
@@ -757,7 +806,7 @@ function useAppStore() {
               ...cur,
               customRecipes: recipes,
               targets: made.targets,
-              plan: made.plan.map((d, i) => (d.date < now ? cur.plan[i] ?? d : d)),
+              plan: keepLivedDays(cur.plan, made.plan, now),
               groceryChecks: {},
             }));
           }
@@ -789,7 +838,7 @@ function useAppStore() {
                 ...cur,
                 customRecipes: recipes,
                 targets: made.targets,
-                plan: made.plan.map((d, i) => (d.date < now ? cur.plan[i] ?? d : d)),
+                plan: keepLivedDays(cur.plan, made.plan, now),
                 groceryChecks: {},
               }));
             }

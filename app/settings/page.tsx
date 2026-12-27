@@ -135,7 +135,7 @@ function Settings({ state }: { state: ReadyState }) {
     setBusy(false);
     if (failure) return toast(failureText(failure));
     setPlanOpen(false);
-    toast("Plan updated. Calories and protein were recalculated.");
+    toast("Saved · Plan updated");
   }
 
   async function savePrefs() {
@@ -143,7 +143,7 @@ function Settings({ state }: { state: ReadyState }) {
     const failure = await app.saveFoodPrefs(dislikes, likes);
     setBusy(false);
     if (failure) return toast(failureText(failure));
-    toast("Food likes and dislikes saved. Upcoming meals were updated.");
+    toast("Saved · Plan updated");
   }
 
   const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();

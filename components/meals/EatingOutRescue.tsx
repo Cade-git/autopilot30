@@ -32,15 +32,22 @@ export function EatingOutRescue({ state }: { state: ReadyState }) {
 
   function apply(order: FastFoodOrder, mode: "log" | "swap") {
     if (!nextSlot) return;
+    const planned = day.meals.find((meal) => meal.slot === nextSlot);
+    const previousOrder = planned?.fastFoodOrderId;
+    const wasEaten = !!planned?.eaten;
     app.setFastFood(day.date, nextSlot, order.id);
-    if (mode === "log") {
-      const planned = day.meals.find((meal) => meal.slot === nextSlot);
-      if (planned && !planned.eaten) app.toggleEaten(day.date, nextSlot);
-    }
+    if (mode === "log" && planned && !planned.eaten) app.toggleEaten(day.date, nextSlot);
     toast(
       mode === "log"
         ? `${order.chain} logged as today's ${SLOT_LABEL[nextSlot].toLowerCase()}.`
         : `${order.chain} swapped into today's ${SLOT_LABEL[nextSlot].toLowerCase()}.`,
+      {
+        actionLabel: "Undo",
+        onAction: () => {
+          app.setFastFood(day.date, nextSlot, previousOrder);
+          if (mode === "log" && !wasEaten) app.toggleEaten(day.date, nextSlot);
+        },
+      },
     );
   }
 

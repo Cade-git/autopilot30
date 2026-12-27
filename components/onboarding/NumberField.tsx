@@ -18,7 +18,9 @@ export function NumberField({ label, unit, value, onChange, error, placeholder }
         <input
           id={id}
           inputMode="decimal"
+          enterKeyHint="done"
           autoComplete="off"
+          onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ""))}
