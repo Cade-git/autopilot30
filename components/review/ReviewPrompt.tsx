@@ -4,9 +4,10 @@ import { Star } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { FeatureShareCheckbox } from "@/components/review/FeatureShareCheckbox";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { softSpring } from "@/components/ui/springs";
+import { pressSpring, softSpring } from "@/components/ui/springs";
 import { REVIEW_COMMENT_MAX, clipReviewComment } from "@/lib/review/comment";
 import "./review-prompt.css";
 
@@ -146,28 +147,28 @@ export function ReviewPrompt({
             {...motionProps}
             onClick={(event) => event.stopPropagation()}
           >
-            <Card className="border-0 bg-transparent p-5 shadow-none">
+            <Card className="review-prompt-body border-0 bg-transparent p-6 shadow-none">
               {thanks ? (
-                <div className="space-y-4 text-center">
+                <div className="space-y-5 text-center">
                   <h2 id={titleId} className="font-serif text-[26px] font-medium tracking-[-0.04em]">
                     Thanks! Your feedback goes straight to the team.
                   </h2>
                   <Button onClick={onDismiss}>Done</Button>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  <div className="space-y-1.5">
-                    <h2 id={titleId} className="font-serif text-[26px] font-medium tracking-[-0.04em]">
+                <div className="space-y-5">
+                  <div className="space-y-2">
+                    <h2 id={titleId} className="font-serif text-[26px] font-medium leading-[1.15] tracking-[-0.04em]">
                       How&apos;s EasyLean going so far?
                     </h2>
-                    <p className="text-sm text-muted">{daysIn}</p>
+                    <p className="text-[15px] leading-snug text-muted">{daysIn}</p>
                   </div>
 
-                  <div role="radiogroup" aria-label="Star rating" className="flex justify-center gap-1">
+                  <div role="radiogroup" aria-label="Star rating" className="flex justify-center gap-0.5 py-0.5">
                     {[1, 2, 3, 4, 5].map((star) => {
                       const selected = rating >= star;
                       return (
-                        <button
+                        <motion.button
                           key={star}
                           type="button"
                           role="radio"
@@ -176,7 +177,10 @@ export function ReviewPrompt({
                           tabIndex={rating === star || (rating === 0 && star === 1) ? 0 : -1}
                           onClick={() => chooseRating(star)}
                           onKeyDown={(event) => onStarKey(event, rating || star)}
-                          className="grid size-11 min-h-11 min-w-11 place-items-center rounded-full text-action"
+                          className={`review-star grid size-11 min-h-11 min-w-11 place-items-center rounded-full${selected ? " is-selected" : ""}`}
+                          whileHover={reduce ? undefined : { scale: 1.08 }}
+                          whileTap={reduce ? undefined : { scale: 0.94 }}
+                          transition={pressSpring}
                         >
                           <Star
                             size={28}
@@ -184,7 +188,7 @@ export function ReviewPrompt({
                             className={selected ? "fill-streak text-streak" : "text-line"}
                             strokeWidth={selected ? 1.6 : 1.8}
                           />
-                        </button>
+                        </motion.button>
                       );
                     })}
                   </div>
@@ -200,27 +204,18 @@ export function ReviewPrompt({
                       rows={3}
                       placeholder="What's working? What's annoying? (optional)"
                       onChange={(event) => setComment(clipReviewComment(event.target.value))}
-                      className="min-h-[88px] w-full resize-none rounded-control border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none"
+                      className="review-comment min-h-[96px] w-full resize-none rounded-control px-3.5 py-3 text-[15px] leading-relaxed text-ink outline-none"
                     />
                     <p className="text-right text-xs tabular-nums text-muted" aria-live="polite">
                       {comment.length}/{REVIEW_COMMENT_MAX}
                     </p>
                   </div>
 
-                  <label htmlFor={featureId} className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
-                    <input
-                      id={featureId}
-                      type="checkbox"
-                      checked={canFeature}
-                      onChange={(event) => setCanFeature(event.target.checked)}
-                      className="mt-1 size-5 shrink-0 accent-[rgb(var(--action))]"
-                    />
-                    <span>OK to feature my review on easylean.app</span>
-                  </label>
+                  <FeatureShareCheckbox id={featureId} checked={canFeature} onChange={setCanFeature} />
 
                   {error && <p className="text-sm text-streak-dark">{error}</p>}
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5 pt-0.5">
                     <Button disabled={!rating || busy} onClick={() => void submit()}>
                       Submit
                     </Button>
