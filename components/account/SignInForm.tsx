@@ -9,6 +9,7 @@ import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
 import type { BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
+import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
 import { TextField } from "./TextField";
 
 const PROBLEMS: Record<string, string> = {
@@ -63,7 +64,11 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
     setBusy(true);
     setError(null);
     const { status, data } = await postJson(`/api/auth/${mode}`, mode === "forgot" ? { email } : { email, password });
-    if (status === 200 && mode !== "forgot") return window.location.assign(here); // signed in: the page decides where to go
+    if (status === 200 && mode !== "forgot") {
+      // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.
+      if (hasPendingQuiz()) return window.location.assign(signedInDestination(false, true));
+      return window.location.assign(here); // signed in: the page decides where to go
+    }
     setBusy(false);
     if (status === 200) setSent(true);
     else setError(problemText(data.error));

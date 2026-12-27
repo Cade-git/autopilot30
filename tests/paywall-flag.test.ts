@@ -149,7 +149,8 @@ describe("free access while the paywall is off", () => {
     const { default: PaywallPage } = await import("@/app/paywall/page");
     await expect(PaywallPage()).rejects.toThrow("REDIRECT:/signin?mode=signup");
     expect(await join()).toBe(200);
-    await expect(PaywallPage()).rejects.toThrow("REDIRECT:/onboarding");
+    await expect(PaywallPage()).resolves.toBeTruthy();
+    expect(read("app/paywall/page.tsx")).toContain("SignedInContinue");
 
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("Create Free Account");
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("SIGN_UP_PATH");

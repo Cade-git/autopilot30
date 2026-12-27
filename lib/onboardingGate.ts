@@ -36,7 +36,26 @@ export function readPendingQuiz(storage: Pick<Storage, "getItem"> | null = typeo
   }
 }
 
-/** Where a signed-in person should go after `/signin` or `/auth/callback`. */
-export function signedInDestination(hasAccountPlan: boolean): "/today" | "/onboarding" {
-  return hasAccountPlan ? "/today" : "/onboarding";
+/** True when this device holds a real completed quiz that still needs to be saved to the account. */
+export function hasPendingQuiz(...args: Parameters<typeof readPendingQuiz>): boolean {
+  return readPendingQuiz(...args) !== null;
+}
+
+/**
+ * Where a signed-in person should go after `/signin` or `/auth/callback`.
+ * A real pending quiz on this device counts: it is synced, then Today opens.
+ * Demo / filming placeholder data is ignored by `readPendingQuiz`.
+ */
+export function signedInDestination(hasAccountPlan: boolean, pendingQuiz = false): "/today" | "/onboarding" {
+  return hasAccountPlan || pendingQuiz ? "/today" : "/onboarding";
+}
+
+/** Day-1 preview CTA. A signed-in person never gets a create-account link. */
+export function planPreviewCta(signedIn: boolean, paywallEnabled: boolean): {
+  label: "Start My Plan" | "Create Free Account" | "Continue";
+  action: "sync-today" | "signup" | "paywall";
+} {
+  if (signedIn && !paywallEnabled) return { label: "Start My Plan", action: "sync-today" };
+  if (paywallEnabled) return { label: "Continue", action: "paywall" };
+  return { label: "Create Free Account", action: "signup" };
 }
