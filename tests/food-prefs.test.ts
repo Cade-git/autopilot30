@@ -7,6 +7,8 @@ import { MEALS } from "@/lib/data/meals";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
 import { createFoodPrefAutosave, FOOD_PREF_AUTOSAVE_MS } from "@/lib/logic/foodPrefAutosave";
+import { createFoodPrefNetworkQueue } from "@/lib/logic/foodPrefNetwork";
+import { parseRetryAfterMs, rateLimitRetryMs } from "@/lib/syncRetry";
 import {
   foodPickerFoods,
   pickerFoodMatchesMealDb,
@@ -308,6 +310,39 @@ describe("settings food preference autosave", () => {
     expect(store).toContain('window.addEventListener("pagehide", onPageHide)');
     expect(store).toContain("syncNow(true, { keepalive: true })");
     expect(read("lib/api.ts")).toContain("keepalive: !!opts?.keepalive");
+  });
+
+  it("coalesces 15 taps in 1s into at most 2 sync calls and 1 plan call", async () => {
+    vi.useFakeTimers();
+    const writeLocal = vi.fn();
+    const rebuildPlan = vi.fn(async () => {});
+    const sync = vi.fn(async () => {});
+    const queue = createFoodPrefNetworkQueue({ writeLocal, rebuildPlan, sync });
+    const likes: string[] = [];
+    for (let i = 0; i < 15; i++) {
+      likes.push(`Food ${i}`);
+      queue.tap({ likes: [...likes], dislikes: [] });
+      await vi.advanceTimersByTimeAsync(1000 / 15);
+    }
+    expect(writeLocal).toHaveBeenCalledTimes(15);
+    expect(rebuildPlan).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(FOOD_PREF_AUTOSAVE_MS);
+    await Promise.resolve();
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    expect(sync.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(rebuildPlan.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it("backs off on 429 using Retry-After or 2s then 4s up to 30s", () => {
+    expect(parseRetryAfterMs("7")).toBe(7000);
+    expect(rateLimitRetryMs(0)).toBe(2000);
+    expect(rateLimitRetryMs(1)).toBe(4000);
+    expect(rateLimitRetryMs(2)).toBe(8000);
+    expect(rateLimitRetryMs(8)).toBe(30_000);
+    expect(read("lib/store.tsx")).toContain("syncAgain.current = true");
+    expect(read("lib/store.tsx")).toContain("rateLimitRetryMs");
+    expect(read("lib/api.ts")).toContain('res.headers.get("Retry-After")');
   });
 });
 
