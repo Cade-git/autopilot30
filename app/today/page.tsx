@@ -11,6 +11,7 @@ import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
 import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
+import { AteOutSheet } from "@/components/today/AteOutSheet";
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { MealCard, MealRow } from "@/components/today/MealCard";
 import { OptionalExtras } from "@/components/today/OptionalExtras";
@@ -29,6 +30,7 @@ import { computeEatenMacros } from "@/lib/logic";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
 import { dayPortions } from "@/lib/portions";
+import { ateOutFor } from "@/lib/rebalance";
 import { dayChecklist, streak } from "@/lib/progress";
 import { useApp } from "@/lib/store";
 import type { MealSlot } from "@/lib/types";
@@ -49,6 +51,8 @@ function Today({ state }: { state: ReadyState }) {
   const [viewed, setViewed] = useState<number | null>(null);
   const [pickingFor, setPickingFor] = useState<MealSlot | null>(null);
   const [swapping, setSwapping] = useState<MealSlot | null>(null);
+  /** The meal that was replaced by something that isn't on the list of orders. */
+  const [ateOut, setAteOut] = useState<MealSlot | null>(null);
   /** A meal the user opened; otherwise the next uneaten one is in focus. */
   const [opened, setOpened] = useState<MealSlot | null>(null);
   const [installDismissed, setInstallDismissed] = useState(state.settings.installBannerDismissed);
@@ -62,7 +66,7 @@ function Today({ state }: { state: ReadyState }) {
   const targets = targetsOn(state, day.date);
   const checkIn = viewed === null ? getCheckIn(state, app.today) : null;
   const focus = day.meals.find((m) => (opened ? m.slot === opened : !m.eaten));
-  const portions = dayPortions(day, targets.calorieTarget);
+  const portions = dayPortions(day, targets.calorieTarget, log?.extraFoods);
   const checklist = dayChecklist(day, log);
   const hasCompletedDay = plan.some((d) => d.date <= app.today && dayChecklist(d, logs[d.date]).complete);
 
@@ -112,6 +116,7 @@ function Today({ state }: { state: ReadyState }) {
               <MealCard
                 key={`${day.date}-${focus.slot}`}
                 planned={focus}
+                ateOut={ateOutFor(log?.extraFoods, focus.slot)}
                 size={portions[focus.slot]}
                 onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
@@ -131,6 +136,7 @@ function Today({ state }: { state: ReadyState }) {
                 <MealRow
                   key={m.slot}
                   planned={m}
+                  ateOut={!!ateOutFor(log?.extraFoods, m.slot)}
                   onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }}
                   onToggleEaten={() => toggleEaten(m.slot)}
                 />
@@ -204,6 +210,7 @@ function Today({ state }: { state: ReadyState }) {
           remainingCalories={Math.max(0, targets.calorieTarget - computeEatenMacros(day, targets.calorieTarget, log?.extraFoods).calories)}
           remainingProteinG={Math.max(0, targets.proteinFloorG - computeEatenMacros(day, targets.calorieTarget, log?.extraFoods).proteinG)}
           onClose={() => setPickingFor(null)}
+          onOther={() => { setAteOut(pickingFor); setPickingFor(null); }}
           onPick={(orderId) => {
             const previous = day.meals.find((meal) => meal.slot === pickingFor)?.fastFoodOrderId;
             app.setFastFood(day.date, pickingFor, orderId);
@@ -212,6 +219,22 @@ function Today({ state }: { state: ReadyState }) {
               actionLabel: "Undo",
               onAction: () => app.setFastFood(day.date, pickingFor, previous),
             });
+          }}
+        />
+      )}
+      {ateOut && (
+        <AteOutSheet
+          day={day}
+          foods={log?.extraFoods ?? []}
+          targets={targets}
+          initialSlot={ateOut}
+          onClose={() => setAteOut(null)}
+          onSave={(meal) => {
+            const id = app.logAteOut(day.date, meal);
+            setAteOut(null);
+            setOpened(null);
+            if (!id) return toast("Your food log is full for today.");
+            toast("Logged. The rest of your day is adjusted.", { actionLabel: "Undo", onAction: () => app.removeLoggedFood(day.date, id) });
           }}
         />
       )}

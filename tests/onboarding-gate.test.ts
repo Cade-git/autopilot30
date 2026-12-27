@@ -210,7 +210,7 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     const { default: SignInPage } = await import("@/app/signin/page");
     await expect(SignInPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
     expect(read("app/signin/page.tsx")).toContain("SignedInContinue");
-    expect(read("lib/store.tsx")).toContain("Keep a quiz preview already built on this device so sign-up can attach it to the account.");
+    expect(read("lib/store.tsx")).toContain("A quiz preview built here before signing in joins the account");
     expect(read("lib/store.tsx")).toContain("hasCompletedQuiz(ref.current)");
   });
 

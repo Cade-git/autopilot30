@@ -1,3 +1,5 @@
+import type { MealSlot } from "../types";
+
 export interface LoggedFood {
   id: string;
   name: string;
@@ -10,12 +12,31 @@ export interface LoggedFood {
   fat: number;
   fiber: number;
   source: string;
+  /** Only on a meal eaten out ("I ate out"), see lib/rebalance.ts. */
+  offPlan?: {
+    /** The planned meal it was eaten instead of. */
+    slot?: MealSlot;
+    /** What the day's other meals get since then. Only on the newest meal eaten out. */
+    kcal?: Partial<Record<MealSlot, number>>;
+  };
 }
+
+/** Per day. */
+export const MAX_LOGGED_FOODS = 30;
 
 export const SERVING_MULTIPLIERS = [0.5, 1, 1.5, 2] as const;
 export type ServingMultiplier = (typeof SERVING_MULTIPLIERS)[number];
 
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+const SLOTS: readonly unknown[] = ["breakfast", "lunch", "dinner", "snack"] satisfies MealSlot[];
+function isOffPlan(v: unknown): boolean {
+  if (typeof v !== "object" || v === null) return false;
+  const { slot, kcal } = v as { slot?: unknown; kcal?: unknown };
+  return (slot === undefined || SLOTS.includes(slot)) &&
+    (kcal === undefined || (typeof kcal === "object" && kcal !== null &&
+      Object.entries(kcal).every(([k, n]) => SLOTS.includes(k) && isNumber(n) && n > 0 && n <= 10_000)));
+}
 
 export function isLoggedFood(v: unknown): v is LoggedFood {
   if (typeof v !== "object" || v === null) return false;
@@ -27,12 +48,13 @@ export function isLoggedFood(v: unknown): v is LoggedFood {
     typeof f.servingSize === "string" && f.servingSize.length <= 80 &&
     isNumber(f.multiplier) && f.multiplier > 0 && f.multiplier <= 8 &&
     ["calories", "proteinG", "carbs", "fat", "fiber"].every((k) => isNumber(f[k]) && (f[k] as number) >= 0 && (f[k] as number) <= 5000) &&
-    typeof f.source === "string" && f.source.length <= 40
+    typeof f.source === "string" && f.source.length <= 40 &&
+    (f.offPlan === undefined || isOffPlan(f.offPlan))
   );
 }
 
 export function isLoggedFoods(v: unknown): boolean {
-  return v === undefined || (Array.isArray(v) && v.length <= 30 && v.every(isLoggedFood));
+  return v === undefined || (Array.isArray(v) && v.length <= MAX_LOGGED_FOODS && v.every(isLoggedFood));
 }
 
 export function scaleLoggedFood(food: Omit<LoggedFood, "id" | "multiplier">, multiplier: number): Omit<LoggedFood, "id"> {

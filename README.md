@@ -42,7 +42,11 @@ Row level security (`auth.uid() = user_id`) shows a row to its owner and nobody 
 
 Sign-up does not verify the email address. So the first "Continue with Google" on an address, and any password reset, retires the old password and signs out all other devices. Keep that if you change sign-in.
 
-`lib/sync.ts` splits the app's state into small values (one meal, one day's water, one grocery check). Each syncs on its own: when two devices change the same value, the last one to sync wins, and everything else is kept. Devices sync when the app opens, comes back into view or goes online, and a second after each change. To save something new for each day, add it to `DailyLog`, `LOG_FIELDS`, `LOG_CHECKS`, and in a new migration to `daily_logs` and `sync_my_data`.
+`lib/sync.ts` splits the app's state into small values (one meal, one day's water, one grocery check). Each syncs on its own: when two devices change the same value, the latest edit wins, whichever device syncs last, and everything else is kept. Recipes and reminder settings sync the same way. Devices sync when the app opens, comes back into view or goes online, and a second after each change. To save something new for each day, add it to `DailyLog`, `LOG_FIELDS`, `LOG_CHECKS`, and in a new migration to `daily_logs` and `sync_my_data_v2`.
+
+Run `supabase/migrations/008_sync_everything.sql` **before** deploying this version. It only adds to the database, so the version already online keeps working. Until it has run, daily data still syncs, but recipes and reminder settings wait on the device.
+
+`GET /api/export?format=json|csv` gives signed-in people everything the database holds about them. Grocery prices are in `lib/groceryPrices.ts` (typical US prices, an estimate). The goal date and pace badge are in `lib/progress.ts`.
 
 The demo is a sample to look around in. Taps show on screen but are saved nowhere, and nothing of it reaches the database.
 
@@ -89,6 +93,28 @@ Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× 
 
 An approved change starts the next day, resizes portions and groceries from then on, and pauses check-ins for two weeks. "Not now" asks again after a week. The check-in shows when the app is opened; there are no push notifications.
 
+## Creator links and payouts
+
+Give each creator `https://<site>/r/<code>` (or `https://<site>/?ref=<code>`). A code has 2 to 32 letters, digits, `-` or `_`; capitals don't matter. The code stays in the visitor's `el_ref` cookie for 30 days, and the newest link wins. At checkout it goes into the metadata of the Stripe session and subscription as `creator_code`.
+
+Run `supabase/migrations/009_creator_attributions.sql` before deploying. Then add one line per creator, `share_bps` being hundredths of a percent:
+
+```sql
+insert into creators (code, name, share_bps) values ('maddox', 'Maddox Jones', 2000); -- 2000 = 20%
+```
+
+`creator_attributions` gets one line per payment, refund and lost dispute, keyed by Stripe's id, so nothing counts twice. The `creator_payouts` view adds them up per creator and month (real payments only, before Stripe's fees). A new share applies to payments from then on. Links work without a line in `creators`; `owed_cents` stays empty until there is one. Nobody is paid automatically. All of it is closed to the app's users: open it in the Supabase dashboard.
+
+## Food search
+
+`GET /api/foods/search?q=` and `GET /api/foods/barcode/<8-14 digits>` ask USDA and Open Food Facts at most once a day per question: answers are shared by all servers in `food_cache` (`supabase/migrations/010_food_cache.sql`). Requests to each are counted over all servers and stay under its limit; past that, people get what the other one and our own list have. **Set `USDA_FDC_API_KEY`** (free): without it USDA allows only 30 searches an hour. Show Open Food Facts' attribution next to its foods.
+
+## Eating out
+
+One flow for every meal that isn't in the plan: the Eating-Out Rescue (Meals) and the meal card's **Eating out?** list matching orders, and **Ate something else?** takes rough numbers. Logging either one rebalances the day.
+
+`lib/rebalance.ts` fits the rest of today around a meal that wasn't planned. Only sizes change, between half and one and a half times the plan, and other days never do. In components: `useApp().logAteOut(date, { calories, proteinG, slot })`; `removeLoggedFood` or `toggleEaten` takes it back. Pass `log.extraFoods` to `dayPortions` and `computeDayMacros` wherever a day's sizes are shown.
+
 ## Setting up Supabase
 
 1. Create a project just for this app and run `supabase/migrations/001_easylean_init.sql` in its SQL editor. It can also be added next to the tables of the first version (`accounts`, `entries`). Once the new version is live, those are unused and can be dropped with their functions.
@@ -106,7 +132,7 @@ Nobody has to confirm an email address, whatever that setting says.
 2. Set `STRIPE_SECRET_KEY` and `SITE_URL` (see `.env.example`). Until all are set, the buy button says checkout isn't open and nobody is charged.
 3. In Stripe's customer portal settings, turn on cancelling (at the end of the billing period) and updating the payment method, then save. The portal does not open until it has been saved once.
 4. In Stripe's subscription settings, keep retries of failed payments to 2 weeks at most, cancel the subscription when all retries of a failed payment fail, and when a payment is disputed. In its email settings, turn on emails for successful payments, renewals and failed payments.
-5. Add a webhook endpoint at `/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted` and `invoice.payment_failed`, and set `STRIPE_WEBHOOK_SECRET`.
+5. Add a webhook endpoint at `/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`, `invoice.paid`, `charge.refunded` and `charge.dispute.closed`, and set `STRIPE_WEBHOOK_SECRET`. The last three keep the creator ledger right.
 6. On a preview deployment with Stripe test keys and test prices, sign up, subscribe with a test card (4242 4242 4242 4242), sign in on a second device, and cancel. Set `SITE_URL` to the preview's address there. Test keys are refused on the live site. The tests here use a stand-in for Stripe, which cannot notice everything the real one refuses.
 7. Put the same settings in `.env.launch` (ignored by git) and run `npm run check:launch -- https://your-site.com`. It charges nobody.
 
@@ -118,7 +144,7 @@ Nobody has to confirm an email address, whatever that setting says.
 - Stripe decides who is subscribed. Its webhooks update the account at once; `refreshBilling` in `lib/server/billing.ts` also re-reads it when the copy is older than 5 minutes.
 - A cancelled subscription keeps access until the paid period ends. A failed renewal keeps it for 7 days. A refund alone does not end a subscription: cancel it in Stripe too.
 - People manage everything at `/account`: card, invoices, cancelling, signing out and deleting the account. Deleting ends the subscription first.
-- With a restricted Stripe key, allow writing Checkout Sessions, Customers, Subscriptions and Customer portal.
+- With a restricted Stripe key, allow writing Checkout Sessions, Customers, Subscriptions and Customer portal, and reading Invoices, Charges and Refunds, and Disputes.
 - `/privacy` and `/terms` appear once `BUSINESS_NAME` and `SUPPORT_EMAIL` are set. They are drafts, not legal advice.
 - Stripe test keys (`sk_test_`) are refused on the Vercel production site, because anyone can pay with a public test card. Use them on preview deployments.
 - One account can make 30 plans a month.

@@ -60,8 +60,8 @@ describe("reminder time persistence", () => {
     expect(ui).toContain("readLocalPushPreferences");
     expect(ui).toContain("writeLocalPushPreferences");
     expect(ui).toContain("onBlur");
-    expect(ui).toContain("/api/push/preferences");
-    expect(ui).toContain("mergePushPreferences");
+    expect(ui).toContain("app.updateReminders(saved)");
+    expect(ui).toContain("app.state?.settings.reminders");
   });
 });
 

@@ -10,7 +10,8 @@ import { isNotificationPrefs } from "../logic/notifications";
 import { isWaterAdds, isWaterUnit, WATER_OZ_MAX, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "../logic/water";
 import { isWorkoutLogList, isWorkoutMode } from "../logic/workouts";
 import { normalizeReviewDismissCount, normalizeReviewTimestamp } from "../review/prompt";
-import { LOG_FIELDS } from "../sync";
+import { normalizePushPreferences } from "../logic/pushSchedule";
+import { LOG_FIELDS, stable } from "../sync";
 import type { AppState } from "../types";
 
 /** Saved data can be damaged, outdated, or edited by hand. Anything the screens could trip over fails here. */
@@ -120,6 +121,12 @@ export function isEntry(key: string, value: unknown): boolean {
   }
   if (key === "favorites") return value === null || isFavoriteMealIds(value);
   if (key === "foodDislikes" || key === "foodLikes") return value === null || isFoodPrefList(value);
+  if (key === "reminders") return isRecord(value) && stable(normalizePushPreferences(value)) === stable(value);
+  if (kind === "recipe") {
+    if (b !== undefined || !isCustomRecipeId(a)) return false;
+    if (value === null) return true;
+    return isRecord(value) && value.id === a && stable(normalizeCustomRecipes([value])[0]) === stable(value);
+  }
   if (key === "cycleNumber") return value === null || (Number.isInteger(value) && within(value, 1, 10_000));
   if (key === "cycleStartDate") return value === null || value === "" || isDateKey(value);
   if (key === "waterTargetOz") return value === null || (Number.isInteger(value) && within(value, WATER_TARGET_MIN_OZ, WATER_TARGET_MAX_OZ));

@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { creatorCode, REF_COOKIE } from "@/lib/referral";
 import { readEmail, readPassword, signUp, tooManyFromVisitor } from "@/lib/server/account";
 import { accountsReady } from "@/lib/server/env";
 import { fail, readFields, visitorIp } from "@/lib/server/request";
@@ -14,7 +16,7 @@ export async function POST(req: Request) {
   if (!password) return fail(400, "bad_password");
   try {
     if (await tooManyFromVisitor(req, "signup", 10, 3600)) return fail(429, "slow_down");
-    const ref = typeof body.ref === "string" ? body.ref : undefined;
+    const ref = creatorCode((await cookies()).get(REF_COOKIE)?.value);
     const made = await signUp(email, password, visitorIp(req), ref ? { ref } : undefined);
     if (made === "taken") return fail(409, "email_taken");
     if (made === "weak") return fail(400, "bad_password");

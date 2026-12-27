@@ -29,6 +29,11 @@ export function formatShortDate(key: string): string {
   return parseDateKey(key).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** "Mar 14", with the year when it is not the year of `today`. */
+export function formatYearDate(key: string, today: string): string {
+  return key.slice(0, 4) === today.slice(0, 4) ? formatShortDate(key) : parseDateKey(key).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
 export function formatWeekday(key: string): string {
   return parseDateKey(key).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
 }

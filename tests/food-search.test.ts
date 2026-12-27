@@ -99,7 +99,8 @@ describe("food search normalization", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
     const res = await GET(new Request("http://site.test/api/foods/search?q=banana"));
     expect(res.status).toBe(200);
-    expect(res.headers.get("Cache-Control")).toBe("public, s-maxage=86400, stale-while-revalidate=604800");
+    // Both food databases are down here, so nobody may keep this answer for a day.
+    expect(res.headers.get("Cache-Control")).toBe("public, s-maxage=60");
     const json = await res.json() as { foods: { name: string }[] };
     expect(json.foods.some((f) => /banana/i.test(f.name))).toBe(true);
     vi.unstubAllGlobals();

@@ -31,6 +31,9 @@ export class FakeStripe {
   /** Stripe refuses the cancel deep link for a subscription that is already cancelled. */
   noPortalFlow = false;
   noExpire = false;
+  invoices = new Map<string, Record<string, unknown> & { id: string; amount_paid: number; payment: string }>();
+  refunds: { id: string; charge: string; payment_intent: string; amount: number; created: number; status: string }[] = [];
+  disputes = new Map<string, object>();
   private created = new Map<string, { form: string; reply: object }>();
 
   addSub(change: Partial<FakeSub> = {}): FakeSub {
@@ -52,6 +55,28 @@ export class FakeStripe {
     const sub = this.addSub({ customer: s.customer, metadata: s.subMetadata });
     sub.items.data[0].price.id = s.price;
     return sub;
+  }
+
+  /** Charges a subscription, as the first payment does and every renewal. */
+  bill(sub: FakeSub, reason = "subscription_create", amount_paid = 3999) {
+    const id = `in_${++ids}`;
+    const invoice = {
+      id, status: "paid", billing_reason: reason, amount_paid, currency: "usd", livemode: true, created: nowSeconds(), payment: `pi_${ids}`,
+      status_transitions: { paid_at: nowSeconds() }, parent: { type: "subscription_details", subscription_details: { subscription: sub.id, metadata: { ...sub.metadata } } },
+    };
+    this.invoices.set(id, invoice);
+    return invoice;
+  }
+  /** The buyer gets money back; returns the charge. */
+  refund(invoice: { payment: string }, amount: number, status = "succeeded"): string {
+    const charge = invoice.payment.replace("pi_", "ch_");
+    this.refunds.push({ id: `re_${++ids}`, charge, payment_intent: invoice.payment, amount, created: nowSeconds(), status });
+    return charge;
+  }
+  dispute(invoice: { payment: string }, amount: number, status: string): string {
+    const id = `du_${++ids}`;
+    this.disputes.set(id, { id, amount, created: nowSeconds(), status, payment_intent: invoice.payment });
+    return id;
   }
 
   fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -89,6 +114,17 @@ export class FakeStripe {
       return keep(session);
     }
     if (path === "subscriptions") return Response.json({ data: [...this.subs.values()].filter((s) => s.customer === url.searchParams.get("customer")) });
+    if (path === "invoice_payments") {
+      const payment = url.searchParams.get("payment[payment_intent]");
+      if (url.searchParams.get("payment[type]") !== "payment_intent") return Response.json({}, { status: 400 });
+      return Response.json({ data: [...this.invoices.values()].filter((i) => i.payment === payment).map((i) => ({ invoice: i.id })) });
+    }
+    if (path === "refunds") return Response.json({ data: this.refunds.filter((r) => r.charge === url.searchParams.get("charge")) });
+    if (path.startsWith("invoices/") || path.startsWith("disputes/")) {
+      const [from, one] = path.split("/");
+      const found = from === "invoices" ? this.invoices.get(one) : this.disputes.get(one);
+      return found ? Response.json(found) : none;
+    }
     const [, kind, id, action] = /^(checkout\/sessions|subscriptions)\/(\w+)(?:\/(\w+))?$/.exec(path) ?? [];
     if (kind === "checkout/sessions") {
       const s = this.sessions.get(id);

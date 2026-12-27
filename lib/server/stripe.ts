@@ -63,8 +63,8 @@ export async function createCustomer(userId: string, email: string): Promise<str
  * gets the same page, and a different plan is refused. The key changes every ten minutes.
  */
 export async function createCheckout(
-  { site, plan, price, userId, customer, previous }:
-  { site: string; plan: BillingPlan; price: string; userId: string; customer: string; previous: string },
+  { site, plan, price, userId, customer, previous, creator }:
+  { site: string; plan: BillingPlan; price: string; userId: string; customer: string; previous: string; creator: string | null },
 ): Promise<{ url: string; id: string }> {
   const key = createHash("sha256").update(`${customer}-${previous}-${Math.floor(Date.now() / 600_000)}`).digest("hex");
   const { url, id } = await create("checkout/sessions", {
@@ -79,6 +79,8 @@ export async function createCheckout(
     "metadata[plan]": plan,
     "subscription_data[metadata][product]": PRODUCT,
     "subscription_data[metadata][user]": userId,
+    // On the subscription too, so that Stripe copies it to every later invoice.
+    ...(creator && { "metadata[creator_code]": creator, "subscription_data[metadata][creator_code]": creator }),
     "custom_text[submit][message]": `Renews automatically every ${plan === "yearly" ? "year" : "month"} until you cancel. Cancel any time at ${site}/account.`,
     success_url: `${site}/api/checkout/return`,
     cancel_url: `${site}/#price`,
@@ -89,12 +91,12 @@ export async function createCheckout(
 }
 
 /** The payment page an account opened last, if it can still be paid. */
-export async function openCheckout(id: string): Promise<{ url: string; plan: string } | null | Unreachable> {
+export async function openCheckout(id: string): Promise<{ url: string; plan: string; creator: string | null } | null | Unreachable> {
   if (!/^cs_[A-Za-z0-9_]{10,200}$/.test(id)) return null;
   const s = await read<{ status?: string; url?: string | null; metadata?: Form | null }>(`checkout/sessions/${id}`);
   if (!s || s === "unreachable") return s;
   const url = s.status === "open" ? secureUrl(s.url) : null;
-  return url ? { url, plan: s.metadata?.plan ?? "" } : null;
+  return url ? { url, plan: s.metadata?.plan ?? "", creator: s.metadata?.creator_code ?? null } : null;
 }
 
 /** Closes a payment page, so it can no longer be paid. */
@@ -181,6 +183,62 @@ export async function portalUrl(customer: string, returnTo: string, cancel: stri
   const url = secureUrl((await create("billing_portal/sessions", form)).url);
   if (!url) throw new Error("Stripe returned no portal address");
   return url;
+}
+
+export interface Invoice {
+  id: string;
+  status: string;
+  /** The first one of a subscription, not a renewal. */
+  first: boolean;
+  creator: string | null;
+  subscription: string | null;
+  cents: number;
+  currency: string;
+  livemode: boolean;
+  /** Seconds. */
+  paidAt: number;
+}
+
+/** One of our invoices with the creator who sent the buyer; null for other products' invoices. */
+export async function findInvoice(id: string): Promise<Invoice | null | Unreachable> {
+  if (!/^in_\w{1,200}$/.test(id)) return null;
+  const found = await read<{
+    id: string; status: string | null; billing_reason: string | null; amount_paid: number; currency: string; livemode: boolean; created: number;
+    status_transitions?: { paid_at?: number | null } | null;
+    parent?: { subscription_details?: { subscription?: string | null; metadata?: Form | null } | null } | null;
+  }>(`invoices/${id}`);
+  if (!found || found === "unreachable") return found;
+  const from = found.parent?.subscription_details;
+  if (from?.metadata?.product !== PRODUCT) return null;
+  return {
+    id: found.id, status: found.status ?? "", first: found.billing_reason === "subscription_create", creator: from.metadata.creator_code ?? null,
+    subscription: from.subscription ?? null, cents: found.amount_paid, currency: found.currency, livemode: found.livemode,
+    paidAt: found.status_transitions?.paid_at ?? found.created,
+  };
+}
+
+/** The invoice that a payment ("pi_…") paid. */
+export async function invoiceOfPayment(payment: string): Promise<string | null | Unreachable> {
+  if (!/^pi_\w{1,200}$/.test(payment)) return null;
+  const query = new URLSearchParams({ "payment[type]": "payment_intent", "payment[payment_intent]": payment, limit: "1" });
+  const found = await read<{ data: { invoice: string }[] }>(`invoice_payments?${query}`);
+  return found === "unreachable" ? found : (found?.data[0]?.invoice ?? null);
+}
+
+/** The refunds of a charge ("ch_…") that went through. */
+export async function refundsOf(charge: string): Promise<{ id: string; cents: number; at: number; payment: string | null }[] | Unreachable> {
+  if (!/^(ch|py)_\w{1,200}$/.test(charge)) return [];
+  const found = await read<{ data: { id: string; amount: number; created: number; status: string | null; payment_intent: string | null }[] }>(`refunds?charge=${charge}&limit=100`);
+  if (found === "unreachable") return found;
+  return (found?.data ?? []).filter((r) => r.status === "succeeded").map((r) => ({ id: r.id, cents: r.amount, at: r.created, payment: r.payment_intent }));
+}
+
+/** A chargeback, and whether the money is gone. */
+export async function findDispute(id: string): Promise<{ id: string; cents: number; at: number; payment: string | null; lost: boolean } | null | Unreachable> {
+  if (!/^(dp|du)_\w{1,200}$/.test(id)) return null;
+  const found = await read<{ id: string; amount: number; created: number; status: string; payment_intent: string | null }>(`disputes/${id}`);
+  if (!found || found === "unreachable") return found;
+  return { id: found.id, cents: found.amount, at: found.created, payment: found.payment_intent, lost: found.status === "lost" };
 }
 
 /** Checks a `Stripe-Signature` header against the raw request body. */

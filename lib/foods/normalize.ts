@@ -161,3 +161,10 @@ export function dedupeFoods(hits: FoodHit[], limit = 18, query = ""): FoodHit[] 
 export const OFF_FIELDS = "code,product_name,brands,nutriments,serving_size";
 export const OFF_USER_AGENT = "EasyLean/1.0 (support@easylean.app)";
 export const isBarcode = (query: string) => /^\d{8,14}$/.test(query.trim());
+
+/** Whether an Open Food Facts product says how much energy it has. Without that it would show up as 0 kcal. */
+export function hasNutrition(raw: unknown): boolean {
+  const product = (raw as { product?: { nutriments?: Record<string, unknown> | null } | null } | null)?.product;
+  const facts = product?.nutriments;
+  return !!facts && ["energy-kcal_serving", "energy-kcal_100g", "energy_100g"].some((key) => num(facts[key]) !== null);
+}

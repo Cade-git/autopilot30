@@ -1,45 +1,7 @@
 import { SITE_URL } from "./config";
+import { creatorCode } from "./referral";
 
-export const REF_STORAGE_KEY = "easylean:ref";
 export const SHARE_REF_STORAGE_KEY = "easylean:share-ref";
-
-const REF_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
-
-export function sanitizeRefCode(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const value = raw.trim();
-  return REF_PATTERN.test(value) ? value : null;
-}
-
-export function readRefFromSearch(search: string): string | null {
-  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-  return sanitizeRefCode(params.get("ref"));
-}
-
-export function captureRefFromSearch(
-  search: string,
-  storage: Pick<Storage, "getItem" | "setItem"> | null = typeof window === "undefined" ? null : window.localStorage,
-): string | null {
-  const code = readRefFromSearch(search);
-  if (!code || !storage) return code;
-  try {
-    storage.setItem(REF_STORAGE_KEY, code);
-  } catch {
-    // Private mode: the in-memory code can still ride along this session if the caller keeps it.
-  }
-  return code;
-}
-
-export function readStoredRef(
-  storage: Pick<Storage, "getItem"> | null = typeof window === "undefined" ? null : window.localStorage,
-): string | null {
-  if (!storage) return null;
-  try {
-    return sanitizeRefCode(storage.getItem(REF_STORAGE_KEY));
-  } catch {
-    return null;
-  }
-}
 
 function randomRef(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, "").slice(0, 10);
@@ -51,7 +13,7 @@ export function ensureShareRef(
 ): string {
   if (storage) {
     try {
-      const existing = sanitizeRefCode(storage.getItem(SHARE_REF_STORAGE_KEY));
+      const existing = creatorCode(storage.getItem(SHARE_REF_STORAGE_KEY));
       if (existing) return existing;
       const made = randomRef();
       storage.setItem(SHARE_REF_STORAGE_KEY, made);
@@ -73,7 +35,7 @@ export interface PlanShareInput {
 export function planShareText({ calorieTarget, proteinFloorG, refCode }: PlanShareInput): string {
   const calories = Math.round(calorieTarget).toLocaleString("en-US");
   const protein = Math.round(proteinFloorG);
-  const ref = sanitizeRefCode(refCode ?? null);
+  const ref = creatorCode(refCode ?? null);
   const url = ref ? `${SITE_URL}?ref=${encodeURIComponent(ref)}` : SITE_URL;
   return `Just got my 30-day EasyLean plan — ${calories} cal · ${protein}g protein · zero calorie tracking. Try it free: ${url}`;
 }

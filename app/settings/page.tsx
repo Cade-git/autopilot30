@@ -7,8 +7,10 @@ import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
+import { DataExport } from "@/components/settings/DataExport";
 import { CycleAdaptSheet } from "@/components/plan/CycleAdaptSheet";
 import { PushNotifications } from "@/components/settings/PushNotifications";
+import { SyncState } from "@/components/settings/SyncState";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { Button } from "@/components/ui/Button";
@@ -337,12 +339,8 @@ function Settings({ state }: { state: ReadyState }) {
               <span className="max-w-[60%] truncate font-semibold">{app.accountEmail}</span>
             </div>
           )}
-          <div className={row}>
-            <span className="text-muted">Last synced</span>
-            <span className="max-w-[58%] truncate text-right font-semibold">
-              {app.lastSyncedAt ? new Date(app.lastSyncedAt).toLocaleString() : localOnly ? "Stays on this device" : "Not yet"}
-            </span>
-          </div>
+          <SyncState sample={localOnly} />
+          <DataExport sample={localOnly} />
           {!localOnly && (
             <Link href="/account" className={`${row} font-semibold text-action`}>
               Sign out & account

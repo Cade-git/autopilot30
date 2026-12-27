@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { rankEatingOutOrders, remainingDayBudget } from "@/lib/eatingOut";
 import type { DietPreference } from "@/lib/types";
@@ -9,6 +10,8 @@ interface Props {
   remainingCalories?: number;
   remainingProteinG?: number;
   onPick: (orderId: string) => void;
+  /** Something that isn't on the list. */
+  onOther: () => void;
   onClose: () => void;
 }
 
@@ -18,11 +21,13 @@ export function FastFoodPicker({
   remainingCalories = 2000,
   remainingProteinG = 0,
   onPick,
+  onOther,
   onClose,
 }: Props) {
   const ranked = rankEatingOutOrders(diet, foodDislikes, remainingDayBudget(remainingCalories, remainingProteinG, 0, 0));
   return (
     <Sheet title="Eating out? Order one of these." onClose={onClose}>
+      <Button variant="neutral" size="md" className="mb-3 w-full" onClick={onOther}>Ate something else?</Button>
       {ranked.length ? (
         <div className="space-y-3">
           {ranked.map(({ order, fitsBudget }) => (

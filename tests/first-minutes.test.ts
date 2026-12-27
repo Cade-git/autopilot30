@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isFreshStartDay, planPaceStatus } from "@/components/progress/pace";
+import { isFreshStartDay } from "@/components/progress/pace";
+import { paceBadge } from "@/lib/progress";
 import { applyLocalQuiz } from "@/lib/demoPlan";
 import { buildGroceryList, isPantryStaple, splitPantryStaples, tbspToCups } from "@/lib/groceries";
 import { emptyState } from "@/lib/state";
@@ -28,12 +29,9 @@ describe("Day 1 progress copy", () => {
     const built = applyLocalQuiz(emptyState(), ANSWERS, "2027-01-01");
     expect(built).not.toBe("unhealthy");
     if (built === "unhealthy") return;
-    expect(isFreshStartDay(built.plan, built.logs, "2027-01-01")).toBe(true);
-    expect(planPaceStatus(built.plan, built.logs, "2027-01-01")).toBe("Fresh start");
-    expect(read("components/progress/PaceSummary.tsx")).toContain("Day 1");
-    expect(read("components/progress/PaceSummary.tsx")).toContain("isFreshStartDay");
+    expect(isFreshStartDay(built.plan, "2027-01-01")).toBe(true);
+    expect(paceBadge({ ...built, profile: built.profile!, targets: built.targets! }, "2027-01-01").label).toBe("Fresh start");
     expect(read("app/progress/page.tsx")).toContain('"Day 1"');
-    expect(read("components/progress/pace.ts")).toContain("Fresh start");
   });
 });
 
@@ -49,7 +47,7 @@ describe("Day 1 today strip", () => {
 describe("grocery units and pantry staples", () => {
   it("converts 8+ tbsp to cups rounded to the nearest quarter cup", () => {
     const item: GroceryItem = {
-      key: "salsa|tbsp", name: "Salsa", qty: 15.5, unit: "tbsp", aisle: "pantry_frozen", checked: false, mealIds: ["m03"],
+      key: "salsa|tbsp", name: "Salsa", qty: 15.5, unit: "tbsp", aisle: "pantry", cost: 0, keys: [], checked: false, mealIds: ["m03"],
     };
     expect(tbspToCups(item)).toMatchObject({ unit: "cup", qty: 1, key: "salsa|cup" });
     expect(tbspToCups({ ...item, qty: 7.5 }).unit).toBe("tbsp");
@@ -62,11 +60,11 @@ describe("grocery units and pantry staples", () => {
   });
 
   it("groups tiny spices and 1 tsp honey or oil as pantry staples", () => {
-    expect(isPantryStaple({ key: "sea salt|tsp", name: "Sea salt", qty: 0.25, unit: "tsp", aisle: "pantry_frozen", checked: false, mealIds: [] })).toBe(true);
-    expect(isPantryStaple({ key: "cinnamon|tsp", name: "Cinnamon", qty: 0.5, unit: "tsp", aisle: "pantry_frozen", checked: false, mealIds: [] })).toBe(true);
-    expect(isPantryStaple({ key: "honey|tsp", name: "Honey", qty: 1, unit: "tsp", aisle: "pantry_frozen", checked: false, mealIds: [] })).toBe(true);
-    expect(isPantryStaple({ key: "olive oil|tsp", name: "Olive oil", qty: 1, unit: "tsp", aisle: "pantry_frozen", checked: false, mealIds: [] })).toBe(true);
-    expect(isPantryStaple({ key: "honey|tsp", name: "Honey", qty: 2, unit: "tsp", aisle: "pantry_frozen", checked: false, mealIds: [] })).toBe(false);
+    expect(isPantryStaple({ key: "sea salt|tsp", name: "Sea salt", qty: 0.25, unit: "tsp", aisle: "pantry", cost: 0, keys: [], checked: false, mealIds: [] })).toBe(true);
+    expect(isPantryStaple({ key: "cinnamon|tsp", name: "Cinnamon", qty: 0.5, unit: "tsp", aisle: "pantry", cost: 0, keys: [], checked: false, mealIds: [] })).toBe(true);
+    expect(isPantryStaple({ key: "honey|tsp", name: "Honey", qty: 1, unit: "tsp", aisle: "pantry", cost: 0, keys: [], checked: false, mealIds: [] })).toBe(true);
+    expect(isPantryStaple({ key: "olive oil|tsp", name: "Olive oil", qty: 1, unit: "tsp", aisle: "pantry", cost: 0, keys: [], checked: false, mealIds: [] })).toBe(true);
+    expect(isPantryStaple({ key: "honey|tsp", name: "Honey", qty: 2, unit: "tsp", aisle: "pantry", cost: 0, keys: [], checked: false, mealIds: [] })).toBe(false);
 
     const built = applyLocalQuiz(emptyState(), ANSWERS, "2027-01-01");
     if (built === "unhealthy") return;
@@ -74,7 +72,7 @@ describe("grocery units and pantry staples", () => {
     const { staples, mains } = splitPantryStaples(list);
     expect(staples.every(isPantryStaple)).toBe(true);
     expect(mains.some(isPantryStaple)).toBe(false);
-    expect(read("app/groceries/page.tsx")).toContain("Pantry staples");
+    expect(read("lib/groceries.ts")).toContain("Pantry staples");
     expect(read("components/groceries/PantryStaples.tsx")).toContain("Pantry staples");
   });
 });

@@ -1,5 +1,6 @@
 import { getFastFood } from "./data/fastFood";
 import { getMeal } from "./plan";
+import type { LoggedFood } from "./logic/loggedFood";
 import type { DailyPlan, Ingredient, MealSlot } from "./types";
 
 /** Portions move in quarter servings. */
@@ -34,16 +35,18 @@ export interface SlotPortion {
 
 /**
  * Each slot keeps the calories its generated meal was given, so swapping one meal never
- * changes the portions of the others.
+ * changes the portions of the others. After a meal eaten out (`foods`), the slots have the calories
+ * that lib/rebalance.ts gave them.
  */
-export function dayPortions(day: DailyPlan, calorieTarget: number): Record<MealSlot, SlotPortion> {
+export function dayPortions(day: DailyPlan, calorieTarget: number, foods?: readonly LoggedFood[]): Record<MealSlot, SlotPortion> {
   const original = originalPortions(day, calorieTarget);
+  const given = foods?.findLast((f) => f.offPlan?.kcal)?.offPlan?.kcal;
   return Object.fromEntries(
     day.meals.map((m) => {
       const base = original.get(m.slot)!;
-      const budget = base * getMeal(m.originalMealId).calories;
+      const budget = given?.[m.slot] ?? base * getMeal(m.originalMealId).calories;
       const portion =
-        m.mealId === m.originalMealId ? base : Math.ceil(budget / getMeal(m.mealId).calories / STEP - 1e-9) * STEP;
+        m.mealId === m.originalMealId && !given?.[m.slot] ? base : Math.ceil(budget / getMeal(m.mealId).calories / STEP - 1e-9) * STEP;
       const order = m.fastFoodOrderId ? getFastFood(m.fastFoodOrderId) : undefined;
       return [m.slot, { portion, shortfallKcal: order ? Math.max(0, Math.round(budget - order.calories)) : 0 }];
     }),

@@ -8,18 +8,19 @@ import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
-import { AISLES, buildGroceryList, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { AISLES, buildGroceryList, formatGroceryCost, groceryCost, groceryText, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { currentDayNumber } from "@/lib/plan";
 import { shareOrCopy } from "@/lib/sharePlan";
 import { sundayPrepTips } from "@/lib/sundayPrep";
 import { useApp } from "@/lib/store";
-import { formatQty } from "@/lib/units";
+import type { GroceryItem } from "@/lib/types";
 
 export default function GroceriesPage() {
   return <AppScreen>{(state) => <Groceries state={state} />}</AppScreen>;
@@ -42,17 +43,10 @@ function Groceries({ state }: { state: ReadyState }) {
   const prepTips = sundayPrepTips(state.plan, week, state.profile.dietPreference, state.foodLikes, state.foodDislikes);
   const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
 
+  const toggle = (item: GroceryItem) => app.setGrocery(week, item.keys, !item.checked);
+
   async function copyList() {
-    const sourceMains = hideChecked ? visibleMains : mains;
-    const sourceStaples = hideChecked ? visibleStaples : staples;
-    const aisleText = AISLES.map(({ id, label }) => {
-      const lines = sourceMains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
-      return lines.length ? [label, ...lines].join("\n") : "";
-    }).filter(Boolean);
-    const stapleText = sourceStaples.length
-      ? ["Pantry staples", ...sourceStaples.map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`)].join("\n")
-      : "";
-    const text = [...aisleText, stapleText].filter(Boolean).join("\n\n");
+    const text = groceryText(hideChecked ? [...visibleMains, ...visibleStaples] : items);
     const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);
     if (result === "copied" || result === "shared") {
       setCopied(true);
@@ -89,10 +83,12 @@ function Groceries({ state }: { state: ReadyState }) {
 
       {items.length ? (
         <>
-          <div>
-            <p className="mb-1.5 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
+          <Card>
+            <p className="text-[22px] font-bold leading-tight tracking-tight tabular-nums">{formatGroceryCost(groceryCost(items, week))}</p>
+            <p className="mt-1 text-sm text-muted">Estimated from typical US prices, for the amounts you use. Your store will differ.</p>
+            <p className="mb-1.5 mt-3 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
             <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
-          </div>
+          </Card>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="md" className="min-h-11" onClick={() => void copyList()}>
               <Share2 size={16} aria-hidden /> {copied ? "Copied!" : "Copy / Share list"}
@@ -117,10 +113,10 @@ function Groceries({ state }: { state: ReadyState }) {
             <>
           <div className="lg:columns-2 lg:gap-4">
           {AISLES.map(({ id, label }) => (
-            <AisleGroup key={`${week}-${id}`} label={label} items={visibleMains.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
+            <AisleGroup key={`${week}-${id}`} label={label} items={visibleMains.filter((i) => i.aisle === id)} onToggle={toggle} />
           ))}
           </div>
-          <PantryStaples items={visibleStaples} onToggle={(key) => app.toggleGrocery(week, key)} />
+          <PantryStaples items={visibleStaples} onToggle={toggle} />
             </>
           )}
           <div className="space-y-4 lg:max-w-md">

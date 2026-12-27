@@ -7,8 +7,9 @@ import { useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AdherenceSummary } from "@/components/progress/AdherenceSummary";
+import { ConsistencyCard } from "@/components/progress/ConsistencyCard";
+import { GoalCard } from "@/components/progress/GoalCard";
 import { HydrationSummary } from "@/components/progress/HydrationSummary";
-import { PaceSummary } from "@/components/progress/PaceSummary";
 import { ResetButton } from "@/components/progress/ResetButton";
 import { WaterWeightCard } from "@/components/progress/WaterWeightCard";
 import { WorkoutHistory } from "@/components/progress/WorkoutHistory";
@@ -29,7 +30,9 @@ import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { isFreshStartDay } from "@/components/progress/pace";
 import { latestWeightKg, resolveWaterTargetOz } from "@/lib/logic/water";
-import { adherence, missedDays, streak } from "@/lib/progress";
+import { currentDayNumber } from "@/lib/plan";
+import { adherence, missedDays, paceBadge, projectGoal, streak, weeklyConsistency } from "@/lib/progress";
+import { needsSampleTrend, withSampleTrend } from "@/lib/sampleTrend";
 import { useApp } from "@/lib/store";
 import { formatWeight, formatWeightChange } from "@/lib/units";
 
@@ -50,10 +53,16 @@ function Progress({ state }: { state: ReadyState }) {
   const changes = state.adjustments.filter((a) => a.approved);
   const { today } = app;
 
+  // The quiz demo is always on day 1, so it borrows a sample history. The screen says so.
+  const borrowed = quizDemo && needsSampleTrend(state, today);
+  const view = borrowed ? withSampleTrend(state, today) : state;
+  const now = { plan: view.plan, logs: view.logs, profile: view.profile, targets: targetsOn(state, today) };
+  const projection = projectGoal(now, today);
+
   // Weigh-ins from an earlier 30 days stay on the chart.
-  const firstWeighIn = Object.values(logs).filter((l) => l.weightKg !== undefined).map((l) => l.date).sort()[0];
-  const start = firstWeighIn && firstWeighIn < profile.startDate ? firstWeighIn : profile.startDate;
-  const points = weightSeries(logs, start, today);
+  const firstWeighIn = Object.values(view.logs).filter((l) => l.weightKg !== undefined).map((l) => l.date).sort()[0];
+  const start = firstWeighIn && firstWeighIn < view.profile.startDate ? firstWeighIn : view.profile.startDate;
+  const points = weightSeries(view.logs, start, today);
   const averages = points.flatMap((p) => (p.avgKg === null ? [] : [p.avgKg]));
   const latest = averages.at(-1);
   const change = latest === undefined ? null : latest - averages[0];
@@ -61,26 +70,21 @@ function Progress({ state }: { state: ReadyState }) {
   const tiles = [
     { label: "7-day average", value: latest === undefined ? "—" : formatWeight(latest, profile.units) },
     { label: "Since start", value: change === null ? "—" : formatWeightChange(change, profile.units), good: change !== null && change < 0 },
-    { label: "Current streak", value: `${streak(plan, logs, today)} d` },
-    { label: "Adherence", value: isFreshStartDay(plan, logs, today) ? "Day 1" : `${adherence(plan, logs, today)}%` },
+    { label: "Current streak", value: `${streak(view.plan, view.logs, today)} d` },
+    { label: "Adherence", value: isFreshStartDay(view.plan, today) ? "Day 1" : `${adherence(view.plan, view.logs, today)}%` },
   ];
   const footerLink = "flex min-h-11 items-center text-sm font-medium text-muted underline underline-offset-4";
 
   return (
     <>
       <h1 className="screen-title">Progress</h1>
-      <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        {tiles.map((t) => (
-          <Card key={t.label} className="p-3 sm:p-4">
-            <p className="text-sm text-muted">{t.label}</p>
-            <p className={`mt-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight tabular-nums sm:text-[28px] ${t.good ? "text-action" : ""}`}>{t.value}</p>
-          </Card>
-        ))}
-      </div>
+      {borrowed && (
+        <p className="rounded-control bg-pale px-4 py-3 text-[15px] text-link">Sample data: how your plan could look on day {currentDayNumber(view.profile.startDate, today)}. Real results vary.</p>
+      )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
       <div className="space-y-4">
-      <WeightChart points={points} goalKg={profile.goalWeightKg} units={profile.units} />
+      <GoalCard badge={paceBadge(now, today)} projection={projection} goalKg={profile.goalWeightKg} units={profile.units} day={currentDayNumber(view.profile.startDate, today)} today={today} />
+      <WeightChart logs={view.logs} startDate={view.profile.startDate} today={today} goalKg={profile.goalWeightKg} units={profile.units} projection={projection} sample={demo || filming || borrowed} />
       <WaterWeightCard />
       {changes.length > 0 && (
         <Card>
@@ -94,6 +98,15 @@ function Progress({ state }: { state: ReadyState }) {
       )}
       </div>
       <div className="space-y-4">
+      <ConsistencyCard week={weeklyConsistency(view.plan, view.logs, today)} />
+      <div className="grid grid-cols-2 gap-3">
+        {tiles.map((t) => (
+          <Card key={t.label}>
+            <p className="text-sm text-muted">{t.label}</p>
+            <p className={`mt-1 whitespace-nowrap text-[28px] font-bold leading-tight tracking-tight tabular-nums ${t.good ? "text-action" : ""}`}>{t.value}</p>
+          </Card>
+        ))}
+      </div>
       <AdherenceSummary plan={plan} logs={logs} today={today} targetsOn={(date) => targetsOn(state, date)} units={profile.units} />
       <HydrationSummary
         logs={logs}

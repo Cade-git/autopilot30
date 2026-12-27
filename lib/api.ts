@@ -1,6 +1,6 @@
 import type { CustomRecipe } from "./logic/customRecipes";
 import type { PlanInput } from "./planRequest";
-import type { Entries } from "./sync";
+import type { Edits, Entries } from "./sync";
 import type { AppState, DailyPlan, Targets } from "./types";
 
 /** Calls to our own server. */
@@ -19,14 +19,15 @@ export async function fetchAccess(): Promise<{ paid: boolean; user: string | nul
 export interface SyncAnswer {
   rev: number;
   entries: Entries;
+  clock?: number; // the server's time in milliseconds
 }
 /** Sends this device's changes and gets everyone else's. "stop" when trying again would not help. */
-export async function postSync(user: string, since: number, changes: Entries): Promise<SyncAnswer | "stop" | "later"> {
+export async function postSync(user: string, since: number, changes: Entries, times: Edits): Promise<SyncAnswer | "stop" | "later"> {
   try {
     const res = await fetch("/api/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user, since, changes }),
+      body: JSON.stringify({ user, since, changes, times }),
     });
     if (res.ok) return (await res.json()) as SyncAnswer;
     return res.status === 429 || res.status >= 500 ? "later" : "stop";
@@ -73,34 +74,5 @@ export async function fetchPlan(
     return res.ok ? await res.json() : "offline";
   } catch {
     return "offline";
-  }
-}
-
-export async function fetchCustomRecipes(): Promise<CustomRecipe[] | null> {
-  try {
-    const res = await fetch("/api/recipes", { cache: "no-store" });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { recipes?: CustomRecipe[] };
-    return json.recipes ?? [];
-  } catch {
-    return null;
-  }
-}
-
-export async function saveCustomRecipeRemote(recipe: CustomRecipe): Promise<boolean> {
-  const { status } = await postJson("/api/recipes", recipe);
-  return status === 200;
-}
-
-export async function deleteCustomRecipeRemote(id: string): Promise<boolean> {
-  try {
-    const res = await fetch("/api/recipes", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    return res.ok;
-  } catch {
-    return false;
   }
 }

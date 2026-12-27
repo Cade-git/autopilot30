@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { applyBillingEvent } from "@/lib/server/billing";
+import { applyCreatorEvent } from "@/lib/server/creators";
 import { webhookSecret } from "@/lib/server/env";
 import { fail, readBody } from "@/lib/server/request";
 import { validSignature } from "@/lib/server/stripe";
 
 /**
  * Accepts only events signed by Stripe: checkout.session.completed, customer.subscription.updated,
- * customer.subscription.deleted and invoice.payment_failed. Each one brings an account up to date.
+ * customer.subscription.deleted and invoice.payment_failed bring an account up to date. checkout.session.completed,
+ * invoice.paid, charge.refunded and charge.dispute.closed go into the creator ledger.
  */
 export async function POST(req: Request) {
   const secret = webhookSecret();
@@ -21,6 +23,6 @@ export async function POST(req: Request) {
     return fail(400, "bad_request");
   }
   // Any other answer than success makes Stripe send the event again later.
-  if (!(await applyBillingEvent(event))) return fail(503, "try_again");
+  if (!(await applyBillingEvent(event)) || !(await applyCreatorEvent(event))) return fail(503, "try_again");
   return NextResponse.json({ received: true });
 }

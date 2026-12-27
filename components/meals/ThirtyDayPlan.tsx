@@ -32,8 +32,9 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const { from, to } = weekRange(week);
   const day = state.plan[dayNumber - 1];
   const targets = targetsOn(state, day.date);
-  const portions = dayPortions(day, targets.calorieTarget);
-  const macros = computeDayMacros(day, targets.calorieTarget);
+  const foods = state.logs[day.date]?.extraFoods;
+  const portions = dayPortions(day, targets.calorieTarget, foods);
+  const macros = computeDayMacros(day, targets.calorieTarget, foods);
   const canSwap = canSwapPlanDay(dayNumber, currentDay);
 
   function selectWeek(nextWeek: number) {

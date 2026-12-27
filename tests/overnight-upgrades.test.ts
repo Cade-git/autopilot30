@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { calcTargets } from "@/lib/calc";
 import { mealMeatFamilies, mealProteinFamilies, pickWeekCoreProteins } from "@/lib/coreProteins";
@@ -13,18 +14,13 @@ import { buildGroceryList } from "@/lib/groceries";
 import { hasCompletedQuiz, isPlaceholderProfile } from "@/lib/onboardingGate";
 import { generatePlan, getMeal } from "@/lib/plan";
 import { raiseProtein } from "@/lib/protein";
-import {
-  captureRefFromSearch,
-  planShareContainsPrivateWeight,
-  planShareText,
-  readRefFromSearch,
-  readStoredRef,
-  sanitizeRefCode,
-} from "@/lib/sharePlan";
+import { REF_COOKIE } from "@/lib/referral";
+import { ensureShareRef, planShareContainsPrivateWeight, planShareText } from "@/lib/sharePlan";
 import { emptyState } from "@/lib/state";
 import { sundayPrepTips } from "@/lib/sundayPrep";
 import { STORAGE_KEY } from "@/lib/config";
 import { inToCm, lbToKg } from "@/lib/units";
+import { proxy } from "@/proxy";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -149,18 +145,17 @@ describe("share text and referral capture", () => {
     expect(read("components/share/SharePlanButton.tsx")).toContain("Share My 2027 Plan");
   });
 
-  it("captures ?ref= into localStorage and ignores junk codes", () => {
-    expect(readRefFromSearch("?ref=friend_01")).toBe("friend_01");
-    expect(sanitizeRefCode("bad code")).toBeNull();
-    expect(sanitizeRefCode("<script>")).toBeNull();
-    const storage = memoryStorage();
-    expect(captureRefFromSearch("?utm=1&ref=launch-week", storage)).toBe("launch-week");
-    expect(readStoredRef(storage)).toBe("launch-week");
-    expect(storage.data["easylean:ref"]).toBe("launch-week");
-    expect(read("components/share/RefCapture.tsx")).toContain("captureRefFromSearch");
-    expect(read("app/api/auth/signup/route.ts")).toContain("body.ref");
-    expect(read("lib/server/account.ts")).toContain("user_metadata");
-    expect(read("components/account/SignInForm.tsx")).toContain("readStoredRef");
+  it("captures ?ref= into the one referral cookie and ignores junk codes", async () => {
+    const visit = async (path: string) => (await proxy(new NextRequest(`https://site.test${path}`))).cookies.get(REF_COOKIE)?.value;
+    expect(await visit("/?ref=friend_01")).toBe("friend_01");
+    expect(await visit("/demo?utm=1&ref=launch-week")).toBe("launch-week");
+    expect(await visit("/?ref=bad%20code")).toBeUndefined();
+    expect(await visit("/?ref=%3Cscript%3E")).toBeUndefined();
+    expect(await visit("/api/foods/search?ref=friend_01")).toBeUndefined();
+    // Every code made for "Share My 2027 Plan" is one the cookie accepts.
+    const made = ensureShareRef(memoryStorage());
+    expect(await visit(`/?ref=${made}`)).toBe(made);
+    expect(read("app/api/auth/signup/route.ts")).toContain("REF_COOKIE");
   });
 });
 

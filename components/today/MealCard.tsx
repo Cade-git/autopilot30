@@ -12,6 +12,7 @@ import { CheckCircle } from "@/components/ui/CheckCircle";
 import { Collapse } from "@/components/ui/Collapse";
 import { spring } from "@/components/ui/springs";
 import { getFastFood } from "@/lib/data/fastFood";
+import type { LoggedFood } from "@/lib/logic/loggedFood";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import { formatPortion } from "@/lib/portions";
 import type { SlotPortion } from "@/lib/portions";
@@ -19,6 +20,8 @@ import type { PlannedMeal } from "@/lib/types";
 
 interface Props {
   planned: PlannedMeal;
+  /** What was eaten out instead of it. */
+  ateOut?: LoggedFood;
   size: SlotPortion;
   onSwap: () => void;
   onToggleEaten: () => void;
@@ -27,11 +30,23 @@ interface Props {
 }
 
 /** The meal to act on now: one big action, two quiet ones. */
-export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, onUsePlanned }: Props) {
+export function MealCard({ planned, ateOut, size, onSwap, onToggleEaten, onEatingOut, onUsePlanned }: Props) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
+
+  if (ateOut) {
+    return (
+      <Card className="!p-5">
+        <p className="text-sm font-semibold text-muted"><span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · eaten</p>
+        <h3 className="mt-2 font-serif text-2xl font-medium tracking-[-0.035em]">Ate out</h3>
+        <p className="mt-2 text-[15px]">{ateOut.name}</p>
+        <p className="mb-4 mt-1 text-sm tabular-nums text-muted">{Math.round(ateOut.calories)} kcal · {Math.round(ateOut.proteinG)} g protein</p>
+        <Button variant="outline" onClick={onToggleEaten}>Undo, bring my planned meal back</Button>
+      </Card>
+    );
+  }
 
   return (
     <Card className="!p-5">
@@ -107,14 +122,14 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
 }
 
 /** Every other meal of the day, one line each. */
-export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMeal; onOpen: () => void; onToggleEaten: () => void }) {
+export function MealRow({ planned, ateOut = false, onOpen, onToggleEaten }: { planned: PlannedMeal; ateOut?: boolean; onOpen: () => void; onToggleEaten: () => void }) {
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
-  const name = order ? order.chain : meal.name;
+  const name = ateOut ? "Ate out" : order ? order.chain : meal.name;
   return (
     <li className="flex items-center gap-1">
       <button type="button" onClick={onOpen} className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 text-left">
-        {order ? (
+        {order || ateOut ? (
           <span className="grid size-14 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted"><Store size={22} aria-hidden /></span>
         ) : (
           <Dish meal={meal} className="size-14" priority />
@@ -124,7 +139,7 @@ export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMe
           <span className="block font-semibold leading-snug tracking-[-0.015em]">{name}</span>
         </span>
       </button>
-      {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
+      {!order && !ateOut && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
       <button type="button" aria-pressed={planned.eaten} aria-label={`${name} eaten`} onClick={onToggleEaten} className="-mr-2 grid size-12 shrink-0 place-items-center">
         <CheckCircle done={planned.eaten} />
       </button>

@@ -7,7 +7,7 @@ import { Collapse } from "@/components/ui/Collapse";
 import type { GroceryItem } from "@/lib/types";
 import { GroceryRow } from "./GroceryRow";
 
-export function PantryStaples({ items, onToggle }: { items: GroceryItem[]; onToggle: (key: string) => void }) {
+export function PantryStaples({ items, onToggle }: { items: GroceryItem[]; onToggle: (item: GroceryItem) => void }) {
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
   const sorted = [...items.filter((i) => !i.checked), ...items.filter((i) => i.checked)];
@@ -27,7 +27,7 @@ export function PantryStaples({ items, onToggle }: { items: GroceryItem[]; onTog
       </button>
       <Collapse open={open}>
         <ul className="mt-1 divide-y divide-line">
-          {sorted.map((item) => <GroceryRow key={item.key} item={item} onToggle={() => onToggle(item.key)} />)}
+          {sorted.map((item) => <GroceryRow key={item.key} item={item} onToggle={() => onToggle(item)} />)}
         </ul>
       </Collapse>
     </Card>

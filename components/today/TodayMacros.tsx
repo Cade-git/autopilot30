@@ -21,7 +21,7 @@ export function TodayMacros({ day, calorieTarget, extraFoods }: { day: DailyPlan
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const eaten = computeEatenMacros(day, calorieTarget, extraFoods);
-  const planned = computeDayMacros(day, calorieTarget);
+  const planned = computeDayMacros(day, calorieTarget, extraFoods);
 
   return (
     <div className="glass overflow-hidden rounded-[22px]">

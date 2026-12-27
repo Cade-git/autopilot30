@@ -57,7 +57,10 @@ const num = (v: unknown, fallback: number, min: number, max: number) => {
   return Math.min(max, Math.max(min, n));
 };
 const int = (v: unknown, fallback: number, min: number, max: number) => Math.round(num(v, fallback, min, max));
-const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max).trim() : "");
+
+const isoTime = (v: unknown): string | null =>
+  typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null;
 
 export const isCustomRecipeId = (id: unknown): id is string => typeof id === "string" && CUSTOM_RECIPE_ID.test(id);
 
@@ -388,8 +391,8 @@ export function normalizeCustomRecipes(v: unknown): CustomRecipe[] {
     const portionMultiplier = PORTION_MULTIPLIERS.includes(row.portionMultiplier as PortionMultiplier)
       ? (row.portionMultiplier as PortionMultiplier)
       : 1;
-    const createdAt = typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString();
-    const updatedAt = typeof row.updatedAt === "string" ? row.updatedAt : createdAt;
+    const createdAt = isoTime(row.createdAt) ?? new Date().toISOString();
+    const updatedAt = isoTime(row.updatedAt) ?? createdAt;
     seen.add(row.id);
     out.push({ id: row.id, ...draft, source, portionMultiplier, createdAt, updatedAt });
     if (out.length >= MAX_CUSTOM_RECIPES) break;
@@ -406,6 +409,8 @@ export function isCustomRecipeList(v: unknown): boolean {
 /** Scale a saved recipe into a first-class plan meal using its recommended portion. */
 export function customRecipeToMeal(recipe: CustomRecipe): Meal {
   const scale = recipe.portionMultiplier || 1;
+  // The ingredients are for the whole recipe; the calories are for one serving.
+  const share = scale / (recipe.servings || 1);
   return {
     id: recipe.id,
     name: recipe.title,
@@ -417,7 +422,7 @@ export function customRecipeToMeal(recipe: CustomRecipe): Meal {
     fat: Math.max(0, Math.round(recipe.fat * scale)),
     fiber: Math.max(0, Math.round(recipe.fiber * scale)),
     tags: [],
-    ingredients: recipe.ingredients.map((ing) => ({ ...ing, qty: Math.round(ing.qty * scale * 100) / 100 })),
+    ingredients: recipe.ingredients.map((ing) => ({ ...ing, qty: Math.max(0.01, Math.round(ing.qty * share * 100) / 100) })),
     steps: recipe.steps,
     emoji: "📝",
   };

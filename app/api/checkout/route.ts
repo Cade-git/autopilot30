@@ -1,5 +1,7 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { DEFAULT_BILLING } from "@/lib/config";
+import { creatorCode, REF_COOKIE } from "@/lib/referral";
 import { isPaid, needsCard, refreshBilling, TEST_STATUS } from "@/lib/server/access";
 import { currentAccount, updateAccount } from "@/lib/server/account";
 import { accountsReady, liveKey, siteUrl, stripeKey, stripePriceId, testCheckout } from "@/lib/server/env";
@@ -38,6 +40,7 @@ export async function POST(req: Request) {
     const account = await refreshBilling(signedIn);
     if (account === "unreachable") return fail(502, "checkout_failed");
     if (isPaid(account)) return to("/today");
+    const creator = creatorCode((await cookies()).get(REF_COOKIE)?.value);
     let customer = customerId(account);
     if (customer && needsCard(account)) return to(await portalUrl(customer, `${site}/account`));
 
@@ -45,15 +48,16 @@ export async function POST(req: Request) {
     if (account.checkout_session_id) {
       const open = await openCheckout(account.checkout_session_id);
       if (open === "unreachable") return fail(502, "checkout_failed");
-      if (open?.plan === plan) return to(open.url);
-      if (open) await closeCheckout(account.checkout_session_id); // they changed their mind between yearly and monthly
+      if (open?.plan === plan && (!creator || open.creator === creator)) return to(open.url);
+      // They changed their mind between yearly and monthly, or came back through another creator's link.
+      if (open) await closeCheckout(account.checkout_session_id);
     }
     if (!customer) {
       customer = await createCustomer(account.user_id, account.email);
       // Saved before anything can be paid, so the webhook always finds the account.
       await updateAccount(account.user_id, { stripe_customer_id: customer, livemode: liveKey(), stripe_subscription_id: null, status: null });
     }
-    const { url, id } = await createCheckout({ site, plan, price, userId: account.user_id, customer, previous: account.checkout_session_id ?? "" });
+    const { url, id } = await createCheckout({ site, plan, price, userId: account.user_id, customer, previous: account.checkout_session_id ?? "", creator });
     if (!(await updateAccount(account.user_id, { checkout_session_id: id }))) {
       await closeCheckout(id); // the account was deleted in the meantime
       return fail(401, "signed_out");

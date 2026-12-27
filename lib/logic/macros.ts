@@ -43,20 +43,28 @@ function mealMacros(mealId: string, portion: number, fastFoodOrderId?: string): 
   return scaleMealMacros(getMeal(mealId), portion);
 }
 
-function sumDay(day: DailyPlan, calorieTarget: number, eatenOnly: boolean): MacroTotals {
-  const portions = dayPortions(day, calorieTarget);
+function sumDay(day: DailyPlan, eatenOnly: boolean, foods: DailyLog["extraFoods"], portions: ReturnType<typeof dayPortions>): MacroTotals {
   return day.meals.reduce((sum, planned) => {
     if (eatenOnly && !planned.eaten) return sum;
+    if (foods?.some((f) => f.offPlan?.slot === planned.slot)) return sum; // ate out instead
     return add(sum, mealMacros(planned.mealId, portions[planned.slot].portion, planned.fastFoodOrderId));
   }, EMPTY_MACROS);
 }
 
-/** Full planned-day totals, including serving/portion multipliers. */
-export function computeDayMacros(day: DailyPlan, calorieTarget: number): MacroTotals {
-  return sumDay(day, calorieTarget, false);
+/**
+ * Full planned-day totals, including serving/portion multipliers. After a meal eaten out the day was rebalanced
+ * around everything logged, so then `foods` counts too.
+ */
+export function computeDayMacros(
+  day: DailyPlan,
+  calorieTarget: number,
+  foods?: DailyLog["extraFoods"],
+  portions = dayPortions(day, calorieTarget, foods),
+): MacroTotals {
+  return add(sumDay(day, false, foods, portions), foods?.some((f) => f.offPlan) ? sumLoggedFoods(foods) : EMPTY_MACROS);
 }
 
 /** Totals for meals marked eaten on that day, including serving/portion multipliers. */
 export function computeEatenMacros(day: DailyPlan, calorieTarget: number, extraFoods?: DailyLog["extraFoods"]): MacroTotals {
-  return add(sumDay(day, calorieTarget, true), extraFoods ? sumLoggedFoods(extraFoods) : EMPTY_MACROS);
+  return add(sumDay(day, true, extraFoods, dayPortions(day, calorieTarget, extraFoods)), extraFoods ? sumLoggedFoods(extraFoods) : EMPTY_MACROS);
 }
