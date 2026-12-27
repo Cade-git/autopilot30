@@ -194,3 +194,14 @@ describe("grocery and progress empty states", () => {
     expect(read("lib/flags.ts")).toContain('process.env.NEXT_PUBLIC_PAYWALL_ENABLED === "true"');
   });
 });
+
+describe("local preview still opens the four tabs", () => {
+  it("lets filming and the sample user through AppScreen without treating them as a real quiz", () => {
+    const screen = read("components/layout/AppScreen.tsx");
+    expect(screen).toContain("filmingSessionActive");
+    expect(screen).toContain("isFilming");
+    expect(screen).toContain("isDemo");
+    expect(screen).toContain("localPreview");
+    expect(screen).toContain("hasCompletedQuiz");
+  });
+});
