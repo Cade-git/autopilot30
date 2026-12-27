@@ -625,7 +625,7 @@ describe("syncing", () => {
       if (answerLost) return;
       const answer = await json<{ rev: number; entries: Entries }>(res);
       during?.();
-      const m = merge(answer.entries, this.saved, sent, toEntries(this.state));
+      const m = merge(answer.entries, this.saved, sent, toEntries(this.state), changes);
       this.saved = m.saved;
       this.rev = answer.rev;
       this.state = fromEntries(m.now, this.state);
@@ -828,6 +828,8 @@ describe("syncing", () => {
     const pending = changesSince(phone.saved, toEntries(phone.state));
     expect(pending["meal:p:7:breakfast"]).toBeNull();
     await phone.sync();
+    expect(Object.values(phone.saved).some((value) => !!value && typeof value === "object" && (value as { unsure?: unknown }).unsure === true)).toBe(false);
+    expect(changesSince(phone.saved, toEntries(phone.state))).toEqual({});
     await laptop.sync();
     for (const day of phone.state.plan) {
       const slots = day.meals.map((meal) => meal.slot);
