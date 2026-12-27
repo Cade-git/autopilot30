@@ -3,10 +3,30 @@
   overflow-x: clip;
 }
 
+.settings-stack.is-pinned {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 100dvh;
+  overflow: hidden;
+  z-index: 15;
+}
+
 .settings-stack-page {
   width: 100%;
   min-height: 100dvh;
   background: rgb(var(--page));
+}
+
+.settings-stack.is-pinned .settings-stack-page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.settings-stack-scroll {
+  min-height: 100%;
 }
 
 .settings-row + .settings-row {
