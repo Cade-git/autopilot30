@@ -16,7 +16,7 @@ export function Pricing() {
 
   return (
     <Reveal>
-      <p className="text-sm font-semibold text-action">{paywall ? "Simple pricing" : "Free to start"}</p>
+      <p className="text-sm font-semibold text-action">{paywall ? "Simple pricing" : "Free account · No credit card"}</p>
       <h2 className="mt-2 font-serif text-[clamp(2.2rem,6vw,3.6rem)] font-medium leading-[0.96] tracking-[-0.045em]">
         {paywall ? "Pick a plan. Follow the screen." : "Start free. Follow the screen."}
       </h2>

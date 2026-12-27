@@ -48,6 +48,9 @@ export function scrollToPrice() {
 
 const base = "inline-flex min-h-14 items-center justify-center rounded-full px-7 text-[17px] font-bold tracking-[-0.01em]";
 
+/** One free-mode phrase on every landing CTA. Paid-mode copy stays behind the paywall flag. */
+export const FREE_ACCOUNT_NOTE = "Free account · No credit card";
+
 /** Hero action: one primary start into the quiz. */
 export function HeroCtas({ className = "" }: { className?: string }) {
   const reduce = useReducedMotion();
@@ -61,7 +64,7 @@ export function HeroCtas({ className = "" }: { className?: string }) {
       <p className="mt-3 text-sm text-muted">
         {isPaywallEnabled()
           ? <>No calorie counting · No{"\u00A0"}gym required · Cancel anytime in{"\u00A0"}1{"\u00A0"}tap.</>
-          : <>Free to start · No calorie counting · No{"\u00A0"}gym required.</>}
+          : FREE_ACCOUNT_NOTE}
       </p>
     </div>
   );
@@ -86,7 +89,7 @@ export function PriceCtas({ className = "" }: { className?: string }) {
           Create Free Account
         </Link>
         <p className="text-sm leading-snug text-muted">
-          Take the quiz, create a free account, and follow the screen. Your plan is saved to your account.
+          {FREE_ACCOUNT_NOTE}. Take the quiz, then create a free account with Google or email so your plan saves across devices.
         </p>
         <p className="text-sm">
           <Link href="/signin" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
@@ -137,6 +140,9 @@ export function CloseCtas({ className = "" }: { className?: string }) {
           Get Started
         </Link>
       </motion.div>
+      {!isPaywallEnabled() && (
+        <p className="mt-3 text-center text-sm text-white/70">{FREE_ACCOUNT_NOTE}</p>
+      )}
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { GET_STARTED_PATH, SIGN_IN_PATH } from "@/lib/clickwrap";
 import { APP_NAME } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
-import { scrollToPrice } from "./Ctas";
+import { FREE_ACCOUNT_NOTE, scrollToPrice } from "./Ctas";
 import { pressSpring, tap } from "./springs";
 
 const LINKS = [
@@ -132,6 +132,9 @@ export function SiteNav() {
             >
               {isPaywallEnabled() ? "Start Your Plan" : "Start Free"}
             </button>
+            {!isPaywallEnabled() && (
+              <p className="px-3 pb-1.5 pt-1 text-center text-[12px] font-semibold text-muted">{FREE_ACCOUNT_NOTE}</p>
+            )}
           </div>
         </div>
       </motion.div>

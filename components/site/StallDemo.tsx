@@ -67,7 +67,7 @@ export function StallDemo() {
                 />
               </svg>
               <figcaption className="mt-2 text-sm text-white/60">
-                Sample data. Grey dots are daily weigh-ins. The green line is the 7-day average. Fifteen days in, the trend has flattened out.
+                Sample data. Grey dots are daily weigh-ins. The blue line is the 7-day average. Fifteen days in, the trend has flattened out.
               </figcaption>
             </figure>
           </Reveal>
