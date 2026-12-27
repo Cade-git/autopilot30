@@ -27,7 +27,7 @@ const FAQ: [string, string][] = [
 
 const FREE_FAQ: [string, string][] = [
   ...FAQ.slice(0, -1),
-  ["Is EasyLean free right now?", "Yes. Take the quiz, create a free account, and use the full app. Your plan and progress stay saved to your account."],
+  ["Do I need to pay or start a trial?", "No trial. Just create a free account after the quick quiz (Google or email) so the plan saves across devices. No card needed."],
 ];
 
 function FaqItem({ q, a }: { q: string; a: string }) {

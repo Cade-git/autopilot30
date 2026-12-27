@@ -4,6 +4,7 @@ import { DriveThru } from "@/components/site/DriveThru";
 import { FilmingExit } from "@/components/site/FilmingExit";
 import { Hero } from "@/components/site/Hero";
 import { PlanProvider } from "@/components/site/PlanChoice";
+import { Problem } from "@/components/site/Problem";
 import { SiteNav } from "@/components/site/SiteNav";
 import { StallDemo } from "@/components/site/StallDemo";
 import { SwapDemo } from "@/components/site/SwapDemo";
@@ -26,6 +27,7 @@ export default async function LandingPage({
         <FilmingExit />
         <main>
           <Hero />
+          <Problem />
           <WholeJob />
           <SwapDemo />
           <DriveThru />
