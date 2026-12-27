@@ -99,7 +99,7 @@ export function FoodSearch({ date }: { date: string }) {
       )}
       {query.trim() === "" && (
         <div className="space-y-2.5">
-          <p className="px-1 text-[13px] leading-5 text-muted">Search USDA foods & brands to log or add to your plan</p>
+          <p className="px-1 text-[13px] leading-5 text-muted">Search USDA foods and brands, then tap + Log. Your planned meals stay the default — this is only for extras.</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Example food searches">
             {EXAMPLE_SEARCHES.map((example) => (
               <button
@@ -116,7 +116,10 @@ export function FoodSearch({ date }: { date: string }) {
       )}
       {busy && <p className="text-sm text-muted">Searching…</p>}
       {!busy && query.trim().length >= 2 && hits.length === 0 && (
-        <Card className="py-8 text-center text-muted">No foods matched. Try a simpler name.</Card>
+        <Card className="px-5 py-8 text-center">
+          <p className="font-semibold">No foods matched</p>
+          <p className="mt-1 text-sm text-muted">Try a simpler name, like “chicken” or “yogurt”.</p>
+        </Card>
       )}
       {hits.some((hit) => hit.source === "off") && (
         <p className="px-1 text-xs text-muted">

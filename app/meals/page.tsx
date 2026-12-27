@@ -13,8 +13,11 @@ import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
 import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Sheet } from "@/components/ui/Sheet";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
+import { Heart } from "lucide-react";
 import { FAST_FOOD } from "@/lib/data/fastFood";
 import { MEALS } from "@/lib/data/meals";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
@@ -29,6 +32,11 @@ const TABS = [
   { id: "recipes", label: "My Recipes" },
 ] as const;
 
+const MODE_PILLS = [
+  ...TABS,
+  { id: "out", label: "Stuck Out / Fast Food" },
+] as const;
+
 export default function MealsPage() {
   return <AppScreen>{(state) => <Meals state={state} />}</AppScreen>;
 }
@@ -41,36 +49,24 @@ function Meals({ state }: { state: ReadyState }) {
     <>
       <h1 className="screen-title">Meals</h1>
       {tab === "plan" && !fastFood && <CycleCompleteBanner state={state} today={app.today} />}
-      <div role="tablist" aria-label="Meals views" className="grid max-w-md shrink-0 grid-cols-2 gap-1 rounded-[22px] border border-line bg-[rgb(var(--inset))] p-1">
-        {TABS.map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                setTab(item.id);
-                setFastFood(false);
-              }}
-              className={`flex min-h-11 items-center justify-center rounded-full px-3 text-sm font-semibold ${active ? "bg-pale text-link" : "text-ink"}`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        aria-pressed={fastFood}
-        onClick={() => setFastFood((open) => !open)}
-        className={`flex min-h-11 w-full max-w-md items-center justify-center rounded-full border px-4 text-sm font-semibold ${
-          fastFood ? "border-action bg-pale text-action" : "border-line bg-surface text-ink"
-        }`}
-      >
-        Stuck Out / Fast Food
-      </button>
+      <SlidingPills
+        items={MODE_PILLS.map((item) => ({ id: item.id, label: item.label }))}
+        value={fastFood ? "out" : tab}
+        onChange={(id) => {
+          if (id === "out") {
+            setFastFood(true);
+            return;
+          }
+          setTab(id);
+          setFastFood(false);
+        }}
+        layoutId="meals-mode-switch"
+        ariaLabel="Meals views"
+        role="tablist"
+        scroll
+        className="w-full touch-pan-x touch-pan-y overflow-y-hidden"
+        itemClassName="min-w-11 px-3.5 text-[13px] sm:text-sm"
+      />
       {fastFood ? <FastFood state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : tab === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
     </>
   );
@@ -126,18 +122,27 @@ function Library({ state }: { state: ReadyState }) {
       {hidesSome && (
         <label className="flex min-h-11 max-w-md cursor-pointer items-center justify-between text-sm font-medium">
           Show all meals
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-6 accent-accent" />
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-11 accent-accent" />
         </label>
       )}
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
         {meals.map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} onUse={() => handleUse(m.id)} priority={i < 4} />)}
       </div>
       {!meals.length && (
-        <p className="py-10 text-center text-muted">
-          {filter.favorites && state.favoriteMealIds.length === 0
-            ? "No favorites yet. Tap ♥ on a meal to keep it here."
-            : "No meals match those filters. Try removing one."}
-        </p>
+        filter.favorites && state.favoriteMealIds.length === 0 ? (
+          <EmptyState
+            icon={<Heart size={22} />}
+            title="No favorites yet"
+            body="Tap the heart on a meal you like. We’ll keep it here and lean toward it in later days."
+            action={<Button variant="outline" size="md" className="w-full" onClick={() => setFilter({ slot: null, tags: [], favorites: false })}>Browse the meal library</Button>}
+          />
+        ) : (
+          <EmptyState
+            title="No meals match those filters"
+            body="Try removing a filter to see more options from the library."
+            action={<Button variant="outline" size="md" className="w-full" onClick={() => setFilter({ slot: null, tags: [], favorites: false })}>Clear filters</Button>}
+          />
+        )
       )}
     </>
   );

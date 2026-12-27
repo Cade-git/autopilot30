@@ -25,7 +25,7 @@ export function OptionalExtras({ date, dayNumber }: { date: string; dayNumber: n
         aria-pressed={extras.workout}
         aria-haspopup="dialog"
         aria-expanded={workoutOpen}
-        className={`${pill} w-full ${extras.workout ? "border-action bg-pale text-action" : "border-line bg-surface text-ink"}`}
+        className={`press ${pill} w-full ${extras.workout ? "border-action bg-pale text-action" : "border-line bg-surface text-ink"}`}
         onClick={() => setWorkoutOpen(true)}
       >
         {extras.workout ? <Check size={16} strokeWidth={3} className="shrink-0" aria-hidden /> : <Dumbbell size={16} className="shrink-0" aria-hidden />}

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { compressRecipeImage } from "@/lib/compressImage";
@@ -93,14 +94,14 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         </div>
 
         {mode === "photo" && (
-          <label className="glass flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-line px-4 py-5 text-center transition-transform duration-150 active:scale-[0.99]">
+          <label className="glass relative flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-line px-4 py-5 text-center transition-transform duration-150 active:scale-[0.99]">
             <Camera size={22} aria-hidden />
             <span className="text-sm font-semibold">Take or choose a recipe photo</span>
             <span className="text-xs text-muted">Camera or photo library</span>
             <input
               type="file"
               accept="image/*"
-              className="sr-only"
+              className="absolute inset-0 cursor-pointer opacity-0"
               onChange={(e) => void onPhoto(e.target.files?.[0])}
             />
           </label>
@@ -129,14 +130,20 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         {busy && <p className="text-sm text-muted">Reading recipe…</p>}
       </Card>
 
-      {!recipes.length && <Card className="py-8 text-center text-muted">No saved recipes yet. Add one to use it in swaps and the 30-day plan.</Card>}
+      {!recipes.length && (
+        <EmptyState
+          icon={<Camera size={22} />}
+          title="No saved recipes yet"
+          body="Add a photo, paste, or type a recipe. You can edit everything before it joins swaps and your 30-day plan."
+        />
+      )}
       <ul className="space-y-2">
         {recipes.map((recipe) => (
           <li key={recipe.id}>
             <Card className="space-y-2 rounded-[22px]">
               <p className="text-xs text-muted">{SLOT_LABEL[recipe.slot]} · {formatMultiplier(recipe.portionMultiplier)} plan fit</p>
               <p className="card-title">{recipe.title}</p>
-              <p className="text-sm text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein · {recipe.prepMinutes} min</p>
+              <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein · {recipe.prepMinutes} min</p>
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="md"

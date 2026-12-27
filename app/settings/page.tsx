@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronRight, User } from "lucide-react";
+import { ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
@@ -13,6 +13,7 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
@@ -39,6 +40,38 @@ const DIETS: { id: DietPreference; label: string }[] = [
 const section = "mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted";
 const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
 const group = "divide-y divide-line overflow-hidden rounded-[22px] p-0";
+
+function SettingsFold({
+  title,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  summary: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="mb-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-[18px] px-1 text-left"
+      >
+        <span>
+          <span className={section + " mb-0 block"}>{title}</span>
+          <span className="block text-sm text-muted">{summary}</span>
+        </span>
+        <ChevronDown size={18} className={`shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      <Collapse open={open}>{children}</Collapse>
+    </section>
+  );
+}
 
 export default function SettingsPage() {
   return <AppScreen>{(state) => <Settings state={state} />}</AppScreen>;
@@ -67,6 +100,7 @@ function Settings({ state }: { state: ReadyState }) {
   const [busy, setBusy] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [adaptOpen, setAdaptOpen] = useState(false);
+  const [openFold, setOpenFold] = useState<"plan" | "food" | "water" | "notes" | null>(null);
 
   const preview = useMemo(() => {
     const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
@@ -127,24 +161,28 @@ function Settings({ state }: { state: ReadyState }) {
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
           <p className="text-sm text-muted">
-            {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · {formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}
+            {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · <span className="tabular-nums">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
           </p>
         </div>
       </Card>
 
-      <section>
-        <p className={section}>Edit Your Plan</p>
+      <SettingsFold
+        title="Plan & Targets"
+        summary={`${state.targets.calorieTarget.toLocaleString("en-US")} kcal · ${state.targets.proteinFloorG} g protein · ${(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")} steps`}
+        open={openFold === "plan"}
+        onToggle={() => setOpenFold((cur) => (cur === "plan" ? null : "plan"))}
+      >
         <Card className={group}>
           <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
             <span>Current weight</span>
-            <span className="flex items-center gap-1 text-muted">
+            <span className="flex items-center gap-1 tabular-nums text-muted">
               {formatWeight(profile.startWeightKg, units)}
               <ChevronRight size={18} aria-hidden />
             </span>
           </button>
           <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
             <span>Goal weight</span>
-            <span className="flex items-center gap-1 text-muted">
+            <span className="flex items-center gap-1 tabular-nums text-muted">
               {formatWeight(profile.goalWeightKg, units)}
               <ChevronRight size={18} aria-hidden />
             </span>
@@ -173,15 +211,19 @@ function Settings({ state }: { state: ReadyState }) {
             <ChevronRight size={18} className="text-muted" aria-hidden />
           </button>
         </Card>
-      </section>
+      </SettingsFold>
 
-      <section>
-        <p className={section}>Optional Water & Workouts</p>
+      <SettingsFold
+        title="Water & Workouts"
+        summary={`${state.waterUnit === "cups" ? `${Number(((state.waterTargetOz ?? suggestedWater) / 8).toFixed(1))} cups` : `${state.waterTargetOz ?? suggestedWater} oz`} · ${WORKOUT_MODE_LABELS[state.workoutMode]}`}
+        open={openFold === "water"}
+        onToggle={() => setOpenFold((cur) => (cur === "water" ? null : "water"))}
+      >
         <Card className="space-y-4 overflow-hidden rounded-[22px]">
           <div>
             <p className="font-semibold">Daily water target</p>
             <p className="mt-0.5 text-sm text-muted">
-              Suggested {suggestedWater} oz from your weight. Optional — skipping never breaks your streak.
+              Suggested <span className="tabular-nums">{suggestedWater} oz</span> from your weight. Optional — skipping never breaks your streak.
             </p>
           </div>
           <Segmented
@@ -229,7 +271,7 @@ function Settings({ state }: { state: ReadyState }) {
             </Button>
           </div>
           <p className="text-xs text-muted">
-            Targets stay between {state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}.
+            Targets stay between <span className="tabular-nums">{state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}</span>.
           </p>
           <div>
             <p className="mb-1.5 text-sm font-medium">Default workout style</p>
@@ -248,10 +290,14 @@ function Settings({ state }: { state: ReadyState }) {
             </div>
           </div>
         </Card>
-      </section>
+      </SettingsFold>
 
-      <section>
-        <p className={section}>Food Preferences</p>
+      <SettingsFold
+        title="Food Preferences"
+        summary={prefSummary}
+        open={openFold === "food"}
+        onToggle={() => setOpenFold((cur) => (cur === "food" ? null : "food"))}
+      >
         <Card className="space-y-4 overflow-hidden rounded-[22px]">
           <div>
             <p className="font-semibold">Foods you like or avoid</p>
@@ -267,12 +313,16 @@ function Settings({ state }: { state: ReadyState }) {
           />
           <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
         </Card>
-      </section>
+      </SettingsFold>
 
-      <section>
-        <p className={section}>Push Notifications</p>
+      <SettingsFold
+        title="Notifications"
+        summary="Morning plan, meals, streak, and hydration reminders"
+        open={openFold === "notes"}
+        onToggle={() => setOpenFold((cur) => (cur === "notes" ? null : "notes"))}
+      >
         <PushNotifications />
-      </section>
+      </SettingsFold>
 
       <section>
         <p className={section}>Account & Sync</p>

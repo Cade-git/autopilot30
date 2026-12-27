@@ -32,7 +32,7 @@ export function WeighInCard({ weightKg, units, onSave }: Props) {
   }
 
   return (
-    <Card id="weigh-in" className="scroll-mt-4">
+    <Card id="weigh-in" className="scroll-mt-[calc(72px+env(safe-area-inset-top))]">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <h2 className="card-title flex items-center gap-2"><Scale size={20} className="text-brand" aria-hidden /> Morning weigh-in</h2>
         <NumberField label="Weight" unit={weightUnit(units)} value={text} error={error} onChange={(v) => { setText(v); setError(null); }} />

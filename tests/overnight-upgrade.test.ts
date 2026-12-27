@@ -186,7 +186,7 @@ describe("iPhone PWA polish", () => {
 
 describe("grocery and progress empty states", () => {
   it("explains Day 1 progress before the first weigh-in and keeps 16px inputs", () => {
-    expect(read("components/progress/WeightChart.tsx")).toContain("Your trend starts with Day 1");
+    expect(read("components/progress/WeightChart.tsx")).toContain("Your trend starts with a weigh-in");
     expect(read("components/progress/WeightChart.tsx")).toContain("/today#weigh-in");
     expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
     expect(read("components/onboarding/NumberField.tsx")).toContain("text-base");

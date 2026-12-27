@@ -3,7 +3,10 @@
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { TooltipContentProps } from "recharts";
 import Link from "next/link";
+import { Scale } from "lucide-react";
+import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import type { WeightPoint } from "@/lib/calc";
 import { formatShortDate } from "@/lib/dates";
 import type { UnitSystem } from "@/lib/types";
@@ -28,17 +31,12 @@ export function WeightChart({ points, goalKg, units }: Props) {
   const weighIns = points.flatMap((p) => (p.weightKg === null ? [] : [p.weightKg]));
   if (weighIns.length < 2) {
     return (
-      <Card className="space-y-3 py-8 text-center">
-        <p className="font-semibold">{weighIns.length === 0 ? "Your trend starts with Day 1" : "One weigh-in is on the chart"}</p>
-        <p className="text-sm leading-relaxed text-muted">
-          {weighIns.length === 0
-            ? "Log this morning's weigh-in on Today. After a second morning, your 7-day trend shows up here."
-            : "Log another morning weigh-in to see the 7-day trend. Daily jumps are normal."}
-        </p>
-        <Link href="/today#weigh-in" className="inline-flex min-h-11 items-center justify-center font-semibold text-action">
-          {weighIns.length === 0 ? "Log today's weigh-in" : "Add another weigh-in"}
-        </Link>
-      </Card>
+      <EmptyState
+        icon={<Scale size={22} />}
+        title="Your trend starts with a weigh-in"
+        body={weighIns.length === 0 ? "Log this morning’s weight on Today. After a few mornings, the 7-day line appears here." : "One weigh-in is saved. Log another morning and the trend line will show up."}
+        action={<Link href="/today#weigh-in" className={`${buttonClass("outline", "md")} w-full`}>Log a weigh-in</Link>}
+      />
     );
   }
 
@@ -81,8 +79,8 @@ function ChartTooltip({ active, payload }: TooltipContentProps) {
   return (
     <div className="rounded-control bg-ink px-3 py-2 text-xs text-white shadow-phone">
       <p className="font-semibold">{formatShortDate(row.date)}</p>
-      {row.weight !== null && <p>Weigh-in {row.weight.toFixed(1)}</p>}
-      {row.avg !== null && <p>7-day average {row.avg.toFixed(1)}</p>}
+      {row.weight !== null && <p className="tabular-nums">Weigh-in {row.weight.toFixed(1)}</p>}
+      {row.avg !== null && <p className="tabular-nums">7-day average {row.avg.toFixed(1)}</p>}
     </div>
   );
 }

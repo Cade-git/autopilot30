@@ -72,9 +72,9 @@ function Progress({ state }: { state: ReadyState }) {
       <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {tiles.map((t) => (
-          <Card key={t.label}>
+          <Card key={t.label} className="p-3 sm:p-4">
             <p className="text-sm text-muted">{t.label}</p>
-            <p className={`mt-1 whitespace-nowrap text-[28px] font-bold leading-tight tracking-tight tabular-nums ${t.good ? "text-action" : ""}`}>{t.value}</p>
+            <p className={`mt-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight tabular-nums sm:text-[28px] ${t.good ? "text-action" : ""}`}>{t.value}</p>
           </Card>
         ))}
       </div>
@@ -87,7 +87,7 @@ function Progress({ state }: { state: ReadyState }) {
           <h2 className="card-title">Plan changes you approved</h2>
           <ul className="mt-2 space-y-1 text-[15px] text-muted">
             {changes.map((c) => (
-              <li key={c.startsOn}>From {formatShortDate(c.startsOn)}: {c.calorieTarget.toLocaleString("en-US")} kcal, {c.stepTarget.toLocaleString("en-US")} steps</li>
+              <li key={c.startsOn} className="tabular-nums">From {formatShortDate(c.startsOn)}: {c.calorieTarget.toLocaleString("en-US")} kcal, {c.stepTarget.toLocaleString("en-US")} steps</li>
             ))}
           </ul>
         </Card>
