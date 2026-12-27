@@ -1,7 +1,8 @@
 import { CALORIE_FLOOR } from "./calc";
+import { mealFitsWeekCores, pickWeekCoreProteins, weekIndexForDay } from "./coreProteins";
 import type { CustomRecipe } from "./logic/customRecipes";
 import { mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
-import { fitsSlot, getMeal, mealsForPlan, passesDietFilter } from "./plan";
+import { fitsSlot, getMeal, mealsForPlan, passesDietFilter, slotsFor } from "./plan";
 import { dayPortions } from "./portions";
 import type { DailyPlan, Meal, Targets, UserProfile } from "./types";
 
@@ -19,7 +20,7 @@ const MAX_MEAL_USES = 15;
  */
 export function raiseProtein(
   plan: DailyPlan[],
-  { dietPreference, sex }: Pick<UserProfile, "dietPreference" | "sex">,
+  { dietPreference, sex, mealsPerDay }: Pick<UserProfile, "dietPreference" | "sex"> & { mealsPerDay?: 2 | 3 },
   targets: Targets,
   favoriteMealIds: readonly string[] = [],
   foodDislikes: readonly string[] = [],
@@ -30,6 +31,16 @@ export function raiseProtein(
   const allowed = dietMeals.filter((m) => mealAllowedByPrefs(m, foodDislikes));
   const pool = allowed.length ? allowed : dietMeals;
   const favorites = new Set(favoriteMealIds);
+  const slots = slotsFor(mealsPerDay ?? (plan[0]?.meals.some((meal) => meal.slot === "breakfast") ? 3 : 2));
+  const weekCores = Array.from({ length: Math.ceil(plan.length / 7) || 1 }, (_, week) =>
+    pickWeekCoreProteins(pool, dietPreference, week, foodLikes, foodDislikes, slots),
+  );
+  const coresOn = (dayNumber: number) => weekCores[weekIndexForDay(dayNumber)] ?? [];
+  const clustered = (dayNumber: number, meals: Meal[]) => {
+    const cores = coresOn(dayNumber);
+    const fitting = meals.filter((meal) => mealFitsWeekCores(meal, cores) || favorites.has(meal.id));
+    return fitting.length ? fitting : meals;
+  };
   const levels = [0, 100].map((cut) => Math.min(targets.calorieTarget, Math.max(CALORIE_FLOOR[sex], targets.calorieTarget - cut)));
   const lowest = (day: DailyPlan) => Math.min(...levels.map((kcal) => dayProteinG(day, kcal)));
   const uses = new Map<string, number>();
@@ -40,15 +51,19 @@ export function raiseProtein(
     let best = day;
     let protein = lowest(day);
     for (let tries = 0; protein < targets.proteinFloorG && tries < day.meals.length * 2; tries++) {
-      const options = best.meals.flatMap((planned, i) =>
-        pool
-          .filter((m) => fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id))
-          .map((m) => {
-            const meals = best.meals.map((p, j) => (j === i ? { ...p, mealId: m.id, originalMealId: m.id } : p));
-            const next = { ...best, meals };
-            return { next, out: planned.mealId, in: m.id, protein: lowest(next) };
-          }),
-      );
+      const swapPool = clustered(best.dayNumber, pool);
+      const fromPool = (source: Meal[]) =>
+        best.meals.flatMap((planned, i) =>
+          source
+            .filter((m) => fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id))
+            .map((m) => {
+              const meals = best.meals.map((p, j) => (j === i ? { ...p, mealId: m.id, originalMealId: m.id } : p));
+              const next = { ...best, meals };
+              return { next, out: planned.mealId, in: m.id, protein: lowest(next) };
+            }),
+        );
+      const clusteredOptions = fromPool(swapPool);
+      const options = clusteredOptions.some((option) => option.protein > protein) ? clusteredOptions : fromPool(pool);
       const preferFavorite = (a: { in: string; out: string; protein: number }, b: { in: string; out: string; protein: number }) =>
         Number(favorites.has(b.in)) - Number(favorites.has(a.in)) ||
         Number(favorites.has(a.out)) - Number(favorites.has(b.out)) ||
@@ -74,7 +89,7 @@ export function raiseProtein(
     }
     return best;
   });
-  return rebalanceUses(raised, pool, targets.proteinFloorG, sex, targets.calorieTarget, favorites);
+  return rebalanceUses(raised, pool, targets.proteinFloorG, sex, targets.calorieTarget, favorites, clustered);
 }
 
 /** After protein is raised, spread any meal that landed more than MAX_MEAL_USES times. */
@@ -85,6 +100,7 @@ function rebalanceUses(
   sex: UserProfile["sex"],
   calorieTarget: number,
   favorites: ReadonlySet<string> = new Set(),
+  clustered: (dayNumber: number, meals: Meal[]) => Meal[] = (_day, meals) => meals,
 ): DailyPlan[] {
   const uses = new Map<string, number>();
   const count = (id: string, by: number) => uses.set(id, (uses.get(id) ?? 0) + by);
@@ -97,7 +113,7 @@ function rebalanceUses(
     for (const planned of day.meals) {
       if ((uses.get(planned.mealId) ?? 0) <= MAX_MEAL_USES) continue;
       if (favorites.has(planned.mealId)) continue;
-      const replacement = pool
+      const replacement = clustered(best.dayNumber, pool)
         .filter((m) => fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id) && (uses.get(m.id) ?? 0) < MAX_MEAL_USES)
         .map((m) => {
           const meals = best.meals.map((p) => (p.slot === planned.slot ? { ...p, mealId: m.id, originalMealId: m.id } : p));

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { buttonClass } from "@/components/ui/Button";
+import { SharePlanButton } from "@/components/share/SharePlanButton";
 import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
@@ -99,6 +100,9 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           {label}
         </Link>
       )}
+      <div className="mb-4">
+        <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} />
+      </div>
       <Disclaimer />
     </main>
   );

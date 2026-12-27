@@ -51,6 +51,16 @@ export function createDemoState(today: string): AppState {
   return { ...emptyState(), access: "demo", profile, targets, plan, logs, cycleNumber: 1, cycleStartDate: profile.startDate };
 }
 
+/** Pre-populated Day-7 demo that `/demo` can open in one tap, stored only in demo isolation. */
+export function createQuickDemoState(today: string): AppState {
+  const sample = createDemoState(today);
+  return {
+    ...sample,
+    access: "paid",
+    profile: { ...sample.profile!, id: "demo-user-preview" },
+  };
+}
+
 const STALLED_LB = [180.0, 178.9, 178.6, 178.3, 178.7, 178.0, 178.5, 178.2, 178.6, 177.9, 178.3, 178.5, 177.8, 178.4, 178.1];
 
 /** Day 16, everything ticked off, weight flat for two weeks: shows the plan check-in. */

@@ -1,10 +1,12 @@
 "use client";
 
 import { CircleCheck } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
+import { SharePlanButton } from "@/components/share/SharePlanButton";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
@@ -23,6 +25,7 @@ import { failureText, useToast } from "@/components/ui/Toast";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { cycleStartDateOf } from "@/lib/cycle";
+import { computeEatenMacros } from "@/lib/logic";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
@@ -129,6 +132,12 @@ function Today({ state }: { state: ReadyState }) {
           )}
 
           <TodayMacros day={day} calorieTarget={targets.calorieTarget} extraFoods={log?.extraFoods} />
+          <div className="flex items-center justify-between gap-3 px-1">
+            <Link href="/meals?eatingOut=1" className="min-h-11 text-sm font-semibold text-action">Eating out?</Link>
+            <div className="min-w-[11rem]">
+              <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} compact />
+            </div>
+          </div>
           {(log?.extraFoods?.length ?? 0) > 0 && (
             <Card className="space-y-2 rounded-[22px]">
               <p className="text-sm font-semibold">Logged foods</p>
@@ -172,6 +181,9 @@ function Today({ state }: { state: ReadyState }) {
       {pickingFor && (
         <FastFoodPicker
           diet={profile.dietPreference}
+          foodDislikes={state.foodDislikes}
+          remainingCalories={Math.max(0, targets.calorieTarget - computeEatenMacros(day, targets.calorieTarget, log?.extraFoods).calories)}
+          remainingProteinG={Math.max(0, targets.proteinFloorG - computeEatenMacros(day, targets.calorieTarget, log?.extraFoods).proteinG)}
           onClose={() => setPickingFor(null)}
           onPick={(orderId) => { app.setFastFood(day.date, pickingFor, orderId); setPickingFor(null); }}
         />

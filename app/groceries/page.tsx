@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Copy, ShoppingCart } from "lucide-react";
+import { ChevronLeft, ChevronRight, Share2, ShoppingCart } from "lucide-react";
 import { useState } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
+import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +16,8 @@ import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { AISLES, buildGroceryList, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { currentDayNumber } from "@/lib/plan";
+import { shareOrCopy } from "@/lib/sharePlan";
+import { sundayPrepTips } from "@/lib/sundayPrep";
 import { useApp } from "@/lib/store";
 import { formatQty } from "@/lib/units";
 
@@ -36,23 +39,26 @@ function Groceries({ state }: { state: ReadyState }) {
   const visibleMains = hideChecked ? mains.filter((i) => !i.checked) : mains;
   const visibleStaples = hideChecked ? staples.filter((i) => !i.checked) : staples;
   const { from, to } = weekRange(week);
+  const prepTips = sundayPrepTips(state.plan, week, state.profile.dietPreference, state.foodLikes, state.foodDislikes);
   const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
 
   async function copyList() {
+    const sourceMains = hideChecked ? visibleMains : mains;
+    const sourceStaples = hideChecked ? visibleStaples : staples;
     const aisleText = AISLES.map(({ id, label }) => {
-      const lines = mains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
+      const lines = sourceMains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
       return lines.length ? [label, ...lines].join("\n") : "";
     }).filter(Boolean);
-    const stapleText = staples.length
-      ? ["Pantry staples", ...staples.map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`)].join("\n")
+    const stapleText = sourceStaples.length
+      ? ["Pantry staples", ...sourceStaples.map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`)].join("\n")
       : "";
     const text = [...aisleText, stapleText].filter(Boolean).join("\n\n");
-    try {
-      await navigator.clipboard.writeText(text);
+    const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);
+    if (result === "copied" || result === "shared") {
       setCopied(true);
-      toast("Copied!");
+      toast(result === "copied" ? "Copied!" : "List shared.");
       window.setTimeout(() => setCopied(false), 1600);
-    } catch {
+    } else {
       toast("Couldn't copy on this browser.");
     }
   }
@@ -88,8 +94,8 @@ function Groceries({ state }: { state: ReadyState }) {
             <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="md" className="min-h-11" onClick={copyList}>
-              <Copy size={16} aria-hidden /> {copied ? "Copied!" : "Copy list"}
+            <Button variant="outline" size="md" className="min-h-11" onClick={() => void copyList()}>
+              <Share2 size={16} aria-hidden /> {copied ? "Copied!" : "Copy / Share list"}
             </Button>
             <button
               type="button"
@@ -100,6 +106,7 @@ function Groceries({ state }: { state: ReadyState }) {
               Hide checked
             </button>
           </div>
+          <SundayPrepTips tips={prepTips} />
           {hideChecked && checked === items.length ? (
             <EmptyState
               icon={<ShoppingCart size={22} />}

@@ -48,6 +48,8 @@ describe("hidden demo entry", () => {
     const demoQuiz = read("components/demo/DemoQuiz.tsx");
     expect(demoPage).toContain("DemoQuiz");
     expect(demoPage).toContain("reset");
+    expect(demoPage).toContain("DemoQuickEntry");
+    expect(read("components/demo/DemoQuickEntry.tsx")).toContain("Jump straight to Demo App →");
     expect(demoQuiz).toContain("resetDemoSession");
     expect(demoQuiz).toContain("<Onboarding demo");
     expect(quiz).toContain('Tell us your stats');

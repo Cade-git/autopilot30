@@ -10,6 +10,7 @@ import { clickwrapReady } from "@/lib/clickwrap";
 import type { BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
+import { readStoredRef } from "@/lib/sharePlan";
 import { TextField } from "./TextField";
 
 const PROBLEMS: Record<string, string> = {
@@ -63,7 +64,11 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
     if (!ready) return;
     setBusy(true);
     setError(null);
-    const { status, data } = await postJson(`/api/auth/${mode}`, mode === "forgot" ? { email } : { email, password });
+    const ref = mode === "signup" ? readStoredRef() : null;
+    const { status, data } = await postJson(
+      `/api/auth/${mode}`,
+      mode === "forgot" ? { email } : { email, password, ...(ref ? { ref } : {}) },
+    );
     if (status === 200 && mode !== "forgot") {
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.
       if (hasPendingQuiz()) return window.location.assign(signedInDestination(false, true));

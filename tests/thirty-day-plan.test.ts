@@ -55,7 +55,7 @@ describe("30-day plan meals UI", () => {
     const nav = read("components/layout/BottomNav.tsx");
     expect(page).toContain("30-Day Plan");
     expect(page).toContain("Meal Library");
-    expect(page).toContain("Stuck Out / Fast Food");
+    expect(page).toContain("Eating-Out Rescue");
     expect(page).toContain("ThirtyDayPlan");
     expect(page).toContain('useState<(typeof TABS)[number]["id"]>("plan")');
     expect(view).toContain("SwapMealSheet");
