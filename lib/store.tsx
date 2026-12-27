@@ -53,7 +53,15 @@ import {
   waterOzFromLog,
   type WaterUnit,
 } from "./logic/water";
-import { makeWorkoutLog, normalizeWorkoutLogs, normalizeWorkoutMode, type WorkoutLog, type WorkoutMode } from "./logic/workouts";
+import {
+  appendWorkoutLog,
+  normalizeWorkoutMode,
+  removeQuickWorkoutLog,
+  upsertQuickWorkoutLog,
+  type GuidedRoutine,
+  type WorkoutLog,
+  type WorkoutMode,
+} from "./logic/workouts";
 import type { AppState, DailyLog, Meal, MealSlot, PlannedMeal, UserProfile } from "./types";
 
 /** Swap this one line to change where data is stored. */
@@ -554,13 +562,33 @@ function useAppStore() {
 
       setWorkout: (date: string, workout: boolean) => update((s) => patchLog(s, date, { workout })),
 
+      markWorkoutDone: (date: string, routine: GuidedRoutine) =>
+        update((s) => ({
+          ...s,
+          workoutLogs: upsertQuickWorkoutLog(s.workoutLogs, date, routine),
+          logs: {
+            ...s.logs,
+            [date]: { ...(s.logs[date] ?? { date, stepsDone: false }), workout: true },
+          },
+        })),
+
+      unmarkWorkout: (date: string) =>
+        update((s) => ({
+          ...s,
+          workoutLogs: removeQuickWorkoutLog(s.workoutLogs, date),
+          logs: {
+            ...s.logs,
+            [date]: { ...(s.logs[date] ?? { date, stepsDone: false }), workout: false },
+          },
+        })),
+
       setWorkoutMode: (workoutMode: WorkoutMode) =>
         update((s) => ({ ...s, workoutMode: normalizeWorkoutMode(workoutMode) })),
 
       saveWorkoutLog: (entry: Omit<WorkoutLog, "id"> & { id?: string }) =>
         update((s) => ({
           ...s,
-          workoutLogs: normalizeWorkoutLogs([...s.workoutLogs, makeWorkoutLog(entry)]),
+          workoutLogs: appendWorkoutLog(s.workoutLogs, entry),
           logs: {
             ...s.logs,
             [entry.date]: { ...(s.logs[entry.date] ?? { date: entry.date, stepsDone: false }), workout: true },
