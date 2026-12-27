@@ -149,12 +149,14 @@ describe("free access while the paywall is off", () => {
     const { default: PaywallPage } = await import("@/app/paywall/page");
     await expect(PaywallPage()).rejects.toThrow("REDIRECT:/signin?mode=signup");
     expect(await join()).toBe(200);
-    await expect(PaywallPage()).rejects.toThrow("REDIRECT:/today");
+    await expect(PaywallPage()).rejects.toThrow("REDIRECT:/onboarding");
 
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("Create Free Account");
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("SIGN_UP_PATH");
+    expect(read("components/onboarding/PlanReveal.tsx")).toContain("Start My Plan");
     expect(read("lib/store.tsx")).toContain("Keep a quiz preview already built on this device so sign-up can attach it to the account.");
-    expect(read("app/signin/page.tsx")).toContain('redirect("/today")');
+    expect(read("app/signin/page.tsx")).toContain("signedInDestination");
+    expect(read("app/signin/page.tsx")).toContain("accountHasCompletedPlan");
     expect(read("app/api/auth/callback/route.ts")).toContain('redirectTo(plan ? `/login?next=${plan}` : "/login")');
   });
 

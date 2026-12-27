@@ -90,6 +90,8 @@ describe("public launch routes", () => {
     expect(read("components/site/SiteNav.tsx")).toContain("SIGN_IN_PATH");
     expect(read("components/site/Ctas.tsx")).toContain("Get Started");
     expect(read("components/site/Ctas.tsx")).toContain("GET_STARTED_PATH");
+    expect(read("components/site/Ctas.tsx")).not.toContain("SIGN_UP_PATH");
+    expect(read("components/site/Ctas.tsx")).not.toContain("/signin?mode=signup");
     expect(GET_STARTED_PATH).toBe("/onboarding");
     expect(read("components/site/Hero.tsx")).toContain("No macro counting. No");
     expect(read("components/site/Hero.tsx")).not.toMatch(/Founding 100/);

@@ -7,6 +7,7 @@ import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
+import { hasCompletedQuiz } from "./onboardingGate";
 import { applyCycleAdaptation } from "./adaptation";
 import { applyDemoQuiz, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
 import type { PlanBuildPrefs } from "./demoPlan";
@@ -194,6 +195,13 @@ function useAppStore() {
     const demoOn = !filmingOn && (demoEntry || demoSessionActive());
     filming.current = filmingOn;
     demoSession.current = demoOn;
+    const path = typeof window === "undefined" ? "" : window.location.pathname;
+    const realQuizOrSignIn = path === "/signin" || path === "/login" || path === "/onboarding" || path.startsWith("/onboarding/");
+    if (demoOn && realQuizOrSignIn && !demoPathOpen() && !demoQueryOpen()) {
+      stopDemoSession();
+      demoSession.current = false;
+    }
+    const demoActive = demoSession.current;
     if (filmingOn) {
       stopDemoSession();
       startFilmingSession();
@@ -207,7 +215,7 @@ function useAppStore() {
       setToday(todayNow);
       setChecked(true);
       stripFilmingQuery();
-    } else if (demoOn) {
+    } else if (demoActive) {
       stopFilmingSession();
       startDemoSession();
       const todayNow = todayKey();
@@ -232,9 +240,25 @@ function useAppStore() {
     let first = true;
     /** Asks who is signed in, then brings this device up to date. */
     const start = async () => {
-      if (filming.current || demoSession.current) {
+      if (filming.current) {
         setChecked(true);
         return;
+      }
+      if (demoSession.current) {
+        const access = await fetchAccess();
+        if (!access?.user) {
+          setChecked(true);
+          return;
+        }
+        // A real sign-in leaves the demo so placeholder quiz data cannot become the account plan.
+        stopDemoSession();
+        demoSession.current = false;
+        const saved = storage.load();
+        mark.current = saved?.sync ?? null;
+        ref.current = saved?.state ?? emptyState();
+        stored.current = toEntries(ref.current);
+        sample.current = isDemo(ref.current) ? ref.current : null;
+        setState(ref.current);
       }
       const access = await fetchAccess();
       if (access) {
@@ -247,7 +271,7 @@ function useAppStore() {
         if (user && (mark.current?.user !== user || demoIsOver)) {
           // Somebody else's data, or the sample user's: start from what the account holds.
           // Keep a quiz preview already built on this device so sign-up can attach it to the account.
-          const keepPreview = !!ref.current.profile && !!ref.current.targets && ref.current.plan.length > 0 && !isDemo(ref.current) && !isFilming(ref.current);
+          const keepPreview = hasCompletedQuiz(ref.current);
           mark.current = { user, rev: 0, saved: {} };
           if (!keepPreview && (paid || !isDemo(ref.current))) ref.current = { ...emptyState(), settings: ref.current.settings };
         }
@@ -595,7 +619,13 @@ function useAppStore() {
           },
         })),
 
+      /** Saves the quiz profile, likes, dislikes, targets, and 30-day plan to the signed-in account. */
+      commitOnboarding: async (): Promise<void> => {
+        await syncNow();
+      },
+
       /** Sends what is still unsaved, then removes everything from this device. Stops when something can't be saved, unless forced. */
+
       signOut: async (force: boolean): Promise<"done" | "unsaved" | "offline"> => {
         await syncNow(true);
         const m = mark.current;

@@ -14,6 +14,7 @@ import { minHealthyKg } from "@/lib/calc";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isDemo } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
+import { hasCompletedQuiz } from "@/lib/onboardingGate";
 import { useApp } from "@/lib/store";
 import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
 import {
@@ -257,7 +258,9 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
   const { state } = useApp();
   const router = useRouter();
   const editing = edit || useSearchParams().get("edit") === "1";
-  const previewReady = !!state?.profile && !!state.targets && state.plan.length > 0;
+  const previewReady = demo
+    ? !!state?.profile && !!state.targets && state.plan.length > 0
+    : hasCompletedQuiz(state);
 
   useEffect(() => {
     if (!state || demo || editing || !previewReady) return;
