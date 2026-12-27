@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, type MutableRefObject, type ReactNode } from "react";
+import { FrozenRouter } from "./FrozenRouter";
 import "./settings.css";
 
 const spring = { type: "spring" as const, stiffness: 380, damping: 38 };
@@ -11,11 +12,11 @@ type SlideDir = "push" | "pop" | "none";
 
 const slideVariants = {
   enter: (dir: SlideDir) => ({
-    transform: dir === "push" ? "translate3d(100%, 0, 0)" : dir === "pop" ? "translate3d(-25%, 0, 0)" : "translate3d(0, 0, 0)",
+    transform: dir === "push" ? "translate3d(100%, 0, 0)" : dir === "pop" ? "translate3d(-30%, 0, 0)" : "translate3d(0, 0, 0)",
   }),
   center: { transform: "translate3d(0, 0, 0)" },
   exit: (dir: SlideDir) => ({
-    transform: dir === "push" ? "translate3d(-25%, 0, 0)" : dir === "pop" ? "translate3d(100%, 0, 0)" : "translate3d(0, 0, 0)",
+    transform: dir === "push" ? "translate3d(-30%, 0, 0)" : dir === "pop" ? "translate3d(100%, 0, 0)" : "translate3d(0, 0, 0)",
   }),
 };
 
@@ -28,6 +29,8 @@ function PresenceLayer({
 }) {
   const present = useIsPresent();
   const ref = useRef<HTMLDivElement>(null);
+  const frozenChildren = useRef(children);
+  if (present) frozenChildren.current = children;
 
   useLayoutEffect(() => {
     const page = ref.current?.parentElement;
@@ -47,7 +50,11 @@ function PresenceLayer({
     page.style.pointerEvents = "none";
   }, [present, dir]);
 
-  return <div ref={ref}>{children}</div>;
+  return (
+    <div ref={ref}>
+      <FrozenRouter>{present ? children : frozenChildren.current}</FrozenRouter>
+    </div>
+  );
 }
 
 export function SettingsStack({ children }: { children: ReactNode }) {
@@ -55,11 +62,13 @@ export function SettingsStack({ children }: { children: ReactNode }) {
   const reduce = useReducedMotion();
   const previous = useRef(pathname);
   const dir = useRef<SlideDir>("none");
+  const pageCache = useRef(new Map<string, ReactNode>());
   if (previous.current !== pathname) {
     dir.current = pathname !== "/settings" && previous.current === "/settings" ? "push"
       : pathname === "/settings" && previous.current !== "/settings" ? "pop" : "none";
     previous.current = pathname;
   }
+  pageCache.current.set(pathname, children);
 
   if (reduce) {
     return (
@@ -73,7 +82,7 @@ export function SettingsStack({ children }: { children: ReactNode }) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
           >
-            <PresenceLayer dir={dir}>{children}</PresenceLayer>
+            <PresenceLayer dir={dir}>{pageCache.current.get(pathname) ?? children}</PresenceLayer>
           </motion.div>
         </AnimatePresence>
       </div>
@@ -93,7 +102,7 @@ export function SettingsStack({ children }: { children: ReactNode }) {
           exit="exit"
           transition={spring}
         >
-          <PresenceLayer dir={dir}>{children}</PresenceLayer>
+          <PresenceLayer dir={dir}>{pageCache.current.get(pathname) ?? children}</PresenceLayer>
         </motion.div>
       </AnimatePresence>
     </div>
