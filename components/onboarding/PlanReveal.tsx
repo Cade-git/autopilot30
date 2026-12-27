@@ -58,7 +58,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   }
 
   return (
-    <main className="mx-auto max-w-md animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
+    <main className="mx-auto max-w-md px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
       <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">
         {preview || demo ? "Your personalized Day-1 plan" : "Your 30-day EasyLean plan is ready."}
       </h1>
