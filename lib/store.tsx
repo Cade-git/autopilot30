@@ -10,6 +10,7 @@ import { isDemo, isFilming } from "./demo";
 import { hasCompletedQuiz } from "./onboardingGate";
 import { applyCycleAdaptation } from "./adaptation";
 import { applyDemoQuiz, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
+import { createQuickDemoState } from "./demoSeed";
 import type { PlanBuildPrefs } from "./demoPlan";
 import {
   bootDemoState,
@@ -828,6 +829,24 @@ function useAppStore() {
       enterDemoApp: () => {
         if (!demoSession.current) return;
         update((s) => unlockDemoApp(s));
+      },
+
+      /** Skip the quiz and open the pre-populated demo app. Never writes the real account copy. */
+      jumpToDemoApp: () => {
+        stopFilmingSession();
+        filming.current = false;
+        demoSession.current = true;
+        startDemoSession();
+        mark.current = null;
+        sample.current = null;
+        offered.current.clear();
+        const next = createQuickDemoState(todayKey());
+        ref.current = next;
+        stored.current = toEntries(next);
+        saveDemoState(next);
+        setState(next);
+        setToday(todayKey());
+        setChecked(true);
       },
     }),
     [show, syncNow, update],

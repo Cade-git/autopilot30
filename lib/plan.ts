@@ -1,5 +1,6 @@
 import { clamp } from "./calc";
 import { PLAN_DAYS } from "./config";
+import { mealFitsWeekCores, pickWeekCoreProteins, weekIndexForDay, type CoreProteinFamily } from "./coreProteins";
 import { MEALS } from "./data/meals";
 import { addDays, daysBetween } from "./dates";
 import { customRecipesToMeals, isCustomRecipeId, type CustomRecipe } from "./logic/customRecipes";
@@ -101,11 +102,16 @@ export function generatePlan(
   const slots = slotsFor(profile.mealsPerDay);
   const candidates = slots.map((slot) => filterMealsForSlot(allowed, (m) => fitsSlot(m, slot), dislikes));
 
+  const weekCores = Array.from({ length: Math.ceil(PLAN_DAYS / 7) }, (_, week) =>
+    pickWeekCoreProteins(allowed, profile.dietPreference, week, likes, dislikes, slots),
+  );
+
   const days: DailyPlan[] = [];
   for (let d = 1; d <= PLAN_DAYS; d++) {
     const used = new Set<string>();
+    const cores = weekCores[weekIndexForDay(d)] ?? [];
     const meals = slots.map((slot, s): PlannedMeal => {
-      const pool = candidates[s];
+      const pool = clusteredPool(candidates[s], cores, favorites);
       const base = d - 1 + s * 2;
       const at = (offset: number) => pool[(base + offset) % pool.length];
       // Rotation from the blueprint. Meals that fit two slots can land twice on one
@@ -126,6 +132,13 @@ export function generatePlan(
     days.push({ dayNumber: d, date: addDays(profile.startDate, d - 1), meals });
   }
   return days;
+}
+
+/** Keep a slot usable: prefer this week's 3–4 proteins, but never empty the pool. */
+function clusteredPool(pool: Meal[], cores: readonly CoreProteinFamily[], favorites: ReadonlySet<string>): Meal[] {
+  if (!cores.length || pool.length < 2) return pool;
+  const clustered = pool.filter((meal) => mealFitsWeekCores(meal, cores) || favorites.has(meal.id) || isCustomRecipeId(meal.id));
+  return clustered.length >= 2 ? clustered : pool;
 }
 
 /**
