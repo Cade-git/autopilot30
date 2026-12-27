@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Sheet } from "@/components/ui/Sheet";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { Heart } from "lucide-react";
 import { FAST_FOOD } from "@/lib/data/fastFood";
@@ -31,6 +32,11 @@ const TABS = [
   { id: "recipes", label: "My Recipes" },
 ] as const;
 
+const MODE_PILLS = [
+  ...TABS,
+  { id: "out", label: "Stuck Out / Fast Food" },
+] as const;
+
 export default function MealsPage() {
   return <AppScreen>{(state) => <Meals state={state} />}</AppScreen>;
 }
@@ -43,36 +49,24 @@ function Meals({ state }: { state: ReadyState }) {
     <>
       <h1 className="screen-title">Meals</h1>
       {tab === "plan" && !fastFood && <CycleCompleteBanner state={state} today={app.today} />}
-      <div role="tablist" aria-label="Meals views" className="grid max-w-md shrink-0 grid-cols-2 gap-1 rounded-[22px] border border-line bg-[rgb(var(--inset))] p-1">
-        {TABS.map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                setTab(item.id);
-                setFastFood(false);
-              }}
-              className={`flex min-h-11 items-center justify-center rounded-full px-3 text-sm font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.98] ${active ? "bg-pale text-link" : "text-ink"}`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        aria-pressed={fastFood}
-        onClick={() => setFastFood((open) => !open)}
-        className={`flex min-h-11 w-full max-w-md items-center justify-center rounded-full border px-4 text-sm font-semibold ${
-          fastFood ? "border-action bg-pale text-action" : "border-line bg-surface text-ink"
-        }`}
-      >
-        Stuck Out / Fast Food
-      </button>
+      <SlidingPills
+        items={MODE_PILLS.map((item) => ({ id: item.id, label: item.label }))}
+        value={fastFood ? "out" : tab}
+        onChange={(id) => {
+          if (id === "out") {
+            setFastFood(true);
+            return;
+          }
+          setTab(id);
+          setFastFood(false);
+        }}
+        layoutId="meals-mode-switch"
+        ariaLabel="Meals views"
+        role="tablist"
+        scroll
+        className="w-full touch-pan-x touch-pan-y overflow-y-hidden"
+        itemClassName="min-w-11 px-3.5 text-[13px] sm:text-sm"
+      />
       {fastFood ? <FastFood state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : tab === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
     </>
   );

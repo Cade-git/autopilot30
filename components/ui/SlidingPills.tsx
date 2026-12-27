@@ -52,7 +52,7 @@ export function SlidingPills<T extends string>({
       ref={track}
       role={role}
       aria-label={ariaLabel}
-      className={`pill-track flex min-w-0 p-[5px] ${scroll ? "w-full max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-2 pr-2 [scrollbar-width:none]" : ""} ${className}`}
+      className={`pill-track flex min-w-0 p-[5px] ${scroll ? "w-full max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-2 pr-2 touch-pan-x touch-pan-y [scrollbar-width:none]" : ""} ${className}`}
     >
       <span className="sled nav-sled-pill" aria-hidden />
       {items.map((item) => {

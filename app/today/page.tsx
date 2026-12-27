@@ -98,7 +98,7 @@ function Today({ state }: { state: ReadyState }) {
           <PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} />
 
-          <section id="meals" className="scroll-mt-4 space-y-2" aria-label="Meals">
+          <section id="meals" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2" aria-label="Meals">
             {focus && (
               <MealCard
                 key={`${day.date}-${focus.slot}`}
@@ -115,7 +115,7 @@ function Today({ state }: { state: ReadyState }) {
                 <MealRow
                   key={m.slot}
                   planned={m}
-                  onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
+                  onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }}
                   onToggleEaten={() => toggleEaten(m.slot)}
                 />
               ))}

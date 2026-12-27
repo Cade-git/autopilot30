@@ -27,10 +27,14 @@ function Groceries({ state }: { state: ReadyState }) {
   const toast = useToast();
   const [week, setWeek] = useState(() => weekIndexFor(currentDayNumber(state.profile.startDate, app.today)));
   const [confirming, setConfirming] = useState(false);
+  const [hideChecked, setHideChecked] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
   const { mains, staples } = splitPantryStaples(items);
   const checked = items.filter((i) => i.checked).length;
+  const visibleMains = hideChecked ? mains.filter((i) => !i.checked) : mains;
+  const visibleStaples = hideChecked ? staples.filter((i) => !i.checked) : staples;
   const { from, to } = weekRange(week);
   const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
 
@@ -45,7 +49,9 @@ function Groceries({ state }: { state: ReadyState }) {
     const text = [...aisleText, stapleText].filter(Boolean).join("\n\n");
     try {
       await navigator.clipboard.writeText(text);
-      toast("List copied.");
+      setCopied(true);
+      toast("Copied!");
+      window.setTimeout(() => setCopied(false), 1600);
     } catch {
       toast("Couldn't copy on this browser.");
     }
@@ -81,14 +87,36 @@ function Groceries({ state }: { state: ReadyState }) {
             <p className="mb-1.5 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
             <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
           </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="md" className="min-h-11" onClick={copyList}>
+              <Copy size={16} aria-hidden /> {copied ? "Copied!" : "Copy list"}
+            </Button>
+            <button
+              type="button"
+              aria-pressed={hideChecked}
+              onClick={() => setHideChecked((value) => !value)}
+              className={`min-h-11 min-w-11 rounded-full px-4 text-sm font-semibold ${hideChecked ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+            >
+              Hide checked
+            </button>
+          </div>
+          {hideChecked && checked === items.length ? (
+            <EmptyState
+              icon={<ShoppingCart size={22} />}
+              title="Everything is checked"
+              body="Turn off Hide checked to see the full list, or reset this week’s checks."
+            />
+          ) : (
+            <>
           <div className="lg:columns-2 lg:gap-4">
           {AISLES.map(({ id, label }) => (
-            <AisleGroup key={`${week}-${id}`} label={label} items={mains.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
+            <AisleGroup key={`${week}-${id}`} label={label} items={visibleMains.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
           ))}
           </div>
-          <PantryStaples items={staples} onToggle={(key) => app.toggleGrocery(week, key)} />
+          <PantryStaples items={visibleStaples} onToggle={(key) => app.toggleGrocery(week, key)} />
+            </>
+          )}
           <div className="space-y-4 lg:max-w-md">
-          <Button variant="outline" onClick={copyList}><Copy size={18} aria-hidden /> Copy list</Button>
           <div>
             <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
             <div className="grid grid-cols-2 gap-2">
