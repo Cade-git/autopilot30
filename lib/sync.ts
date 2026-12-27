@@ -147,6 +147,17 @@ export function changesSince(saved: Entries, now: Entries): Entries {
 }
 
 /**
+ * Changes to upload on this sync. A blank device that has never read the account must pull first:
+ * `toEntries` still emits empty likes, dislikes, favorites, water, and workout defaults, and those
+ * would overwrite the values already saved on the account.
+ */
+export function changesForSync(saved: Entries, state: AppState, rev: number, paid: boolean): Entries {
+  if (!paid) return {};
+  if (!state.profile && rev === 0 && Object.keys(saved).length === 0) return {};
+  return changesSince(saved, toEntries(state));
+}
+
+/**
  * Marks what is being sent as "the server may have either". If the answer gets lost, these values are sent again
  * whatever they are by then, so undoing something is never mistaken for no change.
  */
