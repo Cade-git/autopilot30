@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { softSpring } from "@/components/ui/springs";
 import { REVIEW_COMMENT_MAX, clipReviewComment } from "@/lib/review/comment";
+import "./review-prompt.css";
 
 export interface ReviewPromptSubmit {
   rating: number;
@@ -127,7 +128,7 @@ export function ReviewPrompt({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[60] flex items-end justify-center overflow-x-hidden overflow-y-auto bg-ink/40 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))] sm:items-center"
+          className="review-prompt-scrim fixed inset-0 z-[60] flex items-end justify-center overflow-x-hidden overflow-y-auto bg-ink/40 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))] sm:items-center"
           initial={reduce ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={reduce ? undefined : { opacity: 0 }}
@@ -141,7 +142,7 @@ export function ReviewPrompt({
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            className="glass glass-strong my-auto w-full max-w-md overflow-x-hidden rounded-card p-0 outline-none"
+            className="review-prompt-card glass glass-strong my-auto w-full max-w-md overflow-x-hidden rounded-card p-0 outline-none"
             {...motionProps}
             onClick={(event) => event.stopPropagation()}
           >
