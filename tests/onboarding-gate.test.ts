@@ -35,7 +35,8 @@ import {
   signedInDestination,
 } from "@/lib/onboardingGate";
 import { emptyState } from "@/lib/state";
-import { toEntries } from "@/lib/sync";
+import { hydrateState } from "@/lib/stateHydrate";
+import { changesForSync, changesSince, fromEntries, toEntries } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
 import { inToCm, lbToKg } from "@/lib/units";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
@@ -56,6 +57,7 @@ const ANSWERS = {
   mealsPerDay: 3 as const,
 };
 const PREFS = { foodLikes: ["chicken", "berries"], foodDislikes: ["fish_seafood", "cilantro"] };
+const CASE_B_PREFS = { foodLikes: ["Salmon", "Pasta"], foodDislikes: ["Mushrooms", "Tofu"] };
 
 const post = (pathName: string, body: unknown = {}, headers: Record<string, string> = {}) =>
   new Request(`http://site.test${pathName}`, { method: "POST", body: JSON.stringify(body), headers: { host: "site.test", ...headers } });
@@ -210,6 +212,99 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     expect(read("app/signin/page.tsx")).toContain("SignedInContinue");
     expect(read("lib/store.tsx")).toContain("Keep a quiz preview already built on this device so sign-up can attach it to the account.");
     expect(read("lib/store.tsx")).toContain("hasCompletedQuiz(ref.current)");
+  });
+
+  it("puts Case B localStorage likes and dislikes on the first sync payload", () => {
+    const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, CASE_B_PREFS);
+    if (planned === "unhealthy") throw new Error("quiz");
+    const raw = JSON.stringify({ ...planned, sync: null });
+    const pending = readPendingQuiz(memoryStorage({ [STORAGE_KEY]: raw }));
+    expect(pending?.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(pending?.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
+    const payload = toEntries({ ...pending!, access: "paid" });
+    expect(payload.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(payload.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
+    expect(payload.core).toBeTruthy();
+    expect(changesForSync({}, { ...pending!, access: "paid" }, 0, true).foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(changesForSync({}, { ...pending!, access: "paid" }, 0, true).foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
+  });
+
+  it("round-trips Case B likes through sync and a blank-device hydrate without wiping them", async () => {
+    expect(await join("caseb-prefs@example.com")).toBe(200);
+    const { user } = await who();
+    const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, {
+      ...CASE_B_PREFS,
+      favoriteMealIds: ["m01"],
+    });
+    if (planned === "unhealthy") throw new Error("quiz");
+    const local = hydrateState({
+      ...planned,
+      access: "paid",
+      waterUnit: "cups",
+      workoutMode: "gym",
+    });
+    const raw = JSON.stringify({ ...local, sync: null });
+    const pending = readPendingQuiz(memoryStorage({ [STORAGE_KEY]: raw }));
+    expect(pending?.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(pending?.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
+
+    const payload = changesForSync({}, pending!, 0, true);
+    expect(payload.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(payload.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
+    expect(payload.favorites).toEqual(["m01"]);
+    expect(payload.waterUnit).toBe("cups");
+    expect(payload.workoutMode).toBe("gym");
+
+    const saved = await json<{ rev: number; entries: { foodLikes?: string[]; foodDislikes?: string[]; waterUnit?: string; workoutMode?: string; favorites?: string[] } }>(
+      await sync(post("/api/sync", { user, since: 0, changes: payload })),
+    );
+    expect(saved.rev).toBe(1);
+    expect(saved.entries.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(saved.entries.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
+
+    const blank = { ...emptyState(), access: "paid" as const };
+    expect(toEntries(blank).foodLikes).toEqual([]);
+    expect(changesSince({}, toEntries(blank)).foodLikes).toEqual([]);
+    expect(changesForSync({}, blank, 0, true)).toEqual({});
+
+    const pulled = await json<{ rev: number; entries: Record<string, unknown> }>(
+      await sync(post("/api/sync", { user, since: 0, changes: changesForSync({}, blank, 0, true) })),
+    );
+    expect(pulled.rev).toBe(1);
+    expect(pulled.entries.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(pulled.entries.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
+    expect(pulled.entries.favorites).toEqual(["m01"]);
+    expect(pulled.entries.waterUnit).toBe("cups");
+    expect(pulled.entries.workoutMode).toBe("gym");
+
+    const hydrated = fromEntries(pulled.entries, blank);
+    expect(hydrated.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(hydrated.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
+    expect(hydrated.favoriteMealIds).toEqual(["m01"]);
+    expect(hydrated.waterUnit).toBe("cups");
+    expect(hydrated.workoutMode).toBe("gym");
+    expect(hydrated.profile?.age).toBe(35);
+    expect(hydrated.profile?.mealsPerDay).toBe(3);
+    expect(read("lib/store.tsx")).toContain("changesForSync");
+    expect(read("lib/sync.ts")).toContain("must pull first");
+  });
+
+  it("does not treat a blank device's empty preference defaults as account changes", async () => {
+    expect(await join("blank-device@example.com")).toBe(200);
+    const { user } = await who();
+    const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, CASE_B_PREFS);
+    if (planned === "unhealthy") throw new Error("quiz");
+    const state = { ...planned, access: "paid" as const };
+    expect((await sync(post("/api/sync", { user, since: 0, changes: toEntries(state) }))).status).toBe(200);
+
+    const blank = { ...emptyState(), access: "paid" as const };
+    expect(changesForSync({}, blank, 0, true)).toEqual({});
+    const pulled = await json<{ rev: number; entries: { foodLikes?: string[]; foodDislikes?: string[] } }>(
+      await sync(post("/api/sync", { user, since: 0, changes: changesForSync({}, blank, 0, true) })),
+    );
+    expect(pulled.rev).toBe(1);
+    expect(pulled.entries.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
+    expect(pulled.entries.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
   });
 });
 
