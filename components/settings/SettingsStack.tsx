@@ -1,43 +1,99 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type MutableRefObject, type ReactNode } from "react";
+import "./settings.css";
 
 const spring = { type: "spring" as const, stiffness: 380, damping: 38 };
+
+type SlideDir = "push" | "pop" | "none";
+
+const slideVariants = {
+  enter: (dir: SlideDir) => ({
+    transform: dir === "push" ? "translate3d(100%, 0, 0)" : dir === "pop" ? "translate3d(-25%, 0, 0)" : "translate3d(0, 0, 0)",
+  }),
+  center: { transform: "translate3d(0, 0, 0)" },
+  exit: (dir: SlideDir) => ({
+    transform: dir === "push" ? "translate3d(-25%, 0, 0)" : dir === "pop" ? "translate3d(100%, 0, 0)" : "translate3d(0, 0, 0)",
+  }),
+};
+
+function PresenceLayer({
+  children,
+  dir,
+}: {
+  children: ReactNode;
+  dir: MutableRefObject<SlideDir>;
+}) {
+  const present = useIsPresent();
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const page = ref.current?.parentElement;
+    if (!page) return;
+    const pushing = dir.current === "push";
+    const popping = dir.current === "pop";
+    if (present) {
+      page.style.position = "relative";
+      page.style.inset = "";
+      page.style.zIndex = pushing ? "2" : "1";
+      page.style.pointerEvents = "";
+      return;
+    }
+    page.style.position = "absolute";
+    page.style.inset = "0";
+    page.style.zIndex = popping ? "2" : "0";
+    page.style.pointerEvents = "none";
+  }, [present, dir]);
+
+  return <div ref={ref}>{children}</div>;
+}
 
 export function SettingsStack({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/settings";
   const reduce = useReducedMotion();
   const previous = useRef(pathname);
-  const pushing = pathname !== "/settings" && previous.current === "/settings";
-  const popping = pathname === "/settings" && previous.current !== "/settings";
-  previous.current = pathname;
+  const dir = useRef<SlideDir>("none");
+  if (previous.current !== pathname) {
+    dir.current = pathname !== "/settings" && previous.current === "/settings" ? "push"
+      : pathname === "/settings" && previous.current !== "/settings" ? "pop" : "none";
+    previous.current = pathname;
+  }
 
   if (reduce) {
     return (
-      <AnimatePresence mode="wait">
-        <motion.div key={pathname} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-          {children}
-        </motion.div>
-      </AnimatePresence>
+      <div className="settings-stack">
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={pathname}
+            className="settings-stack-page"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+          >
+            <PresenceLayer dir={dir}>{children}</PresenceLayer>
+          </motion.div>
+        </AnimatePresence>
+      </div>
     );
   }
 
-  const enter = pushing ? "translate3d(100%, 0, 0)" : popping ? "translate3d(-25%, 0, 0)" : "translate3d(0, 0, 0)";
-  const exit = pushing ? "translate3d(-25%, 0, 0)" : popping ? "translate3d(100%, 0, 0)" : "translate3d(0, 0, 0)";
-
   return (
-    <div className="relative overflow-x-clip">
-      <AnimatePresence mode="wait" initial={false}>
+    <div className="settings-stack">
+      <AnimatePresence initial={false} custom={dir.current}>
         <motion.div
           key={pathname}
-          initial={{ transform: enter }}
-          animate={{ transform: "translate3d(0, 0, 0)" }}
-          exit={{ transform: exit }}
+          className="settings-stack-page"
+          custom={dir.current}
+          variants={slideVariants}
+          initial="enter"
+          animate="center"
+          exit="exit"
           transition={spring}
         >
-          {children}
+          <PresenceLayer dir={dir}>{children}</PresenceLayer>
         </motion.div>
       </AnimatePresence>
     </div>

@@ -9,6 +9,7 @@ import {
   Flag,
   Footprints,
   Heart,
+  LogOut,
   Mail,
   RefreshCw,
   Scale,
@@ -16,11 +17,13 @@ import {
   Sparkles,
   Star,
   Target,
+  Trash2,
   Utensils,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import "./settings.css";
 
 const ICONS: Record<string, LucideIcon> = {
   weight: Scale,
@@ -43,19 +46,21 @@ const ICONS: Record<string, LucideIcon> = {
   privacy: Shield,
   sync: RefreshCw,
   invite: Heart,
+  signout: LogOut,
+  delete: Trash2,
 };
 
 export function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mt-6">
+    <section className="!mt-6">
       <p className="mb-2 px-4 text-[13px] font-semibold text-muted">{title}</p>
-      <div className="divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">{children}</div>
+      <div className="overflow-hidden rounded-[22px] border border-line bg-surface">{children}</div>
     </section>
   );
 }
 
 export function SettingsGroup({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">{children}</div>;
+  return <div className="overflow-hidden rounded-[22px] border border-line bg-surface">{children}</div>;
 }
 
 export function SettingsRow({
@@ -80,19 +85,19 @@ export function SettingsRow({
   const Icon = ICONS[icon] ?? Sparkles;
   const inner = (
     <>
-      <span className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-pale text-accent" aria-hidden>
+      <span className={`grid size-7 shrink-0 place-items-center rounded-[8px] ${destructive ? "bg-pale text-[#ff3b30]" : "bg-pale text-accent"}`} aria-hidden>
         <Icon size={16} />
       </span>
       <span className="min-w-0 flex-1">
         <span className={`block text-[16px] font-medium ${destructive ? "text-[#ff3b30]" : "text-ink"}`}>{label}</span>
         {subtext && <span className="mt-0.5 block text-[13px] text-muted">{subtext}</span>}
       </span>
-      {value && <span className="max-w-[42%] truncate text-[15px] text-muted">{value}</span>}
-      {chevron && href !== null && <ChevronRight size={18} className="shrink-0 text-[#c7c7cc]" aria-hidden />}
+      {value && <span className="max-w-[55%] shrink-0 truncate text-[15px] text-muted">{value}</span>}
+      {chevron && (href !== null || onClick) && <ChevronRight size={18} className="shrink-0 text-[#c7c7cc]" aria-hidden />}
     </>
   );
   const className =
-    "flex min-h-[52px] w-full items-center gap-3 px-4 py-3 text-left active:bg-inset";
+    "settings-row flex min-h-[52px] w-full items-center gap-3 py-3 pl-4 pr-[14px] text-left active:bg-inset";
   if (href?.startsWith("mailto:")) {
     return (
       <a href={href} className={className}>

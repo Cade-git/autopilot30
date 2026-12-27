@@ -1,0 +1,25 @@
+.settings-stack {
+  position: relative;
+  overflow-x: clip;
+}
+
+.settings-stack-page {
+  width: 100%;
+  min-height: 100dvh;
+  background: rgb(var(--page));
+}
+
+.settings-row + .settings-row {
+  position: relative;
+  border-top: 0;
+}
+
+.settings-row + .settings-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 56px;
+  right: 0;
+  height: 1px;
+  background: #dedee3;
+}

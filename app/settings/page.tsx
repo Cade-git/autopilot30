@@ -104,7 +104,7 @@ function Settings({ state }: { state: ReadyState }) {
         </div>
       </div>
 
-      <div className="mt-6">
+      <div className="!mt-6">
         <SettingsGroup>
           <SettingsRow icon="invite" label={SETTINGS_COPY.inviteTitle} subtext={SETTINGS_COPY.inviteSubtext} onClick={() => void invite()} />
         </SettingsGroup>
@@ -149,7 +149,7 @@ function Settings({ state }: { state: ReadyState }) {
         <SettingsRow icon="plan" label={SETTINGS_COPY.plan} value={billing.planValue || badge} chevron={false} href={null} />
         {billing.showRefunds && <SettingsRow icon="refunds" label={SETTINGS_COPY.refunds} href="/refunds" />}
         {billing.showManage && state.access === "paid" && !localOnly && (
-          <div className="divide-y divide-line">
+          <div className="settings-row">
             <ManageSubscription className="flex min-h-[52px] w-full items-center px-4 py-3 text-left text-[16px] font-medium text-ink active:bg-inset" />
           </div>
         )}
@@ -172,7 +172,7 @@ function Settings({ state }: { state: ReadyState }) {
         />
         {!localOnly && app.accountEmail && <SignOutRow />}
         {!localOnly && app.accountEmail && (
-          <SettingsRow icon="privacy" label={SETTINGS_COPY.deleteAccount} href="/settings/delete" destructive />
+          <SettingsRow icon="delete" label={SETTINGS_COPY.deleteAccount} href="/settings/delete" destructive />
         )}
       </SettingsSection>
 
@@ -203,7 +203,7 @@ function SignOutRow() {
 
   return (
     <>
-      <SettingsRow icon="support" label={SETTINGS_COPY.signOut} onClick={() => void signOut()} chevron={false} />
+      <SettingsRow icon="signout" label={SETTINGS_COPY.signOut} onClick={() => void signOut()} chevron={false} />
       {unsaved && (
         <Sheet title="Not everything is saved" onClose={() => setUnsaved(false)}>
           <p className="mb-4 text-muted">Some of what you logged on this device hasn&apos;t reached your account yet. Signing out now would lose it.</p>
