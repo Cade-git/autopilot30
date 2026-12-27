@@ -18,7 +18,7 @@ export function PhoneFrame({
       aria-label={label}
       className={`relative mx-auto w-[min(300px,calc(100vw-32px))] ${className}`}
     >
-      <div className="pointer-events-none absolute -inset-10 rounded-full bg-[radial-gradient(closest-side,rgb(var(--accent)/0.22),transparent)] blur-2xl" />
+      <div className="pointer-events-none absolute -inset-10 rounded-full bg-[radial-gradient(closest-side,rgb(var(--accent)/0.18),transparent)]" />
       <div className="relative rounded-[46px] bg-ink p-[9px] shadow-phone ring-1 ring-white/15">
         <div className="relative overflow-hidden rounded-[38px] bg-canvas text-ink">
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-2.5">

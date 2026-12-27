@@ -1,20 +1,18 @@
 .landing {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  overflow: hidden;
-  background: rgb(var(--page));
-}
-
-.landing-scroll {
-  flex: 1;
-  min-height: 0;
+  min-height: 100svh;
   overflow-x: clip;
-  overflow-y: auto;
+  background: rgb(var(--page));
+  /* Keep the last lines above the docked mobile CTA without resizing the page mid-scroll. */
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 
 .landing-nav {
-  background: rgb(255 255 255 / 0.94);
+  background: rgb(255 255 255 / 0.96);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 .landing-glow {
@@ -22,7 +20,9 @@
 }
 
 .phone-scroll {
+  overflow-x: clip;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
 .phone-scroll::-webkit-scrollbar {
   display: none;
@@ -32,8 +32,20 @@
   box-shadow: inset 0 0 0 1.5px rgb(var(--accent) / 0.35);
 }
 
+@media (min-width: 1024px) {
+  .landing {
+    padding-bottom: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .landing * {
     scroll-behavior: auto;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .landing-nav {
+    background: rgb(255 255 255 / 0.98);
   }
 }

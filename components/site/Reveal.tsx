@@ -21,7 +21,7 @@ export function Reveal({
       className={`min-w-0 ${className}`}
       initial={reduce ? false : { opacity: 1, y: Math.min(y, 12) }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
+      viewport={{ once: true, amount: 0.18 }}
       transition={reduce ? { duration: 0 } : { ...gentle, delay }}
     >
       {children}
@@ -36,7 +36,7 @@ export function Stagger({ children, className = "" }: { children: ReactNode; cla
       className={className}
       initial="hidden"
       whileInView="show"
-      viewport={{ once: true, margin: "-60px" }}
+      viewport={{ once: true, amount: 0.16 }}
       variants={{
         hidden: {},
         show: { transition: { staggerChildren: reduce ? 0 : 0.08 } },

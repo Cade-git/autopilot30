@@ -118,7 +118,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
   return (
     <PhoneFrame>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="phone-scroll min-h-0 flex-1 overflow-y-auto px-3.5 pb-3">
+        <div className="phone-scroll min-h-0 flex-1 overflow-x-clip overflow-y-auto px-3.5 pb-3">
           <AnimatePresence mode="wait" initial={false}>
             {tab === "today" && (
               <motion.div
@@ -450,7 +450,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                       itemClassName="px-3 text-[12px]"
                     />
                   </div>
-                  <div className="phone-scroll max-h-[280px] space-y-2 overflow-y-auto pb-2">
+                  <div className="phone-scroll max-h-[280px] space-y-2 overflow-x-clip overflow-y-auto pb-2">
                     {orders.map((order) => (
                       <button
                         key={order.id}
@@ -598,7 +598,7 @@ function TrendChart() {
           strokeLinecap="round"
           initial={reduce ? false : { pathLength: 0 }}
           whileInView={{ pathLength: 1 }}
-          viewport={{ once: true }}
+          viewport={{ once: true, amount: 0.4 }}
           transition={{ duration: reduce ? 0 : 1.1, ease: "easeOut" }}
         />
       </svg>

@@ -28,8 +28,6 @@ export function SiteNav() {
   const nav = useSlidingPill<HTMLDivElement>("[data-nav-active='true']", active);
 
   useEffect(() => {
-    const scroller = document.getElementById("landing-scroll");
-    if (!scroller) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
@@ -39,14 +37,15 @@ export function SiteNav() {
         const rect = document.getElementById(id)?.getBoundingClientRect();
         return !!rect && rect.bottom > window.innerHeight - 150 && rect.top < window.innerHeight;
       });
-      const nextShow = scroller.scrollTop > window.innerHeight * 0.9 && price > window.innerHeight * 0.7 && !demoInThumbZone;
+      const scrollY = window.scrollY || document.documentElement.scrollTop;
+      const nextShow = scrollY > window.innerHeight * 0.9 && price > window.innerHeight * 0.7 && !demoInThumbZone;
       setShowBuy((current) => (current === nextShow ? current : nextShow));
       const marks = LINKS.map((link) => {
         const el = document.getElementById(link.id);
         return { id: link.id, top: el ? Math.abs(el.getBoundingClientRect().top - 120) : Infinity };
       });
       const nearest = marks.sort((a, b) => a.top - b.top)[0];
-      const nextActive = scroller.scrollTop < 80 ? "top" : nearest.id;
+      const nextActive = scrollY < 80 ? "top" : nearest.id;
       setActive((current) => (current === nextActive ? current : nextActive));
     };
     const onScroll = () => {
@@ -55,12 +54,14 @@ export function SiteNav() {
     };
     measure();
     if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-    scroller.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
+    window.visualViewport?.addEventListener("resize", onScroll);
     return () => {
       if (frame) cancelAnimationFrame(frame);
-      scroller.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      window.visualViewport?.removeEventListener("resize", onScroll);
     };
   }, []);
 
@@ -118,9 +119,9 @@ export function SiteNav() {
       <motion.div
         inert={!showBuy}
         initial={false}
-        animate={showBuy ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }}
+        animate={showBuy ? { y: 0, opacity: 1 } : { y: 28, opacity: 0 }}
         transition={reduce ? { duration: 0.15 } : { type: "spring", stiffness: 380, damping: 36, mass: 0.9 }}
-        className="z-40 overflow-hidden lg:hidden"
+        className={`fixed inset-x-0 bottom-0 z-40 lg:hidden ${showBuy ? "" : "pointer-events-none"}`}
       >
         <div className="px-3 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2">
           <div className="glass-nav landing-nav mx-auto max-w-[448px] p-[5px]">

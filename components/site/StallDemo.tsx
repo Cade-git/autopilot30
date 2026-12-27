@@ -62,7 +62,7 @@ export function StallDemo() {
                   strokeLinejoin="round"
                   initial={reduce ? false : { pathLength: 0 }}
                   whileInView={{ pathLength: 1 }}
-                  viewport={{ once: true, margin: "-80px" }}
+                  viewport={{ once: true, amount: 0.35 }}
                   transition={{ duration: reduce ? 0 : 1.25, ease: "easeOut" }}
                 />
               </svg>
