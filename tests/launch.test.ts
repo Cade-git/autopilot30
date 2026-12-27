@@ -112,7 +112,7 @@ describe("public launch routes", () => {
   });
 
   it("shows the refund promise on the paywall, account, progress, and terms", () => {
-    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "components/site/PublicPaywall.tsx", "app/account/page.tsx", "app/progress/page.tsx", "app/terms/page.tsx"]) {
+    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "components/site/PublicPaywall.tsx", "lib/settingsUi.ts", "app/progress/page.tsx", "app/terms/page.tsx"]) {
       expect(read(file)).toContain("REFUND_PROMISE");
     }
   });

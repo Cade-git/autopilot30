@@ -100,6 +100,8 @@ function useAppStore() {
   const [sessionKnown, setSessionKnown] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountUser, setAccountUser] = useState<string | null>(null);
+  const [planInterval, setPlanInterval] = useState<string | null>(null);
+  const [subscriptionActive, setSubscriptionActive] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const ref = useRef<AppState>(emptyState());
   /** Meals already offered per "date|slot", so repeated swaps cycle through options. */
@@ -289,10 +291,12 @@ function useAppStore() {
       }
       const access = await fetchAccess();
       if (access) {
-        const { user, paid, email } = access;
+        const { user, paid, email, planInterval: interval, subscriptionActive: subscribed } = access;
         setSessionKnown(true);
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
+        setPlanInterval(interval ?? null);
+        setSubscriptionActive(!!subscribed);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -1000,7 +1004,7 @@ function useAppStore() {
     [show, syncNow, update],
   );
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, planInterval, subscriptionActive, lastSyncedAt, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, planInterval, subscriptionActive, lastSyncedAt, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

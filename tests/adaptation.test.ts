@@ -191,7 +191,8 @@ describe("cycle N to N+1 persistence", () => {
   it("exposes the celebratory review UI on Today, Meals, and Settings", () => {
     expect(read("app/today/page.tsx")).toContain("CycleCompleteBanner");
     expect(read("app/meals/page.tsx")).toContain("CycleCompleteBanner");
-    expect(read("app/settings/page.tsx")).toContain("Review & Adapt Next Month");
+    expect(read("lib/settingsUi.ts")).toContain("Review & adapt next month");
+    expect(read("app/settings/page.tsx")).toContain("PROFILE_GOAL_ROWS");
     expect(read("components/plan/CycleAdaptSheet.tsx")).toContain("Month Complete — Your Next 30-Day Plan");
     expect(read("components/plan/CycleAdaptSheet.tsx")).toContain("Start Month");
     expect(read("supabase/migrations/005_cycle_adaptation.sql")).toContain("cycle_number");

@@ -84,8 +84,7 @@ describe("settings recalculation keeps lived days and logs", () => {
   });
 
   it("shows Saved · Plan updated and syncs after settings changes", () => {
-    const settings = read("app/settings/page.tsx");
-    expect(settings).toContain('toast("Saved · Plan updated")');
+    expect(read("app/settings/goals/page.tsx")).toContain('toast("Saved · Plan updated")');
     expect(read("lib/store.tsx")).toContain("keepLivedDays");
     expect(read("lib/store.tsx")).toContain("flushSync");
     expect(read("lib/store.tsx")).toContain("await syncNow(true)");

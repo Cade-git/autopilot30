@@ -167,9 +167,9 @@ describe("free access while the paywall is off", () => {
     expect(read("components/site/Ctas.tsx")).toContain("Create Free Account");
     expect(read("components/site/Pricing.tsx")).toContain("Start free. Follow the screen.");
     expect(read("components/site/Ctas.tsx")).toContain("Checkout isn't open yet");
-    expect(read("app/settings/page.tsx")).toContain("Free access. Your plan and progress are saved to your account.");
     expect(read("app/settings/page.tsx")).toContain("isPaywallEnabled()");
-    expect(read("app/account/page.tsx")).toContain("Free access. Your plan is saved to this account.");
+    expect(read("lib/settingsUi.ts")).toContain("Free beta");
+    expect(read("app/account/page.tsx")).toContain('redirect("/settings")');
     expect(read("app/demo/page.tsx")).toContain("DemoQuiz");
     expect(read("app/api/stripe/webhook/route.ts").length).toBeGreaterThan(0);
     expect(read("app/api/checkout/route.ts")).toContain("createCheckout");

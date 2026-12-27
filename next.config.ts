@@ -51,7 +51,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID },
   // The old address for buyers on a new device. The sales page still links to it.
-  redirects: async () => [{ source: "/restore", destination: "/account", permanent: false }],
+  redirects: async () => [
+    { source: "/restore", destination: "/settings", permanent: false },
+    { source: "/account", destination: "/settings", permanent: false },
+  ],
   headers: async () => [
     { source: "/:path*", headers: securityHeaders },
     // Pages get their policy from proxy.ts. These are only ever files, so nothing may run in them.

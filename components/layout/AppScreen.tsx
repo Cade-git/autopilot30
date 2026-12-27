@@ -19,7 +19,7 @@ export type ReadyState = AppState & { profile: UserProfile; targets: Targets };
 export const isReady = (s: AppState): s is ReadyState => !!s.profile && !!s.targets;
 
 /** Shell for the four tab screens: access rules, loading skeleton, top bar. The tab bar is in the root layout. */
-export function AppScreen({ children }: { children: (state: ReadyState) => ReactNode }) {
+export function AppScreen({ children, topBar = true }: { children: (state: ReadyState) => ReactNode; topBar?: boolean }) {
   const { state, today, checked, sessionKnown, accountEmail, accountUser, commitOnboarding } = useApp();
   const router = useRouter();
   const pathname = usePathname();
@@ -76,8 +76,8 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   if (!state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
   return (
     <div className="min-h-dvh lg:pl-60">
-      <TopBar />
-      <main className="mx-auto max-w-xl animate-fade space-y-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-4 lg:max-w-6xl lg:px-10 lg:pb-16">
+      {topBar && <TopBar />}
+      <main className={topBar ? "mx-auto max-w-xl animate-fade space-y-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-4 lg:max-w-6xl lg:px-10 lg:pb-16" : ""}>
         {children(state)}
       </main>
     </div>

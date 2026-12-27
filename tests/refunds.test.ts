@@ -23,7 +23,8 @@ describe("refunds and legal updates", () => {
 
   it("links refunds from Settings and discloses Gemini plus Web Push on /privacy", () => {
     expect(read("app/settings/page.tsx")).toContain('href="/refunds"');
-    expect(read("app/settings/page.tsx")).toContain("Billing & Refunds");
+    expect(read("app/settings/page.tsx")).toContain("SETTINGS_COPY.subscriptionRefunds");
+    expect(read("lib/settingsUi.ts")).toContain("Subscription & Refunds");
     const privacy = read("app/privacy/page.tsx");
     expect(privacy).toContain("Google Gemini");
     expect(privacy).toContain("Please do not upload medical records or sensitive personal photos");

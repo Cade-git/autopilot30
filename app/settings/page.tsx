@@ -1,78 +1,39 @@
 "use client";
 
-import { ChevronDown, ChevronRight, User } from "lucide-react";
-import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
-import { AccountActions } from "@/components/account/AccountActions";
+import { User } from "lucide-react";
+import { useState } from "react";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
-import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
-import { AppScreen } from "@/components/layout/AppScreen";
-import { CycleAdaptSheet } from "@/components/plan/CycleAdaptSheet";
-import { PushNotifications } from "@/components/settings/PushNotifications";
-import type { ReadyState } from "@/components/layout/AppScreen";
-import { NumberField } from "@/components/onboarding/NumberField";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Collapse } from "@/components/ui/Collapse";
-import { Disclaimer } from "@/components/ui/Disclaimer";
-import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
-import { failureText, useToast } from "@/components/ui/Toast";
-import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
-import { latestWeightKg, resolveWaterTargetOz, roundWaterTargetOz, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "@/lib/logic/water";
-import { WORKOUT_MODE_LABELS, WORKOUT_MODES } from "@/lib/logic/workouts";
-import { REFUND_PROMISE } from "@/lib/clickwrap";
+import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
+import { AppScreen } from "@/components/layout/AppScreen";
+import type { ReadyState } from "@/components/layout/AppScreen";
+import { CycleAdaptSheet } from "@/components/plan/CycleAdaptSheet";
+import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/SettingsList";
+import { Button } from "@/components/ui/Button";
+import { Disclaimer } from "@/components/ui/Disclaimer";
 import { shortBuildId } from "@/lib/buildId";
-import { SUPPORT_EMAIL } from "@/lib/config";
+import { APP_NAME, SITE_URL, SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
-import { isPaywallEnabled } from "@/lib/flags";
 import { demoSessionActive } from "@/lib/demoSession";
+import { isPaywallEnabled } from "@/lib/flags";
+import { latestWeightKg, resolveWaterTargetOz } from "@/lib/logic/water";
+import { WORKOUT_MODE_LABELS } from "@/lib/logic/workouts";
+import { currentDayNumber } from "@/lib/plan";
+import {
+  NUTRITION_ROWS,
+  PROFILE_GOAL_ROWS,
+  SETTINGS_COPY,
+  likesDislikesValue,
+  planBadge,
+  requestReviewPrompt,
+  subscriptionRows,
+} from "@/lib/settingsUi";
+import { ensureShareRef } from "@/lib/sharePlan";
 import { useApp } from "@/lib/store";
-import type { DietPreference, Pace } from "@/lib/types";
-import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
+import { formatWeight } from "@/lib/units";
 
-const DIETS: { id: DietPreference; label: string }[] = [
-  { id: "standard", label: "Standard" },
-  { id: "no_pork", label: "No pork" },
-  { id: "vegetarian", label: "Vegetarian" },
-  { id: "microwave_only", label: "Microwave-only" },
-];
-
-const section = "mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted";
-const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
-const group = "divide-y divide-line overflow-hidden rounded-[22px] p-0";
-
-function SettingsFold({
-  title,
-  summary,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string;
-  summary: string;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <section>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="mb-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-[18px] px-1 text-left"
-      >
-        <span>
-          <span className={section + " mb-0 block"}>{title}</span>
-          <span className="block text-sm text-muted">{summary}</span>
-        </span>
-        <ChevronDown size={18} className={`shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
-      </button>
-      <Collapse open={open}>{children}</Collapse>
-    </section>
-  );
-}
+const PACE_LABEL = { gentle: "Gentle", steady: "Steady", faster: "Faster" } as const;
+const DIET_LABEL = { standard: "Standard", no_pork: "No pork", vegetarian: "Vegetarian", microwave_only: "Microwave-only" } as const;
 
 export default function SettingsPage() {
   return <AppScreen>{(state) => <Settings state={state} />}</AppScreen>;
@@ -80,377 +41,178 @@ export default function SettingsPage() {
 
 function Settings({ state }: { state: ReadyState }) {
   const app = useApp();
-  const toast = useToast();
   const { profile } = state;
   const demo = isDemo(state);
   const filming = isFilming(state);
   const quizDemo = demoSessionActive();
   const localOnly = demo || filming || quizDemo;
-  const units = profile.units;
-
-  const [weight, setWeight] = useState(String(Number(toDisplayWeight(profile.startWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
-  const [goal, setGoal] = useState(String(Number(toDisplayWeight(profile.goalWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
-  const [pace, setPace] = useState<Pace>(profile.pace ?? "steady");
-  const [meals, setMeals] = useState<"2" | "3">(profile.mealsPerDay === 2 ? "2" : "3");
-  const [diet, setDiet] = useState<DietPreference>(profile.dietPreference);
-  const [steps, setSteps] = useState(String(profile.dailyStepTarget ?? state.targets.stepTarget));
-  const suggestedWater = resolveWaterTargetOz(null, latestWeightKg(state.logs, profile.startWeightKg, app.today));
-  const [waterTarget, setWaterTarget] = useState(String(state.waterTargetOz ?? suggestedWater));
-  const [dislikes, setDislikes] = useState(state.foodDislikes);
-  const [likes, setLikes] = useState(state.foodLikes);
-  const [busy, setBusy] = useState(false);
-  const [planOpen, setPlanOpen] = useState(false);
+  const paywall = isPaywallEnabled();
+  const billing = subscriptionRows(paywall);
   const [adaptOpen, setAdaptOpen] = useState(false);
-  const [openFold, setOpenFold] = useState<"plan" | "food" | "water" | "notes" | null>(null);
-
-  const preview = useMemo(() => {
-    const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
-    const goalWeightKg = parseNumber(goal) === null ? profile.goalWeightKg : fromDisplayWeight(parseNumber(goal)!, units);
-    const dailyStepTarget = parseNumber(steps) ?? state.targets.stepTarget;
-    return calcTargets({
-      sex: profile.sex,
-      age: profile.age,
-      heightCm: profile.heightCm,
-      startWeightKg,
-      goalWeightKg,
-      activityLevel: profile.activityLevel,
-      pace,
-      dailyStepTarget,
-    });
-  }, [diet, goal, meals, pace, profile, state.targets.stepTarget, steps, units, weight]);
-
-  async function savePlan() {
-    const start = parseNumber(weight);
-    const nextGoal = parseNumber(goal);
-    const stepTarget = parseNumber(steps);
-    if (start === null || nextGoal === null || stepTarget === null) return toast("Check the numbers and try again.");
-    setBusy(true);
-    const failure = await app.updatePlanSettings({
-      startWeightKg: fromDisplayWeight(start, units),
-      goalWeightKg: fromDisplayWeight(nextGoal, units),
-      pace,
-      mealsPerDay: meals === "2" ? 2 : 3,
-      dietPreference: diet,
-      dailyStepTarget: Math.min(STEP_TARGET_MAX, Math.max(STEP_TARGET_MIN, Math.round(stepTarget))),
-    });
-    setBusy(false);
-    if (failure) return toast(failureText(failure));
-    setPlanOpen(false);
-    toast("Saved · Plan updated");
-  }
-
-  async function savePrefs() {
-    setBusy(true);
-    const failure = await app.saveFoodPrefs(dislikes, likes);
-    setBusy(false);
-    if (failure) return toast(failureText(failure));
-    toast("Saved · Plan updated");
-  }
-
+  const day = currentDayNumber(profile.startDate, app.today);
+  const badge = planBadge(paywall, app.planInterval);
   const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();
-  const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
-  const prefSummary = `${likes.length} like${likes.length === 1 ? "" : "s"} · ${dislikes.length} dislike${dislikes.length === 1 ? "" : "s"}`;
+  const water = state.waterTargetOz ?? resolveWaterTargetOz(null, latestWeightKg(state.logs, profile.startWeightKg, app.today));
+  const remindersOn = typeof window !== "undefined" && typeof Notification !== "undefined" && Notification.permission === "granted";
+
+  async function invite() {
+    const url = `${SITE_URL}/?ref=${encodeURIComponent(ensureShareRef())}`;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: APP_NAME, url });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Share and clipboard can both be blocked; the row stays tappable.
+    }
+  }
+
+  const goalValue = (id: string) => {
+    if (id === "current-weight") return formatWeight(profile.startWeightKg, profile.units);
+    if (id === "goal-weight") return formatWeight(profile.goalWeightKg, profile.units);
+    if (id === "pace") return PACE_LABEL[profile.pace ?? "steady"];
+    if (id === "steps") return (profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US");
+    if (id === "calories") return `${state.targets.calorieTarget.toLocaleString("en-US")} kcal · ${state.targets.proteinFloorG} g`;
+    return undefined;
+  };
+
+  const nutritionValue = (id: string) => {
+    if (id === "diet") return DIET_LABEL[profile.dietPreference];
+    if (id === "meals") return profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack";
+    if (id === "likes") return likesDislikesValue(state.foodLikes.length, state.foodDislikes.length);
+    return undefined;
+  };
 
   return (
     <>
       <h1 className="screen-title">Settings</h1>
 
-      <Card className="flex items-center gap-3 rounded-[22px]">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-pale text-lg font-semibold text-link" aria-hidden>
+      <div className="flex items-center gap-3 rounded-[22px] bg-surface p-4">
+        <span className="grid size-14 shrink-0 place-items-center rounded-full bg-pale text-lg font-semibold text-link" aria-hidden>
           {localOnly ? <User size={22} /> : initial}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
-          <p className="text-sm text-muted">
-            {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · <span className="tabular-nums">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
+          <p className="truncate text-[17px] font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : localOnly ? "This device" : "Signed in"}</p>
+          <p className="text-[13px] text-muted">
+            {badge} · Day {day} of 30
           </p>
         </div>
-      </Card>
+      </div>
 
-      <SettingsFold
-        title="Plan & Targets"
-        summary={`${state.targets.calorieTarget.toLocaleString("en-US")} kcal · ${state.targets.proteinFloorG} g protein · ${(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")} steps`}
-        open={openFold === "plan"}
-        onToggle={() => setOpenFold((cur) => (cur === "plan" ? null : "plan"))}
-      >
-        <Card className={group}>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
-            <span>Current weight</span>
-            <span className="flex items-center gap-1 tabular-nums text-muted">
-              {formatWeight(profile.startWeightKg, units)}
-              <ChevronRight size={18} aria-hidden />
-            </span>
-          </button>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
-            <span>Goal weight</span>
-            <span className="flex items-center gap-1 tabular-nums text-muted">
-              {formatWeight(profile.goalWeightKg, units)}
-              <ChevronRight size={18} aria-hidden />
-            </span>
-          </button>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
-            <span>Step goal</span>
-            <span className="flex items-center gap-1 tabular-nums text-muted">
-              {(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")}
-              <ChevronRight size={18} aria-hidden />
-            </span>
-          </button>
-          <div className={row}>
-            <span>Calories</span>
-            <span className="tabular-nums text-muted">{state.targets.calorieTarget.toLocaleString("en-US")} kcal</span>
-          </div>
-          <div className={row}>
-            <span>Protein floor</span>
-            <span className="tabular-nums text-muted">{state.targets.proteinFloorG} g</span>
-          </div>
-          <div className={row}>
-            <span>Meals per day</span>
-            <span className="text-muted">{profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack"}</span>
-          </div>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setAdaptOpen(true)}>
-            <span>Review & Adapt Next Month</span>
-            <ChevronRight size={18} className="text-muted" aria-hidden />
-          </button>
-        </Card>
-      </SettingsFold>
+      <div className="mt-6">
+        <SettingsGroup>
+          <SettingsRow icon="invite" label={SETTINGS_COPY.inviteTitle} subtext={SETTINGS_COPY.inviteSubtext} onClick={() => void invite()} />
+        </SettingsGroup>
+      </div>
 
-      <SettingsFold
-        title="Water & Workouts"
-        summary={`${state.waterUnit === "cups" ? `${Number(((state.waterTargetOz ?? suggestedWater) / 8).toFixed(1))} cups` : `${state.waterTargetOz ?? suggestedWater} oz`} · ${WORKOUT_MODE_LABELS[state.workoutMode]}`}
-        open={openFold === "water"}
-        onToggle={() => setOpenFold((cur) => (cur === "water" ? null : "water"))}
-      >
-        <Card className="space-y-4 overflow-hidden rounded-[22px]">
-          <div>
-            <p className="font-semibold">Daily water target</p>
-            <p className="mt-0.5 text-sm text-muted">
-              Suggested <span className="tabular-nums">{suggestedWater} oz</span> from your weight. Optional — skipping never breaks your streak.
-            </p>
-          </div>
-          <Segmented
-            label="Water unit"
-            options={[["oz", "oz"], ["cups", "cups"]]}
-            value={state.waterUnit}
-            onChange={(waterUnit) => app.setWaterPrefs({ waterUnit })}
+      <SettingsSection title={SETTINGS_COPY.profileGoals}>
+        {PROFILE_GOAL_ROWS.map((row) => (
+          <SettingsRow
+            key={row.id}
+            icon={row.icon}
+            label={row.label}
+            value={goalValue(row.id)}
+            href={"href" in row ? row.href : null}
+            chevron={row.id !== "calories"}
+            onClick={row.id === "adapt" ? () => setAdaptOpen(true) : undefined}
           />
-          <NumberField
-            label="Daily target"
-            unit={state.waterUnit === "cups" ? "cups" : "oz"}
-            value={state.waterUnit === "cups" ? String(Number(waterTarget) / 8) : waterTarget}
-            onChange={(text) => {
-              const n = Number(text);
-              if (!Number.isFinite(n)) {
-                setWaterTarget(text);
-                return;
-              }
-              setWaterTarget(String(state.waterUnit === "cups" ? Math.round(n * 8) : Math.round(n)));
-            }}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              size="md"
-              onClick={() => {
-                const next = roundWaterTargetOz(Number(waterTarget) || suggestedWater);
-                setWaterTarget(String(next));
-                app.setWaterPrefs({ waterTargetOz: next });
-                toast("Water target saved.");
-              }}
-            >
-              Save target
-            </Button>
-            <Button
-              variant="neutral"
-              size="md"
-              onClick={() => {
-                setWaterTarget(String(suggestedWater));
-                app.setWaterPrefs({ waterTargetOz: null });
-                toast("Using the suggested target from your weight.");
-              }}
-            >
-              Use suggested
-            </Button>
+        ))}
+      </SettingsSection>
+
+      <SettingsSection title={SETTINGS_COPY.nutrition}>
+        {NUTRITION_ROWS.map((row) => (
+          <SettingsRow key={row.id} icon={row.icon} label={row.label} value={nutritionValue(row.id)} href={row.href} />
+        ))}
+      </SettingsSection>
+
+      <SettingsSection title={SETTINGS_COPY.notifications}>
+        <SettingsRow icon="reminders" label={SETTINGS_COPY.reminders} value={remindersOn ? "On" : "Off"} href="/settings/reminders" />
+      </SettingsSection>
+
+      <SettingsSection title={SETTINGS_COPY.healthWater}>
+        <SettingsRow
+          icon="water"
+          label={SETTINGS_COPY.waterTarget}
+          value={state.waterUnit === "cups" ? `${Number((water / 8).toFixed(1))} cups` : `${water} oz`}
+          href="/settings/water"
+        />
+        <SettingsRow icon="workout" label={SETTINGS_COPY.workoutStyle} value={WORKOUT_MODE_LABELS[state.workoutMode]} href="/settings/workout" />
+      </SettingsSection>
+
+      <SettingsSection title={SETTINGS_COPY.subscriptionRefunds}>
+        {billing.promise && <p className="px-4 py-3 text-sm text-muted">{billing.promise}</p>}
+        <SettingsRow icon="plan" label={SETTINGS_COPY.plan} value={billing.planValue || badge} chevron={false} href={null} />
+        {billing.showRefunds && <SettingsRow icon="refunds" label={SETTINGS_COPY.refunds} href="/refunds" />}
+        {billing.showManage && state.access === "paid" && !localOnly && (
+          <div className="divide-y divide-line">
+            <ManageSubscription className="flex min-h-[52px] w-full items-center px-4 py-3 text-left text-[16px] font-medium text-ink active:bg-inset" />
           </div>
-          <p className="text-xs text-muted">
-            Targets stay between <span className="tabular-nums">{state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}</span>.
-          </p>
-          <div>
-            <p className="mb-1.5 text-sm font-medium">Default workout style</p>
-            <div className="grid grid-cols-2 gap-2">
-              {WORKOUT_MODES.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={state.workoutMode === id}
-                  onClick={() => app.setWorkoutMode(id)}
-                  className={`min-h-11 min-w-11 rounded-full px-3 text-[13px] font-semibold ${state.workoutMode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
-                >
-                  {WORKOUT_MODE_LABELS[id]}
-                </button>
-              ))}
-            </div>
-          </div>
-        </Card>
-      </SettingsFold>
+        )}
+      </SettingsSection>
 
-      <SettingsFold
-        title="Food Preferences"
-        summary={prefSummary}
-        open={openFold === "food"}
-        onToggle={() => setOpenFold((cur) => (cur === "food" ? null : "food"))}
-      >
-        <Card className="space-y-4 overflow-hidden rounded-[22px]">
-          <div>
-            <p className="font-semibold">Foods you like or avoid</p>
-            <p className="mt-0.5 text-sm text-muted">{prefSummary}</p>
-          </div>
-          <FoodPrefEditor
-            dislikes={dislikes}
-            likes={likes}
-            onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
-              setDislikes(nextDislikes);
-              setLikes(nextLikes);
-            }}
-          />
-          <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
-        </Card>
-      </SettingsFold>
+      <SettingsSection title={SETTINGS_COPY.support}>
+        <SettingsRow icon="support" label={SETTINGS_COPY.contactSupport} href={`mailto:${SUPPORT_EMAIL}`} />
+        <SettingsRow icon="rate" label={SETTINGS_COPY.rateApp} onClick={() => requestReviewPrompt()} />
+        <SettingsRow icon="terms" label={SETTINGS_COPY.terms} href="/terms" />
+        <SettingsRow icon="privacy" label={SETTINGS_COPY.privacy} href="/privacy" />
+      </SettingsSection>
 
-      <SettingsFold
-        title="Notifications"
-        summary="Morning plan, meals, streak, and hydration reminders"
-        open={openFold === "notes"}
-        onToggle={() => setOpenFold((cur) => (cur === "notes" ? null : "notes"))}
-      >
-        <PushNotifications />
-      </SettingsFold>
+      <SettingsSection title={SETTINGS_COPY.account}>
+        <SettingsRow
+          icon="sync"
+          label={SETTINGS_COPY.sync}
+          value={app.lastSyncedAt ? `${SETTINGS_COPY.lastSynced} ${new Date(app.lastSyncedAt).toLocaleString()}` : localOnly ? "Stays on this device" : "Not yet"}
+          chevron={false}
+          href={null}
+        />
+        {!localOnly && app.accountEmail && <SignOutRow />}
+        {!localOnly && app.accountEmail && (
+          <SettingsRow icon="privacy" label={SETTINGS_COPY.deleteAccount} href="/settings/delete" destructive />
+        )}
+      </SettingsSection>
 
-      <section>
-        <p className={section}>Account & Sync</p>
-        <Card className={group}>
-          <div className={row}>
-            <span className="text-muted">Status</span>
-            <span className="font-semibold">{status}</span>
-          </div>
-          {app.accountEmail && !localOnly && (
-            <div className={row}>
-              <span className="text-muted">Email</span>
-              <span className="max-w-[60%] truncate font-semibold">{app.accountEmail}</span>
-            </div>
-          )}
-          <div className={row}>
-            <span className="text-muted">Last synced</span>
-            <span className="max-w-[58%] truncate text-right font-semibold">
-              {app.lastSyncedAt ? new Date(app.lastSyncedAt).toLocaleString() : localOnly ? "Stays on this device" : "Not yet"}
-            </span>
-          </div>
-          {!localOnly && (
-            <Link href="/account" className={`${row} font-semibold text-action`}>
-              Sign out & account
-              <ChevronRight size={18} aria-hidden />
-            </Link>
-          )}
-        </Card>
-      </section>
-
-      <section>
-        <p className={section}>{isPaywallEnabled() ? "Billing & Refunds" : "Access"}</p>
-        <Card className={group}>
-          {isPaywallEnabled() ? (
-            <>
-              <div className="px-4 py-3 text-sm text-muted">{REFUND_PROMISE}</div>
-              <Link href="/refunds" className={`${row} font-semibold text-action`}>
-                Refunds & cancellation
-                <ChevronRight size={18} aria-hidden />
-              </Link>
-              {state.access === "paid" && !localOnly ? (
-                <div className="divide-y divide-line">
-                  <ManageSubscription className={`${row} w-full font-semibold text-action`} />
-                </div>
-              ) : (
-                <p className="px-4 py-3 text-sm text-muted">Billing tools appear here after you subscribe.</p>
-              )}
-            </>
-          ) : (
-            <div className="px-4 py-3 text-sm text-muted">
-              {localOnly ? "This session stays on this device." : "Free access. Your plan and progress are saved to your account."}
-            </div>
-          )}
-        </Card>
-      </section>
-
-      <section>
-        <p className={section}>Legal & Support</p>
-        <Card className={group}>
-          <Link href="/privacy" className={`${row} font-semibold`}>
-            Privacy
-            <ChevronRight size={18} className="text-muted" aria-hidden />
-          </Link>
-          <Link href="/terms" className={`${row} font-semibold`}>
-            Terms
-            <ChevronRight size={18} className="text-muted" aria-hidden />
-          </Link>
-          <a href={`mailto:${SUPPORT_EMAIL}`} className={`${row} font-semibold`}>
-            {SUPPORT_EMAIL}
-            <ChevronRight size={18} className="text-muted" aria-hidden />
-          </a>
-          <div className="px-4 py-3">
-            <Disclaimer />
-          </div>
-        </Card>
-      </section>
-
-      {!localOnly && app.accountEmail && (
-        <section>
-          <p className={section}>Danger Zone</p>
-          <Card className={group}>
-            <AccountActions subscribed={isPaywallEnabled() && state.access === "paid"} showSignOut={false} showDelete />
-          </Card>
-        </section>
-      )}
-
+      <div className="px-1 pt-6">
+        <Disclaimer />
+      </div>
       <p className="px-1 pb-1 text-center text-[11px] text-muted">Build {shortBuildId()}</p>
 
-      {planOpen && (
-        <Sheet title="Edit your plan" onClose={() => setPlanOpen(false)}>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} />
-              <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} />
-            </div>
-            <Segmented label="Pace" options={[["gentle", "Gentle"], ["steady", "Steady"], ["faster", "Faster"]]} value={pace} onChange={setPace} />
-            <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
-            <div>
-              <p className="mb-1.5 text-sm font-medium">Diet</p>
-              <div className="grid grid-cols-2 gap-2">
-                {DIETS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={diet === option.id}
-                    onClick={() => setDiet(option.id)}
-                    className={`min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold ${diet === option.id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <NumberField label="Daily step target" unit="steps" value={steps} onChange={setSteps} />
-            <div className="rounded-[18px] bg-pale px-4 py-3">
-              <p className="text-sm font-semibold text-link">Live preview</p>
-              <p className="mt-1 text-[15px] tabular-nums">
-                {preview.calorieTarget.toLocaleString("en-US")} kcal · {preview.proteinFloorG} g protein · {preview.stepTarget.toLocaleString("en-US")} steps
-              </p>
-              <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of start and goal, clamped 90–210 g.</p>
-            </div>
-            <Button disabled={busy} onClick={savePlan}>Save plan</Button>
+      {adaptOpen && <CycleAdaptSheet state={state} today={app.today} onClose={() => setAdaptOpen(false)} />}
+    </>
+  );
+}
+
+function SignOutRow() {
+  const app = useApp();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+
+  async function signOut(force = false) {
+    setBusy(true);
+    const result = await app.signOut(force);
+    if (result === "done") return window.location.assign("/");
+    setBusy(false);
+    if (result === "unsaved") setUnsaved(true);
+    else toast(NO_CONNECTION);
+  }
+
+  return (
+    <>
+      <SettingsRow icon="support" label={SETTINGS_COPY.signOut} onClick={() => void signOut()} chevron={false} />
+      {unsaved && (
+        <Sheet title="Not everything is saved" onClose={() => setUnsaved(false)}>
+          <p className="mb-4 text-muted">Some of what you logged on this device hasn&apos;t reached your account yet. Signing out now would lose it.</p>
+          <div className="space-y-2">
+            <Button onClick={() => setUnsaved(false)}>Stay signed in</Button>
+            <Button variant="amber" disabled={busy} onClick={() => void signOut(true)}>Sign out anyway</Button>
           </div>
         </Sheet>
       )}
-
-      {adaptOpen && <CycleAdaptSheet state={state} today={app.today} onClose={() => setAdaptOpen(false)} />}
-
     </>
   );
 }

@@ -208,8 +208,8 @@ describe("ConnecTable food preference UI", () => {
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("Add a dislike");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("maxLength={64}");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("text-[16px]");
-    expect(read("app/settings/page.tsx")).toContain("Food Preferences");
-    expect(read("app/settings/page.tsx")).toContain("<FoodPrefEditor");
+    expect(read("app/settings/likes/page.tsx")).toContain("<FoodPrefEditor");
+    expect(read("lib/settingsUi.ts")).toContain("Likes & dislikes");
     expect(read("app/settings/page.tsx")).not.toContain("setPrefsOpen");
   });
 });

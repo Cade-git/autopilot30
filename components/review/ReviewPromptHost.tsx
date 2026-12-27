@@ -7,6 +7,7 @@ import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { finishSetupShownThisOpen, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { reviewContextFromApp, shouldShowReviewPrompt } from "@/lib/review/prompt";
+import { REVIEW_OPEN_EVENT } from "@/lib/settingsUi";
 import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
 import { useApp } from "@/lib/store";
 
@@ -16,6 +17,7 @@ export function ReviewPromptHost() {
   const pathname = usePathname() ?? "";
   const [workoutActive, setWorkoutActive] = useState(false);
   const [open, setOpen] = useState(false);
+  const [forced, setForced] = useState(false);
   const [thanksHold, setThanksHold] = useState(false);
   const submitted = useRef(false);
   const markShown = app.markReviewPromptShown;
@@ -57,13 +59,25 @@ export function ReviewPromptHost() {
 
   useEffect(() => {
     if (thanksHold) return;
-    if (!eligible) {
+    if (!eligible && !forced) {
       setOpen(false);
       return;
     }
-    setOpen(true);
-    markShown();
-  }, [eligible, markShown, thanksHold]);
+    if (eligible) {
+      setOpen(true);
+      markShown();
+    }
+  }, [eligible, forced, markShown, thanksHold]);
+
+  useEffect(() => {
+    const openFromSettings = () => {
+      setForced(true);
+      setOpen(true);
+      markShown();
+    };
+    window.addEventListener(REVIEW_OPEN_EVENT, openFromSettings);
+    return () => window.removeEventListener(REVIEW_OPEN_EVENT, openFromSettings);
+  }, [markShown]);
 
   if (!gated) return null;
 
@@ -73,6 +87,7 @@ export function ReviewPromptHost() {
       appDay={gated.appDay}
       onDismiss={() => {
         setThanksHold(false);
+        setForced(false);
         setOpen(false);
         if (!submitted.current && !app.state?.reviewSubmittedAt) dismiss();
       }}

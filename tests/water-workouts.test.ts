@@ -286,7 +286,7 @@ describe("persistence compatibility", () => {
     expect(sql).toContain("add column if not exists water_target_oz");
     expect(sql).toContain("hydration_nudge");
     expect(sql).toContain("security invoker set search_path = ''");
-    expect(read("app/settings/page.tsx")).toContain("Daily water target");
+    expect(read("app/settings/water/page.tsx")).toContain("Daily water target");
     expect(read("components/settings/PushNotifications.tsx")).toContain("Afternoon hydration nudge");
     expect(read("components/today/WaterCard.tsx")).toContain("Undo");
     expect(read("app/progress/page.tsx")).toContain("HydrationSummary");
