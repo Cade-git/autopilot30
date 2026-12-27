@@ -92,7 +92,11 @@ function Groceries({ state }: { state: ReadyState }) {
           <div>
             <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="neutral" size="md" disabled={!checked} onClick={() => { app.clearGroceryWeek(week); toast("Checks reset."); }}>Reset checks</Button>
+              <Button variant="neutral" size="md" disabled={!checked} onClick={() => {
+                const previous = { ...state.groceryChecks };
+                app.clearGroceryWeek(week);
+                toast("All items unchecked.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });
+              }}>Uncheck all</Button>
               <Button variant="neutral" size="md" onClick={() => setConfirming(true)}>Regenerate Week</Button>
             </div>
           </div>
@@ -106,7 +110,12 @@ function Groceries({ state }: { state: ReadyState }) {
         <Sheet title={`Regenerate week ${week + 1}?`} onClose={() => setConfirming(false)}>
           <p className="mb-4 text-muted">This rebuilds the list from your current meals and clears this week&apos;s checks.</p>
           <div className="space-y-2">
-            <Button onClick={() => { app.clearGroceryWeek(week); setConfirming(false); toast("List rebuilt from your plan."); }}>Regenerate Week</Button>
+            <Button onClick={() => {
+              const previous = { ...state.groceryChecks };
+              app.clearGroceryWeek(week);
+              setConfirming(false);
+              toast("List rebuilt from your plan.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });
+            }}>Regenerate Week</Button>
             <Button variant="neutral" onClick={() => setConfirming(false)}>Keep my list</Button>
           </div>
         </Sheet>

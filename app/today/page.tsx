@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
@@ -24,6 +24,7 @@ import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
+import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
 import { dayPortions } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
 import { useApp } from "@/lib/store";
@@ -47,6 +48,11 @@ function Today({ state }: { state: ReadyState }) {
   const [swapping, setSwapping] = useState<MealSlot | null>(null);
   /** A meal the user opened; otherwise the next uneaten one is in focus. */
   const [opened, setOpened] = useState<MealSlot | null>(null);
+  const [installDismissed, setInstallDismissed] = useState(state.settings.installBannerDismissed);
+
+  useEffect(() => {
+    if (readInstallDismissed(window.localStorage) || state.settings.installBannerDismissed) setInstallDismissed(true);
+  }, [state.settings.installBannerDismissed]);
 
   const day = plan[Math.min(viewed ?? currentDay, currentDay) - 1];
   const log = logs[day.date];
@@ -133,7 +139,14 @@ function Today({ state }: { state: ReadyState }) {
                 onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
                 onEatingOut={() => setPickingFor(focus.slot)}
-                onUsePlanned={() => app.setFastFood(day.date, focus.slot, undefined)}
+                onUsePlanned={() => {
+                  const previous = focus.fastFoodOrderId;
+                  app.setFastFood(day.date, focus.slot, undefined);
+                  toast("Back to your planned meal.", {
+                    actionLabel: "Undo",
+                    onAction: () => app.setFastFood(day.date, focus.slot, previous),
+                  });
+                }}
               />
             )}
             <ul className="divide-y divide-line px-1">
@@ -161,8 +174,14 @@ function Today({ state }: { state: ReadyState }) {
           <p className="text-center text-[13px] tabular-nums text-muted">
             Target {targets.calorieTarget.toLocaleString("en-US")} kcal · Protein {targets.proteinFloorG} g+ · Steps {targets.stepTarget.toLocaleString("en-US")}
           </p>
-          {hasCompletedDay && !state.settings.installBannerDismissed && (
-            <InstallBanner onDismiss={() => app.updateSettings({ installBannerDismissed: true })} />
+          {hasCompletedDay && !installDismissed && (
+            <InstallBanner
+              onDismiss={() => {
+                writeInstallDismissed(window.localStorage);
+                setInstallDismissed(true);
+                app.updateSettings({ installBannerDismissed: true });
+              }}
+            />
           )}
         </div>
       </div>
@@ -171,7 +190,15 @@ function Today({ state }: { state: ReadyState }) {
         <FastFoodPicker
           diet={profile.dietPreference}
           onClose={() => setPickingFor(null)}
-          onPick={(orderId) => { app.setFastFood(day.date, pickingFor, orderId); setPickingFor(null); }}
+          onPick={(orderId) => {
+            const previous = day.meals.find((meal) => meal.slot === pickingFor)?.fastFoodOrderId;
+            app.setFastFood(day.date, pickingFor, orderId);
+            setPickingFor(null);
+            toast("Logged as eating out.", {
+              actionLabel: "Undo",
+              onAction: () => app.setFastFood(day.date, pickingFor, previous),
+            });
+          }}
         />
       )}
       {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}

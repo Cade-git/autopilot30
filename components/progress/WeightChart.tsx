@@ -2,6 +2,7 @@
 
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { TooltipContentProps } from "recharts";
+import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import type { WeightPoint } from "@/lib/calc";
 import { formatShortDate } from "@/lib/dates";
@@ -26,7 +27,19 @@ const GOAL_LINE_MAX_GAP_KG = 3;
 export function WeightChart({ points, goalKg, units }: Props) {
   const weighIns = points.flatMap((p) => (p.weightKg === null ? [] : [p.weightKg]));
   if (weighIns.length < 2) {
-    return <Card className="py-10 text-center text-muted">Log a few morning weigh-ins to see your trend.</Card>;
+    return (
+      <Card className="space-y-3 py-8 text-center">
+        <p className="font-semibold">{weighIns.length === 0 ? "Your trend starts with Day 1" : "One weigh-in is on the chart"}</p>
+        <p className="text-sm leading-relaxed text-muted">
+          {weighIns.length === 0
+            ? "Log this morning's weigh-in on Today. After a second morning, your 7-day trend shows up here."
+            : "Log another morning weigh-in to see the 7-day trend. Daily jumps are normal."}
+        </p>
+        <Link href="/today#weigh-in" className="inline-flex min-h-11 items-center justify-center font-semibold text-action">
+          {weighIns.length === 0 ? "Log today's weigh-in" : "Add another weigh-in"}
+        </Link>
+      </Card>
+    );
   }
 
   const show = (kg: number | null) => (kg === null ? null : toDisplayWeight(kg, units));

@@ -101,8 +101,23 @@ function Library({ state }: { state: ReadyState }) {
   const hidesSome = MEALS.some((m) => !passesDietFilter(m, diet));
 
   function handleUse(mealId: string) {
+    const before = day.meals.map((meal) => ({
+      slot: meal.slot,
+      mealId: meal.mealId,
+      swapCount: meal.swapCount,
+      eaten: meal.eaten,
+      fastFoodOrderId: meal.fastFoodOrderId,
+    }));
     const slot = app.placeMeal(day.date, mealId);
-    toast(slot ? `Added as today's ${SLOT_LABEL[slot].toLowerCase()}.` : "Already on today's plan.");
+    if (!slot) {
+      toast("Already on today's plan.");
+      return;
+    }
+    const prior = before.find((meal) => meal.slot === slot);
+    toast(`Added as today's ${SLOT_LABEL[slot].toLowerCase()}.`, prior ? {
+      actionLabel: "Undo",
+      onAction: () => app.restorePlannedMeal(day.date, slot, prior),
+    } : undefined);
   }
 
   return (
@@ -155,8 +170,12 @@ function FastFood({ state }: { state: ReadyState }) {
                 variant="neutral"
                 className="!justify-start !rounded-control text-left"
                 onClick={() => {
+                  const previous = pm.fastFoodOrderId;
                   app.setFastFood(day.date, pm.slot, picked.id);
-                  toast(`${picked.chain} is now today's ${SLOT_LABEL[pm.slot].toLowerCase()}.`);
+                  toast(`${picked.chain} is now today's ${SLOT_LABEL[pm.slot].toLowerCase()}.`, {
+                    actionLabel: "Undo",
+                    onAction: () => app.setFastFood(day.date, pm.slot, previous),
+                  });
                   setPicked(null);
                 }}
               >

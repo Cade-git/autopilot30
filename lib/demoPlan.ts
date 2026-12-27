@@ -1,5 +1,6 @@
 import { calcTargets, isHealthyPlan } from "./calc";
 import type { CustomRecipe } from "./logic/customRecipes";
+import { keepLivedDays } from "./livedPlan";
 import { generatePlan, mealsForPlan, setCustomMeals } from "./plan";
 import { raiseProtein } from "./protein";
 import { emptyState } from "./state";
@@ -118,7 +119,7 @@ export function rebuildUpcomingPlan(state: AppState, today: string, profile: Use
     ...state,
     profile,
     targets,
-    plan: plan.map((d, i) => (d.date < today ? state.plan[i] ?? d : d)),
+    plan: keepLivedDays(state.plan, plan, today),
     groceryChecks: {},
     adjustments: state.targets?.calorieTarget === targets.calorieTarget ? state.adjustments : [],
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],

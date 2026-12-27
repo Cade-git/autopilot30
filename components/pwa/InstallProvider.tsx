@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { isStandaloneDisplay } from "@/lib/pwa";
 import { InstallGuideModal } from "./InstallGuideModal";
 
 interface InstallPromptEvent extends Event {
@@ -32,7 +33,10 @@ export function InstallProvider({ children }: { children: ReactNode }) {
       setPromptEvent(null);
       setOpen(false);
     };
-    setInstalled(window.matchMedia("(display-mode: standalone)").matches);
+    setInstalled(isStandaloneDisplay(
+      window.matchMedia("(display-mode: standalone)").matches,
+      (window.navigator as Navigator & { standalone?: boolean }).standalone,
+    ));
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
