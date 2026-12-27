@@ -46,6 +46,7 @@
   --glass-rim-bottom: inset 0 -1px 0 rgb(15 23 42 / 0.06);
   --glass-lift: 0 8px 24px rgb(15 23 42 / 0.10);
   --buy-clearance: 0px;
+  --bottom-nav-height: 74px;
 }
 
 @layer base {

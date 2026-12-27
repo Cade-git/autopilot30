@@ -1,13 +1,25 @@
 "use client";
 
-import { ChevronDown, Heart, Plus, Search, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { ChevronDown, Heart, Plus, Search } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useToast } from "@/components/ui/Toast";
+import { createFoodPrefAutosave, type FoodPrefSnapshot } from "@/lib/logic/foodPrefAutosave";
+import {
+  extraSavedFoods,
+  FOOD_PICKER_CATEGORIES,
+  foodPickerQueryMatch,
+  listHasPickerFood,
+  savedMatchesPickerFood,
+  type FoodPickerFood,
+} from "@/lib/logic/foodPicker";
 import {
   applyFoodPrefAdd,
   foodPrefLabel,
-  foodSuggestions,
+  normalizeFoodTerm,
   sameFoodTerm,
 } from "@/lib/logic/foodPrefs";
+import "./food-pref.css";
 
 interface Props {
   dislikes: string[];
@@ -17,125 +29,190 @@ interface Props {
   collapsible?: boolean;
   /** Start the onboarding accordion expanded so Step 6 is filled in on first paint. */
   defaultOpen?: boolean;
-  /** Horizontal chip scroll on the mobile onboarding step. */
+  /** Kept for call-site compatibility. The list now wraps in normal page flow. */
   scrollSuggestions?: boolean;
+  /** Settings persists after each change. Quiz leaves this off and keeps draft state only. */
+  autoSave?: boolean;
+  /** Immediate device write on every tap. Server sync stays on the debounced onAutoSave path. */
+  onLocalWrite?: (next: FoodPrefSnapshot) => void;
+  onAutoSave?: (next: FoodPrefSnapshot) => void | Promise<void>;
+  onFlushSync?: () => void | Promise<void>;
+}
+
+const CHIP_SPRING = { type: "spring" as const, stiffness: 500, damping: 30 };
+const TOAST_MS = 3000;
+const BATCH_MS = 1500;
+
+function ChipIcon({
+  selected,
+  tone,
+  reduce,
+}: {
+  selected: boolean;
+  tone: "likes" | "dislikes";
+  reduce: boolean | null;
+}) {
+  return (
+    <span className="food-chip-icon" aria-hidden>
+      {tone === "likes" ? (
+        <svg width="16" height="16" viewBox="0 0 16 16">
+          <motion.path
+            d="M3.4 8.3 6.5 11.3 12.6 4.7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            initial={false}
+            animate={{ pathLength: selected ? 1 : 0, opacity: selected ? 1 : 0 }}
+            transition={reduce ? { duration: 0 } : { duration: 0.18, ease: "easeOut" }}
+          />
+        </svg>
+      ) : (
+        <motion.span
+          className="text-[15px] font-semibold leading-none"
+          initial={false}
+          animate={{ opacity: selected ? 1 : 0 }}
+          transition={reduce ? { duration: 0 } : { duration: 0.18 }}
+        >
+          ×
+        </motion.span>
+      )}
+    </span>
+  );
+}
+
+function FoodChip({
+  label,
+  selected,
+  tone,
+  onToggle,
+}: {
+  label: string;
+  selected: boolean;
+  tone: "likes" | "dislikes";
+  onToggle: () => void;
+}) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.button
+      type="button"
+      data-state={selected ? "selected" : "unselected"}
+      data-tone={tone === "likes" ? "like" : "dislike"}
+      aria-pressed={selected}
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={onToggle}
+      whileTap={reduce ? undefined : { scale: 0.95 }}
+      transition={CHIP_SPRING}
+      className="food-chip"
+    >
+      <ChipIcon selected={selected} tone={tone} reduce={reduce} />
+      {label}
+    </motion.button>
+  );
 }
 
 function FoodSection({
   field,
   likes,
   dislikes,
-  onChange,
-  scrollSuggestions,
+  onToggleFood,
+  onAddTyped,
 }: {
   field: "likes" | "dislikes";
   likes: string[];
   dislikes: string[];
-  onChange: (next: { dislikes: string[]; likes: string[] }) => void;
-  scrollSuggestions: boolean;
+  onToggleFood: (field: "likes" | "dislikes", item: FoodPickerFood) => void;
+  onAddTyped: (field: "likes" | "dislikes", raw: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [savedOpen, setSavedOpen] = useState(false);
-  const [highlight, setHighlight] = useState(-1);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const flashTimer = useRef<number>(0);
   const saved = field === "likes" ? likes : dislikes;
   const title = field === "likes" ? "Foods you love" : "Foods you dislike";
   const placeholder = field === "likes" ? "Add a favorite" : "Add a dislike";
-  const suggestions = useMemo(
-    () => foodSuggestions(query, field, [...likes, ...dislikes]),
-    [query, field, likes, dislikes],
-  );
+  const extras = useMemo(() => extraSavedFoods(saved), [saved]);
   const typed = query.trim();
-  const exactMatch = suggestions.some((term) => sameFoodTerm(term, typed));
+  const visibleCategories = useMemo(() => {
+    return FOOD_PICKER_CATEGORIES.map((category) => ({
+      ...category,
+      foods: category.foods.filter((item) => foodPickerQueryMatch(item, query)),
+    })).filter((category) => category.foods.length > 0);
+  }, [query]);
+  const visibleExtras = extras.filter((item) => foodPickerQueryMatch(item, query));
+  const exactMatch =
+    FOOD_PICKER_CATEGORIES.some((category) => category.foods.some((item) => sameFoodTerm(item.label, typed) || sameFoodTerm(item.saveAs, typed))) ||
+    extras.some((item) => sameFoodTerm(item.label, typed) || sameFoodTerm(item.saveAs, typed));
   const showCustom = !!typed && !exactMatch;
 
-  const add = (raw: string) => {
-    const value = raw.trim();
-    if (!value) return;
-    onChange(applyFoodPrefAdd(likes, dislikes, field, value));
-    setQuery("");
-    setHighlight(-1);
-    inputRef.current?.focus();
+  const flashSaved = () => {
+    setSavedFlash(true);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setSavedFlash(false), 1400);
   };
 
-  const remove = (value: string) => {
-    const next = saved.filter((item) => item !== value);
-    if (!next.length) setSavedOpen(false);
-    onChange(field === "likes" ? { likes: next, dislikes } : { likes, dislikes: next });
+  const toggle = (item: FoodPickerFood) => {
+    const wasSelected = listHasPickerFood(saved, item);
+    onToggleFood(field, item);
+    if (!wasSelected) flashSaved();
   };
 
   return (
-    <section className="grid min-w-0 gap-2.5" aria-label={title}>
-      <div className="flex min-h-[38px] items-center justify-between gap-3">
-        <strong className="text-[15px] font-semibold tracking-[-0.015em]">{title}</strong>
-        {saved.length > 0 && (
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-muted"
-            aria-expanded={savedOpen}
-            onClick={() => setSavedOpen((open) => !open)}
+    <section className="food-pref-section grid min-w-0 gap-3" aria-label={title}>
+      <div>
+        <strong className="block text-[15px] font-semibold tracking-[-0.015em]">{title}</strong>
+        <p className="mt-1 flex h-[18px] items-center gap-1 text-[13px] font-medium text-muted" aria-live="polite">
+          <motion.span
+            className="inline-flex items-center gap-1"
+            initial={false}
+            animate={{ opacity: savedFlash ? 1 : 0 }}
+            transition={{ duration: 0.18 }}
           >
-            {saved.length} saved
-            <ChevronDown size={15} className={`transition-transform duration-200 ${savedOpen ? "rotate-180" : ""}`} aria-hidden />
-          </button>
-        )}
+            Saved
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
+              <path d="M3.4 8.3 6.5 11.3 12.6 4.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </motion.span>
+        </p>
       </div>
-
-      {savedOpen && saved.length > 0 && (
-        <div className="flex flex-wrap gap-2 rounded-[18px] bg-page p-3">
-          {saved.map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-label={`Remove ${foodPrefLabel(item)}`}
-              onClick={() => remove(item)}
-              className="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full bg-action px-3.5 text-sm font-semibold text-white"
-            >
-              {foodPrefLabel(item)}
-              <X size={14} aria-hidden />
-            </button>
-          ))}
-        </div>
-      )}
 
       <div className="relative">
         <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <input
-          ref={inputRef}
           aria-label={placeholder}
           placeholder={placeholder}
           value={query}
           maxLength={64}
           autoComplete="off"
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setHighlight(-1);
-          }}
+          autoCorrect="off"
+          spellCheck={false}
+          onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              event.preventDefault();
-              setHighlight((current) =>
-                event.key === "ArrowDown" ? Math.min(current + 1, suggestions.length - 1) : Math.max(current - 1, -1),
-              );
-            }
             if (event.key === "Escape" && query) {
               event.preventDefault();
               setQuery("");
-              setHighlight(-1);
             }
             if (event.key === "Enter") {
               event.preventDefault();
-              add(highlight >= 0 ? suggestions[highlight] ?? query : query);
+              if (!typed) return;
+              onAddTyped(field, typed);
+              setQuery("");
+              flashSaved();
             }
           }}
           className="min-h-11 w-full rounded-full border border-line bg-surface py-2 pl-10 pr-12 text-[16px] text-ink placeholder:text-detail"
         />
         <button
           type="button"
-          disabled={!query.trim()}
+          disabled={!typed}
           aria-label={field === "likes" ? "Save favorite" : "Save dislike"}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => add(highlight >= 0 ? suggestions[highlight] ?? query : query)}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => {
+            if (!typed) return;
+            onAddTyped(field, typed);
+            setQuery("");
+            flashSaved();
+          }}
           className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-action disabled:text-disabled"
         >
           <span className="grid size-8 place-items-center rounded-full bg-pale">
@@ -144,36 +221,57 @@ function FoodSection({
         </button>
       </div>
 
-      <div
-        className={`flex content-start items-start gap-2 ${
-          scrollSuggestions
-            ? "min-h-11 flex-nowrap overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:min-h-[89px] sm:flex-wrap sm:overflow-visible"
-            : "min-h-[89px] flex-wrap"
-        }`}
-      >
-        {suggestions.map((term, index) => (
-          <button
-            key={term}
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => add(term)}
-            className={`inline-flex h-11 min-h-11 shrink-0 items-center rounded-full border px-3.5 text-sm font-semibold ${
-              highlight === index ? "border-action bg-pale text-link outline outline-2 outline-action" : "btn-sheen border-line text-ink"
-            }`}
-          >
-            {term}
-          </button>
+      <div className="min-w-0">
+        {visibleCategories.map((category) => (
+          <div key={category.id} className="food-pref-category">
+            <p className="food-pref-category-title">{category.label}</p>
+            <div className="food-chip-list">
+              {category.foods.map((item) => (
+                <FoodChip
+                  key={item.id}
+                  label={item.label}
+                  selected={listHasPickerFood(saved, item)}
+                  tone={field}
+                  onToggle={() => toggle(item)}
+                />
+              ))}
+            </div>
+          </div>
         ))}
+
+        {visibleExtras.length > 0 && (
+          <div className="food-pref-category">
+            <p className="food-pref-category-title">Also saved</p>
+            <div className="food-chip-list">
+              {visibleExtras.map((item) => (
+                <FoodChip
+                  key={item.id}
+                  label={foodPrefLabel(item.label)}
+                  selected
+                  tone={field}
+                  onToggle={() => toggle(item)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
         {showCustom && (
-          <button
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => add(typed)}
-            className="inline-flex h-11 min-h-11 shrink-0 items-center gap-1 rounded-full bg-pale px-3.5 text-sm font-semibold text-link"
-          >
-            <Plus size={15} aria-hidden />
-            Add “{typed}”
-          </button>
+          <div className="food-pref-category">
+            <div className="food-chip-list">
+              <FoodChip
+                key={`custom-${normalizeFoodTerm(typed)}`}
+                label={`Add “${typed}”`}
+                selected={false}
+                tone={field}
+                onToggle={() => {
+                  onAddTyped(field, typed);
+                  setQuery("");
+                  flashSaved();
+                }}
+              />
+            </div>
+          </div>
         )}
       </div>
     </section>
@@ -181,13 +279,126 @@ function FoodSection({
 }
 
 /** Shared ConnecTable-style likes/dislikes editor for onboarding and Settings. */
-export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false, defaultOpen = false, scrollSuggestions = false }: Props) {
+export function FoodPrefEditor({
+  dislikes,
+  likes,
+  onChange,
+  collapsible = false,
+  defaultOpen = false,
+  autoSave = false,
+  onLocalWrite,
+  onAutoSave,
+  onFlushSync,
+}: Props) {
   const [open, setOpen] = useState(defaultOpen);
+  const toast = useToast();
+  const batch = useRef<{
+    count: number;
+    field: "likes" | "dislikes" | "mixed";
+    snapshot: { likes: string[]; dislikes: string[] };
+    lastAt: number;
+  } | null>(null);
+  const onAutoSaveRef = useRef(onAutoSave);
+  onAutoSaveRef.current = onAutoSave;
+  const onLocalWriteRef = useRef(onLocalWrite);
+  onLocalWriteRef.current = onLocalWrite;
+  const onFlushSyncRef = useRef(onFlushSync);
+  onFlushSyncRef.current = onFlushSync;
+  const autosave = useRef(
+    createFoodPrefAutosave((next) => {
+      void onAutoSaveRef.current?.(next);
+    }),
+  );
   const savedCount = likes.length + dislikes.length;
+
+  useEffect(() => {
+    if (!autoSave) return;
+    const flush = () => {
+      autosave.current.flush();
+      void onFlushSyncRef.current?.();
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      flush();
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [autoSave]);
+
+  const emitChange = (next: FoodPrefSnapshot) => {
+    onChange(next);
+    if (autoSave) {
+      onLocalWriteRef.current?.(next);
+      autosave.current.schedule(next);
+    }
+  };
+
+  const confirmAdd = (field: "likes" | "dislikes", snapshot: { likes: string[]; dislikes: string[] }) => {
+    const now = Date.now();
+    if (!batch.current || now - batch.current.lastAt > BATCH_MS) {
+      batch.current = { count: 1, field, snapshot, lastAt: now };
+    } else {
+      batch.current.count += 1;
+      batch.current.lastAt = now;
+      if (batch.current.field !== field) batch.current.field = "mixed";
+    }
+    const current = batch.current;
+    const message =
+      current.count === 1
+        ? current.field === "likes"
+          ? "Added to likes"
+          : current.field === "dislikes"
+            ? "Added to dislikes"
+            : "1 food saved"
+        : `${current.count} foods saved`;
+    toast(
+      message,
+      {
+        actionLabel: "Undo",
+        onAction: () => {
+          emitChange(current.snapshot);
+          batch.current = null;
+        },
+      },
+      { durationMs: TOAST_MS },
+    );
+    navigator.vibrate?.(8);
+  };
+
+  const toggleFood = (field: "likes" | "dislikes", item: FoodPickerFood) => {
+    const saved = field === "likes" ? likes : dislikes;
+    const selected = listHasPickerFood(saved, item);
+    if (selected) {
+      const next = saved.filter((value) => !savedMatchesPickerFood(value, item));
+      emitChange(field === "likes" ? { likes: next, dislikes } : { likes, dislikes: next });
+      navigator.vibrate?.(8);
+      return;
+    }
+    const snapshot = { likes: [...likes], dislikes: [...dislikes] };
+    const next = applyFoodPrefAdd(likes, dislikes, field, item.saveAs);
+    const grew = (field === "likes" ? next.likes : next.dislikes).length > saved.length;
+    emitChange(next);
+    if (grew) confirmAdd(field, snapshot);
+    else navigator.vibrate?.(8);
+  };
+
+  const addTyped = (field: "likes" | "dislikes", raw: string) => {
+    const saved = field === "likes" ? likes : dislikes;
+    const snapshot = { likes: [...likes], dislikes: [...dislikes] };
+    const next = applyFoodPrefAdd(likes, dislikes, field, raw);
+    const grew = (field === "likes" ? next.likes : next.dislikes).length > saved.length;
+    emitChange(next);
+    if (grew) confirmAdd(field, snapshot);
+  };
+
   const body = (
-    <div className="grid min-w-0 gap-5">
-      <FoodSection field="likes" likes={likes} dislikes={dislikes} onChange={onChange} scrollSuggestions={scrollSuggestions} />
-      <FoodSection field="dislikes" likes={likes} dislikes={dislikes} onChange={onChange} scrollSuggestions={scrollSuggestions} />
+    <div className="food-pref-editor grid min-w-0 gap-7">
+      <FoodSection field="likes" likes={likes} dislikes={dislikes} onToggleFood={toggleFood} onAddTyped={addTyped} />
+      <FoodSection field="dislikes" likes={likes} dislikes={dislikes} onToggleFood={toggleFood} onAddTyped={addTyped} />
     </div>
   );
 
@@ -207,7 +418,7 @@ export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false,
         </small>
         <ChevronDown size={18} className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
       </summary>
-      <div className="mx-3.5 mt-1">{body}</div>
+      <div className="mt-1">{body}</div>
     </details>
   );
 }

@@ -1,10 +1,18 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { calcTargets } from "@/lib/calc";
+import { STORAGE_KEY } from "@/lib/config";
 import { MEALS } from "@/lib/data/meals";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
+import { createFoodPrefAutosave, FOOD_PREF_AUTOSAVE_MS } from "@/lib/logic/foodPrefAutosave";
+import { createFoodPrefNetworkQueue } from "@/lib/logic/foodPrefNetwork";
+import { parseRetryAfterMs, rateLimitRetryMs } from "@/lib/syncRetry";
+import {
+  foodPickerFoods,
+  pickerFoodMatchesMealDb,
+} from "@/lib/logic/foodPicker";
 import {
   applyFoodPrefAdd,
   DEFAULT_DISLIKE_CHIPS,
@@ -20,6 +28,7 @@ import {
 } from "@/lib/logic/foodPrefs";
 import { FAVORITE_MEAL_WEIGHT, findSwap, generatePlan, getMeal, LIKE_MATCH_BOOST, mealPlanWeight } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
+import { localStorageAdapter } from "@/lib/storage/localStorageAdapter";
 import { isAppState } from "@/lib/storage/validate";
 import { fromEntries, toEntries } from "@/lib/sync";
 import { lbToKg } from "@/lib/units";
@@ -210,7 +219,140 @@ describe("ConnecTable food preference UI", () => {
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("text-[16px]");
     expect(read("app/settings/page.tsx")).toContain("Food Preferences");
     expect(read("app/settings/page.tsx")).toContain("<FoodPrefEditor");
+    expect(read("app/settings/page.tsx")).toContain("autoSave");
+    expect(read("app/settings/page.tsx")).toContain("onAutoSave={savePrefs}");
+    expect(read("app/settings/page.tsx")).toContain("writeFoodPrefs");
+    expect(read("app/settings/page.tsx")).toContain("flushSync({ keepalive: true })");
+    expect(read("app/settings/page.tsx")).not.toContain("Save food preferences");
     expect(read("app/settings/page.tsx")).not.toContain("setPrefsOpen");
+    expect(read("components/onboarding/Onboarding.tsx")).not.toContain("autoSave");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("autoSave = false");
+    expect(read("components/food/food-pref.css")).toContain("border: 1px solid rgb(var(--accent))");
+    expect(read("components/food/food-pref.css")).toContain("box-shadow: inset 0 0 0 0.5px rgb(var(--accent))");
+    expect(read("components/food/food-pref.css")).toContain("box-shadow: inset 0 0 0 0.5px #d70015");
+    expect(read("components/food/food-pref.css")).not.toContain("1.5px");
+  });
+
+  it("keeps chip taps from focusing search or remounting the list", () => {
+    const editor = read("components/food/FoodPrefEditor.tsx");
+    expect(editor).toContain('type="button"');
+    expect(editor).toContain("onPointerDown={(event) => event.preventDefault()}");
+    expect(editor).toContain("data-state={selected ? \"selected\" : \"unselected\"}");
+    expect(editor).toContain("key={item.id}");
+    expect(editor).not.toContain("inputRef.current?.focus()");
+    expect(editor).not.toContain("overflow-x-auto");
+    expect(editor).not.toContain("scrollIntoView");
+    expect(read("components/food/food-pref.css")).toContain("overflow-anchor: none");
+  });
+});
+
+describe("settings food preference autosave", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("debounces writes and flushes a pending save immediately", () => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    const autosave = createFoodPrefAutosave(save);
+    autosave.schedule({ likes: ["Chicken"], dislikes: [] });
+    autosave.schedule({ likes: ["Chicken", "Rice"], dislikes: ["Tofu"] });
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(FOOD_PREF_AUTOSAVE_MS - 1);
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ likes: ["Chicken", "Rice"], dislikes: ["Tofu"] });
+
+    autosave.schedule({ likes: ["Salmon"], dislikes: [] });
+    autosave.flush();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith({ likes: ["Salmon"], dislikes: [] });
+    vi.advanceTimersByTime(FOOD_PREF_AUTOSAVE_MS);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("writes picks to localStorage immediately and restores them after a reload", () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => memory.get(key) ?? null,
+        setItem: (key: string, value: string) => { memory.set(key, value); },
+        removeItem: (key: string) => { memory.delete(key); },
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+
+    const beforeTap = { ...emptyState(), access: "paid" as const, foodLikes: [] as string[], foodDislikes: [] as string[] };
+    localStorageAdapter.save({ state: beforeTap, sync: { user: "user-1", rev: 3, saved: { foodLikes: [], foodDislikes: [] } } });
+
+    // A tap writes the device copy immediately. The debounced server save has not run yet.
+    const afterTap = { ...beforeTap, foodLikes: ["Chicken"], foodDislikes: ["Tofu"] };
+    localStorageAdapter.save({ state: afterTap, sync: { user: "user-1", rev: 3, saved: { foodLikes: [], foodDislikes: [] } } });
+
+    const reloaded = localStorageAdapter.load();
+    expect(reloaded?.state.foodLikes).toEqual(["Chicken"]);
+    expect(reloaded?.state.foodDislikes).toEqual(["Tofu"]);
+    expect(memory.get(STORAGE_KEY)).toContain("Chicken");
+    vi.unstubAllGlobals();
+  });
+
+  it("writes the device copy on tap and flushes sync with keepalive on hide", () => {
+    const store = read("lib/store.tsx");
+    const editor = read("components/food/FoodPrefEditor.tsx");
+    const saveFoodPrefs = store.slice(store.indexOf("saveFoodPrefs:"), store.indexOf("updatePlanSettings:"));
+    expect(editor).toContain("onLocalWriteRef.current?.(next)");
+    expect(editor.indexOf("onLocalWriteRef.current?.(next)")).toBeLessThan(editor.indexOf("autosave.current.schedule(next)"));
+    expect(saveFoodPrefs.indexOf("foodLikes: nextLikes")).toBeLessThan(saveFoodPrefs.indexOf("fetchPlan"));
+    expect(store).toContain("writeFoodPrefs:");
+    expect(store).toContain('window.addEventListener("pagehide", onPageHide)');
+    expect(store).toContain("syncNow(true, { keepalive: true })");
+    expect(read("lib/api.ts")).toContain("keepalive: !!opts?.keepalive");
+  });
+
+  it("coalesces 15 taps in 1s into at most 2 sync calls and 1 plan call", async () => {
+    vi.useFakeTimers();
+    const writeLocal = vi.fn();
+    const rebuildPlan = vi.fn(async () => {});
+    const sync = vi.fn(async () => {});
+    const queue = createFoodPrefNetworkQueue({ writeLocal, rebuildPlan, sync });
+    const likes: string[] = [];
+    for (let i = 0; i < 15; i++) {
+      likes.push(`Food ${i}`);
+      queue.tap({ likes: [...likes], dislikes: [] });
+      await vi.advanceTimersByTimeAsync(1000 / 15);
+    }
+    expect(writeLocal).toHaveBeenCalledTimes(15);
+    expect(rebuildPlan).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(FOOD_PREF_AUTOSAVE_MS);
+    await Promise.resolve();
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    expect(sync.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(rebuildPlan.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it("backs off on 429 using Retry-After or 2s then 4s up to 30s", () => {
+    expect(parseRetryAfterMs("7")).toBe(7000);
+    expect(rateLimitRetryMs(0)).toBe(2000);
+    expect(rateLimitRetryMs(1)).toBe(4000);
+    expect(rateLimitRetryMs(2)).toBe(8000);
+    expect(rateLimitRetryMs(8)).toBe(30_000);
+    expect(read("lib/store.tsx")).toContain("syncAgain.current = true");
+    expect(read("lib/store.tsx")).toContain("rateLimitRetryMs");
+    expect(read("lib/api.ts")).toContain('res.headers.get("Retry-After")');
+  });
+});
+
+describe("food picker catalog", () => {
+  it("matches every picker food to at least one meal or ingredient in the database", () => {
+    const foods = foodPickerFoods();
+    expect(foods.length).toBeGreaterThan(20);
+    for (const food of foods) {
+      expect(pickerFoodMatchesMealDb(food), `${food.label} (${food.saveAs})`).toBe(true);
+    }
   });
 });
 
