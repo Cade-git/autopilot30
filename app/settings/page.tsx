@@ -22,6 +22,7 @@ import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { latestWeightKg, resolveWaterTargetOz, roundWaterTargetOz, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "@/lib/logic/water";
 import { WORKOUT_MODE_LABELS, WORKOUT_MODES } from "@/lib/logic/workouts";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
+import { shortBuildId } from "@/lib/buildId";
 import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
@@ -407,6 +408,8 @@ function Settings({ state }: { state: ReadyState }) {
           </Card>
         </section>
       )}
+
+      <p className="px-1 pb-1 text-center text-[11px] text-muted">Build {shortBuildId()}</p>
 
       {planOpen && (
         <Sheet title="Edit your plan" onClose={() => setPlanOpen(false)}>
