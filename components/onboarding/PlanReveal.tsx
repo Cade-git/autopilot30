@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { buttonClass } from "@/components/ui/Button";
 import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
@@ -9,6 +11,7 @@ import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions, formatPortion } from "@/lib/portions";
+import { useApp } from "@/lib/store";
 import type { DailyPlan, Targets, UserProfile } from "@/lib/types";
 
 interface Props {
@@ -18,9 +21,13 @@ interface Props {
   today: string;
   demo?: boolean;
   preview?: boolean;
+  signedIn?: boolean;
 }
 
-export function PlanReveal({ profile, targets, plan, today, demo = false, preview = false }: Props) {
+export function PlanReveal({ profile, targets, plan, today, demo = false, preview = false, signedIn = false }: Props) {
+  const router = useRouter();
+  const { commitOnboarding } = useApp();
+  const [busy, setBusy] = useState(false);
   const dayNumber = preview || demo ? 1 : currentDayNumber(profile.startDate, today);
   const day = plan[dayNumber - 1];
   const portions = dayPortions(day, targets.calorieTarget);
@@ -29,6 +36,24 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
     { label: "Protein floor", value: `${targets.proteinFloorG} g` },
     { label: "Daily steps", value: targets.stepTarget.toLocaleString("en-US") },
   ];
+  const startPlan = preview && !demo && !isPaywallEnabled() && signedIn;
+  const href = demo ? "/demo/paywall" : preview ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/today";
+  const label = startPlan
+    ? "Start My Plan"
+    : preview && !demo && !isPaywallEnabled()
+      ? "Create Free Account"
+      : demo || preview
+        ? "Continue"
+        : dayNumber === 1
+          ? "Start Day 1"
+          : `Back to Day ${dayNumber}`;
+
+  async function saveAndOpenToday() {
+    setBusy(true);
+    await commitOnboarding();
+    router.push("/today");
+  }
+
   return (
     <main className="mx-auto max-w-md animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
       <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">
@@ -63,18 +88,15 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           );
         })}
       </div>
-      <Link
-        href={demo ? "/demo/paywall" : preview ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/today"}
-        className={`${buttonClass()} mb-6 mt-6`}
-      >
-        {preview && !demo && !isPaywallEnabled()
-          ? "Create Free Account"
-          : demo || preview
-            ? "Continue"
-            : dayNumber === 1
-              ? "Start Day 1"
-              : `Back to Day ${dayNumber}`}
-      </Link>
+      {startPlan ? (
+        <button type="button" disabled={busy} onClick={() => void saveAndOpenToday()} className={`${buttonClass()} mb-6 mt-6`}>
+          {busy ? "Saving…" : "Start My Plan"}
+        </button>
+      ) : (
+        <Link href={href} className={`${buttonClass()} mb-6 mt-6`}>
+          {label}
+        </Link>
+      )}
       <Disclaimer />
     </main>
   );

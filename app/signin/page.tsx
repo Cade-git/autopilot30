@@ -2,9 +2,11 @@ import { redirect } from "next/navigation";
 import { ContinueToCheckout } from "@/components/account/ContinueToCheckout";
 import { SignInForm } from "@/components/account/SignInForm";
 import { isPaywallEnabled } from "@/lib/flags";
+import { signedInDestination } from "@/lib/onboardingGate";
 import { checkAccess } from "@/lib/server/access";
 import { readNext } from "@/lib/server/account";
 import { business } from "@/lib/server/business";
+import { accountHasCompletedPlan } from "@/lib/server/profile";
 import { googleOn } from "@/lib/server/supabase";
 
 export const metadata = { title: "Your account", robots: { index: false } };
@@ -16,7 +18,9 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const access = await checkAccess();
   const account = access !== "unreachable" && access.account;
   if (account) {
-    if (!isPaywallEnabled() || access.paid) redirect("/today");
+    if (!isPaywallEnabled() || access.paid) {
+      redirect(signedInDestination(await accountHasCompletedPlan(access.token)));
+    }
     if (!next) redirect("/#price");
   }
   return (

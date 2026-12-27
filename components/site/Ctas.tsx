@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { useToast } from "@/components/ui/Toast";
-import { clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE, SIGN_UP_PATH } from "@/lib/clickwrap";
+import { clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { usePlanChoice } from "./PlanChoice";
 import { PLANS } from "./plans";
@@ -82,7 +82,7 @@ export function PriceCtas({ className = "" }: { className?: string }) {
             Start Free
           </Link>
         </motion.div>
-        <Link href={SIGN_UP_PATH} className={`${base} btn-sheen w-full border border-line text-ink`}>
+        <Link href={GET_STARTED_PATH} className={`${base} btn-sheen w-full border border-line text-ink`}>
           Create Free Account
         </Link>
         <p className="text-sm leading-snug text-muted">

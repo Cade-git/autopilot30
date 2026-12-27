@@ -1,0 +1,42 @@
+import { STORAGE_KEY } from "./config";
+import { isDemo, isFilming } from "./demo";
+import { emptyState } from "./state";
+import { hydrateState } from "./stateHydrate";
+import { isAppState } from "./storage/validate";
+import type { AppState } from "./types";
+
+/** Demo quiz profiles use this prefix so they are never treated as a real account plan. */
+export const DEMO_QUIZ_PROFILE_PREFIX = "demo-user-";
+
+export const isDemoQuizProfile = (s: AppState | null) =>
+  typeof s?.profile?.id === "string" && s.profile.id.startsWith(DEMO_QUIZ_PROFILE_PREFIX);
+
+/** Sample, filming, or `/demo` quiz data — never a real user's completed onboarding. */
+export function isPlaceholderProfile(s: AppState | null): boolean {
+  return isDemo(s) || isFilming(s) || isDemoQuizProfile(s);
+}
+
+/** A real quiz plan: profile, targets, and 30 days, and not demo/filming placeholder data. */
+export function hasCompletedQuiz(s: AppState | null): s is AppState & { profile: NonNullable<AppState["profile"]>; targets: NonNullable<AppState["targets"]> } {
+  return !!s?.profile && !!s.targets && s.plan.length > 0 && !isPlaceholderProfile(s);
+}
+
+/** Reads the real-account copy on this device. Demo storage is a different key and is ignored. */
+export function readPendingQuiz(storage: Pick<Storage, "getItem"> | null = typeof window === "undefined" ? null : window.localStorage): AppState | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const { sync: _sync, ...state } = JSON.parse(raw) as { sync?: unknown };
+    if (!isAppState(state)) return null;
+    const hydrated = hydrateState({ ...emptyState(), ...state });
+    return hasCompletedQuiz(hydrated) ? hydrated : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where a signed-in person should go after `/signin` or `/auth/callback`. */
+export function signedInDestination(hasAccountPlan: boolean): "/today" | "/onboarding" {
+  return hasAccountPlan ? "/today" : "/onboarding";
+}

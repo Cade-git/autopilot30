@@ -1,0 +1,229 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+let jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+    get: (k: string) => (jar.has(k) ? { value: jar.get(k)! } : undefined),
+    set: (k: string, v: string, o: { maxAge: number }) => void (o.maxAge > 0 ? jar.set(k, v) : jar.delete(k)),
+  }),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(`REDIRECT:${url}`);
+  },
+}));
+
+import { GET as access } from "@/app/api/access/route";
+import { GET as callback } from "@/app/api/auth/callback/route";
+import { GET as google } from "@/app/api/auth/google/route";
+import { POST as signup } from "@/app/api/auth/signup/route";
+import { POST as sync } from "@/app/api/sync/route";
+import { GET_STARTED_PATH, SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/clickwrap";
+import { STORAGE_KEY } from "@/lib/config";
+import { applyDemoQuiz, applyLocalQuiz } from "@/lib/demoPlan";
+import { createDemoState } from "@/lib/demoSeed";
+import { DEMO_STORAGE_KEY } from "@/lib/demoSession";
+import {
+  hasCompletedQuiz,
+  isPlaceholderProfile,
+  readPendingQuiz,
+  signedInDestination,
+} from "@/lib/onboardingGate";
+import { emptyState } from "@/lib/state";
+import { toEntries } from "@/lib/sync";
+import type { AppState } from "@/lib/types";
+import { inToCm, lbToKg } from "@/lib/units";
+import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
+const TODAY = "2027-01-12";
+const PASSWORD = "long enough";
+const ANSWERS = {
+  units: "imperial" as const,
+  sex: "female" as const,
+  age: 35,
+  heightCm: inToCm(65),
+  startWeightKg: lbToKg(180),
+  goalWeightKg: lbToKg(155),
+  activityLevel: "light" as const,
+  dietPreference: "standard" as const,
+  mealsPerDay: 3 as const,
+};
+const PREFS = { foodLikes: ["chicken", "berries"], foodDislikes: ["fish_seafood", "cilantro"] };
+
+const post = (pathName: string, body: unknown = {}, headers: Record<string, string> = {}) =>
+  new Request(`http://site.test${pathName}`, { method: "POST", body: JSON.stringify(body), headers: { host: "site.test", ...headers } });
+const get = (pathName: string) => new Request(`http://site.test${pathName}`);
+const json = async <T,>(res: Response) => (await res.json()) as T;
+const who = async () => json<{ paid: boolean; user: string | null }>(await access(get("/api/access")));
+const join = async (email = "a@example.com") => (await signup(post("/api/auth/signup", { email, password: PASSWORD }))).status;
+
+function memoryStorage(seed: Record<string, string> = {}) {
+  const data = { ...seed };
+  return {
+    data,
+    getItem: (key: string) => (key in data ? data[key] : null),
+  };
+}
+
+function quizState(): AppState {
+  const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, PREFS);
+  if (planned === "unhealthy") throw new Error("quiz");
+  return planned;
+}
+
+let supabase: FakeSupabase;
+
+beforeAll(async () => { supabase = await FakeSupabase.start(); });
+beforeEach(async () => {
+  jar = new Map();
+  await supabase.clear();
+  vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => supabase.fetch(url, init)));
+  for (const [k, v] of Object.entries({
+    SUPABASE_URL: SUPABASE, SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x",
+    SITE_URL: "https://real.example", NEXT_PUBLIC_PAYWALL_ENABLED: "false",
+  })) vi.stubEnv(k, v);
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe("Case A — signed-in user without a quiz", () => {
+  it("treats an empty device and an empty Supabase profile as unfinished onboarding", () => {
+    expect(hasCompletedQuiz(emptyState())).toBe(false);
+    expect(hasCompletedQuiz(null)).toBe(false);
+    expect(signedInDestination(false)).toBe("/onboarding");
+    expect(signedInDestination(true)).toBe("/today");
+  });
+
+  it("sends a newly signed-up account with no saved plan to /onboarding, not /today", async () => {
+    expect(await join()).toBe(200);
+    const { default: SignInPage } = await import("@/app/signin/page");
+    await expect(SignInPage({ searchParams: Promise.resolve({ mode: "signup" }) })).rejects.toThrow("REDIRECT:/onboarding");
+    const { default: PaywallPage } = await import("@/app/paywall/page");
+    await expect(PaywallPage()).rejects.toThrow("REDIRECT:/onboarding");
+  });
+
+  it("sends a signed-in account that already saved a plan to /today", async () => {
+    expect(await join()).toBe(200);
+    const { user } = await who();
+    const state = { ...quizState(), access: "paid" as const };
+    expect((await sync(post("/api/sync", { user, since: 0, changes: toEntries(state) }))).status).toBe(200);
+    const { default: SignInPage } = await import("@/app/signin/page");
+    await expect(SignInPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("REDIRECT:/today");
+  });
+
+  it("keeps app tabs and the signed-in plan CTA from skipping the quiz or asking to sign up again", () => {
+    expect(read("components/layout/AppScreen.tsx")).toContain('router.replace("/onboarding")');
+    expect(read("components/layout/AppScreen.tsx")).toContain("hasCompletedQuiz");
+    for (const file of ["app/today/page.tsx", "app/meals/page.tsx", "app/groceries/page.tsx", "app/progress/page.tsx", "app/settings/page.tsx"]) {
+      expect(read(file)).toContain("AppScreen");
+    }
+    expect(read("components/onboarding/PublicPlanPreview.tsx")).toContain("signedIn");
+    expect(read("components/onboarding/PublicPlanPreview.tsx")).not.toContain('router.replace("/today")');
+    expect(read("components/onboarding/PlanReveal.tsx")).toContain("Start My Plan");
+    expect(read("components/onboarding/PlanReveal.tsx")).toContain("commitOnboarding");
+    expect(read("lib/store.tsx")).toContain("commitOnboarding");
+    expect(read("app/signin/page.tsx")).toContain("signedInDestination");
+  });
+});
+
+describe("Case B — quiz first, then Google or email sign-up", () => {
+  it("keeps likes, dislikes, targets, and the 30-day plan in the pending quiz copy", () => {
+    const planned = quizState();
+    expect(hasCompletedQuiz(planned)).toBe(true);
+    expect(planned.foodLikes).toEqual(PREFS.foodLikes);
+    expect(planned.foodDislikes).toEqual(PREFS.foodDislikes);
+    expect(planned.plan).toHaveLength(30);
+    expect(planned.targets?.calorieTarget).toBeGreaterThan(0);
+    const pending = readPendingQuiz(memoryStorage({ [STORAGE_KEY]: JSON.stringify(planned) }));
+    expect(pending?.foodLikes).toEqual(planned.foodLikes);
+    expect(pending?.foodDislikes).toEqual(planned.foodDislikes);
+    expect(pending?.plan).toHaveLength(30);
+  });
+
+  it("syncs the pending quiz into Supabase on the new account and returns the same likes", async () => {
+    expect(await join("quiz@example.com")).toBe(200);
+    const { user } = await who();
+    const state = { ...quizState(), access: "paid" as const };
+    const saved = await json<{ entries: { core?: { profile?: { age: number } }; foodLikes?: string[]; foodDislikes?: string[] } }>(
+      await sync(post("/api/sync", { user, since: 0, changes: toEntries(state) })),
+    );
+    expect(saved.entries.core?.profile?.age).toBe(35);
+    const pulled = await json<{ entries: { foodLikes?: string[]; foodDislikes?: string[]; core?: { targets?: { calorieTarget: number } } } }>(
+      await sync(post("/api/sync", { user, since: 0, changes: {} })),
+    );
+    expect(pulled.entries.foodLikes).toEqual(saved.entries.foodLikes);
+    expect(pulled.entries.foodDislikes).toEqual(saved.entries.foodDislikes);
+    expect(pulled.entries.foodLikes).toEqual(expect.arrayContaining(PREFS.foodLikes));
+    expect(pulled.entries.foodDislikes).toEqual(expect.arrayContaining(PREFS.foodDislikes));
+    expect(pulled.entries.core?.targets?.calorieTarget).toBe(state.targets?.calorieTarget);
+
+    const { default: SignInPage } = await import("@/app/signin/page");
+    await expect(SignInPage({ searchParams: Promise.resolve({ mode: "signup" }) })).rejects.toThrow("REDIRECT:/today");
+  });
+
+  it("lets Google callback finish on /login so /signin can keep or require the quiz", async () => {
+    const start = await google(get("/api/auth/google"));
+    expect(start.headers.get("location")).toContain(SUPABASE);
+    const code = await supabase.google("google@example.com");
+    expect((await callback(get(`/api/auth/callback?code=${code}`))).headers.get("location")).toBe("/login");
+    const { default: SignInPage } = await import("@/app/signin/page");
+    await expect(SignInPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("REDIRECT:/onboarding");
+    expect(read("lib/store.tsx")).toContain("Keep a quiz preview already built on this device so sign-up can attach it to the account.");
+    expect(read("lib/store.tsx")).toContain("hasCompletedQuiz(ref.current)");
+  });
+});
+
+describe("demo state isolation", () => {
+  it("does not treat /demo quiz data or the sample user as a real completed onboarding", () => {
+    const sample = createDemoState(TODAY);
+    expect(isPlaceholderProfile(sample)).toBe(true);
+    expect(hasCompletedQuiz(sample)).toBe(false);
+
+    const demoQuiz = applyDemoQuiz(emptyState(), ANSWERS, TODAY, false, PREFS);
+    expect(demoQuiz).not.toBe("unhealthy");
+    if (demoQuiz === "unhealthy") return;
+    expect(demoQuiz.profile?.id.startsWith("demo-user-")).toBe(true);
+    expect(isPlaceholderProfile(demoQuiz)).toBe(true);
+    expect(hasCompletedQuiz(demoQuiz)).toBe(false);
+    expect(readPendingQuiz(memoryStorage({ [STORAGE_KEY]: JSON.stringify(demoQuiz) }))).toBeNull();
+    expect(readPendingQuiz(memoryStorage({ [DEMO_STORAGE_KEY]: JSON.stringify(quizState()) }))).toBeNull();
+  });
+
+  it("keeps demo storage on a separate key and drops demo mode on real sign-in or quiz pages", () => {
+    expect(STORAGE_KEY).toBe("autopilot30:v1");
+    expect(DEMO_STORAGE_KEY).toBe("autopilot30:demo-state");
+    expect(read("lib/store.tsx")).toContain("stopDemoSession()");
+    expect(read("lib/store.tsx")).toContain("A real sign-in leaves the demo");
+    expect(read("lib/store.tsx")).toContain('path === "/signin"');
+    expect(read("lib/store.tsx")).toContain('path === "/onboarding"');
+    expect(read("lib/onboardingGate.ts")).toContain("demo-user-");
+    expect(read("components/onboarding/Onboarding.tsx")).toContain("hasCompletedQuiz");
+  });
+});
+
+describe("landing page new-user CTAs", () => {
+  it("sends every new-user CTA on / to /onboarding and keeps Log in on /signin", () => {
+    const landing = ["components/site/SiteNav.tsx", "components/site/Hero.tsx", "components/site/Ctas.tsx", "components/site/Close.tsx", "app/page.tsx"]
+      .map(read)
+      .join("\n");
+    expect(GET_STARTED_PATH).toBe("/onboarding");
+    expect(SIGN_IN_PATH).toBe("/signin");
+    expect(SIGN_UP_PATH).toBe("/signin?mode=signup");
+    expect(read("components/site/Ctas.tsx")).toContain("Get Started");
+    expect(read("components/site/Ctas.tsx")).toContain("Start Free");
+    expect(read("components/site/Ctas.tsx")).toContain("Create Free Account");
+    expect(read("components/site/Ctas.tsx")).toContain("href={GET_STARTED_PATH}");
+    expect(read("components/site/Ctas.tsx")).not.toContain("SIGN_UP_PATH");
+    expect(read("components/site/Ctas.tsx")).not.toContain('href="/signin?mode=signup"');
+    expect(read("components/site/SiteNav.tsx")).toContain("href={GET_STARTED_PATH}");
+    expect(read("components/site/SiteNav.tsx")).toContain("href={SIGN_IN_PATH}");
+    expect(read("components/site/SiteNav.tsx")).toContain("Log in");
+    expect(landing).not.toContain('href="/signin?mode=signup"');
+    expect(read("app/page.tsx")).toContain('redirect("/demo")');
+    expect(read("components/site/Ctas.tsx")).toContain('href="/signin"');
+  });
+});

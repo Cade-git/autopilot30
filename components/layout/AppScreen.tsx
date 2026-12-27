@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { demoSessionActive } from "@/lib/demoSession";
 import { isPaywallEnabled } from "@/lib/flags";
+import { hasCompletedQuiz } from "@/lib/onboardingGate";
 import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
 import { TopBar } from "./TopBar";
@@ -21,7 +22,7 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
 
   const demo = typeof window !== "undefined" && demoSessionActive();
   const locked = state?.access === "none";
-  const needsProfile = !!state && !isReady(state);
+  const needsProfile = !!state && (demo ? !isReady(state) : !hasCompletedQuiz(state));
 
   useEffect(() => {
     if (!checked) return;
@@ -32,13 +33,13 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
     }
     if (locked) {
       router.replace(
-        state?.profile && state.targets ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/signin",
+        hasCompletedQuiz(state) ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/signin",
       );
     }
     else if (needsProfile) router.replace("/onboarding");
   }, [checked, demo, locked, needsProfile, router, state]);
 
-  if (!state || !today || locked || !isReady(state)) return <Skeleton />;
+  if (!state || !today || locked || (demo ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />

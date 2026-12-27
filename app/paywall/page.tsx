@@ -2,7 +2,9 @@ import { redirect } from "next/navigation";
 import { PublicPaywall } from "@/components/site/PublicPaywall";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
+import { signedInDestination } from "@/lib/onboardingGate";
 import { checkAccess } from "@/lib/server/access";
+import { accountHasCompletedPlan } from "@/lib/server/profile";
 
 export const metadata = { title: "Start your plan", robots: { index: false } };
 
@@ -10,7 +12,9 @@ export const metadata = { title: "Start your plan", robots: { index: false } };
 export default async function PaywallPage() {
   if (!isPaywallEnabled()) {
     const access = await checkAccess();
-    if (access !== "unreachable" && access.account) redirect("/today");
+    if (access !== "unreachable" && access.account) {
+      redirect(signedInDestination(await accountHasCompletedPlan(access.token)));
+    }
     redirect(SIGN_UP_PATH);
   }
   return <PublicPaywall />;
