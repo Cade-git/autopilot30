@@ -1,5 +1,6 @@
 import { calcTargets, isHealthyPlan } from "./calc";
 import type { CustomRecipe } from "./logic/customRecipes";
+import { normalizeWorkoutMode, type WorkoutMode } from "./logic/workouts";
 import { keepLivedDays } from "./livedPlan";
 import { generatePlan, mealsForPlan, setCustomMeals } from "./plan";
 import { raiseProtein } from "./protein";
@@ -15,6 +16,7 @@ export interface PlanBuildPrefs {
   foodDislikes?: readonly string[];
   foodLikes?: readonly string[];
   customRecipes?: readonly CustomRecipe[];
+  workoutMode?: WorkoutMode;
 }
 
 /** Same targets and meals the paid `/api/plan` route would build, without an account. */
@@ -43,6 +45,7 @@ function prefsOf(state: AppState, extra?: PlanBuildPrefs): PlanBuildPrefs {
     foodDislikes: extra?.foodDislikes ?? state.foodDislikes,
     foodLikes: extra?.foodLikes ?? state.foodLikes,
     customRecipes: extra?.customRecipes ?? state.customRecipes,
+    workoutMode: extra?.workoutMode ?? state.workoutMode,
   };
 }
 
@@ -82,7 +85,46 @@ export function applyLocalQuiz(
     customRecipes: [...(nextPrefs.customRecipes ?? state.customRecipes ?? [])],
     cycleNumber: keep ? (state.cycleNumber ?? 1) : 1,
     cycleStartDate: keep ? (state.cycleStartDate || profile.startDate) : profile.startDate,
+    workoutMode: nextPrefs.workoutMode ? normalizeWorkoutMode(nextPrefs.workoutMode) : keep ? state.workoutMode : "home",
+    workoutLogs: keep ? state.workoutLogs : [],
+    waterTargetOz: keep ? state.waterTargetOz : null,
+    waterUnit: keep ? state.waterUnit : "oz",
+    reviewPromptShownAt: keep ? state.reviewPromptShownAt : null,
+    reviewPromptDismissCount: keep ? state.reviewPromptDismissCount : 0,
+    reviewPromptLastDismissedAt: keep ? state.reviewPromptLastDismissedAt : null,
+    reviewSubmittedAt: keep ? state.reviewSubmittedAt : null,
     settings: state.settings,
+  };
+}
+
+/**
+ * Fill missing quiz answers on an existing plan. Rebuilds meals from the completed
+ * profile and keeps every logged field: weights, check-ins, meal logs, water,
+ * workouts, review-prompt state, cycle dates, favorites, and grocery checks.
+ */
+export function applyFinishSetup(
+  state: AppState,
+  profile: UserProfile,
+  today: string,
+  prefs?: PlanBuildPrefs,
+): AppState | "unhealthy" {
+  if (!isHealthyPlan(profile)) return "unhealthy";
+  const nextPrefs = prefsOf(state, prefs);
+  const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
+  const rebuilt = state.plan.length === plan.length ? keepLivedDays(state.plan, plan, today) : plan;
+  return {
+    ...state,
+    profile,
+    targets,
+    plan: rebuilt,
+    planId: state.planId || newPlanId(),
+    favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
+    foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],
+    foodLikes: [...(nextPrefs.foodLikes ?? state.foodLikes)],
+    customRecipes: [...(nextPrefs.customRecipes ?? state.customRecipes ?? [])],
+    workoutMode: nextPrefs.workoutMode ? normalizeWorkoutMode(nextPrefs.workoutMode) : state.workoutMode,
+    cycleNumber: state.cycleNumber ?? 1,
+    cycleStartDate: state.cycleStartDate || profile.startDate,
   };
 }
 

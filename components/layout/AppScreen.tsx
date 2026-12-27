@@ -8,7 +8,8 @@ import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { isPaywallEnabled } from "@/lib/flags";
-import { hasCompletedQuiz } from "@/lib/onboardingGate";
+import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
+import { FINISH_SETUP_PATH, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
 import { TopBar } from "./TopBar";
@@ -30,6 +31,13 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   const locked = state?.access === "none";
   const needsProfile = !!state && (localPreview ? !isReady(state) : !hasCompletedQuiz(state));
   const pendingQuiz = !localPreview && hasCompletedQuiz(state);
+  const finishSetup = shouldShowFinishSetup(state, {
+    signedIn,
+    demo: demo || sample,
+    filming,
+    pathname: typeof window === "undefined" ? "" : window.location.pathname,
+    onboarding: false,
+  });
   // Free launch: a signed-in person with a real local quiz may open Today while the quiz syncs.
   const holdForQuiz = signedIn && pendingQuiz && !isPaywallEnabled();
 
@@ -46,15 +54,19 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
       void commitOnboarding();
       return;
     }
+    if (finishSetup) {
+      router.replace(FINISH_SETUP_PATH);
+      return;
+    }
     if (locked) {
       router.replace(
-        hasCompletedQuiz(state) ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/signin",
+        hasCompletedQuiz(state) || hasIncompleteQuizPlan(state) ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/signin",
       );
     }
     else if (needsProfile) router.replace("/onboarding");
-  }, [checked, commitOnboarding, demo, filming, holdForQuiz, locked, needsProfile, router, sample, state]);
+  }, [checked, commitOnboarding, demo, filming, finishSetup, holdForQuiz, locked, needsProfile, router, sample, state]);
 
-  if (!state || !today || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
+  if (!state || !today || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />

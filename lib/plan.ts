@@ -265,16 +265,27 @@ function swapCandidates(
   const planned = day.meals.find((m) => m.slot === slot);
   if (!planned) return null;
   const current = getMeal(planned.mealId);
-  const compatible = allMeals.filter(
+  const dietSlot = allMeals.filter(
     (m) =>
       fitsSlot(m, slot) &&
       passesDietFilter(m, profile.dietPreference) &&
       m.id !== current.id &&
-      !day.meals.some((pm) => pm.mealId === m.id) &&
-      Math.abs(m.calories - current.calories) <= 75,
+      !day.meals.some((pm) => pm.mealId === m.id),
   );
-  const allowed = compatible.filter((m) => mealAllowedByPrefs(m, foodDislikes));
-  return { current, pool: allowed.length ? allowed : compatible };
+  const within75 = (meals: Meal[]) => meals.filter((m) => Math.abs(m.calories - current.calories) <= 75);
+  const dislikeFree = (meals: Meal[]) => meals.filter((m) => mealAllowedByPrefs(m, foodDislikes));
+  const preferred = dislikeFree(within75(dietSlot));
+  if (preferred.length) return { current, pool: preferred };
+  // Dislikes stay excluded even when the ±75 kcal window is empty, as long as any diet match remains.
+  if (foodDislikes?.length) {
+    const anyAllowed = dislikeFree(dietSlot);
+    if (anyAllowed.length) {
+      const closest = Math.min(...anyAllowed.map((m) => Math.abs(m.calories - current.calories)));
+      return { current, pool: anyAllowed.filter((m) => Math.abs(m.calories - current.calories) === closest) };
+    }
+  }
+  // Last resort: stay inside ±75 kcal. Disliked meals appear only when nothing else fits.
+  return { current, pool: within75(dietSlot) };
 }
 
 function rankSwapOptions(

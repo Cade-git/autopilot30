@@ -23,6 +23,7 @@ export interface ReviewPromptContext extends ReviewPromptFields {
   filming: boolean;
   onboarding: boolean;
   workoutActive: boolean;
+  finishSetup?: boolean;
 }
 
 const isIso = (v: unknown): v is string =>
@@ -55,12 +56,13 @@ export function isReviewBlockedPath(pathname: string): boolean {
   if (pathname === "/" || pathname === "/signin" || pathname === "/login" || pathname === "/film") return true;
   if (pathname === "/demo" || pathname.startsWith("/demo/")) return true;
   if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) return true;
+  if (pathname === "/onboarding/finish") return true;
   return !MAIN_TABS.has(pathname);
 }
 
 function blockedSurface(state: ReviewPromptContext): boolean {
   if (!state.signedIn) return true;
-  if (state.demo || state.filming || state.onboarding || state.workoutActive) return true;
+  if (state.demo || state.filming || state.onboarding || state.workoutActive || state.finishSetup) return true;
   return isReviewBlockedPath(state.pathname);
 }
 

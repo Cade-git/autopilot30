@@ -2,6 +2,7 @@ import { STORAGE_KEY } from "./config";
 import { isDemo, isFilming } from "./demo";
 import { emptyState } from "./state";
 import { hydrateState } from "./stateHydrate";
+import { missingRequiredQuizFields } from "./profile/required";
 import { isAppState } from "./storage/validate";
 import type { AppState } from "./types";
 
@@ -18,7 +19,12 @@ export function isPlaceholderProfile(s: AppState | null): boolean {
 
 /** A real quiz plan: profile, targets, and 30 days, and not demo/filming placeholder data. */
 export function hasCompletedQuiz(s: AppState | null): s is AppState & { profile: NonNullable<AppState["profile"]>; targets: NonNullable<AppState["targets"]> } {
-  return !!s?.profile && !!s.targets && s.plan.length > 0 && !isPlaceholderProfile(s);
+  return !!s?.profile && !!s.targets && s.plan.length > 0 && !isPlaceholderProfile(s) && missingRequiredQuizFields(s.profile).length === 0;
+}
+
+/** Saved plan whose quiz columns are still empty. The finish-setup gate recovers these. */
+export function hasIncompleteQuizPlan(s: AppState | null): boolean {
+  return !!s?.profile && !!s.targets && s.plan.length > 0 && !isPlaceholderProfile(s) && missingRequiredQuizFields(s.profile).length > 0;
 }
 
 /** Reads the real-account copy on this device. Demo storage is a different key and is ignored. */
