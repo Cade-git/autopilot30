@@ -28,7 +28,9 @@ import { createDemoState } from "@/lib/demoSeed";
 import { DEMO_STORAGE_KEY } from "@/lib/demoSession";
 import {
   hasCompletedQuiz,
+  hasPendingQuiz,
   isPlaceholderProfile,
+  planPreviewCta,
   readPendingQuiz,
   signedInDestination,
 } from "@/lib/onboardingGate";
@@ -96,14 +98,18 @@ describe("Case A — signed-in user without a quiz", () => {
     expect(hasCompletedQuiz(null)).toBe(false);
     expect(signedInDestination(false)).toBe("/onboarding");
     expect(signedInDestination(true)).toBe("/today");
+    expect(signedInDestination(false, false)).toBe("/onboarding");
   });
 
   it("sends a newly signed-up account with no saved plan to /onboarding, not /today", async () => {
     expect(await join()).toBe(200);
     const { default: SignInPage } = await import("@/app/signin/page");
-    await expect(SignInPage({ searchParams: Promise.resolve({ mode: "signup" }) })).rejects.toThrow("REDIRECT:/onboarding");
+    await expect(SignInPage({ searchParams: Promise.resolve({ mode: "signup" }) })).resolves.toBeTruthy();
     const { default: PaywallPage } = await import("@/app/paywall/page");
-    await expect(PaywallPage()).rejects.toThrow("REDIRECT:/onboarding");
+    await expect(PaywallPage()).resolves.toBeTruthy();
+    expect(read("components/account/SignedInContinue.tsx")).toContain('signedInDestination(false, pending)');
+    expect(read("components/account/SignedInContinue.tsx")).toContain('router.replace("/onboarding")');
+    expect(read("components/account/SignedInContinue.tsx")).toContain('router.replace("/today")');
   });
 
   it("sends a signed-in account that already saved a plan to /today", async () => {
@@ -127,6 +133,7 @@ describe("Case A — signed-in user without a quiz", () => {
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("commitOnboarding");
     expect(read("lib/store.tsx")).toContain("commitOnboarding");
     expect(read("app/signin/page.tsx")).toContain("signedInDestination");
+    expect(read("app/signin/page.tsx")).toContain("SignedInContinue");
   });
 });
 
@@ -165,13 +172,42 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     await expect(SignInPage({ searchParams: Promise.resolve({ mode: "signup" }) })).rejects.toThrow("REDIRECT:/today");
   });
 
+  it("treats a signed-out completed quiz as a real pending plan and opens /today after sign-up", () => {
+    const planned = quizState();
+    const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify(planned) });
+    expect(hasPendingQuiz(storage)).toBe(true);
+    expect(readPendingQuiz(storage)?.foodLikes).toEqual(PREFS.foodLikes);
+    expect(readPendingQuiz(storage)?.foodDislikes).toEqual(PREFS.foodDislikes);
+    expect(signedInDestination(false, hasPendingQuiz(storage))).toBe("/today");
+    expect(read("components/account/SignInForm.tsx")).toContain("hasPendingQuiz()");
+    expect(read("components/account/SignInForm.tsx")).toContain("signedInDestination(false, true)");
+    expect(read("components/account/SignedInContinue.tsx")).toContain("commitOnboarding");
+    expect(read("components/account/SignedInContinue.tsx")).toContain("readPendingQuiz");
+    expect(read("components/layout/AppScreen.tsx")).toContain("commitOnboarding");
+    expect(read("components/layout/AppScreen.tsx")).toContain("holdForQuiz");
+  });
+
+  it("never offers Create Free Account on /onboarding/plan once the visitor is signed in", () => {
+    expect(planPreviewCta(true, false)).toEqual({ label: "Start My Plan", action: "sync-today" });
+    expect(planPreviewCta(false, false)).toEqual({ label: "Create Free Account", action: "signup" });
+    expect(planPreviewCta(true, true)).toEqual({ label: "Continue", action: "paywall" });
+    expect(read("app/onboarding/plan/page.tsx")).toContain("checkAccess");
+    expect(read("app/onboarding/plan/page.tsx")).toContain("signedIn");
+    expect(read("components/onboarding/PublicPlanPreview.tsx")).toContain("serverSignedIn");
+    expect(read("components/onboarding/PublicPlanPreview.tsx")).toContain("accountUser");
+    expect(read("components/onboarding/PlanReveal.tsx")).toContain("planPreviewCta");
+    expect(read("components/onboarding/PlanReveal.tsx")).toContain("Start My Plan");
+    expect(read("components/onboarding/PlanReveal.tsx")).toContain('signedIn ? "/today"');
+  });
+
   it("lets Google callback finish on /login so /signin can keep or require the quiz", async () => {
     const start = await google(get("/api/auth/google"));
     expect(start.headers.get("location")).toContain(SUPABASE);
     const code = await supabase.google("google@example.com");
     expect((await callback(get(`/api/auth/callback?code=${code}`))).headers.get("location")).toBe("/login");
     const { default: SignInPage } = await import("@/app/signin/page");
-    await expect(SignInPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("REDIRECT:/onboarding");
+    await expect(SignInPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
+    expect(read("app/signin/page.tsx")).toContain("SignedInContinue");
     expect(read("lib/store.tsx")).toContain("Keep a quiz preview already built on this device so sign-up can attach it to the account.");
     expect(read("lib/store.tsx")).toContain("hasCompletedQuiz(ref.current)");
   });
@@ -191,6 +227,9 @@ describe("demo state isolation", () => {
     expect(hasCompletedQuiz(demoQuiz)).toBe(false);
     expect(readPendingQuiz(memoryStorage({ [STORAGE_KEY]: JSON.stringify(demoQuiz) }))).toBeNull();
     expect(readPendingQuiz(memoryStorage({ [DEMO_STORAGE_KEY]: JSON.stringify(quizState()) }))).toBeNull();
+    expect(hasPendingQuiz(memoryStorage({ [STORAGE_KEY]: JSON.stringify(demoQuiz) }))).toBe(false);
+    expect(signedInDestination(false, hasPendingQuiz(memoryStorage({ [STORAGE_KEY]: JSON.stringify(demoQuiz) })))).toBe("/onboarding");
+    expect(signedInDestination(false, hasPendingQuiz(memoryStorage()))).toBe("/onboarding");
   });
 
   it("keeps demo storage on a separate key and drops demo mode on real sign-in or quiz pages", () => {

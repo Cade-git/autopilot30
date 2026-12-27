@@ -92,6 +92,7 @@ function useAppStore() {
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [accountUser, setAccountUser] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const ref = useRef<AppState>(emptyState());
   /** Meals already offered per "date|slot", so repeated swaps cycle through options. */
@@ -264,6 +265,7 @@ function useAppStore() {
       if (access) {
         const { user, paid, email } = access;
         setAccountEmail(email ?? null);
+        setAccountUser(user ?? null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -831,7 +833,7 @@ function useAppStore() {
     [show, syncNow, update],
   );
 
-  return useMemo(() => ({ state, today, checked, accountEmail, lastSyncedAt, ...actions }), [state, today, checked, accountEmail, lastSyncedAt, actions]);
+  return useMemo(() => ({ state, today, checked, accountEmail, accountUser, lastSyncedAt, ...actions }), [state, today, checked, accountEmail, accountUser, lastSyncedAt, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

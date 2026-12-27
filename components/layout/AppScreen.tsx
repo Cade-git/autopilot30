@@ -17,12 +17,16 @@ export const isReady = (s: AppState): s is ReadyState => !!s.profile && !!s.targ
 
 /** Shell for the four tab screens: access rules, loading skeleton, top bar. The tab bar is in the root layout. */
 export function AppScreen({ children }: { children: (state: ReadyState) => ReactNode }) {
-  const { state, today, checked } = useApp();
+  const { state, today, checked, accountEmail, accountUser, commitOnboarding } = useApp();
   const router = useRouter();
 
   const demo = typeof window !== "undefined" && demoSessionActive();
+  const signedIn = !!accountUser || !!accountEmail;
   const locked = state?.access === "none";
   const needsProfile = !!state && (demo ? !isReady(state) : !hasCompletedQuiz(state));
+  const pendingQuiz = !demo && hasCompletedQuiz(state);
+  // Free launch: a signed-in person with a real local quiz may open Today while the quiz syncs.
+  const holdForQuiz = signedIn && pendingQuiz && !isPaywallEnabled();
 
   useEffect(() => {
     if (!checked) return;
@@ -31,15 +35,20 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
       else if (locked) router.replace("/demo/paywall");
       return;
     }
+    // Google OAuth can land here with a real quiz still only on this device.
+    if (holdForQuiz) {
+      void commitOnboarding();
+      return;
+    }
     if (locked) {
       router.replace(
         hasCompletedQuiz(state) ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/signin",
       );
     }
     else if (needsProfile) router.replace("/onboarding");
-  }, [checked, demo, locked, needsProfile, router, state]);
+  }, [checked, commitOnboarding, demo, holdForQuiz, locked, needsProfile, router, state]);
 
-  if (!state || !today || locked || (demo ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
+  if (!state || !today || (locked && !holdForQuiz) || (demo ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />

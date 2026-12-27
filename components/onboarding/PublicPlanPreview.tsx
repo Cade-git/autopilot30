@@ -8,10 +8,11 @@ import { hasCompletedQuiz } from "@/lib/onboardingGate";
 import { useApp } from "@/lib/store";
 
 /** Shows the visitor's generated Day-1 meals, then continues to checkout or free sign-up. */
-export function PublicPlanPreview() {
-  const { state, today, checked, accountEmail } = useApp();
+export function PublicPlanPreview({ signedIn: serverSignedIn = false }: { signedIn?: boolean }) {
+  const { state, today, checked, accountEmail, accountUser } = useApp();
   const router = useRouter();
   const ready = hasCompletedQuiz(state);
+  const signedIn = serverSignedIn || !!accountUser || !!accountEmail || state?.access === "paid";
 
   useEffect(() => {
     if (!checked) return;
@@ -19,6 +20,6 @@ export function PublicPlanPreview() {
   }, [checked, ready, router]);
 
   if (!state?.profile || !state.targets || !today || !ready) return <Skeleton />;
-  const signedIn = !!accountEmail || state.access === "paid";
+  if (!checked && !serverSignedIn) return <Skeleton />;
   return <PlanReveal profile={state.profile} targets={state.targets} plan={state.plan} today={today} preview signedIn={signedIn} />;
 }

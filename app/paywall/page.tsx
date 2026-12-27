@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { SignedInContinue } from "@/components/account/SignedInContinue";
 import { PublicPaywall } from "@/components/site/PublicPaywall";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
@@ -13,7 +14,8 @@ export default async function PaywallPage() {
   if (!isPaywallEnabled()) {
     const access = await checkAccess();
     if (access !== "unreachable" && access.account) {
-      redirect(signedInDestination(await accountHasCompletedPlan(access.token)));
+      if (await accountHasCompletedPlan(access.token)) redirect(signedInDestination(true));
+      return <SignedInContinue />;
     }
     redirect(SIGN_UP_PATH);
   }

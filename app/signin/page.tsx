@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ContinueToCheckout } from "@/components/account/ContinueToCheckout";
 import { SignInForm } from "@/components/account/SignInForm";
+import { SignedInContinue } from "@/components/account/SignedInContinue";
 import { isPaywallEnabled } from "@/lib/flags";
 import { signedInDestination } from "@/lib/onboardingGate";
 import { checkAccess } from "@/lib/server/access";
@@ -19,7 +20,14 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const account = access !== "unreachable" && access.account;
   if (account) {
     if (!isPaywallEnabled() || access.paid) {
-      redirect(signedInDestination(await accountHasCompletedPlan(access.token)));
+      // The quiz lives in localStorage until the browser syncs it, so a missing
+      // Supabase plan cannot be decided here. SignedInContinue reads the device.
+      if (await accountHasCompletedPlan(access.token)) redirect(signedInDestination(true));
+      return (
+        <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
+          <SignedInContinue />
+        </main>
+      );
     }
     if (!next) redirect("/#price");
   }

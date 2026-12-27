@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
+import { planPreviewCta } from "@/lib/onboardingGate";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions, formatPortion } from "@/lib/portions";
 import { useApp } from "@/lib/store";
@@ -36,11 +37,12 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
     { label: "Protein floor", value: `${targets.proteinFloorG} g` },
     { label: "Daily steps", value: targets.stepTarget.toLocaleString("en-US") },
   ];
-  const startPlan = preview && !demo && !isPaywallEnabled() && signedIn;
-  const href = demo ? "/demo/paywall" : preview ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/today";
+  const previewCta = preview && !demo ? planPreviewCta(signedIn, isPaywallEnabled()) : null;
+  const startPlan = previewCta?.action === "sync-today";
+  const href = demo ? "/demo/paywall" : preview ? (isPaywallEnabled() ? "/paywall" : signedIn ? "/today" : SIGN_UP_PATH) : "/today";
   const label = startPlan
     ? "Start My Plan"
-    : preview && !demo && !isPaywallEnabled()
+    : previewCta?.label === "Create Free Account"
       ? "Create Free Account"
       : demo || preview
         ? "Continue"
