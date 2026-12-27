@@ -5,6 +5,8 @@ import { isDateKey } from "./dates";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
+import { clampWaterTargetOz, normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
+import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
 
 /**
@@ -18,13 +20,15 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./typ
  *   log:<date>:<field>            steps, weight, water, workout and so on
  *   favorites                     hearted meal IDs
  *   foodDislikes / foodLikes      avoided and preferred foods
+ *   waterTargetOz / waterUnit     optional hydration goal and display unit
+ *   workoutMode / workoutLogs     optional guided-workout preference and history
  *
  * A key that is missing or null means "nothing". Settings and the demo stay on the device.
  */
 export type Entries = Record<string, unknown>;
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
-export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water", "workout", "extraFoods"] as const;
+export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water", "waterOz", "waterAdds", "workout", "extraFoods"] as const;
 
 export function toEntries(s: AppState): Entries {
   const out: Entries = {};
@@ -37,6 +41,10 @@ export function toEntries(s: AppState): Entries {
   out.foodLikes = normalizeFoodPrefList(s.foodLikes);
   out.cycleNumber = normalizeCycleNumber(s.cycleNumber);
   out.cycleStartDate = cycleStartDateOf(s);
+  out.waterTargetOz = s.waterTargetOz == null ? null : clampWaterTargetOz(s.waterTargetOz);
+  out.waterUnit = normalizeWaterUnit(s.waterUnit);
+  out.workoutMode = normalizeWorkoutMode(s.workoutMode);
+  out.workoutLogs = normalizeWorkoutLogs(s.workoutLogs);
   if (!s.profile || !s.targets || !s.planId) return out;
   out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
@@ -60,6 +68,17 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
     if (!core || a !== core.planId) continue;
     if (kind === "meal") days.set(Number(b), [...(days.get(Number(b)) ?? []), { slot: c as MealSlot, ...(value as Omit<PlannedMeal, "slot">) }]);
     if (kind === "grocery") groceryChecks[key.slice(`grocery:${a}:`.length)] = true;
+  }
+  for (const [date, log] of Object.entries(logs)) {
+    const bottles = typeof log.water === "number" ? log.water : undefined;
+    const staleOz = typeof log.waterOz === "number" && bottles !== undefined && bottles >= 0 && bottles <= 4 && ozToBottles(log.waterOz) !== bottles;
+    const waterOz = staleOz ? bottles * 16 : waterOzFromLog(log);
+    logs[date] = {
+      ...log,
+      waterOz: waterOz || undefined,
+      water: waterOz ? ozToBottles(waterOz) : log.water,
+      waterAdds: log.waterAdds ? normalizeWaterAdds(log.waterAdds) : undefined,
+    };
   }
   const plan: DailyPlan[] = [...days].sort(([x], [y]) => x - y).map(([dayNumber, meals]) => ({
     dayNumber,
@@ -93,6 +112,14 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
       : typeof entries.cycleStartDate === "string" && (entries.cycleStartDate === "" || isDateKey(entries.cycleStartDate))
         ? entries.cycleStartDate
         : cycleStartDateOf(device),
+    waterTargetOz: entries.waterTargetOz === undefined
+      ? (device.waterTargetOz ?? null)
+      : entries.waterTargetOz === null
+        ? null
+        : clampWaterTargetOz(entries.waterTargetOz),
+    waterUnit: entries.waterUnit === undefined ? normalizeWaterUnit(device.waterUnit) : normalizeWaterUnit(entries.waterUnit),
+    workoutMode: entries.workoutMode === undefined ? normalizeWorkoutMode(device.workoutMode) : normalizeWorkoutMode(entries.workoutMode),
+    workoutLogs: entries.workoutLogs === undefined ? normalizeWorkoutLogs(device.workoutLogs) : normalizeWorkoutLogs(entries.workoutLogs),
   };
 }
 

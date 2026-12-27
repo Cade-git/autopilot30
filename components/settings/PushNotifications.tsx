@@ -83,7 +83,7 @@ export function PushNotifications() {
 
   function persistTime(patch: Partial<PushPreferences>) {
     const next = { ...prefs, ...patch };
-    const times = [next.morningTime, next.breakfastTime, next.lunchTime, next.dinnerTime, next.afternoonTime, next.eveningTime, next.weeklyGroceryTime];
+    const times = [next.morningTime, next.breakfastTime, next.lunchTime, next.dinnerTime, next.afternoonTime, next.hydrationTime, next.eveningTime, next.weeklyGroceryTime];
     if (times.some((time) => !isClockTime(time))) return;
     void persist(next);
   }
@@ -170,6 +170,7 @@ export function PushNotifications() {
           <TimeRow label="Dinner" value={prefs.dinnerTime} onChange={(dinnerTime) => persistTime({ dinnerTime })} timeClass={timeClass} />
         </div>
         <PrefRow label="Afternoon step & water check-in" hint="Steps and water before the day gets away" checked={prefs.afternoonCheckin} time={prefs.afternoonTime} onToggle={(afternoonCheckin) => void persist({ ...prefs, afternoonCheckin })} onTime={(afternoonTime) => persistTime({ afternoonTime })} timeClass={timeClass} />
+        <PrefRow label="Afternoon hydration nudge" hint="Optional. Off by default. Quiet hours 9 pm–7 am stay silent." checked={prefs.hydrationNudge} time={prefs.hydrationTime} onToggle={(hydrationNudge) => void persist({ ...prefs, hydrationNudge })} onTime={(hydrationTime) => persistTime({ hydrationTime })} timeClass={timeClass} />
         <PrefRow label="Evening weigh-in / streak / bonus workout" hint="Log weight and keep the streak" checked={prefs.eveningNudge} time={prefs.eveningTime} onToggle={(eveningNudge) => void persist({ ...prefs, eveningNudge })} onTime={(eveningTime) => persistTime({ eveningTime })} timeClass={timeClass} />
         <PrefRow label="Weekly grocery list ready" hint="Sunday reminder to shop the week" checked={prefs.weeklyGrocery} time={prefs.weeklyGroceryTime} onToggle={(weeklyGrocery) => void persist({ ...prefs, weeklyGrocery })} onTime={(weeklyGroceryTime) => persistTime({ weeklyGroceryTime })} timeClass={timeClass} />
       </Card>

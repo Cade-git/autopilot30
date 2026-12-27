@@ -1,0 +1,45 @@
+"use client";
+
+import { Card } from "@/components/ui/Card";
+import { formatWaterAmount, hydrationSummary, type WaterUnit } from "@/lib/logic/water";
+import type { DailyLog } from "@/lib/types";
+
+export function HydrationSummary({
+  logs,
+  today,
+  targetOz,
+  unit,
+}: {
+  logs: Record<string, DailyLog>;
+  today: string;
+  targetOz: number;
+  unit: WaterUnit;
+}) {
+  const summary = hydrationSummary(logs, today, targetOz);
+  return (
+    <Card className="rounded-[22px]">
+      <h2 className="card-title">Hydration</h2>
+      {summary.freshStart ? (
+        <p className="mt-1 text-sm text-muted">Fresh start. Log a glass whenever you want — there is no catch-up.</p>
+      ) : (
+        <p className="mt-1 text-sm text-muted">
+          {summary.daysMet} of 7 days at target · {summary.streak}-day streak
+          {summary.averageOz ? ` · avg ${formatWaterAmount(summary.averageOz, unit)}` : ""}
+        </p>
+      )}
+      <div className="mt-3 grid grid-cols-7 gap-1">
+        {summary.days.map((day) => (
+          <div key={day.date} className="text-center">
+            <div className="mx-auto flex h-16 w-full max-w-8 items-end overflow-hidden rounded-full bg-inset">
+              <div
+                className={`w-full rounded-full ${day.met ? "bg-accent" : day.oz > 0 ? "bg-brand-bright" : "bg-transparent"}`}
+                style={{ height: `${Math.max(day.oz > 0 ? 12 : 0, Math.min(100, (day.oz / Math.max(targetOz, 1)) * 100))}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[10px] tabular-nums text-muted">{day.date.slice(8)}</p>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}

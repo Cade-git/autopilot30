@@ -4,6 +4,7 @@ export const PUSH_SLOTS = [
   "lunch",
   "dinner",
   "afternoon_checkin",
+  "hydration_nudge",
   "evening_nudge",
   "weekly_grocery",
 ] as const;
@@ -21,6 +22,8 @@ export interface PushPreferences {
   dinnerTime: string;
   afternoonCheckin: boolean;
   afternoonTime: string;
+  hydrationNudge: boolean;
+  hydrationTime: string;
   eveningNudge: boolean;
   eveningTime: string;
   weeklyGrocery: boolean;
@@ -38,6 +41,8 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   dinnerTime: "18:30",
   afternoonCheckin: true,
   afternoonTime: "15:00",
+  hydrationNudge: false,
+  hydrationTime: "15:00",
   eveningNudge: true,
   eveningTime: "20:00",
   weeklyGrocery: true,
@@ -53,6 +58,13 @@ export const isTimeZone = (v: unknown): v is string => typeof v === "string" && 
 export function minutesOf(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;
+}
+
+/** Quiet hours: 21:00–07:00 local. Optional hydration nudges stay silent then. */
+export function inQuietHours(localHHmm: string): boolean {
+  if (!isClockTime(localHHmm)) return false;
+  const now = minutesOf(localHHmm);
+  return now >= 21 * 60 || now < 7 * 60;
 }
 
 /** True when `localHHmm` falls in [scheduled, scheduled + windowMinutes). */
@@ -84,6 +96,8 @@ export function normalizePushPreferences(v: unknown): PushPreferences {
     dinnerTime: time("dinnerTime", "dinner_time", DEFAULT_PUSH_PREFERENCES.dinnerTime),
     afternoonCheckin: bool("afternoonCheckin", "afternoon_checkin", DEFAULT_PUSH_PREFERENCES.afternoonCheckin),
     afternoonTime: time("afternoonTime", "afternoon_time", DEFAULT_PUSH_PREFERENCES.afternoonTime),
+    hydrationNudge: bool("hydrationNudge", "hydration_nudge", DEFAULT_PUSH_PREFERENCES.hydrationNudge),
+    hydrationTime: time("hydrationTime", "hydration_time", DEFAULT_PUSH_PREFERENCES.hydrationTime),
     eveningNudge: bool("eveningNudge", "evening_nudge", DEFAULT_PUSH_PREFERENCES.eveningNudge),
     eveningTime: time("eveningTime", "evening_time", DEFAULT_PUSH_PREFERENCES.eveningTime),
     weeklyGrocery: bool("weeklyGrocery", "weekly_grocery", DEFAULT_PUSH_PREFERENCES.weeklyGrocery),
@@ -103,6 +117,8 @@ export function pushPreferencesRow(prefs: PushPreferences): Record<string, unkno
     dinner_time: prefs.dinnerTime,
     afternoon_checkin: prefs.afternoonCheckin,
     afternoon_time: prefs.afternoonTime,
+    hydration_nudge: prefs.hydrationNudge,
+    hydration_time: prefs.hydrationTime,
     evening_nudge: prefs.eveningNudge,
     evening_time: prefs.eveningTime,
     weekly_grocery: prefs.weeklyGrocery,
@@ -147,6 +163,9 @@ export function duePushSlots(prefs: PushPreferences, clock: LocalClock, windowMi
     if (inTimeWindow(clock.time, prefs.dinnerTime, windowMinutes)) due.push("dinner");
   }
   if (prefs.afternoonCheckin && inTimeWindow(clock.time, prefs.afternoonTime, windowMinutes)) due.push("afternoon_checkin");
+  if (prefs.hydrationNudge && !inQuietHours(clock.time) && inTimeWindow(clock.time, prefs.hydrationTime, windowMinutes)) {
+    due.push("hydration_nudge");
+  }
   if (prefs.eveningNudge && inTimeWindow(clock.time, prefs.eveningTime, windowMinutes)) due.push("evening_nudge");
   if (prefs.weeklyGrocery && clock.weekday === "Sun" && inTimeWindow(clock.time, prefs.weeklyGroceryTime, windowMinutes)) {
     due.push("weekly_grocery");
@@ -168,6 +187,7 @@ export const PUSH_COPY: Record<PushSlot, { title: string; body: string; url: str
   lunch: { title: "Lunch reminder", body: "Your planned lunch is waiting on Today.", url: "/today" },
   dinner: { title: "Dinner reminder", body: "Your planned dinner is waiting on Today.", url: "/today" },
   afternoon_checkin: { title: "Steps and water check-in", body: "A quick look at steps and water keeps the day on track.", url: "/today" },
+  hydration_nudge: { title: "Afternoon hydration", body: "A glass of water is an easy extra if you want it. Skipping never breaks your streak.", url: "/today" },
   evening_nudge: { title: "Evening check-in", body: "Log weight, keep the streak, or add a bonus workout.", url: "/today" },
   weekly_grocery: { title: "Grocery list ready", body: "This week's groceries are ready to shop.", url: "/groceries" },
 };
@@ -186,6 +206,7 @@ const TIME_KEYS = [
   "lunchTime",
   "dinnerTime",
   "afternoonTime",
+  "hydrationTime",
   "eveningTime",
   "weeklyGroceryTime",
 ] as const;
@@ -210,6 +231,8 @@ export function isDefaultPushPreferences(prefs: PushPreferences): boolean {
     prefs.dinnerTime === DEFAULT_PUSH_PREFERENCES.dinnerTime &&
     prefs.afternoonCheckin === DEFAULT_PUSH_PREFERENCES.afternoonCheckin &&
     prefs.afternoonTime === DEFAULT_PUSH_PREFERENCES.afternoonTime &&
+    prefs.hydrationNudge === DEFAULT_PUSH_PREFERENCES.hydrationNudge &&
+    prefs.hydrationTime === DEFAULT_PUSH_PREFERENCES.hydrationTime &&
     prefs.eveningNudge === DEFAULT_PUSH_PREFERENCES.eveningNudge &&
     prefs.eveningTime === DEFAULT_PUSH_PREFERENCES.eveningTime &&
     prefs.weeklyGrocery === DEFAULT_PUSH_PREFERENCES.weeklyGrocery &&

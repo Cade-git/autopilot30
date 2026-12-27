@@ -63,8 +63,9 @@ describe("bonus workout UI", () => {
     expect(sheet).toContain("Marked Done");
     expect(sheet).toContain("Walks count");
     expect(sheet).toContain("Skipping extras never breaks your streak");
-    expect(sheet).toContain("15-min no-gym circuit");
-    expect(sheet).toContain("20-min quick gym");
+    expect(sheet).toContain("Start Workout");
+    expect(sheet).toContain("Swap");
+    expect(sheet).toContain("no-gym circuit");
     expect(nav).toContain('{ href: "/today", label: "Today"');
     expect(nav).toContain('{ href: "/meals", label: "Meals"');
     expect(nav).toContain('{ href: "/groceries", label: "Groceries"');

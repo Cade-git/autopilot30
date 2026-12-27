@@ -7,9 +7,11 @@ import { useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AdherenceSummary } from "@/components/progress/AdherenceSummary";
+import { HydrationSummary } from "@/components/progress/HydrationSummary";
 import { PaceSummary } from "@/components/progress/PaceSummary";
 import { ResetButton } from "@/components/progress/ResetButton";
 import { WaterWeightCard } from "@/components/progress/WaterWeightCard";
+import { WorkoutHistory } from "@/components/progress/WorkoutHistory";
 import { WeightChart } from "@/components/progress/WeightChart";
 import { useInstall } from "@/components/pwa/InstallProvider";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +28,7 @@ import { formatShortDate } from "@/lib/dates";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { isFreshStartDay } from "@/components/progress/pace";
+import { latestWeightKg, resolveWaterTargetOz } from "@/lib/logic/water";
 import { adherence, missedDays, streak } from "@/lib/progress";
 import { useApp } from "@/lib/store";
 import { formatWeight, formatWeightChange } from "@/lib/units";
@@ -92,6 +95,13 @@ function Progress({ state }: { state: ReadyState }) {
       </div>
       <div className="space-y-4">
       <AdherenceSummary plan={plan} logs={logs} today={today} targetsOn={(date) => targetsOn(state, date)} units={profile.units} />
+      <HydrationSummary
+        logs={logs}
+        today={today}
+        targetOz={resolveWaterTargetOz(state.waterTargetOz, latestWeightKg(logs, profile.startWeightKg, today))}
+        unit={state.waterUnit}
+      />
+      <WorkoutHistory logs={state.workoutLogs} today={today} />
       <ResetButton
         hasMissedDays={missedDays(plan, logs, today).length > 0}
         onReset={() => { app.forgiveMissedDays(); toast("Fresh start. Today's the only day that matters."); }}

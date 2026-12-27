@@ -1,6 +1,8 @@
 import type { CustomRecipe } from "./logic/customRecipes";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
+import type { WaterUnit } from "./logic/water";
+import type { WorkoutLog, WorkoutMode } from "./logic/workouts";
 
 export type Sex = "female" | "male";
 export type UnitSystem = "imperial" | "metric";
@@ -94,7 +96,9 @@ export interface DailyLog {
   weightKg?: number;
   forgiven?: boolean;
   // Optional extras. They never affect the streak or whether a day is complete.
-  water?: number; // bottles
+  water?: number; // legacy bottles 0–4; kept so older logs still load
+  waterOz?: number; // ounces; canonical intake for the upgraded tracker
+  waterAdds?: number[]; // recent additions in oz, used by Undo
   workout?: boolean;
   extraFoods?: LoggedFood[];
 }
@@ -134,6 +138,10 @@ export interface AppState {
   customRecipes: CustomRecipe[]; // user recipes; default []
   cycleNumber: number; // 1 for the first 30 days; default 1
   cycleStartDate: string; // local YYYY-MM-DD, day 1 of the active cycle
+  waterTargetOz: number | null; // null = auto-suggest from weight
+  waterUnit: WaterUnit;
+  workoutMode: WorkoutMode;
+  workoutLogs: WorkoutLog[];
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;

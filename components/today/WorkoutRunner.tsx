@@ -1,0 +1,191 @@
+"use client";
+
+import { Pause, Play, SkipForward } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import {
+  estimateSessionKcal,
+  moveTargetLabel,
+  totalSets,
+  type GuidedRoutine,
+} from "@/lib/logic/workouts";
+
+type Phase = "ready" | "work" | "rest" | "done";
+
+export function WorkoutRunner({
+  routine,
+  onClose,
+  onSave,
+}: {
+  routine: GuidedRoutine;
+  onClose: () => void;
+  onSave: (summary: { durationSec: number; completedSets: number; estKcal: number }) => void;
+}) {
+  const [exercise, setExercise] = useState(0);
+  const [setIndex, setSetIndex] = useState(0);
+  const [completedSets, setCompletedSets] = useState(0);
+  const [phase, setPhase] = useState<Phase>("ready");
+  const [running, setRunning] = useState(false);
+  const [remaining, setRemaining] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const started = useRef<number | null>(null);
+
+  const move = routine.moves[exercise];
+  const total = totalSets(routine);
+  const timed = !!move?.durationSec;
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setElapsed((n) => n + 1);
+      if (!running) return;
+      setRemaining((n) => {
+        if (n <= 1) {
+          window.setTimeout(() => finishTick(), 0);
+          return 0;
+        }
+        return n - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+    // finishTick closes over current phase; interval is reset when those change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, phase, exercise, setIndex]);
+
+  function finishTick() {
+    if (phase === "work" && timed) completeSet();
+    if (phase === "rest") startWork();
+  }
+
+  function startWork() {
+    if (!move) return;
+    setPhase("work");
+    if (move.durationSec) {
+      setRemaining(move.durationSec);
+      setRunning(true);
+    } else {
+      setRemaining(0);
+      setRunning(false);
+    }
+  }
+
+  function completeSet() {
+    if (!move) return;
+    const nextCompleted = completedSets + 1;
+    setCompletedSets(nextCompleted);
+    const lastSet = setIndex + 1 >= move.sets;
+    const lastMove = exercise + 1 >= routine.moves.length;
+    if (lastSet && lastMove) {
+      setPhase("done");
+      setRunning(false);
+      return;
+    }
+    setPhase("rest");
+    setRemaining(move.restSec);
+    setRunning(true);
+    if (lastSet) {
+      setExercise((i) => i + 1);
+      setSetIndex(0);
+    } else {
+      setSetIndex((i) => i + 1);
+    }
+  }
+
+  function skipRest() {
+    if (phase !== "rest") return;
+    startWork();
+  }
+
+  const summary = useMemo(() => {
+    const durationSec = Math.max(elapsed, started.current ? Math.round((Date.now() - started.current) / 1000) : elapsed);
+    return {
+      durationSec,
+      completedSets,
+      estKcal: estimateSessionKcal(routine, completedSets, durationSec),
+    };
+  }, [completedSets, elapsed, routine]);
+
+  if (!move && phase !== "done") return null;
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[rgb(var(--page))] px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))]">
+      <div className="mx-auto flex min-h-[calc(100dvh-32px)] w-full max-w-md flex-col">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+            {phase === "done" ? "Workout complete" : `Exercise ${Math.min(exercise + 1, routine.moves.length)} of ${routine.moves.length}`}
+          </p>
+          <button type="button" onClick={onClose} className="min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold text-muted">
+            Close
+          </button>
+        </div>
+
+        {phase !== "done" && move && (
+          <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
+            <p className="text-sm text-muted">{routine.title}</p>
+            <h2 className="mt-1 font-serif text-[28px] font-medium tracking-[-0.04em]">{move.name}</h2>
+            <p className="mt-1 text-[15px] text-muted">{move.cue}</p>
+            <p className="mt-3 text-sm font-semibold tabular-nums">
+              Set {Math.min(setIndex + 1, move.sets)} of {move.sets} · {moveTargetLabel(move)}
+            </p>
+            <div className="mt-6 grid flex-1 place-items-center">
+              <div className="text-center">
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                  {phase === "rest" ? "Rest" : phase === "work" && timed ? "Hold" : "Ready"}
+                </p>
+                <p className="mt-1 font-serif text-[56px] font-medium leading-none tracking-[-0.04em] tabular-nums">
+                  {phase === "ready" ? (timed ? move.durationSec : "Go") : remaining || (phase === "work" && !timed ? "Tap" : remaining)}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (phase === "ready") {
+                    started.current = Date.now();
+                    startWork();
+                    return;
+                  }
+                  setRunning((v) => !v);
+                }}
+              >
+                {phase === "ready" || !running ? <><Play size={16} aria-hidden /> Start</> : <><Pause size={16} aria-hidden /> Pause</>}
+              </Button>
+              <Button variant="neutral" disabled={phase !== "rest"} onClick={skipRest}>
+                <SkipForward size={16} aria-hidden /> Skip Rest
+              </Button>
+            </div>
+            {phase === "work" && !timed && (
+              <Button className="mt-2" onClick={completeSet}>
+                Complete set
+              </Button>
+            )}
+            <p className="mt-3 text-center text-xs tabular-nums text-muted">{completedSets} of {total} sets done</p>
+          </div>
+        )}
+
+        {phase === "done" && (
+          <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
+            <h2 className="font-serif text-[28px] font-medium tracking-[-0.04em]">Nice work</h2>
+            <p className="mt-1 text-sm text-muted">Optional extra. This does not change your streak.</p>
+            <dl className="mt-4 space-y-3">
+              <div className="flex min-h-11 items-center justify-between">
+                <dt className="text-muted">Duration</dt>
+                <dd className="font-semibold tabular-nums">{Math.floor(summary.durationSec / 60)}:{String(summary.durationSec % 60).padStart(2, "0")}</dd>
+              </div>
+              <div className="flex min-h-11 items-center justify-between">
+                <dt className="text-muted">Sets completed</dt>
+                <dd className="font-semibold tabular-nums">{summary.completedSets}</dd>
+              </div>
+              <div className="flex min-h-11 items-center justify-between">
+                <dt className="text-muted">Estimated burn</dt>
+                <dd className="font-semibold tabular-nums">~{summary.estKcal} kcal</dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-xs text-muted">Calories are a rough estimate, not a measurement.</p>
+            <Button className="mt-auto" onClick={() => onSave(summary)}>Save & Finish</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

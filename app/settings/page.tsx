@@ -18,6 +18,8 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
+import { latestWeightKg, resolveWaterTargetOz, roundWaterTargetOz, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "@/lib/logic/water";
+import { WORKOUT_MODE_LABELS, WORKOUT_MODES } from "@/lib/logic/workouts";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
@@ -58,6 +60,8 @@ function Settings({ state }: { state: ReadyState }) {
   const [meals, setMeals] = useState<"2" | "3">(profile.mealsPerDay === 2 ? "2" : "3");
   const [diet, setDiet] = useState<DietPreference>(profile.dietPreference);
   const [steps, setSteps] = useState(String(profile.dailyStepTarget ?? state.targets.stepTarget));
+  const suggestedWater = resolveWaterTargetOz(null, latestWeightKg(state.logs, profile.startWeightKg, app.today));
+  const [waterTarget, setWaterTarget] = useState(String(state.waterTargetOz ?? suggestedWater));
   const [dislikes, setDislikes] = useState(state.foodDislikes);
   const [likes, setLikes] = useState(state.foodLikes);
   const [busy, setBusy] = useState(false);
@@ -168,6 +172,81 @@ function Settings({ state }: { state: ReadyState }) {
             <span>Review & Adapt Next Month</span>
             <ChevronRight size={18} className="text-muted" aria-hidden />
           </button>
+        </Card>
+      </section>
+
+      <section>
+        <p className={section}>Optional Water & Workouts</p>
+        <Card className="space-y-4 overflow-hidden rounded-[22px]">
+          <div>
+            <p className="font-semibold">Daily water target</p>
+            <p className="mt-0.5 text-sm text-muted">
+              Suggested {suggestedWater} oz from your weight. Optional — skipping never breaks your streak.
+            </p>
+          </div>
+          <Segmented
+            label="Water unit"
+            options={[["oz", "oz"], ["cups", "cups"]]}
+            value={state.waterUnit}
+            onChange={(waterUnit) => app.setWaterPrefs({ waterUnit })}
+          />
+          <NumberField
+            label="Daily target"
+            unit={state.waterUnit === "cups" ? "cups" : "oz"}
+            value={state.waterUnit === "cups" ? String(Number(waterTarget) / 8) : waterTarget}
+            onChange={(text) => {
+              const n = Number(text);
+              if (!Number.isFinite(n)) {
+                setWaterTarget(text);
+                return;
+              }
+              setWaterTarget(String(state.waterUnit === "cups" ? Math.round(n * 8) : Math.round(n)));
+            }}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => {
+                const next = roundWaterTargetOz(Number(waterTarget) || suggestedWater);
+                setWaterTarget(String(next));
+                app.setWaterPrefs({ waterTargetOz: next });
+                toast("Water target saved.");
+              }}
+            >
+              Save target
+            </Button>
+            <Button
+              variant="neutral"
+              size="md"
+              onClick={() => {
+                setWaterTarget(String(suggestedWater));
+                app.setWaterPrefs({ waterTargetOz: null });
+                toast("Using the suggested target from your weight.");
+              }}
+            >
+              Use suggested
+            </Button>
+          </div>
+          <p className="text-xs text-muted">
+            Targets stay between {state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}.
+          </p>
+          <div>
+            <p className="mb-1.5 text-sm font-medium">Default workout style</p>
+            <div className="grid grid-cols-2 gap-2">
+              {WORKOUT_MODES.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={state.workoutMode === id}
+                  onClick={() => app.setWorkoutMode(id)}
+                  className={`min-h-11 min-w-11 rounded-full px-3 text-[13px] font-semibold ${state.workoutMode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+                >
+                  {WORKOUT_MODE_LABELS[id]}
+                </button>
+              ))}
+            </div>
+          </div>
         </Card>
       </section>
 
