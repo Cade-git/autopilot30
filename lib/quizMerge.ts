@@ -24,7 +24,16 @@ export function mergeQuizOnSignIn(local: AppState, remote: AppState | null): App
 
   const localDone = hasCompletedQuiz(device);
   const remoteDone = hasCompletedQuiz(remoteReal);
-  if (remoteDone && localDone) return { ...remoteReal, settings: device.settings };
+  if (remoteDone && localDone) {
+    // Account plan wins, but unsynced likes/dislikes on this device must not disappear.
+    const keepLocalPrefs = device.foodLikes.length > 0 || device.foodDislikes.length > 0;
+    return {
+      ...remoteReal,
+      settings: device.settings,
+      foodLikes: keepLocalPrefs ? device.foodLikes : remoteReal.foodLikes,
+      foodDislikes: keepLocalPrefs ? device.foodDislikes : remoteReal.foodDislikes,
+    };
+  }
   if (remoteDone) return { ...remoteReal, settings: device.settings };
   if (localDone) return device;
   if (answerCount(remoteReal) > answerCount(device)) return { ...remoteReal, settings: device.settings };

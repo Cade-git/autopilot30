@@ -45,6 +45,7 @@ import { localStorageAdapter } from "./storage/localStorageAdapter";
 import type { SyncMark } from "./storage/StorageAdapter";
 import { isAppState } from "./storage/validate";
 import { changesForSync, changesSince, fromEntries, markSent, merge, mergeTab, stable, toEntries } from "./sync";
+import { sendableChanges } from "./syncSend";
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "./syncRetry";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
@@ -177,7 +178,7 @@ function useAppStore() {
           if (!m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
           const sent = toEntries(ref.current);
           const paid = ref.current.access === "paid";
-          const changes = changesForSync(m.saved, ref.current, m.rev, paid);
+          const changes = sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid));
           const pending = Object.keys(changes).length > 0;
           if (!pending && (onlyChanges || round > 0)) return;
           if (pending) {

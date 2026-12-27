@@ -48,7 +48,17 @@ describe("quiz answers survive sign-in", () => {
     const merged = mergeQuizOnSignIn(local, remote);
     expect(merged.profile?.age).toBe(41);
     expect(merged.profile?.startWeightKg).toBe(lbToKg(190));
-    expect(merged.foodLikes).toEqual(["tofu"]);
+    expect(merged.foodLikes).toEqual(["chicken"]);
+    expect(merged.foodDislikes).toEqual(["fish_seafood"]);
+  });
+
+  it("keeps unsynced local food prefs when the account plan is already complete", () => {
+    const local = quiz(ANSWERS, { foodLikes: ["Salmon", "Pasta"], foodDislikes: ["Mushrooms"] });
+    const remote = quiz(OTHER, { foodLikes: [], foodDislikes: [] });
+    const merged = mergeQuizOnSignIn(local, remote);
+    expect(merged.profile?.age).toBe(41);
+    expect(merged.foodLikes).toEqual(["Salmon", "Pasta"]);
+    expect(merged.foodDislikes).toEqual(["Mushrooms"]);
   });
 
   it("never treats demo or filming placeholders as the account quiz", () => {

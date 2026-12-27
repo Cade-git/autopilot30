@@ -16,7 +16,7 @@ const claimsOf = (token: string | null | undefined): Claims | null => {
   }
 };
 
-/** Supabase with a real Postgres engine running our real migration. Only the sign-in service is imitated. */
+/** Supabase with a real Postgres engine running our real migrations, including meal-slot deletes. Only the sign-in service is imitated. */
 export class FakeSupabase {
   users = new Map<string, FakeUser>();
   sent: { method: string; path: string; headers: Headers; body: Record<string, unknown> }[] = [];

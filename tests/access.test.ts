@@ -30,6 +30,7 @@ import { network } from "@/lib/server/request";
 import { validSignature } from "@/lib/server/stripe";
 import { SESSION_COOKIE } from "@/lib/server/supabase";
 import { emptyState } from "@/lib/state";
+import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { changesSince, fromEntries, markSent, merge, mergeTab, toEntries } from "@/lib/sync";
 import type { Entries } from "@/lib/sync";
 import type { AppState, UserProfile } from "@/lib/types";
@@ -792,13 +793,110 @@ describe("syncing", () => {
       { junk: 1 }, { "log:2027-01-01:notes": "x" }, { "log:2027-13-01:water": 1 }, { "log:2027-01-01:water": 1.5 }, { "log:2027-01-01:water": 5 }, { core: { ...core, profile: { ...core.profile, createdAt: "yesterday" } } },
       { "log:2027-01-01:water:x": 1 }, { "log:2027-01-01:weightKg": "80" }, { "log:__proto__:water": 1 }, { core: null }, { core: { ...core, extra: "x".repeat(1000) } },
       { core: { ...core, profile: { ...core.profile, age: 12 } } }, { core: { ...core, profile: { ...core.profile, bio: "x" } } }, { "meal:p:31:lunch": null },
-      { "meal:p:1:lunch": { mealId: "nope", originalMealId: "nope", swapCount: 0, eaten: true } }, { "meal:p:1:lunch": null }, { "grocery:p:0:eggs": "yes" },
+      { "meal:p:1:lunch": { mealId: "nope", originalMealId: "nope", swapCount: 0, eaten: true } }, { "grocery:p:0:eggs": "yes" },
       { [`grocery:p:0:${"x".repeat(400)}`]: true }, { "adjust:p": [{}] }, { "grocery:p:0": true },
     ];
     for (const changes of [...bad, null, [], "x"]) expect(await send(changes), JSON.stringify(changes)).toBe(400);
+    const malformed = await sync(post("/x", { user, since: 0, changes: { "meal:p:1:lunch": { mealId: "nope", originalMealId: "nope", swapCount: 0, eaten: true } } }));
+    expect(malformed.status).toBe(400);
+    expect(await json(malformed)).toEqual({ error: "bad_entry", key: "meal:p:1:lunch" });
     for (const since of [-1, 1.5, "0", null]) expect(await send({}, since)).toBe(400);
     expect((await sync(post("/x", { user, since: 0, changes: { "grocery:p:0:x": "x".repeat(400_000) } }))).status).toBe(413);
     expect((await supabase.pg.query("select 1 from public.daily_logs")).rows).toHaveLength(0);
+  });
+
+  it("accepts a null meal as a slot deletion", async () => {
+    const { phone, user } = await twoDevices();
+    await phone.newPlan("p");
+    await phone.sync();
+    useDevice(phone.cookies);
+    const res = await sync(post("/x", { user, since: phone.rev, changes: { "meal:p:1:breakfast": null } }));
+    expect(res.status).toBe(200);
+    const { rows } = await supabase.pg.query<{ plan: Record<string, Record<string, string>> }>("select plan from public.profiles where user_id = $1", [user]);
+    expect(rows[0].plan["1"].breakfast).toBeUndefined();
+    expect(rows[0].plan["1"].lunch).toBeTruthy();
+  });
+
+  it("syncs a 3 to 2+snack rebuild and later restores breakfast", async () => {
+    const { phone, laptop, user } = await twoDevices();
+    await phone.newPlan("p");
+    await phone.sync();
+    const today = "2027-01-07";
+    const two = rebuildUpcomingPlan(phone.state, today, { ...phone.state.profile!, mealsPerDay: 2 });
+    expect(two).not.toBe("unhealthy");
+    phone.state = two as AppState;
+    const pending = changesSince(phone.saved, toEntries(phone.state));
+    expect(pending["meal:p:7:breakfast"]).toBeNull();
+    await phone.sync();
+    await laptop.sync();
+    for (const day of phone.state.plan) {
+      const slots = day.meals.map((meal) => meal.slot);
+      expect(new Set(slots).size).toBe(slots.length);
+      expect(day.meals.every((meal) => meal.mealId && meal.originalMealId && meal.slot)).toBe(true);
+      if (day.date >= today) expect(slots).toEqual(["lunch", "dinner", "snack"]);
+      else expect(slots).toContain("breakfast");
+    }
+    expect(laptop.state.plan.map((day) => day.meals.map((meal) => meal.slot))).toEqual(phone.state.plan.map((day) => day.meals.map((meal) => meal.slot)));
+    const afterTwo = await supabase.pg.query<{ plan: Record<string, Record<string, string>> }>("select plan from public.profiles where user_id = $1", [user]);
+    expect(afterTwo.rows[0].plan["7"].breakfast).toBeUndefined();
+    expect(Object.keys(afterTwo.rows[0].plan["7"]).sort()).toEqual(["dinner", "lunch", "snack"]);
+
+    const three = rebuildUpcomingPlan(phone.state, today, { ...phone.state.profile!, mealsPerDay: 3 });
+    expect(three).not.toBe("unhealthy");
+    phone.state = three as AppState;
+    await phone.sync();
+    await laptop.sync();
+    for (const day of phone.state.plan) {
+      const slots = day.meals.map((meal) => meal.slot);
+      expect(slots).toEqual(["breakfast", "lunch", "dinner", "snack"]);
+      expect(new Set(slots).size).toBe(4);
+      expect(day.meals.every((meal) => meal.mealId && meal.originalMealId)).toBe(true);
+    }
+    expect(laptop.state.plan[6].meals.map((meal) => meal.slot)).toEqual(["breakfast", "lunch", "dinner", "snack"]);
+    const afterThree = await supabase.pg.query<{ plan: Record<string, Record<string, string>> }>("select plan from public.profiles where user_id = $1", [user]);
+    for (const day of ["7", "8", "30"]) {
+      expect(afterThree.rows[0].plan[day].breakfast).toBeTruthy();
+      expect(Object.keys(afterThree.rows[0].plan[day]).sort()).toEqual(["breakfast", "dinner", "lunch", "snack"]);
+    }
+  });
+
+  it("drains a stuck pending batch of null breakfasts plus water, likes, and review", async () => {
+    const { phone, user } = await twoDevices();
+    await phone.newPlan("p");
+    await phone.sync();
+    const today = "2027-01-07";
+    const two = rebuildUpcomingPlan(phone.state, today, { ...phone.state.profile!, mealsPerDay: 2 });
+    expect(two).not.toBe("unhealthy");
+    phone.state = {
+      ...(two as AppState),
+      waterTargetOz: 80,
+      foodLikes: ["Salmon"],
+      foodDislikes: ["Mushrooms"],
+      reviewPromptShownAt: "2027-01-07T16:00:00.000Z",
+      reviewSubmittedAt: "2027-01-07T16:05:00.000Z",
+    };
+    const pending = changesSince(phone.saved, toEntries(phone.state));
+    expect(pending["meal:p:8:breakfast"]).toBeNull();
+    expect(pending.waterTargetOz).toBe(80);
+    expect(pending.foodLikes).toEqual(["Salmon"]);
+    useDevice(phone.cookies);
+    const res = await sync(post("/api/sync", { user, since: phone.rev, changes: pending }));
+    expect(res.status).toBe(200);
+    const pulled = await json<{ entries: Entries }>(await sync(post("/api/sync", { user, since: 0, changes: {} })));
+    expect(pulled.entries.waterTargetOz).toBe(80);
+    expect(pulled.entries.foodLikes).toEqual(["Salmon"]);
+    expect(pulled.entries.foodDislikes).toEqual(["Mushrooms"]);
+    expect(pulled.entries.reviewPromptShownAt).toBe("2027-01-07T16:00:00.000Z");
+    expect(pulled.entries.reviewSubmittedAt).toBe("2027-01-07T16:05:00.000Z");
+    expect(pulled.entries["meal:p:8:breakfast"]).toBeUndefined();
+    expect(pulled.entries["meal:p:8:lunch"]).toBeTruthy();
+    const { rows } = await supabase.pg.query<{ water_target_oz: number; food_likes: string[]; plan: Record<string, Record<string, string>> }>(
+      "select water_target_oz, food_likes, plan from public.profiles where user_id = $1",
+      [user],
+    );
+    expect(rows[0].water_target_oz).toBe(80);
+    expect(rows[0].food_likes).toEqual(["Salmon"]);
+    expect(rows[0].plan["8"].breakfast).toBeUndefined();
   });
 });
 

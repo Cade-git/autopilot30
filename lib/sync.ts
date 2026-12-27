@@ -192,11 +192,41 @@ export function mergeTab(before: Entries, stored: Entries, now: Entries): Entrie
   return out;
 }
 
-/** Takes in the server's answer. Anything changed here while the request was under way is kept, and sent next time. */
+const unsure = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v) && (v as { unsure?: unknown }).unsure === true;
+
+/** Drop local meal slots that a full day pull no longer includes, so a deleted breakfast does not linger. */
+function dropMissingMealSlots(now: Entries, received: Entries): void {
+  const days = new Map<string, Set<string>>();
+  for (const key of Object.keys(received)) {
+    const [kind, plan, day, slot] = key.split(":");
+    if (kind !== "meal" || !plan || !day || !slot) continue;
+    const id = `${plan}:${day}`;
+    const slots = days.get(id) ?? new Set<string>();
+    slots.add(slot);
+    days.set(id, slots);
+  }
+  if (!days.size) return;
+  for (const key of Object.keys(now)) {
+    const [kind, plan, day, slot] = key.split(":");
+    if (kind !== "meal" || !plan || !day || !slot) continue;
+    const slots = days.get(`${plan}:${day}`);
+    if (slots && !slots.has(slot)) now[key] = null;
+  }
+}
+
+/** Takes in the server's answer. Pending local edits and in-flight changes stay, and are sent next time. */
 export function merge(received: Entries, saved: Entries, sent: Entries, now: Entries): { saved: Entries; now: Entries } {
   const nextSaved = { ...saved, ...received };
   const nextNow = { ...now };
-  for (const [k, v] of Object.entries(received)) if (same(now[k], sent[k])) nextNow[k] = v;
+  for (const [k, v] of Object.entries(received)) {
+    if (!same(now[k], sent[k])) continue; // changed here while the request was under way
+    const snapshot = saved[k];
+    // Last-synced snapshot still differs from this device: keep the local edit and push it next.
+    if (!unsure(snapshot) && !same(now[k], snapshot) && !same(now[k], v)) continue;
+    nextNow[k] = v;
+  }
+  dropMissingMealSlots(nextNow, received);
   for (const k of Object.keys(nextSaved)) if (outdated(k, planOf(nextSaved))) delete nextSaved[k];
+  for (const [k, v] of Object.entries(nextNow)) if (v === null && k.startsWith("meal:")) nextSaved[k] = null;
   return { saved: nextSaved, now: nextNow };
 }
