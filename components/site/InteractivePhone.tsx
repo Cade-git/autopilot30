@@ -2,7 +2,7 @@
 
 import { CalendarCheck, Check, Flame, RefreshCw, ShoppingCart, Store, TrendingDown, Utensils } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
@@ -57,6 +57,22 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
   const [weighed, setWeighed] = useState(true);
   const [approved, setApproved] = useState(false);
   const [chain, setChain] = useState<string>("All");
+  const [innerScrollArmed, setInnerScrollArmed] = useState(false);
+  const phoneRoot = useRef<HTMLDivElement>(null);
+  const pointerStart = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const root = phoneRoot.current;
+    if (!root) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) setInnerScrollArmed(false);
+      },
+      { threshold: 0.2 },
+    );
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
 
   const day = plan[6];
   const portions = dayPortions(day, DEMO_CALORIES);
@@ -117,8 +133,26 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
 
   return (
     <PhoneFrame>
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="phone-scroll min-h-0 flex-1 overflow-x-clip overflow-y-auto px-3.5 pb-3">
+      <div
+        ref={phoneRoot}
+        className="relative flex min-h-0 flex-1 flex-col"
+        onPointerDown={(event) => {
+          pointerStart.current = { x: event.clientX, y: event.clientY };
+        }}
+        onPointerUp={(event) => {
+          const start = pointerStart.current;
+          pointerStart.current = null;
+          if (!start) return;
+          if (Math.abs(event.clientX - start.x) < 10 && Math.abs(event.clientY - start.y) < 10) {
+            setInnerScrollArmed(true);
+          }
+        }}
+      >
+        <div
+          data-phone-main=""
+          data-scroll-armed={innerScrollArmed ? "true" : undefined}
+          className={`phone-scroll min-h-0 flex-1 overflow-x-clip px-3.5 pb-3 ${innerScrollArmed ? "overflow-y-auto" : "overflow-y-hidden"}`}
+        >
           <AnimatePresence mode="wait" initial={false}>
             {tab === "today" && (
               <motion.div
