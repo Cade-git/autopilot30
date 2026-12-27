@@ -106,7 +106,11 @@ export function BonusWorkoutSheet({
             Walks count, and you can mark this done after your own workout. Skipping extras never breaks your streak.
           </p>
           <Button className="mb-2" onClick={() => setRunning(true)}>Start Workout</Button>
-          <Button variant={done ? "outline" : "primary"} onClick={onToggle}>
+          <Button
+            variant="neutral"
+            className="min-h-11 border-line bg-[rgb(255_255_255_/_0.72)] text-ink [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]"
+            onClick={onToggle}
+          >
             {done ? "Undo" : "Mark Workout Done"}
           </Button>
           {done && <p className="mt-2 text-center text-sm font-semibold text-action">Marked Done</p>}
