@@ -32,7 +32,7 @@ const TEXT: Record<Mode, { title: string; button: string }> = {
 const signupCopy = () =>
   isPaywallEnabled()
     ? TEXT.signup
-    : { title: "Create Free Account", button: "Create Free Account" };
+    : { title: "Create your free account to unlock your plan", button: "Create Free Account" };
 const link = "min-h-11 px-2 font-semibold text-action";
 /** 44px hit area without stretching wrapped legal lines. Matches Clickwrap. */
 const legalLink =
@@ -40,13 +40,14 @@ const legalLink =
 
 interface Props {
   next: BillingPlan | null;
+  returnTo?: string | null;
   google: boolean;
   googleFailed: boolean;
   legal: boolean;
   start?: Mode;
 }
 
-export function SignInForm({ next, google, googleFailed, legal, start }: Props) {
+export function SignInForm({ next, returnTo = null, google, googleFailed, legal, start }: Props) {
   const [mode, setMode] = useState<Mode>(start ?? (next ? "signup" : "signin"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,7 +55,8 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(googleFailed ? "Google sign-in didn't finish. Please try again." : null);
-  const here = next ? `/signin?next=${next}` : "/signin";
+  const here = next ? `/signin?next=${next}` : returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin";
+  const googleNext = next ?? returnTo;
   const needsAgreement = mode === "signup";
   const ready = !needsAgreement || clickwrapReady(agreed);
 
@@ -72,6 +74,7 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
     if (status === 200 && mode !== "forgot") {
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.
       if (hasPendingQuiz()) return window.location.assign(signedInDestination(false, true));
+      if (returnTo) return window.location.assign(returnTo);
       return window.location.assign(here); // signed in: the page decides where to go
     }
     setBusy(false);
@@ -84,7 +87,11 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
       <BrandMark className="mb-4 size-10 rounded-lg" />
       <h1 className="text-[32px] font-extrabold leading-tight">{mode === "signup" ? signupCopy().title : TEXT[mode].title}</h1>
       <p className="mb-6 mt-2 text-muted">
-        {mode === "forgot" ? "We'll email you a link to choose a new one." : "Your plan and progress are saved to your account, on every device you sign in on."}
+        {mode === "forgot"
+          ? "We'll email you a link to choose a new one."
+          : mode === "signup" && !isPaywallEnabled()
+            ? "Free account · No credit card. Your plan stays with you on every device you sign in on."
+            : "Your plan and progress are saved to your account, on every device you sign in on."}
       </p>
       {needsAgreement && (
         <div className="mb-4">
@@ -94,7 +101,7 @@ export function SignInForm({ next, google, googleFailed, legal, start }: Props) 
       {google && mode !== "forgot" && (
         <>
           {ready ? (
-            <a href={`/api/auth/google${next ? `?next=${next}` : ""}`} className={buttonClass("neutral")}>Continue with Google</a>
+            <a href={`/api/auth/google${googleNext ? `?next=${encodeURIComponent(googleNext)}` : ""}`} className={buttonClass("neutral")}>Continue with Google</a>
           ) : (
             <span className={`${buttonClass("neutral")} pointer-events-none opacity-50`} aria-disabled="true">Continue with Google</span>
           )}

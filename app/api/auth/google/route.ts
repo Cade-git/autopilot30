@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { googleUrl, readNext } from "@/lib/server/account";
+import { googleUrl, readNext, readReturnPath } from "@/lib/server/account";
 import { accountsReady, siteUrl } from "@/lib/server/env";
 import { redirectTo } from "@/lib/server/request";
 import { cookieOptions } from "@/lib/server/supabase";
@@ -11,7 +11,8 @@ export async function GET(req: Request) {
   if (!accountsReady() || !site) return redirectTo("/login?problem=google");
   try {
     const url = await googleUrl(`${site}/api/auth/callback`);
-    const next = readNext(new URL(req.url).searchParams.get("next"));
+    const raw = new URL(req.url).searchParams.get("next");
+    const next = readNext(raw) ?? readReturnPath(raw);
     (await cookies()).set(NEXT_COOKIE, next ?? "", { ...cookieOptions, maxAge: next ? 900 : 0 });
     return redirectTo(url);
   } catch (error) {

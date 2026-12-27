@@ -155,10 +155,11 @@ describe("free access while the paywall is off", () => {
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("Create Free Account");
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("SIGN_UP_PATH");
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("Start My Plan");
-    expect(read("lib/store.tsx")).toContain("Keep a quiz preview already built on this device so sign-up can attach it to the account.");
+    expect(read("lib/store.tsx")).toContain("Sign-in must never wipe quiz answers already on this device.");
     expect(read("app/signin/page.tsx")).toContain("signedInDestination");
     expect(read("app/signin/page.tsx")).toContain("accountHasCompletedPlan");
-    expect(read("app/api/auth/callback/route.ts")).toContain('redirectTo(plan ? `/login?next=${plan}` : "/login")');
+    expect(read("app/api/auth/callback/route.ts")).toContain('if (plan) return redirectTo(`/login?next=${plan}`)');
+    expect(read("app/api/auth/callback/route.ts")).toContain("readReturnPath");
   });
 
   it("shows free launch CTAs and hides billing lockouts", () => {

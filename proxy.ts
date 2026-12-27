@@ -1,6 +1,18 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { accountsReady } from "@/lib/server/env";
+import {
+  ACCESS_COOKIE_OPTIONS,
+  cookieMatches,
+  DEMO_ACCESS_COOKIE,
+  demoAccessKey,
+  FILM_ACCESS_COOKIE,
+  filmAccessKey,
+  isAppPath,
+  isDemoPath,
+  keysMatch,
+  signInRedirect,
+} from "@/lib/server/gates";
 import { visitorIp } from "@/lib/server/request";
 import { SESSION_COOKIE, visitorAuth } from "@/lib/server/supabase";
 
@@ -26,9 +38,85 @@ async function renewSignIn(request: NextRequest): Promise<NewCookie[]> {
   return fresh;
 }
 
-/** Keeps people signed in, and lets only our own scripts run: each page gets a one-time code that its scripts must carry. */
+async function hasRealSession(request: NextRequest): Promise<boolean> {
+  if (!accountsReady() || !request.cookies.getAll().some((c) => c.name.startsWith(SESSION_COOKIE))) return false;
+  try {
+    const { data } = await visitorAuth({
+      getAll: () => request.cookies.getAll(),
+      setAll: (all) => {
+        for (const cookie of all) request.cookies.set(cookie.name, cookie.value);
+      },
+    }, visitorIp(request)).getUser();
+    return !!data.user;
+  } catch {
+    return false;
+  }
+}
+
+function applyCookies(response: NextResponse, cookies: NewCookie[]) {
+  for (const { name, value, options } of cookies) response.cookies.set(name, value, options);
+  return response;
+}
+
+function redirectHome(request: NextRequest, cookies: NewCookie[]) {
+  return applyCookies(NextResponse.redirect(new URL("/", request.url)), cookies);
+}
+
+function stripParams(request: NextRequest, names: string[]) {
+  const url = request.nextUrl.clone();
+  for (const name of names) url.searchParams.delete(name);
+  return url;
+}
+
+function withAccessCookie(response: NextResponse, name: string, value: string) {
+  response.cookies.set(name, value, ACCESS_COOKIE_OPTIONS);
+  return response;
+}
+
+function noIndex(response: NextResponse) {
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
+}
+
+/** Keeps people signed in, gates demo/film, and lets only our own scripts run. */
 export async function proxy(request: NextRequest) {
   const cookies = await renewSignIn(request);
+  const { pathname, searchParams } = request.nextUrl;
+  const demoKey = demoAccessKey();
+  const filmKey = filmAccessKey();
+  const demoCookie = request.cookies.get(DEMO_ACCESS_COOKIE)?.value;
+  const filmCookie = request.cookies.get(FILM_ACCESS_COOKIE)?.value;
+  const demoOk = cookieMatches(demoCookie, demoKey);
+  const filmOk = cookieMatches(filmCookie, filmKey);
+  const demoQuery = searchParams.get("demo") === "1";
+  const filmQuery = searchParams.get("film") === "1";
+
+  if (isDemoPath(pathname) || (pathname === "/" && demoQuery)) {
+    const given = searchParams.get("key");
+    if (keysMatch(given, demoKey)) {
+      const dest = stripParams(request, ["key"]);
+      if (pathname === "/" && demoQuery) dest.pathname = "/demo";
+      return noIndex(withAccessCookie(applyCookies(NextResponse.redirect(dest), cookies), DEMO_ACCESS_COOKIE, demoKey!));
+    }
+    if (!demoOk) return redirectHome(request, cookies);
+  }
+
+  if (pathname === "/film" || (pathname === "/" && filmQuery)) {
+    const given = searchParams.get("k");
+    if (keysMatch(given, filmKey)) {
+      const dest = stripParams(request, ["k"]);
+      return noIndex(withAccessCookie(applyCookies(NextResponse.redirect(dest), cookies), FILM_ACCESS_COOKIE, filmKey!));
+    }
+    if (!filmOk) return redirectHome(request, cookies);
+  } else if (filmQuery && !filmOk) {
+    const dest = stripParams(request, ["film", "k"]);
+    return applyCookies(NextResponse.redirect(dest), cookies);
+  }
+
+  if (isAppPath(pathname) && !demoOk && !filmOk && !(await hasRealSession(request))) {
+    return applyCookies(NextResponse.redirect(new URL(signInRedirect(pathname, request.nextUrl.search), request.url)), cookies);
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
   const csp = [
@@ -48,7 +136,8 @@ export async function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
-  for (const { name, value, options } of cookies) response.cookies.set(name, value, options);
+  if (isDemoPath(pathname) || pathname === "/film" || filmQuery) noIndex(response);
+  applyCookies(response, cookies);
   return response;
 }
 

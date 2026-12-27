@@ -186,3 +186,5 @@ export const readPassword = (v: unknown): string | null =>
 
 /** Where to go after signing in. Only places we know, never an address from the link. */
 export const readNext = (v: unknown) => (v === "yearly" || v === "monthly" ? v : null);
+
+export { readReturnPath } from "./gates";

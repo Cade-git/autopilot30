@@ -1,10 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
-import { isDemo, isFilming } from "@/lib/demo";
+import { isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { isPaywallEnabled } from "@/lib/flags";
@@ -19,13 +19,13 @@ export const isReady = (s: AppState): s is ReadyState => !!s.profile && !!s.targ
 
 /** Shell for the four tab screens: access rules, loading skeleton, top bar. The tab bar is in the root layout. */
 export function AppScreen({ children }: { children: (state: ReadyState) => ReactNode }) {
-  const { state, today, checked, accountEmail, accountUser, commitOnboarding } = useApp();
+  const { state, today, checked, sessionKnown, accountEmail, accountUser, commitOnboarding } = useApp();
   const router = useRouter();
+  const pathname = usePathname();
 
   const demo = typeof window !== "undefined" && demoSessionActive();
   const filming = typeof window !== "undefined" && (filmingSessionActive() || isFilming(state));
-  const sample = isDemo(state);
-  const localPreview = demo || filming || sample;
+  const localPreview = demo || filming;
   const signedIn = !!accountUser || !!accountEmail;
   const locked = state?.access === "none";
   const needsProfile = !!state && (localPreview ? !isReady(state) : !hasCompletedQuiz(state));
@@ -40,7 +40,13 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
       else if (locked) router.replace("/demo/paywall");
       return;
     }
-    if (filming || sample) return;
+    if (filming) return;
+    // Local-only profile copies are not a sign-in. Middleware is the real gate; this is the backup.
+    if (sessionKnown && !signedIn) {
+      const next = pathname && pathname.startsWith("/") ? pathname : "/today";
+      router.replace(`/signin?next=${encodeURIComponent(next)}`);
+      return;
+    }
     // Google OAuth can land here with a real quiz still only on this device.
     if (holdForQuiz) {
       void commitOnboarding();
@@ -52,9 +58,9 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
       );
     }
     else if (needsProfile) router.replace("/onboarding");
-  }, [checked, commitOnboarding, demo, filming, holdForQuiz, locked, needsProfile, router, sample, state]);
+  }, [checked, commitOnboarding, demo, filming, holdForQuiz, locked, needsProfile, pathname, router, sessionKnown, signedIn, state]);
 
-  if (!state || !today || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
+  if (!state || !today || (sessionKnown && !signedIn && !localPreview) || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />

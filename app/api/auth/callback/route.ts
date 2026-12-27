@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { readNext, signInWithGoogle } from "@/lib/server/account";
+import { readNext, readReturnPath, signInWithGoogle } from "@/lib/server/account";
 import { redirectTo, visitorIp } from "@/lib/server/request";
 import { cookieOptions } from "@/lib/server/supabase";
 import { NEXT_COOKIE } from "../oauth";
@@ -18,5 +18,8 @@ export async function GET(req: Request) {
     return redirectTo("/login?problem=google");
   }
   const plan = readNext(next);
-  return redirectTo(plan ? `/login?next=${plan}` : "/login");
+  const path = readReturnPath(next);
+  if (plan) return redirectTo(`/login?next=${plan}`);
+  if (path) return redirectTo(`/login?next=${encodeURIComponent(path)}`);
+  return redirectTo("/login");
 }

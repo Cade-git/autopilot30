@@ -10,7 +10,7 @@ import { useApp } from "@/lib/store";
  * After email sign-up or Google `/api/auth/callback`, the server cannot see localStorage.
  * A real pending quiz is synced to the account and Today opens; otherwise onboarding starts.
  */
-export function SignedInContinue() {
+export function SignedInContinue({ returnTo = null }: { returnTo?: string | null }) {
   const { state, checked, commitOnboarding } = useApp();
   const router = useRouter();
 
@@ -19,11 +19,11 @@ export function SignedInContinue() {
     const pending = !!readPendingQuiz() || hasCompletedQuiz(state);
     const dest = signedInDestination(false, pending);
     if (dest === "/today") {
-      void commitOnboarding().finally(() => router.replace("/today"));
+      void commitOnboarding().finally(() => router.replace(returnTo ?? "/today"));
       return;
     }
     router.replace("/onboarding");
-  }, [checked, commitOnboarding, router, state]);
+  }, [checked, commitOnboarding, returnTo, router, state]);
 
   return <Skeleton />;
 }
