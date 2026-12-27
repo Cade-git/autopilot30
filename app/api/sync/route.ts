@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { fail, limited, overLimit, readFields } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
+import { isPersonalKey } from "@/lib/logic/personal";
 import { isEntry } from "@/lib/storage/validate";
 
 /**
@@ -28,10 +29,21 @@ export async function POST(req: Request) {
   if (entries.length > 3_000 || !entries.every(([k, v]) => isEntry(k, v))) return fail(400, "bad_request");
   try {
     // As the signed-in person, so the database itself refuses anybody else's rows.
-    const { data, error } = await asPerson(token).rpc("sync_my_data", { p_since: since, p_changes: changes });
+    const person = asPerson(token);
+    const mine = Object.fromEntries(entries.filter(([k]) => isPersonalKey(k)));
+    const rest = Object.fromEntries(entries.filter(([k]) => !isPersonalKey(k)));
+    // Allergies and the other personal answers live in their own table (015). They go first, so a plan is never saved without them.
+    const personal = await person.rpc("sync_my_personal", { p_changes: mine });
+    if (personal.error) console.error(`Database sync_my_personal failed: ${personal.error.message}`);
+    const { data, error } = await person.rpc("sync_my_data", { p_since: since, p_changes: rest });
     if (error) throw new Error(`Database sync_my_data failed: ${error.message}`);
     const result = data as { rev: number; entries: Record<string, unknown> } | null;
-    return result ? NextResponse.json(result, { headers: { "Cache-Control": "no-store" } }) : fail(401, "signed_out");
+    if (!result) return fail(401, "signed_out");
+    // Personal answers that could not be saved stay marked as unsent on the device. Everything else still syncs.
+    return NextResponse.json(
+      personal.error ? { ...result, personalLater: true } : { ...result, entries: { ...result.entries, ...(personal.data as Record<string, unknown> | null) } },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Sync failed");
     return fail(503, "try_again");

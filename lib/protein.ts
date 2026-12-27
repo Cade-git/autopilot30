@@ -2,7 +2,10 @@ import { CALORIE_FLOOR } from "./calc";
 import { mealFitsWeekCores, pickWeekCoreProteins, weekIndexForDay } from "./coreProteins";
 import type { CustomRecipe } from "./logic/customRecipes";
 import { mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
-import { fitsSlot, getMeal, mealsForPlan, passesDietFilter, slotsFor } from "./plan";
+import { safeMeals } from "./logic/allergens";
+import { NO_FIT, type PlanFit } from "./logic/personal";
+import { fitWeight, narrowToFit } from "./mealFit";
+import { fitsSlot, getMeal, mealsForPlan, passesDietFilter } from "./plan";
 import { dayPortions } from "./portions";
 import type { DailyPlan, Meal, Targets, UserProfile } from "./types";
 
@@ -20,19 +23,22 @@ const MAX_MEAL_USES = 15;
  */
 export function raiseProtein(
   plan: DailyPlan[],
-  { dietPreference, sex, mealsPerDay }: Pick<UserProfile, "dietPreference" | "sex"> & { mealsPerDay?: 2 | 3 },
+  { dietPreference, sex }: Pick<UserProfile, "dietPreference" | "sex"> & { mealsPerDay?: 2 | 3 },
   targets: Targets,
   favoriteMealIds: readonly string[] = [],
   foodDislikes: readonly string[] = [],
   foodLikes: readonly string[] = [],
   customRecipes: readonly CustomRecipe[] = [],
+  fit: PlanFit = NO_FIT,
 ): DailyPlan[] {
-  const dietMeals = mealsForPlan(customRecipes).filter((m) => passesDietFilter(m, dietPreference));
+  const slots = [...new Set(plan.flatMap((d) => d.meals.map((m) => m.slot)))];
+  const dietMeals = safeMeals(mealsForPlan(customRecipes), fit).filter((m) => passesDietFilter(m, dietPreference));
   const allowed = dietMeals.filter((m) => mealAllowedByPrefs(m, foodDislikes));
   // Keep disliked meals out whenever any diet-matched alternative remains.
-  const pool = allowed.length ? allowed : dietMeals;
+  const liked = allowed.length ? allowed : dietMeals;
+  const quickEnough = new Set(slots.flatMap((slot) => narrowToFit(liked.filter((m) => fitsSlot(m, slot)), fit)));
+  const pool = liked.filter((m) => quickEnough.has(m));
   const favorites = new Set(favoriteMealIds);
-  const slots = slotsFor(mealsPerDay ?? (plan[0]?.meals.some((meal) => meal.slot === "breakfast") ? 3 : 2));
   const weekCores = Array.from({ length: Math.ceil(plan.length / 7) || 1 }, (_, week) =>
     pickWeekCoreProteins(pool, dietPreference, week, foodLikes, foodDislikes, slots),
   );
@@ -68,7 +74,8 @@ export function raiseProtein(
       const preferFavorite = (a: { in: string; out: string; protein: number }, b: { in: string; out: string; protein: number }) =>
         Number(favorites.has(b.in)) - Number(favorites.has(a.in)) ||
         Number(favorites.has(a.out)) - Number(favorites.has(b.out)) ||
-        mealLikeScore(getMeal(b.in), foodLikes) - mealLikeScore(getMeal(a.in), foodLikes);
+        mealLikeScore(getMeal(b.in), foodLikes) - mealLikeScore(getMeal(a.in), foodLikes) ||
+        fitWeight(getMeal(b.in), fit) - fitWeight(getMeal(a.in), fit);
       const byUses = (a: { in: string }, b: { in: string }) => (uses.get(a.in) ?? 0) - (uses.get(b.in) ?? 0);
       const underCap = (o: { in: string }) => (uses.get(o.in) ?? 0) < MAX_MEAL_USES;
       const enough = options.filter((o) => o.protein >= targets.proteinFloorG);

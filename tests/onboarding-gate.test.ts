@@ -76,7 +76,7 @@ function memoryStorage(seed: Record<string, string> = {}) {
 
 function quizState(): AppState {
   const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, PREFS);
-  if (planned === "unhealthy") throw new Error("quiz");
+  if (typeof planned === "string") throw new Error("quiz");
   return planned;
 }
 
@@ -216,7 +216,7 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
 
   it("puts Case B localStorage likes and dislikes on the first sync payload", () => {
     const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, CASE_B_PREFS);
-    if (planned === "unhealthy") throw new Error("quiz");
+    if (typeof planned === "string") throw new Error("quiz");
     const raw = JSON.stringify({ ...planned, sync: null });
     const pending = readPendingQuiz(memoryStorage({ [STORAGE_KEY]: raw }));
     expect(pending?.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
@@ -236,7 +236,7 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
       ...CASE_B_PREFS,
       favoriteMealIds: ["m01"],
     });
-    if (planned === "unhealthy") throw new Error("quiz");
+    if (typeof planned === "string") throw new Error("quiz");
     const local = hydrateState({
       ...planned,
       access: "paid",
@@ -293,7 +293,7 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     expect(await join("blank-device@example.com")).toBe(200);
     const { user } = await who();
     const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, CASE_B_PREFS);
-    if (planned === "unhealthy") throw new Error("quiz");
+    if (typeof planned === "string") throw new Error("quiz");
     const state = { ...planned, access: "paid" as const };
     expect((await sync(post("/api/sync", { user, since: 0, changes: toEntries(state) }))).status).toBe(200);
 
@@ -316,7 +316,7 @@ describe("demo state isolation", () => {
 
     const demoQuiz = applyDemoQuiz(emptyState(), ANSWERS, TODAY, false, PREFS);
     expect(demoQuiz).not.toBe("unhealthy");
-    if (demoQuiz === "unhealthy") return;
+    if (typeof demoQuiz === "string") return;
     expect(demoQuiz.profile?.id.startsWith("demo-user-")).toBe(true);
     expect(isPlaceholderProfile(demoQuiz)).toBe(true);
     expect(hasCompletedQuiz(demoQuiz)).toBe(false);

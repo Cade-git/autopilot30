@@ -1,10 +1,12 @@
 import type { CustomRecipe } from "./logic/customRecipes";
+import type { PlanFit } from "./logic/personal";
+import type { StepBand } from "./logic/stepRamp";
 import type { PlanInput } from "./planRequest";
 import type { Entries } from "./sync";
 import type { AppState, DailyPlan, Targets } from "./types";
 
 /** Calls to our own server. */
-export type Failure = "unpaid" | "limit" | "unhealthy" | "offline";
+export type Failure = "unpaid" | "limit" | "unhealthy" | "no_meals" | "offline";
 
 /** Who is signed in (null: nobody) and whether they subscribe. null when the server cannot be reached. */
 export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null } | null> {
@@ -19,6 +21,8 @@ export async function fetchAccess(): Promise<{ paid: boolean; user: string | nul
 export interface SyncAnswer {
   rev: number;
   entries: Entries;
+  /** Allergies and other personal answers could not be saved this time. */
+  personalLater?: boolean;
 }
 /** Sends this device's changes and gets everyone else's. "stop" when trying again would not help. */
 export async function postSync(user: string, since: number, changes: Entries): Promise<SyncAnswer | "stop" | "later"> {
@@ -60,16 +64,18 @@ export async function fetchPlan(
   foodDislikes: string[] = [],
   foodLikes: string[] = [],
   customRecipes: CustomRecipe[] = [],
+  fit?: PlanFit & { usualSteps?: StepBand },
 ): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
   try {
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes }),
+      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes, fit }),
     });
     if (res.status === 402) return "unpaid";
     if (res.status === 403) return "limit";
     if (res.status === 422) return "unhealthy";
+    if (res.status === 409) return "no_meals";
     return res.ok ? await res.json() : "offline";
   } catch {
     return "offline";

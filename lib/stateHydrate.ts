@@ -4,6 +4,7 @@ import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { normalizeNotifications } from "./logic/notifications";
+import { normalizePersonal } from "./logic/personal";
 import { normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
 import { reviewPromptFieldsOf } from "./review/prompt";
@@ -34,6 +35,7 @@ export function hydrateState(state: AppState): AppState {
     foodDislikes: normalizeFoodPrefList(merged.foodDislikes),
     foodLikes: normalizeFoodPrefList(merged.foodLikes),
     customRecipes: normalizeCustomRecipes(merged.customRecipes),
+    personal: normalizePersonal(merged.personal),
     cycleNumber: normalizeCycleNumber(merged.cycleNumber),
     cycleStartDate: isDateKey(merged.cycleStartDate) ? merged.cycleStartDate : cycleStartDateOf(merged),
     waterTargetOz: merged.waterTargetOz == null ? null : merged.waterTargetOz,

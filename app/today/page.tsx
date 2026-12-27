@@ -15,6 +15,8 @@ import { CheckInCard } from "@/components/today/CheckInCard";
 import { MealCard, MealRow } from "@/components/today/MealCard";
 import { OptionalExtras } from "@/components/today/OptionalExtras";
 import { TodayMacros } from "@/components/today/TodayMacros";
+import { PersonalizeCard } from "@/components/today/PersonalizeCard";
+import { WeeklyNote } from "@/components/today/WeeklyNote";
 import { PaceCard } from "@/components/today/PaceCard";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
@@ -22,11 +24,14 @@ import { WeighInCard } from "@/components/today/WeighInCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { failureText, useToast } from "@/components/ui/Toast";
-import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
-import { isDemo } from "@/lib/demo";
+import { isProposal, targetsOn } from "@/lib/checkin";
+import { hasAllergies } from "@/lib/logic/allergens";
+import { fitOf, hasPersonalized, SLOT_PLURAL } from "@/lib/logic/personal";
+import { planCheckIn, weeklyNote, weeklyNoteText } from "@/lib/weekly";
+import { isDemo, isFilming } from "@/lib/demo";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { computeEatenMacros } from "@/lib/logic";
-import { currentDayNumber, isPlanFinished } from "@/lib/plan";
+import { currentDayNumber, isPlanFinished, slotsFor } from "@/lib/plan";
 import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
 import { dayPortions } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
@@ -60,7 +65,12 @@ function Today({ state }: { state: ReadyState }) {
   const day = plan[Math.min(viewed ?? currentDay, currentDay) - 1];
   const log = logs[day.date];
   const targets = targetsOn(state, day.date);
-  const checkIn = viewed === null ? getCheckIn(state, app.today) : null;
+  const checkIn = viewed === null ? planCheckIn(state, app.today) : null;
+  const note = viewed === null ? weeklyNote(state, app.today) : null;
+  const askMore = viewed === null && !note && !isDemo(state) && !isFilming(state) && !state.personal.moreClosed && !hasPersonalized(state.personal);
+  const missing = hasAllergies(state.personal) && viewed === null
+    ? slotsFor(profile.mealsPerDay, fitOf(state.personal).snack).filter((slot) => !day.meals.some((m) => m.slot === slot))
+    : [];
   const focus = day.meals.find((m) => (opened ? m.slot === opened : !m.eaten));
   const portions = dayPortions(day, targets.calorieTarget);
   const checklist = dayChecklist(day, log);
@@ -96,6 +106,13 @@ function Today({ state }: { state: ReadyState }) {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
           <CycleCompleteBanner state={state} today={app.today} />
+          {note && <WeeklyNote text={weeklyNoteText(note)} onClose={app.closeWeeklyNote} />}
+          {askMore && <PersonalizeCard onClose={app.closePersonalizeCard} />}
+          {missing.length > 0 && (
+            <Card className="rounded-[22px] text-sm">
+              None of our {missing.map((slot) => SLOT_PLURAL[slot]).join(" or ")} are safe with your allergies, so your other meals are bigger. <Link href="/meals" className="font-semibold text-action">Add your own recipe</Link> to fill the gap.
+            </Card>
+          )}
           {finished && (
             <Card className="space-y-3 text-center">
               <p className="card-title">Day 30 of 30 · Plan complete</p>
@@ -201,6 +218,7 @@ function Today({ state }: { state: ReadyState }) {
         <FastFoodPicker
           diet={profile.dietPreference}
           foodDislikes={state.foodDislikes}
+          allergic={hasAllergies(state.personal)}
           remainingCalories={Math.max(0, targets.calorieTarget - computeEatenMacros(day, targets.calorieTarget, log?.extraFoods).calories)}
           remainingProteinG={Math.max(0, targets.proteinFloorG - computeEatenMacros(day, targets.calorieTarget, log?.extraFoods).proteinG)}
           onClose={() => setPickingFor(null)}

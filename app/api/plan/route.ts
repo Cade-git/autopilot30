@@ -4,6 +4,8 @@ import { MEALS } from "@/lib/data/meals";
 import { normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { normalizeFavoriteMealIds } from "@/lib/logic/favorites";
 import { isFoodPrefList, normalizeFoodPrefList } from "@/lib/logic/foodPrefs";
+import { isUsablePlan } from "@/lib/demoPlan";
+import { readPlanFit } from "@/lib/logic/personal";
 import { generatePlan, mealsForPlan, setCustomMeals } from "@/lib/plan";
 import { readPlanInput } from "@/lib/planRequest";
 import { raiseProtein } from "@/lib/protein";
@@ -57,6 +59,8 @@ export async function POST(req: Request) {
   const foodLikes = readFoodPrefs(json, "foodLikes");
   if (!foodDislikes || !foodLikes) return fail(400, "bad_request");
   const customRecipes = normalizeCustomRecipes((json as { customRecipes?: unknown }).customRecipes);
+  const fit = readPlanFit((json as { fit?: unknown }).fit);
+  if (!fit) return fail(400, "bad_request");
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
   if (overLimit(`plan|${account.user_id}`, 10)) return fail(429, "slow_down");
@@ -65,11 +69,13 @@ export async function POST(req: Request) {
   } catch {
     return fail(503, "try_again");
   }
-  const targets = calcTargets(input);
+  const targets = calcTargets({ ...input, usualSteps: fit.usualSteps });
   setCustomMeals(customRecipes);
   const meals = mealsForPlan(customRecipes);
+  const generated = generatePlan(input, meals, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes, fit });
+  if (!isUsablePlan(generated)) return fail(409, "no_meals");
   return NextResponse.json(
-    { targets, plan: raiseProtein(generatePlan(input, meals, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }), input, targets, favoriteMealIds, foodDislikes, foodLikes, customRecipes) },
+    { targets, plan: raiseProtein(generated, input, targets, favoriteMealIds, foodDislikes, foodLikes, customRecipes, fit) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

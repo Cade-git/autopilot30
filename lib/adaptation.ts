@@ -1,7 +1,9 @@
-import { calcTargets, CALORIE_FLOOR, clamp, rollingAverage, STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
+import { calcTargets, CALORIE_FLOOR, clamp, maxDeficit, rollingAverage, STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
-import { buildPersonalizedPlan } from "./demoPlan";
+import { buildPersonalizedPlan, isUsablePlan } from "./demoPlan";
+import { targetsOn } from "./checkin";
+import { isRamping, MAX_CHANGE, restartWeek } from "./weekly";
 import { cycleNumberOf, cycleStartDateOf } from "./cycle";
 import { dayChecklist } from "./progress";
 import type { AppState, DailyLog, Targets, UserProfile } from "./types";
@@ -10,7 +12,6 @@ import { kgToLb } from "./units";
 const HEALTHY_LOSS_MIN = 0.5;
 const HEALTHY_LOSS_MAX = 2.0;
 const SOLID_ADHERENCE = 0.7;
-const HIGH_ADHERENCE = 0.85;
 const STEP_HIT_CONSISTENT = 0.7;
 const STEP_HIT_LOW = 0.5;
 const GOAL_EPSILON_KG = 0.15;
@@ -82,7 +83,7 @@ export function analyzeCycleProgress(state: AppState, today: string): CycleProgr
     : null;
   const stepHits = days.filter((day) => {
     const log = state.logs[day.date];
-    return log?.stepsDone || (log?.steps ?? 0) >= state.targets!.stepTarget;
+    return log?.stepsDone || (log?.steps ?? 0) >= targetsOn({ ...state, targets: state.targets! }, day.date).stepTarget;
   }).length;
   const weighIn = latestWeighIn(state.logs, start, today);
   const startWeightKg = state.profile.startWeightKg;
@@ -121,7 +122,7 @@ function calorieNudge(progress: CycleProgress): { decision: CalorieDecision; del
   if (progress.lbPerWeek > HEALTHY_LOSS_MAX) return { decision: "rapid_relief", delta: 100 };
   if (progress.lbPerWeek >= HEALTHY_LOSS_MIN) return { decision: "on_pace", delta: 0 };
   if (progress.checkInPct >= SOLID_ADHERENCE * 100) {
-    return { decision: "plateau_cut", delta: progress.checkInPct >= HIGH_ADHERENCE * 100 ? -150 : -100 };
+    return { decision: "plateau_cut", delta: -MAX_CHANGE };
   }
   return { decision: "hold", delta: 0 };
 }
@@ -187,26 +188,38 @@ export function previewCycleAdaptation(state: AppState, today: string): CycleAda
   if (!progress) return null;
 
   const latestKg = progress.latestWeightKg ?? state.profile.startWeightKg;
-  const calorie = calorieNudge(progress);
-  const steps = stepNudge(progress, calorie.decision);
-  const nextSteps = clamp(state.targets.stepTarget + steps.delta, STEP_TARGET_MIN, STEP_TARGET_MAX);
+  // Start from where the weekly checks left off.
+  const plain = { targets: state.targets, adjustments: state.adjustments };
+  const current = targetsOn(plain, today);
+  const lastWeek = addDays(today, -6);
+  // Never more than one step a week: a weekly change made in the last days counts as this review's.
+  const movedThisWeek = state.adjustments.some((a) => a.approved && a.startsOn >= lastWeek && a.calorieTarget !== targetsOn(plain, addDays(lastWeek, -1)).calorieTarget);
+  const nudge = calorieNudge(progress);
+  const calorie = movedThisWeek && nudge.decision !== "maintenance" ? { decision: "hold" as const, delta: 0 } : nudge;
+  // Somebody still climbing to their step goal keeps climbing.
+  const ramping = isRamping({ ...state, profile: state.profile, targets: state.targets }, today);
+  const steps = ramping ? { decision: "hold" as const, delta: 0 } : stepNudge(progress, calorie.decision);
+  const nextSteps = ramping ? current.stepTarget : clamp(current.stepTarget + steps.delta, STEP_TARGET_MIN, STEP_TARGET_MAX);
   const maintaining = progress.goalReached || state.profile.goalWeightKg >= latestKg;
   const nextProfile: UserProfile = {
     ...state.profile,
     startWeightKg: latestKg,
     goalWeightKg: maintaining ? latestKg : state.profile.goalWeightKg,
     startDate: today,
-    dailyStepTarget: nextSteps,
+    ...(ramping ? {} : { dailyStepTarget: nextSteps }),
   };
-  const base = calcTargets(nextProfile);
+  const base = calcTargets({ ...nextProfile, usualSteps: state.personal.usualSteps?.band });
   const floor = CALORIE_FLOOR[state.profile.sex];
   let calorieTarget = base.calorieTarget;
   if (calorie.decision === "plateau_cut") {
-    calorieTarget = roundTo(Math.max(floor, state.targets.calorieTarget + calorie.delta), 10);
+    const lowest = Math.max(floor, base.tdee - maxDeficit(latestKg));
+    calorieTarget = Math.min(current.calorieTarget, Math.ceil(Math.max(lowest, current.calorieTarget + calorie.delta) / 10) * 10);
   } else if (calorie.decision === "rapid_relief") {
-    calorieTarget = roundTo(Math.max(floor, state.targets.calorieTarget + calorie.delta), 10);
-  } else if (calorie.decision === "on_pace" || calorie.decision === "hold") {
-    calorieTarget = roundTo(Math.max(floor, calorie.decision === "on_pace" ? base.calorieTarget : state.targets.calorieTarget), 10);
+    calorieTarget = roundTo(Math.max(floor, current.calorieTarget + calorie.delta), 10);
+  } else if (calorie.decision === "on_pace") {
+    calorieTarget = roundTo(Math.max(floor, clamp(base.calorieTarget, current.calorieTarget - MAX_CHANGE, current.calorieTarget + MAX_CHANGE)), 10);
+  } else if (calorie.decision === "hold") {
+    calorieTarget = roundTo(Math.max(floor, current.calorieTarget), 10);
   } else if (calorie.decision === "maintenance") {
     calorieTarget = roundTo(Math.max(floor, base.calorieTarget), 10);
   }
@@ -220,16 +233,16 @@ export function previewCycleAdaptation(state: AppState, today: string): CycleAda
 
   return {
     progress,
-    before: state.targets,
+    before: current,
     after,
-    calorieDelta: after.calorieTarget - state.targets.calorieTarget,
-    stepDelta: after.stepTarget - state.targets.stepTarget,
+    calorieDelta: after.calorieTarget - current.calorieTarget,
+    stepDelta: after.stepTarget - current.stepTarget,
     calorieDecision: calorie.decision,
     stepDecision: steps.decision,
     nextCycleNumber: cycleNumberOf(state) + 1,
     nextStartDate: today,
     nextProfile,
-    summary: buildSummary(progress, state.targets, after, calorie.decision, steps.decision),
+    summary: buildSummary(progress, current, after, calorie.decision, steps.decision),
   };
 }
 
@@ -243,7 +256,9 @@ export function applyCycleAdaptation(state: AppState, today: string, preview = p
     foodDislikes: state.foodDislikes,
     foodLikes: state.foodLikes,
     customRecipes: state.customRecipes,
+    personal: state.personal,
   });
+  if (!isUsablePlan(plan)) return null;
   return {
     ...state,
     planId: newPlanId(),
@@ -252,6 +267,7 @@ export function applyCycleAdaptation(state: AppState, today: string, preview = p
     plan,
     groceryChecks: {},
     adjustments: [],
+    personal: restartWeek(state.personal, today),
     cycleNumber: preview.nextCycleNumber,
     cycleStartDate: preview.nextStartDate,
   };

@@ -1,6 +1,7 @@
 import { PLAN_DAYS } from "./config";
 import { getMeal } from "./plan";
 import { dayPortions } from "./portions";
+import { isSafeMeal, type AllergyList } from "./logic/allergens";
 import type { Aisle, DailyPlan, GroceryItem } from "./types";
 
 export const AISLES: { id: Aisle; label: string }[] = [
@@ -106,6 +107,8 @@ export function buildGroceryList(
   weekIndex: number,
   checks: Record<string, boolean>,
   calorieTargetOn: (date: string) => number,
+  /** Meals with these are never shopped for, not even ones eaten earlier in the week. */
+  allergy?: AllergyList,
 ): GroceryItem[] {
   const { from, to } = weekRange(weekIndex);
   const items = new Map<string, GroceryItem>();
@@ -114,7 +117,7 @@ export function buildGroceryList(
     if (day.dayNumber < from || day.dayNumber > to) continue;
     const portions = dayPortions(day, calorieTargetOn(day.date));
     for (const planned of day.meals) {
-      if (planned.fastFoodOrderId) continue;
+      if (planned.fastFoodOrderId || !isSafeMeal(getMeal(planned.mealId), allergy)) continue;
       const { portion } = portions[planned.slot];
       for (const ing of getMeal(planned.mealId).ingredients) {
         const key = `${ing.name.trim().toLowerCase()}|${ing.unit}`;

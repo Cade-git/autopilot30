@@ -63,7 +63,7 @@ describe("quiz-generated demo plan", () => {
   it("builds a personal Day-1 plan from quiz answers and keeps it after skipping the paywall", () => {
     const planned = applyDemoQuiz(emptyState(), ANSWERS, TODAY);
     expect(planned).not.toBe("unhealthy");
-    if (planned === "unhealthy") return;
+    if (typeof planned === "string") return;
     expect(isAppState(planned)).toBe(true);
     expect(isDemo(planned)).toBe(false);
     expect(isFilming(planned)).toBe(false);
@@ -142,7 +142,7 @@ describe("public Get Started funnel", () => {
   it("builds the public Day-1 preview from quiz answers without unlocking the app", () => {
     const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY);
     expect(planned).not.toBe("unhealthy");
-    if (planned === "unhealthy") return;
+    if (typeof planned === "string") return;
     expect(isAppState(planned)).toBe(true);
     expect(planned.access).toBe("none");
     expect(planned.profile?.age).toBe(35);

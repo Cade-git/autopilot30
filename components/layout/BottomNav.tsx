@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
-import { getCheckIn } from "@/lib/checkin";
+import { planCheckIn } from "@/lib/weekly";
 import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { isReady } from "./AppScreen";
@@ -24,7 +24,7 @@ export function BottomNav() {
   const { state, today } = useApp();
   const pathname = usePathname();
   if (!state || !today || state.access === "none" || !isReady(state) || !(TABS.some((t) => t.href === pathname) || pathname === "/settings")) return null;
-  return <Bar pathname={pathname} alertOnToday={getCheckIn(state, today) !== null} />;
+  return <Bar pathname={pathname} alertOnToday={planCheckIn(state, today) !== null} />;
 }
 
 /** A floating glass bar on phones and tablets; a side rail on desktop. */

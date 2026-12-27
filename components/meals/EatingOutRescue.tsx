@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { rankEatingOutOrders, remainingDayBudget } from "@/lib/eatingOut";
+import { hasAllergies, RESTAURANT_NOTE } from "@/lib/logic/allergens";
 import { computeEatenMacros } from "@/lib/logic";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
@@ -51,6 +52,7 @@ export function EatingOutRescue({ state }: { state: ReadyState }) {
     );
   }
 
+  if (hasAllergies(state.personal)) return <Card className="py-8 text-center text-muted">{RESTAURANT_NOTE}</Card>;
   if (!ranked.length) return <Card className="py-10 text-center text-muted">{NO_VEGETARIAN_ORDERS}</Card>;
 
   return (

@@ -71,7 +71,7 @@ describe("settings recalculation keeps lived days and logs", () => {
 
     const next = rebuildUpcomingPlan(built, today, { ...built.profile!, dietPreference: "vegetarian", mealsPerDay: 3 });
     expect(next).not.toBe("unhealthy");
-    if (next === "unhealthy") return;
+    if (typeof next === "string") return;
 
     expect(next.logs[pastDate]).toMatchObject({ weightKg: 81.2, waterOz: 48, workout: true, stepsDone: true });
     expect(next.plan[0].meals.every((meal) => meal.eaten)).toBe(true);

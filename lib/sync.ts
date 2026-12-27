@@ -7,6 +7,7 @@ import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { clampWaterTargetOz, normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
+import { emptyPersonal, personalEntries, personalFromEntries } from "./logic/personal";
 import { readPlanInput } from "./planRequest";
 import { reviewPromptFieldsOf } from "./review/prompt";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
@@ -25,6 +26,8 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./typ
  *   waterTargetOz / waterUnit     optional hydration goal and display unit
  *   workoutMode / workoutLogs     optional guided-workout preference and history
  *   reviewPrompt* / reviewSubmittedAt  in-app review prompt schedule
+ *   personal:<field>              allergies, usual steps, cooking time, budget, snack, weekly changes
+ *   taste:<meal>                  what taps say about one meal
  *
  * A key that is missing or null means "nothing". Settings and the demo stay on the device.
  */
@@ -48,6 +51,7 @@ export function toEntries(s: AppState): Entries {
   out.waterUnit = normalizeWaterUnit(s.waterUnit);
   out.workoutMode = normalizeWorkoutMode(s.workoutMode);
   out.workoutLogs = normalizeWorkoutLogs(s.workoutLogs);
+  Object.assign(out, personalEntries(s.personal ?? emptyPersonal()));
   const review = reviewPromptFieldsOf(s);
   out.reviewPromptShownAt = review.reviewPromptShownAt;
   out.reviewPromptDismissCount = review.reviewPromptDismissCount;
@@ -97,6 +101,7 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
   }));
   return {
     ...device,
+    personal: personalFromEntries(entries),
     planId: core?.planId ?? "",
     profile: core?.profile ?? null,
     targets: core?.targets ?? null,

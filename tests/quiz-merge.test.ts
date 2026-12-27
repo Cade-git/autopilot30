@@ -21,7 +21,7 @@ const OTHER = { ...ANSWERS, age: 41, startWeightKg: lbToKg(190), goalWeightKg: l
 
 function quiz(answers = ANSWERS, prefs = { foodLikes: ["chicken"], foodDislikes: ["fish_seafood"] }) {
   const planned = applyLocalQuiz(emptyState(), answers, TODAY, false, undefined, prefs);
-  if (planned === "unhealthy") throw new Error("quiz");
+  if (typeof planned === "string") throw new Error("quiz");
   return planned;
 }
 

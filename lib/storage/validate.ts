@@ -6,6 +6,7 @@ import { readPlanInput } from "../planRequest";
 import { isRecoverableProfile, missingRequiredQuizFields } from "../profile/required";
 import { isCustomRecipeId, isCustomRecipeList, normalizeCustomRecipes } from "../logic/customRecipes";
 import { isFoodPrefList } from "../logic/foodPrefs";
+import { isPersonalEntry, isPersonalKey } from "../logic/personal";
 import { isLoggedFoods } from "../logic/loggedFood";
 import { isNotificationPrefs } from "../logic/notifications";
 import { isWaterAdds, isWaterUnit, WATER_OZ_MAX, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "../logic/water";
@@ -95,6 +96,7 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.cycleNumber, (n) => Number.isInteger(n) && within(n, 1, 10_000)) &&
     optional(v.cycleStartDate, (d) => d === "" || isDateKey(d)) &&
     optional(v.waterTargetOz, (n) => n === null || (Number.isInteger(n) && within(n, WATER_TARGET_MIN_OZ, WATER_TARGET_MAX_OZ))) &&
+    optional(v.personal, isRecord) &&
     optional(v.waterUnit, isWaterUnit) &&
     optional(v.workoutMode, isWorkoutMode) &&
     optional(v.workoutLogs, isWorkoutLogList) &&
@@ -117,6 +119,7 @@ const shortText = (v: unknown) => typeof v === "string" && v.length <= 60;
 /** One synced value (see lib/sync.ts). The server saves nothing that fails this. */
 export function isEntry(key: string, value: unknown): boolean {
   if (key.length > 300) return false;
+  if (isPersonalKey(key)) return isPersonalEntry(key, value);
   const [kind, a, b, c, extra] = key.split(":");
   if (kind === "log") {
     const check = LOG_CHECKS[b as keyof typeof LOG_CHECKS];

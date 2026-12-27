@@ -1,7 +1,9 @@
 import type { CustomRecipe } from "./logic/customRecipes";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
+import type { Personal } from "./logic/personal";
 import type { WaterUnit } from "./logic/water";
+import type { Allergen, CostTier } from "./data/recipeFacts";
 import type { WorkoutLog, WorkoutMode } from "./logic/workouts";
 
 export type Sex = "female" | "male";
@@ -23,7 +25,7 @@ export interface UserProfile {
   goalWeightKg: number;
   activityLevel: ActivityLevel;
   dietPreference: DietPreference;
-  mealsPerDay: 2 | 3; // a snack is always included
+  mealsPerDay: 2 | 3; // main meals; AppState.personal.snack says whether a snack is added
   pace?: Pace; // missing on older plans: treated as steady
   dailyStepTarget?: number; // 6,000–12,000 when set; otherwise derived from activity
   startDate: string; // local YYYY-MM-DD, day 1 of the 30
@@ -61,6 +63,9 @@ export interface Meal {
   ingredients: Ingredient[];
   steps: string[];
   emoji?: string;
+  /** Reviewed tags on built-in recipes: what it contains, or may contain depending on the brand. */
+  allergenTags?: Allergen[];
+  costTier?: CostTier;
 }
 
 export interface FastFoodOrder {
@@ -136,6 +141,7 @@ export interface AppState {
   foodDislikes: string[]; // saved dislike terms and legacy category ids; default []
   foodLikes: string[]; // saved like terms and legacy preference ids; default []
   customRecipes: CustomRecipe[]; // user recipes; default []
+  personal: Personal; // allergies, usual steps, cooking time, budget, tastes and weekly changes
   cycleNumber: number; // 1 for the first 30 days; default 1
   cycleStartDate: string; // local YYYY-MM-DD, day 1 of the active cycle
   waterTargetOz: number | null; // null = auto-suggest from weight

@@ -186,7 +186,7 @@ describe("dislike exclusion and like boost", () => {
     const past = built.plan.find((day) => day.date < today)!.meals.map((meal) => meal.mealId);
     const next = rebuildUpcomingPlan(built, today, built.profile!, { foodDislikes: ["Salmon"], foodLikes: ["Chicken"] });
     expect(next).not.toBe("unhealthy");
-    if (next === "unhealthy") return;
+    if (typeof next === "string") return;
     expect(next.plan.find((day) => day.date < today)!.meals.map((meal) => meal.mealId)).toEqual(past);
     expect(next.foodDislikes).toEqual(["Salmon"]);
     expect(next.foodLikes).toEqual(["Chicken"]);

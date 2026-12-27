@@ -4,13 +4,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote } from "./api";
 import type { Failure } from "./api";
-import { decide, getCheckIn, targetsOn } from "./checkin";
+import { missingRequiredQuizFields } from "./profile/required";
+import { keepAllergensOut, planIdFor } from "./allergyGuard";
+import { decide, targetsOn } from "./checkin";
+import { applyWeeklyCheck, planCheckIn, restartWeek } from "./weekly";
+import { hasAllergies, isSafeMeal } from "./logic/allergens";
+import { fitOf, isPersonalKey, type Personal } from "./logic/personal";
+import { recordTap, type TasteTap } from "./logic/taste";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
 import { applyCycleAdaptation } from "./adaptation";
-import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
+import { applyDemoQuiz, carryAdjustments, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, refreshLaterWeeks, restartDemoPlan, withRebuiltPlan } from "./demoPlan";
 import { createQuickDemoState } from "./demoSeed";
 import type { PlanBuildPrefs } from "./demoPlan";
 import {
@@ -73,6 +79,16 @@ import type { AppState, DailyLog, Meal, MealSlot, PlannedMeal, UserProfile } fro
 /** Swap this one line to change where data is stored. */
 const storage = localStorageAdapter;
 
+/** What the server needs to know about a person to make a plan. */
+const fitFor = (personal: Personal) => ({ ...fitOf(personal), ...(personal.usualSteps ? { usualSteps: personal.usualSteps.band } : {}) });
+
+/** Remembers a tap on a meal. With `refresh`, weeks they have not shopped for are picked again. */
+function learn(s: AppState, mealId: string | undefined, tap: TasteTap, refresh = false): AppState {
+  if (!mealId) return s;
+  const next = { ...s, personal: { ...s.personal, taste: recordTap(s.personal.taste, mealId, tap, todayKey()) } };
+  return refresh && !isDemo(s) && !isFilming(s) ? refreshLaterWeeks(next, todayKey()) : next;
+}
+
 export type QuizAnswers = Omit<UserProfile, "id" | "startDate" | "createdAt">;
 
 const newPlanId = () => crypto.randomUUID();
@@ -96,6 +112,8 @@ function useAppStore() {
   const [today, setToday] = useState("");
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
+  /** Goes up each time the app was opened or came back and has the latest from the account. */
+  const [opened, setOpened] = useState(0);
   /** True after `/api/access` answered. Offline, a signed-in cookie must not look signed out. */
   const [sessionKnown, setSessionKnown] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
@@ -148,8 +166,9 @@ function useAppStore() {
     storage.save({ state, sync: mark.current });
     stored.current = toEntries(ref.current);
   }, []);
-  const show = useCallback((s: AppState) => {
-    setCustomMeals(s.customRecipes);
+  const show = useCallback((given: AppState) => {
+    setCustomMeals(given.customRecipes);
+    const s = keepAllergensOut(given, todayKey());
     ref.current = s;
     store();
     setState(s);
@@ -206,6 +225,8 @@ function useAppStore() {
           if (stable(toEntries(next)) === stable(now)) store();
           else show(next);
           if (!pending) return;
+          // Only the personal answers are left and the server can't take them yet. The next change tries again.
+          if (answer.personalLater && Object.keys(changes).every(isPersonalKey)) return;
         }
       } catch {
         // Local state is already saved. Retry on the next change, reconnect, or this delay.
@@ -334,15 +355,16 @@ function useAppStore() {
       }
       setChecked(true); // Offline: keep what the last check said.
     };
-    startAgain.current = () => void start();
-    void start();
+    const open = () => void start().finally(() => setOpened((n) => n + 1));
+    startAgain.current = open;
+    open();
 
     const refresh = () => {
       setToday(todayKey());
       if (document.visibilityState !== "visible") {
         window.clearTimeout(timer.current);
         void syncNow(true); // before the phone puts the app to sleep
-      } else void start();
+      } else open();
     };
     const stopWatching = storage.watch((other) => {
       if (filming.current || demoSession.current) return;
@@ -354,7 +376,7 @@ function useAppStore() {
       }
       if (!other || isDemo(other.state) || isDemo(ref.current)) return;
       const theirs = toEntries(other.state);
-      const next = fromEntries(mergeTab(stored.current, theirs, toEntries(ref.current)), ref.current);
+      const next = keepAllergensOut(fromEntries(mergeTab(stored.current, theirs, toEntries(ref.current)), ref.current), todayKey());
       stored.current = theirs;
       if (!isAppState(next)) return;
       ref.current = next;
@@ -417,7 +439,7 @@ function useAppStore() {
       answerCheckIn: (approved: boolean) =>
         update((s) => {
           if (!s.profile || !s.targets) return s;
-          const checkIn = getCheckIn({ ...s, profile: s.profile, targets: s.targets }, todayKey());
+          const checkIn = planCheckIn({ ...s, profile: s.profile, targets: s.targets }, todayKey());
           return checkIn ? { ...s, adjustments: [...s.adjustments, decide(checkIn, approved, todayKey())] } : s;
         }),
 
@@ -428,7 +450,7 @@ function useAppStore() {
       completeQuiz: async (answers: QuizAnswers, edit: boolean, prefs?: PlanBuildPrefs): Promise<Failure | null> => {
         if (demoSession.current) {
           const made = applyDemoQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, prefs);
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           return null;
@@ -436,7 +458,7 @@ function useAppStore() {
         // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
         if (ref.current.access !== "paid") {
           const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           return null;
@@ -466,6 +488,7 @@ function useAppStore() {
           prefs?.foodDislikes ? [...prefs.foodDislikes] : ref.current.foodDislikes,
           prefs?.foodLikes ? [...prefs.foodLikes] : ref.current.foodLikes,
           ref.current.customRecipes,
+          fitFor(prefs?.personal ?? ref.current.personal),
         );
         if (typeof made === "string") return made;
         offered.current.clear();
@@ -475,7 +498,8 @@ function useAppStore() {
           planId: newPlanId(),
           profile,
           targets: made.targets,
-          plan: keep ? made.plan.map((d, i) => (d.date < now ? s.plan[i] : d)) : made.plan,
+          plan: keep ? keepLivedDays(s.plan, made.plan, now) : made.plan,
+          personal: restartWeek(prefs?.personal ?? s.personal, now),
           logs: isDemo(s) ? {} : s.logs,
           groceryChecks: {},
           cycleNumber: keep ? (s.cycleNumber ?? 1) : 1,
@@ -484,7 +508,7 @@ function useAppStore() {
           foodLikes: prefs?.foodLikes ? normalizeFoodPrefList(prefs.foodLikes) : s.foodLikes,
           workoutMode: prefs?.workoutMode ? normalizeWorkoutMode(prefs.workoutMode) : s.workoutMode,
           // Approved changes still hold unless the new answers lead to a new target.
-          adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
+          adjustments: keep ? carryAdjustments(s, made.targets) : [],
         }));
         return null;
       },
@@ -506,7 +530,7 @@ function useAppStore() {
         };
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = applyFinishSetup(s, profile, now, prefs);
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           return null;
@@ -517,6 +541,7 @@ function useAppStore() {
           prefs?.foodDislikes ? [...prefs.foodDislikes] : s.foodDislikes,
           prefs?.foodLikes ? [...prefs.foodLikes] : s.foodLikes,
           s.customRecipes,
+          fitFor(s.personal),
         );
         if (typeof made === "string") return made;
         offered.current.clear();
@@ -527,12 +552,9 @@ function useAppStore() {
             now,
             prefs,
           );
-          if (next === "unhealthy") return cur;
-          return {
-            ...next,
-            targets: made.targets,
-            plan: keepLivedDays(cur.plan, made.plan, now),
-          };
+          if (typeof next === "string") return cur;
+          const plan = keepLivedDays(cur.plan, made.plan, now);
+          return { ...next, targets: made.targets, plan, planId: planIdFor(cur, plan) };
         });
         await syncNow(true);
         return null;
@@ -549,7 +571,7 @@ function useAppStore() {
           return null;
         }
         const profile = { ...s.profile, startDate: todayKey() };
-        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes);
+        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, fitFor(s.personal));
         if (typeof made === "string") return made;
         offered.current.clear();
         // Whatever was working at the end of the last 30 days is the new starting point.
@@ -562,6 +584,7 @@ function useAppStore() {
           plan: made.plan,
           groceryChecks: {},
           adjustments: [],
+          personal: restartWeek(cur.personal, profile.startDate),
           cycleNumber: (cur.cycleNumber ?? 1) + 1,
           cycleStartDate: profile.startDate,
         }));
@@ -579,7 +602,8 @@ function useAppStore() {
       toggleEaten: (date: string, slot: MealSlot) =>
         update((s) => {
           const meal = s.plan.find((d) => d.date === date)?.meals.find((m) => m.slot === slot);
-          return meal ? patchMeal(s, date, slot, { eaten: !meal.eaten }) : s;
+          if (!meal) return s;
+          return learn(patchMeal(s, date, slot, { eaten: !meal.eaten }), meal.fastFoodOrderId ? undefined : meal.mealId, meal.eaten ? "uneaten" : "eaten");
         }),
 
       /** Returns the new meal, or null when nothing is close enough. */
@@ -598,11 +622,12 @@ function useAppStore() {
           favoriteMealIds: s.favoriteMealIds,
           foodDislikes: s.foodDislikes,
           foodLikes: s.foodLikes,
+          fit: fitOf(s.personal),
         });
         if (!next) return null;
         // An already-seen pick means the cycle restarted.
         offered.current.set(key, seen.has(next.id) ? new Set([planned.mealId, next.id]) : seen.add(next.id));
-        update((st) => patchMeal(st, date, slot, { mealId: next.id, swapCount: planned.swapCount + 1 }));
+        update((st) => learn(patchMeal(st, date, slot, { mealId: next.id, swapCount: planned.swapCount + 1 }), planned.mealId, "swapped_away", true));
         return next;
       },
 
@@ -611,14 +636,14 @@ function useAppStore() {
         const s = ref.current;
         const day = s.plan.find((d) => d.date === date);
         const planned = day?.meals.find((m) => m.slot === slot);
-        if (!day || !planned || planned.mealId === mealId) return null;
-        update((st) => patchMeal(st, date, slot, { mealId, swapCount: planned.swapCount + 1, fastFoodOrderId: undefined }));
+        if (!day || !planned || planned.mealId === mealId || !isSafeMeal(getMeal(mealId), s.personal)) return null;
+        update((st) => learn(patchMeal(st, date, slot, { mealId, swapCount: planned.swapCount + 1, fastFoodOrderId: undefined }), planned.mealId, "swapped_away", true));
         return getMeal(mealId);
       },
 
       /** Restores the meal that was on this slot before the last swap. */
       undoSwap: (date: string, slot: MealSlot, mealId: string, swapCount: number) =>
-        update((s) => patchMeal(s, date, slot, { mealId, swapCount })),
+        update((s) => learn(patchMeal(s, date, slot, { mealId, swapCount }), mealId, "swap_undone", true)),
 
       /** Puts back a planned meal after an accidental library or recipe replace. */
       restorePlannedMeal: (
@@ -637,7 +662,7 @@ function useAppStore() {
       /** Puts a library meal on the given day. Returns the slot, or null if it is already there. */
       placeMeal: (date: string, mealId: string): MealSlot | null => {
         const day = ref.current.plan.find((d) => d.date === date);
-        if (!day || day.meals.some((m) => m.mealId === mealId && !m.fastFoodOrderId)) return null;
+        if (!day || day.meals.some((m) => m.mealId === mealId && !m.fastFoodOrderId) || !isSafeMeal(getMeal(mealId), ref.current.personal)) return null;
         const slot = targetSlot(day, getMeal(mealId));
         const swapCount = (day.meals.find((m) => m.slot === slot)?.swapCount ?? 0) + 1;
         update((s) => patchMeal(s, date, slot, { mealId, swapCount, fastFoodOrderId: undefined }));
@@ -645,11 +670,11 @@ function useAppStore() {
       },
 
       setFastFood: (date: string, slot: MealSlot, orderId: string | undefined) =>
-        update((s) => patchMeal(s, date, slot, { fastFoodOrderId: orderId })),
+        update((s) => (orderId && hasAllergies(s.personal) ? s : patchMeal(s, date, slot, { fastFoodOrderId: orderId }))),
 
       setSteps: (date: string, steps: number | undefined) =>
         update((s) => {
-          const target = s.targets ? targetsOn({ targets: s.targets, adjustments: s.adjustments }, date).stepTarget : Infinity;
+          const target = s.targets ? targetsOn({ ...s, targets: s.targets }, date).stepTarget : Infinity;
           const prev = s.logs[date];
           // Editing the number must not undo a manual "Mark steps done".
           const markedByHand = !!prev?.stepsDone && (prev.steps ?? 0) < target;
@@ -782,7 +807,8 @@ function useAppStore() {
       toggleFavoriteMeal: (mealId: string) =>
         update((s) => {
           const favoriteMealIds = toggleFavoriteMealIds(s.favoriteMealIds, mealId);
-          return rebuildFuturePlan({ ...s, favoriteMealIds }, todayKey(), { favoriteMealIds });
+          const learned = learn({ ...s, favoriteMealIds }, mealId, favoriteMealIds.includes(mealId) ? "favorite" : "unfavorite");
+          return rebuildFuturePlan(learned, todayKey(), { favoriteMealIds });
         }),
 
       saveFoodPrefs: async (foodDislikes: string[], foodLikes: string[]): Promise<Failure | null> => {
@@ -795,55 +821,71 @@ function useAppStore() {
         }
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { foodDislikes: nextDislikes, foodLikes: nextLikes });
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           await syncNow(true);
           return null;
         }
-        const made = await fetchPlan(s.profile, s.favoriteMealIds, nextDislikes, nextLikes, s.customRecipes);
+        const made = await fetchPlan(s.profile, s.favoriteMealIds, nextDislikes, nextLikes, s.customRecipes, fitFor(s.personal));
         if (typeof made === "string") return made;
         offered.current.clear();
         const now = todayKey();
-        update((cur) => ({
-          ...cur,
-          foodDislikes: nextDislikes,
-          foodLikes: nextLikes,
-          targets: made.targets,
-          plan: keepLivedDays(cur.plan, made.plan, now),
-          groceryChecks: {},
-        }));
+        update((cur) => withRebuiltPlan({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }, s.profile!, made.targets, made.plan, now));
         await syncNow(true);
         return null;
       },
 
-      updatePlanSettings: async (patch: Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg" | "pace" | "mealsPerDay" | "dietPreference" | "dailyStepTarget" | "activityLevel">>): Promise<Failure | null> => {
-        const s = ref.current;
+      updatePlanSettings: async (patch: Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg" | "pace" | "mealsPerDay" | "dietPreference" | "dailyStepTarget" | "activityLevel">>, extra?: Pick<Personal, "snack">): Promise<Failure | null> => {
+        const s = extra ? { ...ref.current, personal: { ...ref.current.personal, ...extra } } : ref.current;
         if (!s.profile) return "offline";
         const profile = { ...s.profile, ...patch };
+        if (profile.dailyStepTarget === undefined) delete profile.dailyStepTarget;
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), profile);
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           await syncNow(true);
           return null;
         }
-        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes);
+        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, fitFor(s.personal));
         if (typeof made === "string") return made;
         offered.current.clear();
         const now = todayKey();
-        update((cur) => ({
-          ...cur,
-          profile,
-          targets: made.targets,
-          plan: keepLivedDays(cur.plan, made.plan, now),
-          groceryChecks: {},
-          adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
-        }));
+        update((cur) => withRebuiltPlan({ ...cur, personal: { ...cur.personal, ...extra } }, profile, made.targets, made.plan, now));
         await syncNow(true);
         return null;
       },
+
+      /**
+       * Allergies, usual steps, cooking time, budget and snack. The meals are picked again on this device, so an
+       * allergy counts right away even without a connection. Nothing is saved when no meals would be left.
+       */
+      savePersonal: async (patch: Partial<Pick<Personal, "allergies" | "customAllergens" | "usualSteps" | "cookTime" | "budget" | "snack">>, mealsPerDay?: 2 | 3): Promise<Failure | null> => {
+        const s = ref.current;
+        const personal = { ...s.personal, ...patch };
+        if (!s.profile || !s.targets) {
+          update((cur) => ({ ...cur, personal: { ...cur.personal, ...patch } }));
+          return null;
+        }
+        const profile = mealsPerDay ? { ...s.profile, mealsPerDay } : s.profile;
+        const made = rebuildUpcomingPlan(s, todayKey(), profile, { personal });
+        if (typeof made === "string") return made;
+        offered.current.clear();
+        update(() => made);
+        await syncNow(true);
+        return null;
+      },
+
+      closePersonalizeCard: () => update((s) => ({ ...s, personal: { ...s.personal, moreClosed: true } })),
+
+      closeWeeklyNote: () =>
+        update((s) => {
+          const weekly = s.personal.weekly;
+          const last = weekly?.changes.at(-1);
+          return weekly && last ? { ...s, personal: { ...s.personal, weekly: { ...weekly, noteClosed: last.date } } } : s;
+        }),
 
       updateNotifications: (notifications: NotificationPrefs) =>
         update((s) => ({ ...s, settings: { ...s.settings, notifications } })),
@@ -855,24 +897,18 @@ function useAppStore() {
         if (s.profile && s.targets) {
           if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
             const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { customRecipes: recipes });
-            if (made === "unhealthy") return "unhealthy";
+            if (typeof made === "string") return made;
             offered.current.clear();
             update(() => made);
           } else {
-            const made = await fetchPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, recipes);
+            const made = await fetchPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, recipes, fitFor(s.personal));
             if (typeof made === "string") {
               update(() => s);
               return made;
             }
             offered.current.clear();
             const now = todayKey();
-            update((cur) => ({
-              ...cur,
-              customRecipes: recipes,
-              targets: made.targets,
-              plan: keepLivedDays(cur.plan, made.plan, now),
-              groceryChecks: {},
-            }));
+            update((cur) => withRebuiltPlan({ ...cur, customRecipes: recipes }, s.profile!, made.targets, made.plan, now));
           }
         } else {
           update(() => s);
@@ -888,23 +924,17 @@ function useAppStore() {
         if (s.profile && s.targets) {
           if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
             const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { customRecipes: recipes });
-            if (made !== "unhealthy") {
+            if (typeof made !== "string") {
               offered.current.clear();
               update(() => made);
             } else update(() => s);
           } else {
-            const made = await fetchPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, recipes);
+            const made = await fetchPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, recipes, fitFor(s.personal));
             if (typeof made === "string") update(() => s);
             else {
               offered.current.clear();
               const now = todayKey();
-              update((cur) => ({
-                ...cur,
-                customRecipes: recipes,
-                targets: made.targets,
-                plan: keepLivedDays(cur.plan, made.plan, now),
-                groceryChecks: {},
-              }));
+              update((cur) => withRebuiltPlan({ ...cur, customRecipes: recipes }, s.profile!, made.targets, made.plan, now));
             }
           }
         } else update(() => s);
@@ -999,6 +1029,14 @@ function useAppStore() {
     }),
     [show, syncNow, update],
   );
+
+  // On opening the app and on a new day, after other devices' weigh-ins have arrived. Not right after a weigh-in,
+  // so a typo can still be corrected before it counts.
+  useEffect(() => {
+    if (!opened || !today || !ref.current.profile || missingRequiredQuizFields(ref.current.profile).length) return;
+    const next = applyWeeklyCheck(ref.current, today);
+    if (next !== ref.current) update(() => next);
+  }, [opened, today, update]);
 
   return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, actions]);
 }

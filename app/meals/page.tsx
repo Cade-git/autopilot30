@@ -17,6 +17,7 @@ import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { Heart } from "lucide-react";
 import { MEALS } from "@/lib/data/meals";
+import { isSafeMeal } from "@/lib/logic/allergens";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
 import { currentDayNumber, fitsSlot, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
@@ -87,6 +88,7 @@ function Library({ state }: { state: ReadyState }) {
 
   const meals = MEALS.filter(
     (m) =>
+      isSafeMeal(m, state.personal) &&
       mealAllowedByPrefs(m, state.foodDislikes) &&
       (showAll || passesDietFilter(m, diet)) &&
       (!filter.slot || fitsSlot(m, filter.slot)) &&

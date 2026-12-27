@@ -1,4 +1,5 @@
 import type { Aisle, Ingredient, Meal } from "../types";
+import { allergenFacts, costTierOf } from "./recipeFacts";
 
 const make =
   (aisle: Aisle) =>
@@ -17,7 +18,7 @@ export function mealPhotoSrc(mealId: string): string | null {
   return MEAL_PHOTO_IDS.has(mealId) ? `/meals/${mealId}.webp` : null;
 }
 
-export const MEALS: Meal[] = [
+const RECIPES: Meal[] = [
   {
     id: "m01", name: "Greek Yogurt Power Bowl", slot: "breakfast", prepMinutes: 3, calories: 330, proteinG: 28, carbs: 42, fat: 5, fiber: 5, emoji: "🥣",
     tags: ["vegetarian", "microwave_only", "no_cook", "high_protein"],
@@ -427,3 +428,9 @@ export const MEALS: Meal[] = [
     steps: ["Spread peanut butter on the rice cakes.", "Top with banana slices.", "Eat — done in under 3 minutes."],
   },
 ];
+
+/** The recipes with their allergen tags and cost tier (lib/data/recipeFacts.ts). */
+export const MEALS: Meal[] = RECIPES.map((meal) => {
+  const { contains, may } = allergenFacts(meal.ingredients.map((i) => i.name));
+  return { ...meal, allergenTags: [...contains, ...may], costTier: costTierOf(meal.id) };
+});

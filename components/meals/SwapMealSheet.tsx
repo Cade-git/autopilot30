@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { isFavoriteMeal } from "@/lib/logic/favorites";
+import { hasAllergies } from "@/lib/logic/allergens";
+import { fitOf } from "@/lib/logic/personal";
 import { getMeal, listSwapOptions, recentMealIds, SLOT_LABEL, mealsForPlan } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import type { MealSlot } from "@/lib/types";
@@ -32,6 +34,7 @@ export function SwapMealSheet({
       favoriteMealIds: state.favoriteMealIds,
       foodDislikes: state.foodDislikes,
       foodLikes: state.foodLikes,
+      fit: fitOf(state.personal),
     });
   }, [day, slot, state]);
 
@@ -58,7 +61,13 @@ export function SwapMealSheet({
       <p className="mb-3 text-sm text-muted">
         Replacing {current.name}. Favorites stay near the top.
       </p>
-      {!options.length && <p className="py-6 text-center text-muted">No close swap available for this meal.</p>}
+      {!options.length && (
+        <p className="py-6 text-center text-muted">
+          {hasAllergies(state.personal)
+            ? "No other meal here is both close in calories and safe with your allergies. Your own recipes can fill the gap."
+            : "No close swap available for this meal."}
+        </p>
+      )}
       <ul className="space-y-2">
         {options.map((meal) => {
           const favorite = isFavoriteMeal(state.favoriteMealIds, meal.id);

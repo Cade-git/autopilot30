@@ -1,6 +1,8 @@
 import { CALORIE_FLOOR } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
+import type { Personal } from "./logic/personal";
+import { rampedSteps } from "./logic/stepRamp";
 import type { Adjustment, AppState, DailyLog, DailyPlan, Targets, UserProfile } from "./types";
 
 /**
@@ -38,12 +40,21 @@ export interface CheckIn {
 
 type PlanState = Pick<AppState, "plan" | "logs" | "adjustments"> & { profile: UserProfile; targets: Targets };
 
-/** The targets in force on a date: the quiz result plus the latest approved change. */
-export function targetsOn(state: Pick<PlanState, "targets" | "adjustments">, date: string): Targets {
+/**
+ * The targets in force on a date: the quiz result plus the latest approved change. Steps climb toward their goal
+ * from what the person usually walks, unless they set their own. Leave out `personal` to get the full step goal.
+ */
+export function targetsOn(
+  state: Pick<PlanState, "targets" | "adjustments"> & { profile?: UserProfile | null; personal?: Personal },
+  date: string,
+): Targets {
   const latest = state.adjustments.filter((a) => a.approved && a.startsOn <= date).at(-1);
-  return latest
+  const targets = latest
     ? { ...state.targets, calorieTarget: latest.calorieTarget, stepTarget: latest.stepTarget }
     : state.targets;
+  if (!state.personal?.usualSteps || state.profile?.dailyStepTarget !== undefined) return targets;
+  const stepTarget = rampedSteps(state.personal.usualSteps, targets.stepTarget, date);
+  return stepTarget === targets.stepTarget ? targets : { ...targets, stepTarget };
 }
 
 function weekAverage(logs: Record<string, DailyLog>, lastDate: string): number | null {
@@ -84,7 +95,7 @@ export function getCheckIn(state: PlanState, today: string): CheckIn | null {
   const mealsRate = meals.filter((m) => m.eaten).length / meals.length;
   const stepsRate = days.filter((d) => logs[d.date]?.stepsDone).length / days.length;
 
-  const { calorieTarget, stepTarget } = targetsOn(state, today);
+  const { calorieTarget, stepTarget } = targetsOn({ targets: state.targets, adjustments: state.adjustments }, today);
   const current = { calorieTarget, stepTarget };
   const result = (kind: CheckInKind, change: Partial<typeof current> = {}): CheckIn => ({
     kind,

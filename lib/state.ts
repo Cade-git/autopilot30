@@ -1,5 +1,6 @@
 import { STORAGE_VERSION } from "./config";
 import { DEFAULT_NOTIFICATIONS } from "./logic/notifications";
+import { emptyPersonal } from "./logic/personal";
 import type { AppState } from "./types";
 
 export function emptyState(): AppState {
@@ -17,6 +18,7 @@ export function emptyState(): AppState {
     foodDislikes: [],
     foodLikes: [],
     customRecipes: [],
+    personal: emptyPersonal(),
     cycleNumber: 1,
     cycleStartDate: "",
     waterTargetOz: null,

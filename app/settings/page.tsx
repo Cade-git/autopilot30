@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
@@ -26,6 +26,11 @@ import { shortBuildId } from "@/lib/buildId";
 import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
+import { FitSettings, mealsChoice, type MealsChoice } from "@/components/personal/FitSettings";
+import { targetsOn } from "@/lib/checkin";
+import { ALLERGEN_LABEL, hasAllergies } from "@/lib/logic/allergens";
+import { mealsLabel } from "@/lib/logic/personal";
+import { rampedSteps } from "@/lib/logic/stepRamp";
 import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
 import type { DietPreference, Pace } from "@/lib/types";
@@ -91,9 +96,11 @@ function Settings({ state }: { state: ReadyState }) {
   const [weight, setWeight] = useState(String(Number(toDisplayWeight(profile.startWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
   const [goal, setGoal] = useState(String(Number(toDisplayWeight(profile.goalWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
   const [pace, setPace] = useState<Pace>(profile.pace ?? "steady");
-  const [meals, setMeals] = useState<"2" | "3">(profile.mealsPerDay === 2 ? "2" : "3");
+  const [meals, setMeals] = useState<MealsChoice>(mealsChoice(profile.mealsPerDay, state.personal.snack));
   const [diet, setDiet] = useState<DietPreference>(profile.dietPreference);
-  const [steps, setSteps] = useState(String(profile.dailyStepTarget ?? state.targets.stepTarget));
+  const stepGoal = targetsOn(state, app.today).stepTarget;
+  const [customSteps, setCustomSteps] = useState(profile.dailyStepTarget !== undefined);
+  const [steps, setSteps] = useState(String(profile.dailyStepTarget ?? stepGoal));
   const suggestedWater = resolveWaterTargetOz(null, latestWeightKg(state.logs, profile.startWeightKg, app.today));
   const [waterTarget, setWaterTarget] = useState(String(state.waterTargetOz ?? suggestedWater));
   const [dislikes, setDislikes] = useState(state.foodDislikes);
@@ -101,12 +108,16 @@ function Settings({ state }: { state: ReadyState }) {
   const [busy, setBusy] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [adaptOpen, setAdaptOpen] = useState(false);
-  const [openFold, setOpenFold] = useState<"plan" | "food" | "water" | "notes" | null>(null);
+  const [openFold, setOpenFold] = useState<"plan" | "food" | "fit" | "water" | "notes" | null>(null);
+  // "Personalize more" on Today opens this part directly.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("open") === "fit") setOpenFold("fit");
+  }, []);
 
   const preview = useMemo(() => {
     const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
     const goalWeightKg = parseNumber(goal) === null ? profile.goalWeightKg : fromDisplayWeight(parseNumber(goal)!, units);
-    const dailyStepTarget = parseNumber(steps) ?? state.targets.stepTarget;
+    const dailyStepTarget = customSteps ? parseNumber(steps) ?? undefined : undefined;
     return calcTargets({
       sex: profile.sex,
       age: profile.age,
@@ -116,23 +127,26 @@ function Settings({ state }: { state: ReadyState }) {
       activityLevel: profile.activityLevel,
       pace,
       dailyStepTarget,
+      usualSteps: state.personal.usualSteps?.band,
     });
-  }, [diet, goal, meals, pace, profile, state.targets.stepTarget, steps, units, weight]);
+  }, [customSteps, goal, pace, profile, state.personal.usualSteps, steps, units, weight]);
 
   async function savePlan() {
     const start = parseNumber(weight);
     const nextGoal = parseNumber(goal);
     const stepTarget = parseNumber(steps);
-    if (start === null || nextGoal === null || stepTarget === null) return toast("Check the numbers and try again.");
+    if (start === null || nextGoal === null || (customSteps && stepTarget === null)) return toast("Check the numbers and try again.");
     setBusy(true);
+    const mealsPerDay = meals.startsWith("2") ? 2 : 3;
+    const snack = meals.endsWith("s");
     const failure = await app.updatePlanSettings({
       startWeightKg: fromDisplayWeight(start, units),
       goalWeightKg: fromDisplayWeight(nextGoal, units),
       pace,
-      mealsPerDay: meals === "2" ? 2 : 3,
+      mealsPerDay,
       dietPreference: diet,
-      dailyStepTarget: Math.min(STEP_TARGET_MAX, Math.max(STEP_TARGET_MIN, Math.round(stepTarget))),
-    });
+      dailyStepTarget: customSteps ? Math.min(STEP_TARGET_MAX, Math.max(STEP_TARGET_MIN, Math.round(stepTarget!))) : undefined,
+    }, (state.personal.snack ?? true) === snack ? undefined : { snack });
     setBusy(false);
     if (failure) return toast(failureText(failure));
     setPlanOpen(false);
@@ -169,7 +183,7 @@ function Settings({ state }: { state: ReadyState }) {
 
       <SettingsFold
         title="Plan & Targets"
-        summary={`${state.targets.calorieTarget.toLocaleString("en-US")} kcal · ${state.targets.proteinFloorG} g protein · ${(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")} steps`}
+        summary={`${targetsOn(state, app.today).calorieTarget.toLocaleString("en-US")} kcal · ${state.targets.proteinFloorG} g protein · ${stepGoal.toLocaleString("en-US")} steps`}
         open={openFold === "plan"}
         onToggle={() => setOpenFold((cur) => (cur === "plan" ? null : "plan"))}
       >
@@ -191,13 +205,13 @@ function Settings({ state }: { state: ReadyState }) {
           <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
             <span>Step goal</span>
             <span className="flex items-center gap-1 tabular-nums text-muted">
-              {(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")}
+              {stepGoal.toLocaleString("en-US")}
               <ChevronRight size={18} aria-hidden />
             </span>
           </button>
           <div className={row}>
             <span>Calories</span>
-            <span className="tabular-nums text-muted">{state.targets.calorieTarget.toLocaleString("en-US")} kcal</span>
+            <span className="tabular-nums text-muted">{targetsOn(state, app.today).calorieTarget.toLocaleString("en-US")} kcal</span>
           </div>
           <div className={row}>
             <span>Protein floor</span>
@@ -205,13 +219,26 @@ function Settings({ state }: { state: ReadyState }) {
           </div>
           <div className={row}>
             <span>Meals per day</span>
-            <span className="text-muted">{profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack"}</span>
+            <span className="text-muted">{mealsLabel(profile.mealsPerDay, state.personal)}</span>
           </div>
+          <Link href="/numbers" className={`${row} font-semibold text-action`}>
+            Why these numbers
+            <ChevronRight size={18} aria-hidden />
+          </Link>
           <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setAdaptOpen(true)}>
             <span>Review & Adapt Next Month</span>
             <ChevronRight size={18} className="text-muted" aria-hidden />
           </button>
         </Card>
+      </SettingsFold>
+
+      <SettingsFold
+        title="Allergies & Daily Life"
+        summary={hasAllergies(state.personal) ? [...state.personal.allergies.map((a) => ALLERGEN_LABEL[a]), ...state.personal.customAllergens].join(", ") : "Allergies, cooking time, budget, usual steps"}
+        open={openFold === "fit"}
+        onToggle={() => setOpenFold((cur) => (cur === "fit" ? null : "fit"))}
+      >
+        <FitSettings key={JSON.stringify([state.personal.allergies, state.personal.customAllergens, state.personal.snack, state.personal.cookTime, state.personal.budget, state.personal.usualSteps, profile.mealsPerDay])} state={state} />
       </SettingsFold>
 
       <SettingsFold
@@ -418,8 +445,8 @@ function Settings({ state }: { state: ReadyState }) {
               <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} />
               <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} />
             </div>
-            <Segmented label="Pace" options={[["gentle", "Gentle"], ["steady", "Steady"], ["faster", "Faster"]]} value={pace} onChange={setPace} />
-            <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
+            <Segmented label="Pace" options={[["gentle", "Relaxed"], ["steady", "Steady"], ["faster", "Faster"]]} value={pace} onChange={setPace} />
+            <Segmented label="Meals per day" options={[["2", "2"], ["3", "3"], ["3s", "3 + snack"], ...(profile.mealsPerDay === 2 && (state.personal.snack ?? true) ? [["2s", "2 + snack"] as const] : [])]} value={meals} onChange={setMeals} />
             <div>
               <p className="mb-1.5 text-sm font-medium">Diet</p>
               <div className="grid grid-cols-2 gap-2">
@@ -436,11 +463,12 @@ function Settings({ state }: { state: ReadyState }) {
                 ))}
               </div>
             </div>
-            <NumberField label="Daily step target" unit="steps" value={steps} onChange={setSteps} />
+            <Segmented label="Step goal" options={[["auto", "Automatic steps"], ["custom", "My own goal"]]} value={customSteps ? "custom" : "auto"} onChange={(v) => setCustomSteps(v === "custom")} />
+            {customSteps && <NumberField label="Daily step target" unit="steps" value={steps} onChange={setSteps} />}
             <div className="rounded-[18px] bg-pale px-4 py-3">
               <p className="text-sm font-semibold text-link">Live preview</p>
               <p className="mt-1 text-[15px] tabular-nums">
-                {preview.calorieTarget.toLocaleString("en-US")} kcal · {preview.proteinFloorG} g protein · {preview.stepTarget.toLocaleString("en-US")} steps
+                {preview.calorieTarget.toLocaleString("en-US")} kcal · {preview.proteinFloorG} g protein · {(customSteps ? preview.stepTarget : rampedSteps(state.personal.usualSteps, preview.stepTarget, app.today)).toLocaleString("en-US")} steps
               </p>
               <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of start and goal, clamped 90–210 g.</p>
             </div>

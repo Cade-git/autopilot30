@@ -1,5 +1,6 @@
 import { addDays, daysBetween } from "./dates";
 import type { ActivityLevel, DailyLog, Pace, Sex, Targets, UserProfile } from "./types";
+import { rampGoal, type StepBand } from "./logic/stepRamp";
 import { kgToLb } from "./units";
 
 const ACTIVITY_MULTIPLIER: Record<ActivityLevel, number> = {
@@ -27,16 +28,35 @@ const cleanLb = (lb: number) => Math.round((lb + 1e-9) * 10) / 10;
 type BodyInput = Pick<
   UserProfile,
   "sex" | "age" | "heightCm" | "startWeightKg" | "goalWeightKg" | "activityLevel"
-> & { pace?: Pace; dailyStepTarget?: number };
+> & { pace?: Pace; dailyStepTarget?: number; usualSteps?: StepBand };
 
 export const STEP_TARGET_MIN = 6000;
 export const STEP_TARGET_MAX = 12000;
 
+/** About how many pounds a week each pace aims for. */
+export const PACE_LB_PER_WEEK: Record<Pace, number> = { gentle: 0.5, steady: 1, faster: 1.5 };
+export const KCAL_PER_LB = 3500;
+/** Nothing aims to lose more than this share of body weight in a week. */
+export const MAX_WEEKLY_LOSS = 0.01;
+
 const PACE_DEFICIT: Record<Pace, number | null> = {
-  gentle: 300,
+  gentle: 250,
   steady: null, // keep the activity-based 450 / 500 split
-  faster: 600,
+  faster: 750,
 };
+
+/** The largest daily calorie cut that stays within 1% of body weight a week. */
+export const maxDeficit = (weightKg: number) => (kgToLb(weightKg) * MAX_WEEKLY_LOSS * KCAL_PER_LB) / 7;
+
+/** Pounds a week this pace aims for at a weight. */
+export const expectedLbPerWeek = (pace: Pace | undefined, weightKg: number) =>
+  Math.min(PACE_LB_PER_WEEK[pace ?? "steady"], kgToLb(weightKg) * MAX_WEEKLY_LOSS);
+
+/** Calories a day below what they burn, before the safety floor. */
+export function paceDeficit(p: Pick<BodyInput, "pace" | "activityLevel" | "startWeightKg">): number {
+  const wanted = (p.pace && PACE_DEFICIT[p.pace]) ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
+  return Math.min(wanted, maxDeficit(p.startWeightKg));
+}
 
 const HEALTHY_BMI = 18.5;
 /** Lowest weight in the usual healthy range for a height. The app won't help anyone go below it. */
@@ -54,11 +74,11 @@ export function calcTargets(p: BodyInput): Targets {
   const tdee = bmr * ACTIVITY_MULTIPLIER[p.activityLevel];
   // Already at (or below) the goal: hold steady instead of cutting.
   const maintaining = p.goalWeightKg >= p.startWeightKg;
-  const paceDeficit = p.pace ? PACE_DEFICIT[p.pace] : null;
-  const deficit = maintaining ? 0 : paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
+  const deficit = maintaining ? 0 : paceDeficit(p);
   const floor = CALORIE_FLOOR[p.sex];
   const referenceLb = cleanLb(Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg)));
-  const steps = p.dailyStepTarget !== undefined ? clamp(Math.round(p.dailyStepTarget), STEP_TARGET_MIN, STEP_TARGET_MAX) : STEP_TARGET[p.activityLevel];
+  const steps = p.dailyStepTarget !== undefined ? clamp(Math.round(p.dailyStepTarget), STEP_TARGET_MIN, STEP_TARGET_MAX)
+    : p.usualSteps ? rampGoal(p.usualSteps, STEP_TARGET[p.activityLevel]) : STEP_TARGET[p.activityLevel];
 
   return {
     bmr: Math.round(bmr),

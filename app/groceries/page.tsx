@@ -14,6 +14,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
+import { hasAllergies } from "@/lib/logic/allergens";
 import { AISLES, buildGroceryList, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { currentDayNumber } from "@/lib/plan";
 import { shareOrCopy } from "@/lib/sharePlan";
@@ -33,7 +34,7 @@ function Groceries({ state }: { state: ReadyState }) {
   const [hideChecked, setHideChecked] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
+  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget, state.personal);
   const { mains, staples } = splitPantryStaples(items);
   const checked = items.filter((i) => i.checked).length;
   const visibleMains = hideChecked ? mains.filter((i) => !i.checked) : mains;
@@ -69,6 +70,7 @@ function Groceries({ state }: { state: ReadyState }) {
         <div>
           <h1 className="screen-title tabular-nums">Week {week + 1} grocery list</h1>
           <p className="text-sm tabular-nums text-muted">Days {from}–{to}</p>
+          {hasAllergies(state.personal) && <p className="text-sm text-muted">Made for your allergies. Always check labels.</p>}
         </div>
         <div className="-mr-2 flex">
           <button type="button" aria-label="Previous week" className={arrow} disabled={week === 0} onClick={() => setWeek(week - 1)}><ChevronLeft size={22} aria-hidden /></button>

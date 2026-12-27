@@ -27,7 +27,7 @@ describe("Day 1 progress copy", () => {
   it("says Fresh start and Day 1 instead of Catching up and 0% adherence", () => {
     const built = applyLocalQuiz(emptyState(), ANSWERS, "2027-01-01");
     expect(built).not.toBe("unhealthy");
-    if (built === "unhealthy") return;
+    if (typeof built === "string") return;
     expect(isFreshStartDay(built.plan, built.logs, "2027-01-01")).toBe(true);
     expect(planPaceStatus(built.plan, built.logs, "2027-01-01")).toBe("Fresh start");
     expect(read("components/progress/PaceSummary.tsx")).toContain("Day 1");
@@ -69,7 +69,7 @@ describe("grocery units and pantry staples", () => {
     expect(isPantryStaple({ key: "honey|tsp", name: "Honey", qty: 2, unit: "tsp", aisle: "pantry_frozen", checked: false, mealIds: [] })).toBe(false);
 
     const built = applyLocalQuiz(emptyState(), ANSWERS, "2027-01-01");
-    if (built === "unhealthy") return;
+    if (typeof built === "string") return;
     const list = buildGroceryList(built.plan, 0, {}, () => built.targets!.calorieTarget);
     const { staples, mains } = splitPantryStaples(list);
     expect(staples.every(isPantryStaple)).toBe(true);

@@ -18,10 +18,12 @@ import {
   parseRecipeText,
   recommendPortionMultiplier,
   RECIPE_SLOTS,
+  customRecipeToMeal,
   type CustomRecipe,
   type ParsedRecipeDraft,
   type RecipeSource,
 } from "@/lib/logic/customRecipes";
+import { blockedBy } from "@/lib/allergyGuard";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import type { Aisle, MealSlot } from "@/lib/types";
@@ -144,9 +146,13 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               <p className="text-xs text-muted">{SLOT_LABEL[recipe.slot]} · {formatMultiplier(recipe.portionMultiplier)} plan fit</p>
               <p className="card-title">{recipe.title}</p>
               <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein · {recipe.prepMinutes} min</p>
+              {blockedBy(state, customRecipeToMeal(recipe)) && (
+                <p className="rounded-control bg-inset p-3 text-sm">Kept out of your plan because of your allergies: {blockedBy(state, customRecipeToMeal(recipe))}.</p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="md"
+                  disabled={!!blockedBy(state, customRecipeToMeal(recipe))}
                   onClick={() => {
                     const before = day.meals.map((meal) => ({
                       slot: meal.slot,
@@ -187,7 +193,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           onSave={async (recipe) => {
             const failure = await app.saveCustomRecipe(recipe);
             if (failure) toast("Saved on this device. Sign in to keep it on every device.");
-            else toast("Recipe saved and added to your plan options.");
+            else toast(blockedBy(state, customRecipeToMeal(recipe)) ? "Recipe saved, but kept out of your plan because of your allergies." : "Recipe saved and added to your plan options.");
             setDraft(null);
           }}
           source={source}

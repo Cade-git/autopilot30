@@ -17,7 +17,16 @@ import { isPaywallEnabled } from "@/lib/flags";
 import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
-import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
+import { AllergyEditor, typedAllergies } from "@/components/personal/AllergyEditor";
+import { mealsChoice, type MealsChoice } from "@/components/personal/FitSettings";
+import { BudgetField, CookTimeField, StepBandField } from "@/components/personal/fields";
+import { targetsOn } from "@/lib/checkin";
+import { todayKey } from "@/lib/dates";
+import type { Allergen } from "@/lib/logic/allergens";
+import { DEFAULT_BUDGET, DEFAULT_COOK_TIME, DEFAULT_STEP_BAND, emptyPersonal, type Budget, type CookTime, type Personal } from "@/lib/logic/personal";
+import type { StepBand } from "@/lib/logic/stepRamp";
+import { slotsFor } from "@/lib/plan";
+import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem, UserProfile } from "@/lib/types";
 import type { WorkoutMode } from "@/lib/logic/workouts";
 import {
   cmToIn,
@@ -41,13 +50,21 @@ const DIETS: { id: DietPreference; label: string; description: string }[] = [
   { id: "vegetarian", label: "Vegetarian", description: "No meat or fish" },
   { id: "microwave_only", label: "Super lazy / microwave-only", description: "Microwave or no cooking at all" },
 ];
+const PACES: { id: Pace; label: string; description: string }[] = [
+  { id: "gentle", label: "Relaxed", description: "About 0.5 lb a week" },
+  { id: "steady", label: "Steady", description: "About 1 lb a week. Right for most people" },
+  { id: "faster", label: "Faster", description: "About 1.5 lb a week, never more than 1% of your weight" },
+];
 const TITLES = [
   "Tell us your stats",
   "What's your goal weight?",
+  "How fast do you want to go?",
   "How active are you right now?",
   "Do you have gym access?",
   "Any food preferences?",
+  "Any food allergies?",
   "How many meals a day?",
+  "Time and budget",
   "Foods you like or avoid",
 ];
 
@@ -64,14 +81,23 @@ interface Draft {
   activity: ActivityLevel | null;
   gym: boolean | null;
   diet: DietPreference | null;
-  meals: 2 | 3 | null;
+  meals: MealsChoice;
+  pace: Pace;
+  /** null = not answered. New people then get the usual answer for how active they are. */
+  steps: StepBand | null;
+  allergies: Allergen[];
+  customAllergens: string[];
+  typed: string;
+  cookTime: CookTime;
+  budget: Budget;
   foodDislikes: string[];
   foodLikes: string[];
 }
 
 const EMPTY: Draft = {
   units: "imperial", sex: null, age: "", feet: "", inches: "", cm: "", weight: "", goal: "",
-  activity: null, gym: null, diet: null, meals: null, foodDislikes: [], foodLikes: [],
+  activity: null, gym: null, diet: null, meals: "3", pace: "steady", steps: null,
+  allergies: [], customAllergens: [], typed: "", cookTime: DEFAULT_COOK_TIME, budget: DEFAULT_BUDGET, foodDislikes: [], foodLikes: [],
 };
 
 /** kg keeps two decimals so switching units back and forth returns the same lb value. */
@@ -83,12 +109,14 @@ function heightText(cm: number) {
   return { feet: String(Math.floor(total / 12)), inches: String(total % 12), cm: String(Math.round(cm)) };
 }
 
-function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: string[] = [], workoutMode: WorkoutMode = "home"): Draft {
+function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: string[] = [], workoutMode: WorkoutMode = "home", personal: Personal = emptyPersonal()): Draft {
   return {
     units: p.units, sex: p.sex, age: String(p.age), ...heightText(p.heightCm),
     weight: weightText(p.startWeightKg, p.units),
     goal: weightText(p.goalWeightKg, p.units),
-    activity: p.activityLevel, gym: workoutMode === "gym", diet: p.dietPreference, meals: p.mealsPerDay,
+    activity: p.activityLevel, gym: workoutMode === "gym", diet: p.dietPreference, meals: mealsChoice(p.mealsPerDay, personal.snack),
+    pace: p.pace ?? "steady", steps: personal.usualSteps?.band ?? null, allergies: personal.allergies, customAllergens: personal.customAllergens, typed: "",
+    cookTime: personal.cookTime ?? DEFAULT_COOK_TIME, budget: personal.budget ?? DEFAULT_BUDGET,
     foodDislikes, foodLikes,
   };
 }
@@ -115,14 +143,14 @@ function convertUnits(d: Draft, units: UnitSystem): Draft {
   return { ...d, units, ...(cm === null ? {} : heightText(cm)), weight: convert(d.weight), goal: convert(d.goal) };
 }
 
-function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], workoutMode = "home" }: { existing: UserProfile | null; demo?: boolean; foodDislikes?: string[]; foodLikes?: string[]; workoutMode?: WorkoutMode }) {
+function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], workoutMode = "home", personal }: { personal: Personal; existing: UserProfile | null; demo?: boolean; foodDislikes?: string[]; foodLikes?: string[]; workoutMode?: WorkoutMode }) {
   const { completeQuiz, accountUser, accountEmail, commitOnboarding } = useApp();
   const signedIn = !!accountUser || !!accountEmail;
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
-  const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY));
+  const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode, personal) : EMPTY));
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
 
   const age = parseNumber(d.age);
@@ -139,7 +167,9 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
   const weightTooLow = weightOk && tooLow(weightKg);
   const goalTooLow = goalOk && tooLow(goalKg);
   const lowest = heightOk ? `${Math.ceil(toDisplayWeight(minHealthyKg(heightCm), d.units))} ${weightUnit(d.units)}` : "";
-  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, d.gym !== null, !!d.diet, !!d.meals, true][step - 1];
+  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, true, !!d.activity, d.gym !== null, !!d.diet, true, true, true, true][step - 1];
+  const mealsPerDay = d.meals.startsWith("2") ? 2 : 3;
+  const snack = d.meals.endsWith("s");
 
   const goTo = (n: number) => {
     setStep(n);
@@ -148,15 +178,20 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
 
   async function next() {
     if (step < TITLES.length) return goTo(step + 1);
-    if (!d.sex || !d.activity || d.gym === null || !d.diet || !d.meals || !ageOk || !heightOk || !weightOk || !goalOk) return;
+    if (!d.sex || !d.activity || d.gym === null || !d.diet || !ageOk || !heightOk || !weightOk || !goalOk) return;
+    // Somebody editing an older plan who skips the steps question keeps the step goal they have.
+    const band = d.steps ?? (existing ? null : DEFAULT_STEP_BAND[d.activity]);
+    const usualSteps = !band ? null : band === personal.usualSteps?.band ? personal.usualSteps : { band, since: todayKey() };
     setBusy(true);
     const failure = await completeQuiz(
       {
         units: d.units, sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg,
-        activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals,
+        activityLevel: d.activity, dietPreference: d.diet, mealsPerDay, pace: d.pace,
+        ...(existing?.dailyStepTarget !== undefined ? { dailyStepTarget: existing.dailyStepTarget } : {}),
       },
       !!existing,
-      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, workoutMode: d.gym ? "gym" : "home" },
+      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, workoutMode: d.gym ? "gym" : "home",
+        personal: { ...personal, ...typedAllergies(d), usualSteps, cookTime: d.cookTime, budget: d.budget, snack } },
     );
     setBusy(false);
     if (failure === "unpaid") return router.push(isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH);
@@ -223,33 +258,66 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
       )}
       {step === 3 && (
         <div className="space-y-3">
-          <p className="text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
+          <p className="text-sm text-muted">You can change this any time in Settings. We never set calories below a safe minimum.</p>
           <div role="radiogroup" aria-label={TITLES[2]} className="space-y-3">
-            {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
+            {PACES.map((p) => <OptionCard key={p.id} label={p.label} description={p.description} selected={d.pace === p.id} onSelect={() => set({ pace: p.id })} />)}
           </div>
         </div>
       )}
       {step === 4 && (
         <div className="space-y-3">
-          <p className="text-sm text-muted">This only changes the optional bonus workouts. Daily steps still come from how active you are.</p>
+          <p className="text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
           <div role="radiogroup" aria-label={TITLES[3]} className="space-y-3">
+            {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
+          </div>
+          <div className="pt-4">
+            <StepBandField value={d.steps ?? (d.activity && !existing ? DEFAULT_STEP_BAND[d.activity] : null)} onChange={(steps) => set({ steps })} />
+          </div>
+        </div>
+      )}
+      {step === 5 && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">This only changes the optional bonus workouts. Daily steps still come from how active you are.</p>
+          <div role="radiogroup" aria-label={TITLES[4]} className="space-y-3">
             <OptionCard label="No gym" description="Home circuits, walks, and bodyweight moves" selected={d.gym === false} onSelect={() => set({ gym: false })} />
             <OptionCard label="Yes, I can use a gym" description="Machine and free-weight sessions" selected={d.gym === true} onSelect={() => set({ gym: true })} />
           </div>
         </div>
       )}
-      {step === 5 && (
-        <div role="radiogroup" aria-label={TITLES[4]} className="space-y-3">
+      {step === 6 && (
+        <div role="radiogroup" aria-label={TITLES[5]} className="space-y-3">
           {DIETS.map((o) => <OptionCard key={o.id} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
         </div>
       )}
-      {step === 6 && (
-        <div role="radiogroup" aria-label={TITLES[5]} className="space-y-3">
-          <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
-          <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
+      {step === 7 && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">Pick any that apply, or skip this. We keep them out of every meal, swap and grocery list.</p>
+          <AllergyEditor
+            value={d}
+            onChange={set}
+            diet={d.diet ?? "standard"}
+            slots={slotsFor(mealsPerDay, snack)}
+          />
         </div>
       )}
-      {step === 7 && (
+      {step === 8 && (
+        <div role="radiogroup" aria-label={TITLES[7]} className="space-y-3">
+          <OptionCard label="2 meals" description="Lunch and dinner" selected={d.meals === "2"} onSelect={() => set({ meals: "2" })} />
+          {existing && mealsChoice(existing.mealsPerDay, personal.snack) === "2s" && (
+            <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === "2s"} onSelect={() => set({ meals: "2s" })} />
+          )}
+          <OptionCard label="3 meals" description="Breakfast, lunch, and dinner" selected={d.meals === "3"} onSelect={() => set({ meals: "3" })} />
+          <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === "3s"} onSelect={() => set({ meals: "3s" })} />
+        </div>
+      )}
+      {step === 9 && (
+        <div className="space-y-6">
+          <CookTimeField value={d.cookTime} onChange={(cookTime) => set({ cookTime })} />
+          <BudgetField value={d.budget} onChange={(budget) => set({ budget })} />
+          <p className="text-sm text-muted">We pick meals that fit. Not sure? These defaults work for most people.</p>
+        </div>
+      )}
+      {step === 10 && (
         <div className="space-y-3">
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
           <FoodPrefEditor
@@ -269,7 +337,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
 function Reveal() {
   const { state, today } = useApp();
   if (!state?.profile || !state.targets) return <Skeleton />;
-  return <PlanReveal profile={state.profile} targets={state.targets} plan={state.plan} today={today} />;
+  return <PlanReveal profile={state.profile} targets={targetsOn({ ...state, targets: state.targets }, today)} plan={state.plan} today={today} />;
 }
 
 export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edit?: boolean }) {
@@ -298,5 +366,5 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
 
   if (!state) return <Skeleton />;
   if (!editing && (previewReady || incompletePlan) && !demo) return <Skeleton />;
-  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} foodDislikes={state.foodDislikes} foodLikes={state.foodLikes} workoutMode={state.workoutMode} />;
+  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} foodDislikes={state.foodDislikes} foodLikes={state.foodLikes} workoutMode={state.workoutMode} personal={isDemo(state) ? emptyPersonal() : state.personal} />;
 }

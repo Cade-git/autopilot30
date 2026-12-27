@@ -79,7 +79,7 @@ function ready(overrides: Partial<ReviewPromptContext> = {}): ReviewPromptContex
 
 function quizState(): AppState {
   const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false);
-  if (planned === "unhealthy") throw new Error("quiz");
+  if (typeof planned === "string") throw new Error("quiz");
   return planned;
 }
 

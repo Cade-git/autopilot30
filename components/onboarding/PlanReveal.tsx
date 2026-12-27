@@ -71,6 +71,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
         ))}
       </div>
       <p className="mt-4">No counting needed — your meals are already picked to fit. Walks are the daily movement; a gym session is optional.</p>
+      <Link href="/numbers" className="inline-flex min-h-11 items-center font-semibold text-action">Why these numbers</Link>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
           We set your target at a safe minimum so your plan stays balanced.
