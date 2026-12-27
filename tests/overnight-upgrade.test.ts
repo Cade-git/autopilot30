@@ -89,6 +89,7 @@ describe("settings recalculation keeps lived days and logs", () => {
     expect(read("lib/store.tsx")).toContain("keepLivedDays");
     expect(read("lib/store.tsx")).toContain("flushSync");
     expect(read("lib/store.tsx")).toContain("await syncNow(true)");
+    expect(read("lib/store.tsx")).toContain("filming.current || isFilming(s) || isDemo(s) || s.access !== \"paid\"");
   });
 });
 

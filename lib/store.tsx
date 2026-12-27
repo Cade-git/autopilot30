@@ -728,7 +728,7 @@ function useAppStore() {
           update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
           return null;
         }
-        if (demoSession.current || s.access !== "paid") {
+        if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { foodDislikes: nextDislikes, foodLikes: nextLikes });
           if (made === "unhealthy") return "unhealthy";
           offered.current.clear();
@@ -756,7 +756,7 @@ function useAppStore() {
         const s = ref.current;
         if (!s.profile) return "offline";
         const profile = { ...s.profile, ...patch };
-        if (demoSession.current || s.access !== "paid") {
+        if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), profile);
           if (made === "unhealthy") return "unhealthy";
           offered.current.clear();
