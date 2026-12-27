@@ -6,6 +6,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { ReviewPromptHost } from "@/components/review/ReviewPromptHost";
 import { InstallProvider } from "@/components/pwa/InstallProvider";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
+import { FunnelEvents } from "@/components/analytics/FunnelEvents";
 import { ToastProvider } from "@/components/ui/Toast";
 import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/config";
 import { AppProvider } from "@/lib/store";
@@ -54,6 +55,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <AppProvider>
           <InstallProvider>
             <ToastProvider>
+              <FunnelEvents />
               {children}
               <BottomNav />
               <ReviewPromptHost />

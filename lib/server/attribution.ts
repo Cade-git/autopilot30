@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { creatorCode, REF_COOKIE } from "../referral";
+import type { ClientEvent } from "../funnel";
 import { db } from "./supabase";
 
 /**
@@ -8,7 +9,7 @@ import { db } from "./supabase";
  */
 const cookieRef = async () => creatorCode((await cookies()).get(REF_COOKIE)?.value);
 
-export async function recordSignupRef(userId: string): Promise<void> {
+async function recordSignupRef(userId: string): Promise<void> {
   const ref = await cookieRef();
   if (!ref) return;
   try {
@@ -27,4 +28,19 @@ export async function creditedRef(userId: string): Promise<string | null> {
     console.error(error instanceof Error ? error.message : "Could not read who sent an account");
   }
   return cookieRef();
+}
+
+/** Adds a line to the beta funnel (funnel_events). Quietly: counting must never break what is being counted. */
+export async function logFunnel(event: ClientEvent | "signup", userId: string | null, timezone = "UTC"): Promise<void> {
+  try {
+    await db("log_funnel_event", { p_event: event, p_user: userId, p_ref: await cookieRef(), p_timezone: timezone });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Could not count a step");
+  }
+}
+
+/** Notes a new account and who sent it. Harmless when the account isn't new after all. */
+export async function recordSignup(userId: string): Promise<void> {
+  await recordSignupRef(userId);
+  await logFunnel("signup", userId);
 }

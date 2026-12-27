@@ -3,6 +3,8 @@
 import { Share2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { track } from "@/lib/funnel";
+import { useApp } from "@/lib/store";
 import { ensureShareRef, planShareText, shareOrCopy } from "@/lib/sharePlan";
 
 export function SharePlanButton({
@@ -14,9 +16,11 @@ export function SharePlanButton({
   proteinFloorG: number;
   compact?: boolean;
 }) {
+  const { accountUser, today } = useApp();
   const [copied, setCopied] = useState(false);
 
   async function share() {
+    track("share_clicked", accountUser ?? "", today);
     const text = planShareText({
       calorieTarget,
       proteinFloorG,

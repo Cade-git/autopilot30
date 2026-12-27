@@ -105,6 +105,15 @@ insert into creators (code, name, share_bps) values ('<code>', '<name>', <100 pe
 
 `creator_attributions` gets one line per payment, refund and lost dispute, keyed by Stripe's id, so nothing counts twice. The `creator_payouts` view adds them up per creator and month (real payments only, before Stripe's fees). A new share applies to payments from then on. Links work without a line in `creators`; `owed_cents` stays empty until there is one. Nobody is paid automatically. All of it is closed to the app's users: open it in the Supabase dashboard.
 
+## Beta funnel
+
+`funnel_events` (`012_funnel_events.sql`) counts `quiz_complete`, `plan_viewed`, `signup`, `day1_active` (logged something on the day of sign-up), `day2_return` and `day7_return` (opened the app on that day) and `share_clicked`. Days 1, 2 and 7 go by the person's own timezone. No outside trackers, IP addresses or devices; the demo is left out. Quiz and plan views come before the account, so they count once per device. In Supabase's SQL editor:
+
+```sql
+select * from funnel_daily;         -- per day (UTC)
+select * from funnel_daily_by_ref;  -- per day and link
+```
+
 ## Food search
 
 `GET /api/foods/search?q=` and `GET /api/foods/barcode/<8-14 digits>` ask USDA and Open Food Facts at most once a day per question: answers are shared by all servers in `food_cache` (`supabase/migrations/010_food_cache.sql`). Requests to each are counted over all servers and stay under its limit; past that, people get what the other one and our own list have. **Set `USDA_FDC_API_KEY`** (free): without it USDA allows only 30 searches an hour. Show Open Food Facts' attribution next to its foods.

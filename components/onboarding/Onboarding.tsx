@@ -15,6 +15,7 @@ import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isDemo } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasCompletedQuiz } from "@/lib/onboardingGate";
+import { track } from "@/lib/funnel";
 import { useApp } from "@/lib/store";
 import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
 import {
@@ -158,6 +159,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [] }: { e
     if (failure) return toast(failureText(failure));
     if (demo) return router.push(existing ? "/today" : "/demo/plan");
     if (existing) return router.push("/today");
+    track("quiz_complete");
     router.push("/onboarding/plan");
   }
 

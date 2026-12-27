@@ -24,8 +24,9 @@ export async function GET(req: Request) {
     if (error) throw new Error(`Export failed: ${error.message}`);
     if (!data) return fail(401, "signed_out");
     const { data: sentBy } = await db.from("signup_attributions").select("ref_code").maybeSingle();
+    const { data: milestones } = await db.from("funnel_events").select("event, day");
     const state = fromEntries((data as { entries: Entries }).entries, emptyState());
-    const file = exportFile(buildExport(state, "Your account, saved in the cloud", new Date().toISOString(), account.email, sentBy?.ref_code), format);
+    const file = exportFile(buildExport(state, "Your account, saved in the cloud", new Date().toISOString(), account.email, sentBy?.ref_code, milestones ?? []), format);
     return new Response(file.text, {
       headers: { "Content-Type": file.type, "Content-Disposition": `attachment; filename="${file.name}"`, "Cache-Control": "no-store" },
     });

@@ -8,7 +8,7 @@ import { kgToLb } from "../units";
 const lb = (kg: number) => Math.round(kgToLb(kg) * 10) / 10;
 
 /** Everything saved for one person, written so they can read it. `source` says where it came from. */
-export function buildExport(state: AppState, source: string, exportedAt: string, email: string | null = null, referredBy: string | null = null) {
+export function buildExport(state: AppState, source: string, exportedAt: string, email: string | null = null, referredBy: string | null = null, milestones: { event: string; day: string }[] = []) {
   // Looked up here rather than with getMeal: on the server that would share recipes between requests.
   const names = new Map([...MEALS.map((m) => [m.id, m.name] as const), ...state.customRecipes.map((r) => [r.id, r.title] as const)]);
   const nameOf = (m: PlannedMeal) => {
@@ -24,6 +24,7 @@ export function buildExport(state: AppState, source: string, exportedAt: string,
     exportedAt,
     email,
     referredBy,
+    milestones,
     profile: profile && {
       sex: profile.sex, age: profile.age, heightCm: Math.round(profile.heightCm * 10) / 10,
       startWeightLb: lb(profile.startWeightKg), goalWeightLb: lb(profile.goalWeightKg),
