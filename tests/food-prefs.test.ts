@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { calcTargets } from "@/lib/calc";
 import { MEALS } from "@/lib/data/meals";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
+import { createFoodPrefAutosave, FOOD_PREF_AUTOSAVE_MS } from "@/lib/logic/foodPrefAutosave";
 import {
   foodPickerFoods,
   pickerFoodMatchesMealDb,
@@ -214,7 +215,16 @@ describe("ConnecTable food preference UI", () => {
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("text-[16px]");
     expect(read("app/settings/page.tsx")).toContain("Food Preferences");
     expect(read("app/settings/page.tsx")).toContain("<FoodPrefEditor");
+    expect(read("app/settings/page.tsx")).toContain("autoSave");
+    expect(read("app/settings/page.tsx")).toContain("onAutoSave={savePrefs}");
+    expect(read("app/settings/page.tsx")).not.toContain("Save food preferences");
     expect(read("app/settings/page.tsx")).not.toContain("setPrefsOpen");
+    expect(read("components/onboarding/Onboarding.tsx")).not.toContain("autoSave");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("autoSave = false");
+    expect(read("components/food/food-pref.css")).toContain("border: 1px solid rgb(var(--accent))");
+    expect(read("components/food/food-pref.css")).toContain("box-shadow: inset 0 0 0 0.5px rgb(var(--accent))");
+    expect(read("components/food/food-pref.css")).toContain("box-shadow: inset 0 0 0 0.5px #d70015");
+    expect(read("components/food/food-pref.css")).not.toContain("1.5px");
   });
 
   it("keeps chip taps from focusing search or remounting the list", () => {
@@ -227,6 +237,33 @@ describe("ConnecTable food preference UI", () => {
     expect(editor).not.toContain("overflow-x-auto");
     expect(editor).not.toContain("scrollIntoView");
     expect(read("components/food/food-pref.css")).toContain("overflow-anchor: none");
+  });
+});
+
+describe("settings food preference autosave", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("debounces writes and flushes a pending save immediately", () => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    const autosave = createFoodPrefAutosave(save);
+    autosave.schedule({ likes: ["Chicken"], dislikes: [] });
+    autosave.schedule({ likes: ["Chicken", "Rice"], dislikes: ["Tofu"] });
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(FOOD_PREF_AUTOSAVE_MS - 1);
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ likes: ["Chicken", "Rice"], dislikes: ["Tofu"] });
+
+    autosave.schedule({ likes: ["Salmon"], dislikes: [] });
+    autosave.flush();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith({ likes: ["Salmon"], dislikes: [] });
+    vi.advanceTimersByTime(FOOD_PREF_AUTOSAVE_MS);
+    expect(save).toHaveBeenCalledTimes(2);
   });
 });
 

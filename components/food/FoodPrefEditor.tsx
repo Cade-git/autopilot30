@@ -2,8 +2,9 @@
 
 import { ChevronDown, Heart, Plus, Search } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
+import { createFoodPrefAutosave, type FoodPrefSnapshot } from "@/lib/logic/foodPrefAutosave";
 import {
   extraSavedFoods,
   FOOD_PICKER_CATEGORIES,
@@ -30,6 +31,9 @@ interface Props {
   defaultOpen?: boolean;
   /** Kept for call-site compatibility. The list now wraps in normal page flow. */
   scrollSuggestions?: boolean;
+  /** Settings persists after each change. Quiz leaves this off and keeps draft state only. */
+  autoSave?: boolean;
+  onAutoSave?: (next: FoodPrefSnapshot) => void | Promise<void>;
 }
 
 const CHIP_SPRING = { type: "spring" as const, stiffness: 500, damping: 30 };
@@ -272,7 +276,15 @@ function FoodSection({
 }
 
 /** Shared ConnecTable-style likes/dislikes editor for onboarding and Settings. */
-export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false, defaultOpen = false }: Props) {
+export function FoodPrefEditor({
+  dislikes,
+  likes,
+  onChange,
+  collapsible = false,
+  defaultOpen = false,
+  autoSave = false,
+  onAutoSave,
+}: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const toast = useToast();
   const batch = useRef<{
@@ -281,7 +293,34 @@ export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false,
     snapshot: { likes: string[]; dislikes: string[] };
     lastAt: number;
   } | null>(null);
+  const onAutoSaveRef = useRef(onAutoSave);
+  onAutoSaveRef.current = onAutoSave;
+  const autosave = useRef(
+    createFoodPrefAutosave((next) => {
+      void onAutoSaveRef.current?.(next);
+    }),
+  );
   const savedCount = likes.length + dislikes.length;
+
+  useEffect(() => {
+    if (!autoSave) return;
+    const flush = () => autosave.current.flush();
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      flush();
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [autoSave]);
+
+  const emitChange = (next: FoodPrefSnapshot) => {
+    onChange(next);
+    if (autoSave) autosave.current.schedule(next);
+  };
 
   const confirmAdd = (field: "likes" | "dislikes", snapshot: { likes: string[]; dislikes: string[] }) => {
     const now = Date.now();
@@ -306,7 +345,7 @@ export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false,
       {
         actionLabel: "Undo",
         onAction: () => {
-          onChange(current.snapshot);
+          emitChange(current.snapshot);
           batch.current = null;
         },
       },
@@ -320,14 +359,14 @@ export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false,
     const selected = listHasPickerFood(saved, item);
     if (selected) {
       const next = saved.filter((value) => !savedMatchesPickerFood(value, item));
-      onChange(field === "likes" ? { likes: next, dislikes } : { likes, dislikes: next });
+      emitChange(field === "likes" ? { likes: next, dislikes } : { likes, dislikes: next });
       navigator.vibrate?.(8);
       return;
     }
     const snapshot = { likes: [...likes], dislikes: [...dislikes] };
     const next = applyFoodPrefAdd(likes, dislikes, field, item.saveAs);
     const grew = (field === "likes" ? next.likes : next.dislikes).length > saved.length;
-    onChange(next);
+    emitChange(next);
     if (grew) confirmAdd(field, snapshot);
     else navigator.vibrate?.(8);
   };
@@ -337,7 +376,7 @@ export function FoodPrefEditor({ dislikes, likes, onChange, collapsible = false,
     const snapshot = { likes: [...likes], dislikes: [...dislikes] };
     const next = applyFoodPrefAdd(likes, dislikes, field, raw);
     const grew = (field === "likes" ? next.likes : next.dislikes).length > saved.length;
-    onChange(next);
+    emitChange(next);
     if (grew) confirmAdd(field, snapshot);
   };
 

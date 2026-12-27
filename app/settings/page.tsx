@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
@@ -138,13 +138,13 @@ function Settings({ state }: { state: ReadyState }) {
     toast("Saved · Plan updated");
   }
 
-  async function savePrefs() {
+  const savePrefs = useCallback(async (next: { dislikes: string[]; likes: string[] }) => {
     setBusy(true);
-    const failure = await app.saveFoodPrefs(dislikes, likes);
+    const failure = await app.saveFoodPrefs(next.dislikes, next.likes);
     setBusy(false);
     if (failure) return toast(failureText(failure));
     toast("Saved · Plan updated");
-  }
+  }, [app, toast]);
 
   const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();
   const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
@@ -307,12 +307,13 @@ function Settings({ state }: { state: ReadyState }) {
             <FoodPrefEditor
               dislikes={dislikes}
               likes={likes}
+              autoSave
+              onAutoSave={savePrefs}
               onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
                 setDislikes(nextDislikes);
                 setLikes(nextLikes);
               }}
             />
-            <Button disabled={busy} onClick={savePrefs}>Save food preferences</Button>
           </Card>
         </div>
       </SettingsFold>
