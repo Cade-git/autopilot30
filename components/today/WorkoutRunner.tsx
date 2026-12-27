@@ -1,7 +1,7 @@
 "use client";
 
 import { Pause, Play, SkipForward } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import {
   estimateSessionKcal,
@@ -11,6 +11,38 @@ import {
 } from "@/lib/logic/workouts";
 
 type Phase = "ready" | "work" | "rest" | "done";
+
+const GLASS_SECONDARY =
+  "min-h-11 border-line bg-[rgb(255_255_255_/_0.72)] text-ink [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]";
+
+function CountdownRing({ progress, children }: { progress: number; children: ReactNode }) {
+  const size = 188;
+  const stroke = 8;
+  const radius = (size - stroke) / 2;
+  const circ = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(1, progress));
+
+  return (
+    <div className="relative grid size-[188px] shrink-0 place-items-center">
+      <svg viewBox={`0 0 ${size} ${size}`} className="absolute inset-0 size-full -rotate-90" aria-hidden>
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="rgb(var(--inset))" strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="rgb(var(--accent))"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={circ * (1 - clamped)}
+          className="transition-[stroke-dashoffset] duration-500 ease-out"
+        />
+      </svg>
+      <div className="relative text-center">{children}</div>
+    </div>
+  );
+}
 
 export function WorkoutRunner({
   routine,
@@ -27,6 +59,7 @@ export function WorkoutRunner({
   const [phase, setPhase] = useState<Phase>("ready");
   const [running, setRunning] = useState(false);
   const [remaining, setRemaining] = useState(0);
+  const [span, setSpan] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const started = useRef<number | null>(null);
 
@@ -61,9 +94,11 @@ export function WorkoutRunner({
     setPhase("work");
     if (move.durationSec) {
       setRemaining(move.durationSec);
+      setSpan(move.durationSec);
       setRunning(true);
     } else {
       setRemaining(0);
+      setSpan(0);
       setRunning(false);
     }
   }
@@ -81,6 +116,7 @@ export function WorkoutRunner({
     }
     setPhase("rest");
     setRemaining(move.restSec);
+    setSpan(move.restSec);
     setRunning(true);
     if (lastSet) {
       setExercise((i) => i + 1);
@@ -94,6 +130,13 @@ export function WorkoutRunner({
     if (phase !== "rest") return;
     startWork();
   }
+
+  const showPause = phase !== "ready" && running;
+  const showComplete = phase === "work" && !timed;
+  const startIsPrimary = !showPause && !showComplete;
+  const countdownTotal = phase === "ready" ? (move?.durationSec ?? 0) : span;
+  const countdownLeft = phase === "ready" ? (move?.durationSec ?? 0) : remaining;
+  const ringProgress = countdownTotal > 0 ? countdownLeft / countdownTotal : 1;
 
   const summary = useMemo(() => {
     const durationSec = Math.max(elapsed, started.current ? Math.round((Date.now() - started.current) / 1000) : elapsed);
@@ -127,18 +170,19 @@ export function WorkoutRunner({
               Set {Math.min(setIndex + 1, move.sets)} of {move.sets} · {moveTargetLabel(move)}
             </p>
             <div className="mt-6 grid flex-1 place-items-center">
-              <div className="text-center">
+              <CountdownRing progress={ringProgress}>
                 <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                   {phase === "rest" ? "Rest" : phase === "work" && timed ? "Hold" : "Ready"}
                 </p>
                 <p className="mt-1 font-serif text-[56px] font-medium leading-none tracking-[-0.04em] tabular-nums">
                   {phase === "ready" ? (timed ? move.durationSec : "Go") : remaining || (phase === "work" && !timed ? "Tap" : remaining)}
                 </p>
-              </div>
+              </CountdownRing>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Button
-                variant="outline"
+                variant={startIsPrimary ? "primary" : "neutral"}
+                className={startIsPrimary ? "min-h-11" : GLASS_SECONDARY}
                 onClick={() => {
                   if (phase === "ready") {
                     started.current = Date.now();
@@ -150,12 +194,12 @@ export function WorkoutRunner({
               >
                 {phase === "ready" || !running ? <><Play size={16} aria-hidden /> Start</> : <><Pause size={16} aria-hidden /> Pause</>}
               </Button>
-              <Button variant="neutral" disabled={phase !== "rest"} onClick={skipRest}>
+              <Button variant="neutral" className={GLASS_SECONDARY} disabled={phase !== "rest"} onClick={skipRest}>
                 <SkipForward size={16} aria-hidden /> Skip Rest
               </Button>
             </div>
             {phase === "work" && !timed && (
-              <Button className="mt-2" onClick={completeSet}>
+              <Button className="mt-2 min-h-11" onClick={completeSet}>
                 Complete set
               </Button>
             )}
@@ -182,7 +226,7 @@ export function WorkoutRunner({
               </div>
             </dl>
             <p className="mt-2 text-xs text-muted">Calories are a rough estimate, not a measurement.</p>
-            <Button className="mt-auto" onClick={() => onSave(summary)}>Save & Finish</Button>
+            <Button className="mt-auto min-h-11" onClick={() => onSave(summary)}>Save & Finish</Button>
           </div>
         )}
       </div>
