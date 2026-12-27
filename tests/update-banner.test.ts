@@ -174,7 +174,9 @@ describe("update plumbing", () => {
     expect(sw).toContain('url.pathname === "/version"');
 
     const layout = read("app/layout.tsx");
-    expect(layout).toContain("<UpdateBanner />");
+    expect(layout).toContain("RouteProviders");
+    expect(read("components/layout/AppShell.tsx")).toContain("<UpdateBanner />");
+    expect(read("components/layout/LandingAppChrome.tsx")).toContain("<UpdateBanner />");
     expect(read("app/settings/page.tsx")).toContain("shortBuildId()");
     expect(read("proxy.ts")).not.toContain("/api/version");
   });

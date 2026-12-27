@@ -2,15 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { DM_Sans, Fraunces } from "next/font/google";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
-import { BottomNav } from "@/components/layout/BottomNav";
-import { UpdateBanner } from "@/components/UpdateBanner";
-import { ReviewPromptHost } from "@/components/review/ReviewPromptHost";
-import { RefCapture } from "@/components/share/RefCapture";
-import { InstallProvider } from "@/components/pwa/InstallProvider";
+import { RouteProviders } from "@/components/layout/RouteProviders";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
-import { ToastProvider } from "@/components/ui/Toast";
 import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/config";
-import { AppProvider } from "@/lib/store";
 import "./globals.css";
 import "@/components/ui/glass.css";
 
@@ -53,17 +47,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" className={`${dmSans.variable} ${fraunces.variable}`}>
       <body>
-        <AppProvider>
-          <InstallProvider>
-            <ToastProvider>
-              <RefCapture />
-              {children}
-              <BottomNav />
-              <UpdateBanner />
-              <ReviewPromptHost />
-            </ToastProvider>
-          </InstallProvider>
-        </AppProvider>
+        <RouteProviders>{children}</RouteProviders>
         <ServiceWorkerRegister />
       </body>
     </html>
