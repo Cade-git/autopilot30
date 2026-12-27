@@ -111,7 +111,7 @@ describe("Case A — signed-in user without a quiz", () => {
     await expect(PaywallPage()).resolves.toBeTruthy();
     expect(read("components/account/SignedInContinue.tsx")).toContain('signedInDestination(false, pending)');
     expect(read("components/account/SignedInContinue.tsx")).toContain('router.replace("/onboarding")');
-    expect(read("components/account/SignedInContinue.tsx")).toContain('router.replace("/today")');
+    expect(read("components/account/SignedInContinue.tsx")).toContain('returnTo ?? "/today"');
   });
 
   it("sends a signed-in account that already saved a plan to /today", async () => {
@@ -210,8 +210,8 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     const { default: SignInPage } = await import("@/app/signin/page");
     await expect(SignInPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
     expect(read("app/signin/page.tsx")).toContain("SignedInContinue");
-    expect(read("lib/store.tsx")).toContain("Keep a quiz preview already built on this device so sign-up can attach it to the account.");
-    expect(read("lib/store.tsx")).toContain("hasCompletedQuiz(ref.current)");
+    expect(read("lib/store.tsx")).toContain("Sign-in must never wipe quiz answers already on this device.");
+    expect(read("lib/store.tsx")).toContain("mergeQuizOnSignIn");
   });
 
   it("puts Case B localStorage likes and dislikes on the first sync payload", () => {
@@ -357,7 +357,7 @@ describe("landing page new-user CTAs", () => {
     expect(read("components/site/SiteNav.tsx")).toContain("href={SIGN_IN_PATH}");
     expect(read("components/site/SiteNav.tsx")).toContain("Log in");
     expect(landing).not.toContain('href="/signin?mode=signup"');
-    expect(read("app/page.tsx")).toContain('redirect("/demo")');
+    expect(read("app/page.tsx")).not.toContain('redirect("/demo")');
     expect(read("components/site/Ctas.tsx")).toContain('href="/signin"');
   });
 });

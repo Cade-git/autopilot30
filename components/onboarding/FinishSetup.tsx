@@ -148,7 +148,7 @@ export function FinishSetup() {
       return;
     }
     if (!signedIn) {
-      router.replace("/signin");
+      router.replace(`/signin?next=${encodeURIComponent(FINISH_SETUP_PATH)}`);
       return;
     }
     if (!show) router.replace(state.profile && state.targets ? "/today" : "/onboarding");

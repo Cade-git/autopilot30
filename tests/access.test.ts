@@ -153,7 +153,7 @@ describe("accounts", () => {
 
   it("keeps its cookies out of reach of scripts", async () => {
     await join();
-    const page = await proxy(new NextRequest("https://real.example/today", { headers: { cookie: `${SESSION_COOKIE}=x` } }));
+    const page = await proxy(new NextRequest("https://real.example/", { headers: { cookie: `${SESSION_COOKIE}=x` } }));
     expect(page.headers.get("content-security-policy")).toContain("connect-src 'self'");
     supabase.lasts = 30; // about to run out
     await enter();

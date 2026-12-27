@@ -97,8 +97,11 @@ describe("public launch routes", () => {
     expect(read("components/site/Hero.tsx")).not.toMatch(/Founding 100/);
     expect(read("app/page.tsx")).toContain('params.film === "1"');
     expect(read("app/page.tsx")).toContain('redirect("/today?film=1")');
-    expect(read("app/page.tsx")).toContain('params.demo === "1"');
-    expect(read("app/page.tsx")).toContain('redirect("/demo")');
+    expect(read("app/page.tsx")).not.toContain('redirect("/demo")');
+    expect(read("lib/server/gates.ts")).toContain("DEMO_ACCESS_KEY");
+    expect(read("lib/server/gates.ts")).toContain("FILM_ACCESS_KEY");
+    expect(read("proxy.ts")).toContain("demoAccessKey");
+    expect(read("proxy.ts")).toContain("filmAccessKey");
     expect(read("app/demo/page.tsx")).toContain("DemoQuiz");
     expect(read("app/demo/page.tsx")).not.toContain('redirect("/?demo=1")');
     expect(read("app/film/page.tsx")).toContain('redirect("/?film=1")');

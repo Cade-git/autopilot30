@@ -198,12 +198,14 @@ describe("grocery and progress empty states", () => {
 });
 
 describe("local preview still opens the four tabs", () => {
-  it("lets filming and the sample user through AppScreen without treating them as a real quiz", () => {
+  it("lets filming through AppScreen without treating it as a real quiz, and still requires a real sign-in otherwise", () => {
     const screen = read("components/layout/AppScreen.tsx");
     expect(screen).toContain("filmingSessionActive");
     expect(screen).toContain("isFilming");
-    expect(screen).toContain("isDemo");
     expect(screen).toContain("localPreview");
     expect(screen).toContain("hasCompletedQuiz");
+    expect(screen).toContain("/signin?next=");
+    expect(screen).toContain("shouldShowFinishSetup");
+    expect(screen).toContain("isDemo");
   });
 });

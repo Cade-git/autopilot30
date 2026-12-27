@@ -116,7 +116,8 @@ function convertUnits(d: Draft, units: UnitSystem): Draft {
 }
 
 function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], workoutMode = "home" }: { existing: UserProfile | null; demo?: boolean; foodDislikes?: string[]; foodLikes?: string[]; workoutMode?: WorkoutMode }) {
-  const { completeQuiz } = useApp();
+  const { completeQuiz, accountUser, accountEmail, commitOnboarding } = useApp();
+  const signedIn = !!accountUser || !!accountEmail;
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -162,6 +163,10 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
     if (failure) return toast(failureText(failure));
     if (demo) return router.push(existing ? "/today" : "/demo/plan");
     if (existing) return router.push("/today");
+    if (signedIn) {
+      await commitOnboarding();
+      return router.push("/today");
+    }
     router.push("/onboarding/plan");
   }
 
@@ -268,9 +273,10 @@ function Reveal() {
 }
 
 export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edit?: boolean }) {
-  const { state } = useApp();
+  const { state, accountUser, accountEmail, commitOnboarding } = useApp();
   const router = useRouter();
   const editing = edit || useSearchParams().get("edit") === "1";
+  const signedIn = !!accountUser || !!accountEmail;
   const previewReady = demo
     ? !!state?.profile && !!state.targets && state.plan.length > 0
     : hasCompletedQuiz(state);
@@ -279,12 +285,16 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
   useEffect(() => {
     if (!state || demo || editing) return;
     if (incompletePlan) {
-      router.replace(FINISH_SETUP_PATH);
+      router.replace(signedIn ? FINISH_SETUP_PATH : `/signin?next=${encodeURIComponent(FINISH_SETUP_PATH)}`);
       return;
     }
     if (!previewReady) return;
-    router.replace(state.access === "paid" ? "/today" : "/onboarding/plan");
-  }, [demo, editing, incompletePlan, previewReady, router, state]);
+    if (signedIn) {
+      void commitOnboarding().finally(() => router.replace("/today"));
+      return;
+    }
+    router.replace("/onboarding/plan");
+  }, [commitOnboarding, demo, editing, incompletePlan, previewReady, router, signedIn, state]);
 
   if (!state) return <Skeleton />;
   if (!editing && (previewReady || incompletePlan) && !demo) return <Skeleton />;

@@ -7,7 +7,8 @@ import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
-import { hasCompletedQuiz } from "./onboardingGate";
+import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
+import { mergeQuizOnSignIn } from "./quizMerge";
 import { applyCycleAdaptation } from "./adaptation";
 import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
 import { createQuickDemoState } from "./demoSeed";
@@ -95,6 +96,8 @@ function useAppStore() {
   const [today, setToday] = useState("");
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
+  /** True after `/api/access` answered. Offline, a signed-in cookie must not look signed out. */
+  const [sessionKnown, setSessionKnown] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountUser, setAccountUser] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -287,6 +290,7 @@ function useAppStore() {
       const access = await fetchAccess();
       if (access) {
         const { user, paid, email } = access;
+        setSessionKnown(true);
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
@@ -294,11 +298,20 @@ function useAppStore() {
         first = false;
         const before = ref.current;
         if (user && (mark.current?.user !== user || demoIsOver)) {
-          // Somebody else's data, or the sample user's: start from what the account holds.
-          // Keep a quiz preview already built on this device so sign-up can attach it to the account.
-          const keepPreview = hasCompletedQuiz(ref.current);
+          // Sign-in must never wipe quiz answers already on this device.
+          // Pull the account first so a complete saved plan is not overwritten by an empty local copy.
+          const local = isPlaceholderProfile(ref.current) ? { ...emptyState(), settings: ref.current.settings } : ref.current;
           mark.current = { user, rev: 0, saved: {} };
-          if (!keepPreview && (paid || !isDemo(ref.current))) ref.current = { ...emptyState(), settings: ref.current.settings };
+          const pulled = await postSync(user, 0, {});
+          if (pulled && typeof pulled !== "string") {
+            const remote = fromEntries(pulled.entries, { ...emptyState(), settings: local.settings });
+            const merged = mergeQuizOnSignIn(local, remote);
+            mark.current = { user, rev: pulled.rev, saved: pulled.entries };
+            readFrom.current = user;
+            ref.current = merged;
+          } else {
+            ref.current = local;
+          }
         }
         const level = paid ? "paid" : isDemo(ref.current) ? "demo" : "none";
         if (ref.current.access !== level || before !== ref.current) show({ ...ref.current, access: level });
@@ -987,7 +1000,7 @@ function useAppStore() {
     [show, syncNow, update],
   );
 
-  return useMemo(() => ({ state, today, checked, accountEmail, accountUser, lastSyncedAt, ...actions }), [state, today, checked, accountEmail, accountUser, lastSyncedAt, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

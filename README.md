@@ -15,7 +15,7 @@ The sales site (`/`) and the app are both responsive: a floating tab bar on phon
 
 ## Sign-up, the app, and paid access
 
-The sales site (`/`) sends people to **Log in** (`/signin`) or **Get Started** (`/onboarding`). Get Started opens the quiz, then a personalized Day-1 plan preview, then **Create Free Account** (`/signin?mode=signup`) while the paywall is off, or the Stripe paywall when `NEXT_PUBLIC_PAYWALL_ENABLED=true`. `/app` opens `/today`. `/login` still works and forwards to `/signin`, because checkout and Google return there.
+The sales site (`/`) sends people to **Log in** (`/signin`) or **Get Started** (`/onboarding`). Get Started opens the quiz, then a personalized Day-1 plan preview, then **Create your free account to unlock your plan** (`/signin?mode=signup`) while the paywall is off, or the Stripe paywall when `NEXT_PUBLIC_PAYWALL_ENABLED=true`. Signed-in people go straight to the plan. `/today`, `/meals`, `/groceries`, `/progress`, `/settings`, and `/account` need a real Supabase session. `/app` opens `/today`. `/login` still works and forwards to `/signin`, because checkout and Google return there.
 
 The paywall is a feature flag. Leave `NEXT_PUBLIC_PAYWALL_ENABLED` unset (or anything other than `true`) and any signed-in account can use the full app. Set it to `true` to require a subscription again. Stripe routes, webhooks, and `/paywall` stay in the tree either way.
 
@@ -46,7 +46,7 @@ Sign-up does not verify the email address. So the first "Continue with Google" o
 
 The demo is a sample to look around in. Taps show on screen but are saved nowhere, and nothing of it reaches the database.
 
-`/demo` (and `/?demo=1`) opens a hidden quiz demo on question 1. Answers build a personal 30-day plan on this device, the paywall can be skipped, and nothing is written to Supabase. `/film` (and `/?film=1`) opens the hidden Creator / Filming Mode on Day 12. Neither path is linked from the sales site.
+The app needs a real signed-in account. A local-only quiz copy is not a session. `/demo` opens only with `?key=` matching server env `DEMO_ACCESS_KEY`; `/film` and `/?film=1` open only with `?k=` matching `FILM_ACCESS_KEY`. Unset keys keep those paths closed. Neither path is linked from the sales site, and demo or filming data never becomes a real account.
 
 For components: `useApp()` has `setWater(date, bottles)` and `setWorkout(date, done)`, saved in `state.logs[date]`.
 

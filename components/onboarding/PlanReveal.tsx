@@ -96,9 +96,14 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           {busy ? "Saving…" : "Start My Plan"}
         </button>
       ) : (
-        <Link href={href} className={`${buttonClass()} mb-6 mt-6`}>
-          {label}
-        </Link>
+        <>
+          <Link href={href} className={`${buttonClass()} mb-3 mt-6`}>
+            {label}
+          </Link>
+          {preview && !demo && !signedIn && !isPaywallEnabled() && (
+            <p className="mb-6 text-center text-sm text-muted">Create your free account to unlock your plan. Free account · No credit card.</p>
+          )}
+        </>
       )}
       <div className="mb-4">
         <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} />

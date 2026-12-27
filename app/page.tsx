@@ -19,7 +19,7 @@ export default async function LandingPage({
 }) {
   const params = await searchParams;
   if (params.film === "1") redirect("/today?film=1");
-  if (params.demo === "1") redirect("/demo");
+  // /demo is team-only. A public ?demo=1 visit never opens it.
   return (
     <PlanProvider>
       <div className="landing">
