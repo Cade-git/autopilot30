@@ -37,7 +37,7 @@ export class FakeSupabase {
     await pg.exec(`
       create role anon; create role authenticated; create role service_role bypassrls;
       create schema auth;
-      create table auth.users (id uuid primary key, email text);
+      create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
       create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users on delete cascade);
       create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
       create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
@@ -84,6 +84,43 @@ export class FakeSupabase {
     });
   }
 
+  /** Reads and writes of one table, as far as the app uses them. The database's own rules decide what comes back. */
+  private async rest(table: string, method: string, search: URLSearchParams, body: unknown, headers: Headers, who: string | null) {
+    const values: unknown[] = [];
+    const where = [...search].filter(([k]) => !["select", "columns", "on_conflict", "order", "limit"].includes(k)).map(([k, v]) => {
+      const [, op, value] = /^(eq|gte|gt|lte|lt|in)\.(.*)$/s.exec(v)!;
+      if (op === "in") return `${k}::text in (${value.slice(1, -1).split(",").map((x) => `$${values.push(x.replace(/^"|"$/g, ""))}`)})`;
+      return `${k} ${{ eq: "=", gt: ">", gte: ">=", lt: "<", lte: "<=" }[op]} $${values.push(value)}`;
+    });
+    const filter = where.length ? ` where ${where.join(" and ")}` : "";
+    let sql = `select ${search.get("select") ?? "*"} from public.${table}${filter}`;
+    if (search.has("order")) sql += ` order by ${search.get("order")!.replaceAll(".", " ")}`;
+    if (search.has("limit")) sql += ` limit ${Number(search.get("limit"))}`;
+    if (method === "DELETE") sql = `delete from public.${table}${filter}`;
+    if (method === "PATCH") {
+      const row = body as Record<string, unknown>;
+      sql = `update public.${table} set ${Object.keys(row).map((k) => `${k} = $${values.push(row[k])}`)}${filter}`;
+    }
+    if (method === "POST") {
+      const rows = (Array.isArray(body) ? body : [body]) as Record<string, unknown>[];
+      const names = Object.keys(rows[0]);
+      sql = `insert into public.${table} (${names}) values ${rows.map((r) => `(${names.map((n) => `$${values.push(typeof r[n] === "object" && r[n] !== null ? JSON.stringify(r[n]) : r[n])}`)})`)}`;
+      const prefer = headers.get("prefer") ?? "";
+      const keys = search.get("on_conflict") ?? (await this.pg.query<{ k: string }>("select string_agg(a.attname, ',') k from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any (i.indkey) where i.indisprimary and i.indrelid = ('public.' || $1)::regclass", [table])).rows[0].k;
+      if (prefer.includes("merge-duplicates")) sql += ` on conflict (${keys}) do update set ${names.map((n) => `${n} = excluded.${n}`)}`;
+      if (prefer.includes("ignore-duplicates")) sql += ` on conflict (${keys}) do nothing`;
+      if (search.has("select") || prefer.includes("return=representation")) sql += ` returning ${search.get("select") ?? "*"}`;
+    }
+    try {
+      const rows = who === "server"
+        ? await this.pg.transaction(async (tx) => { await tx.exec("set local role service_role"); return (await tx.query(sql, values)).rows; })
+        : await this.as(who, sql, values);
+      return Response.json(rows, { status: method === "POST" ? 201 : 200 });
+    } catch (error) {
+      return Response.json({ code: (error as { code?: string }).code, message: String(error) }, { status: 400 });
+    }
+  }
+
   fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input));
     const method = init.method ?? "GET";
@@ -116,6 +153,9 @@ export class FakeSupabase {
         return Response.json({ message: String(error) }, { status: 400 });
       }
     }
+
+    const table = /^\/rest\/v1\/(\w+)$/.exec(url.pathname)?.[1];
+    if (table) return this.rest(table, method, url.searchParams, body, headers, secret && !token ? "server" : token ?? null);
 
     const path = url.pathname.replace("/auth/v1", "");
     const claims = claimsOf(token);

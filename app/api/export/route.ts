@@ -23,8 +23,9 @@ export async function GET(req: Request) {
     if (error?.code === "PGRST202") ({ data, error } = await db.rpc("sync_my_data", { p_since: 0, p_changes: {} }));
     if (error) throw new Error(`Export failed: ${error.message}`);
     if (!data) return fail(401, "signed_out");
+    const { data: sentBy } = await db.from("signup_attributions").select("ref_code").maybeSingle();
     const state = fromEntries((data as { entries: Entries }).entries, emptyState());
-    const file = exportFile(buildExport(state, "Your account, saved in the cloud", new Date().toISOString(), account.email), format);
+    const file = exportFile(buildExport(state, "Your account, saved in the cloud", new Date().toISOString(), account.email, sentBy?.ref_code), format);
     return new Response(file.text, {
       headers: { "Content-Type": file.type, "Content-Disposition": `attachment; filename="${file.name}"`, "Cache-Control": "no-store" },
     });

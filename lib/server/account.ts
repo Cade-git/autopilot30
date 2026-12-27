@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { recordSignupRef } from "./attribution";
 import { network, visitorIp } from "./request";
 import { asServer, cookieOptions, db, SESSION_COOKIE, visitorAuth } from "./supabase";
 import type { CookieStore } from "./supabase";
@@ -94,18 +95,14 @@ export async function signIn(email: string, password: string, ip: string | null)
 }
 
 /** Makes an account that can be used at once: no confirmation email, whatever Supabase's setting says. */
-export async function signUp(email: string, password: string, ip: string | null, metadata?: { ref?: string }): Promise<"ok" | "taken" | "weak"> {
-  const { error } = await asServer().auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    ...(metadata?.ref ? { user_metadata: { ref: metadata.ref } } : {}),
-  });
+export async function signUp(email: string, password: string, ip: string | null): Promise<"ok" | "taken" | "weak"> {
+  const { data, error } = await asServer().auth.admin.createUser({ email, password, email_confirm: true });
   if (error) {
     if (error.code === "email_exists" || error.code === "user_already_exists") return "taken";
     if (error.code === "weak_password") return "weak";
     throw new Error(`Supabase refused a new account: ${error.code ?? error.message}`);
   }
+  await recordSignupRef(data.user.id);
   if ((await signIn(email, password, ip)) !== "ok") throw new Error("The new account could not sign in");
   return "ok";
 }
@@ -138,6 +135,7 @@ export async function signInWithGoogle(code: string, ip: string | null): Promise
   const { data, error } = await client.exchangeCodeForSession(code);
   if (error) throw new Error(`Google sign-in was refused: ${error.code ?? error.message}`);
   if (data.user.app_metadata.owner_proven === true) return;
+  await recordSignupRef(data.user.id); // only counts when Google has just made the account
   // The ending satisfies any password rules set in Supabase.
   const unknown = `${randomBytes(32).toString("base64url")}aA1!`;
   try {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { creatorCode, REF_COOKIE, refCookie } from "@/lib/referral";
+import { firstTouch, REF_COOKIE, refCookie } from "@/lib/referral";
 import { accountsReady } from "@/lib/server/env";
 import { visitorIp } from "@/lib/server/request";
 import { SESSION_COOKIE, visitorAuth } from "@/lib/server/supabase";
@@ -51,7 +51,7 @@ export async function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   for (const { name, value, options } of cookies) response.cookies.set(name, value, options);
   // The other form of a creator's or friend's link (?ref=code), on any page. See app/r/[code]/route.ts.
-  const creator = request.nextUrl.pathname.startsWith("/api/") ? null : creatorCode(request.nextUrl.searchParams.get("ref"));
+  const creator = request.nextUrl.pathname.startsWith("/api/") ? null : firstTouch(request.nextUrl.searchParams.get("ref"), request.cookies.get(REF_COOKIE)?.value);
   if (creator) response.cookies.set(REF_COOKIE, creator, refCookie());
   return response;
 }

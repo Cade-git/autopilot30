@@ -155,7 +155,7 @@ describe("share text and referral capture", () => {
     // Every code made for "Share My 2027 Plan" is one the cookie accepts.
     const made = ensureShareRef(memoryStorage());
     expect(await visit(`/?ref=${made}`)).toBe(made);
-    expect(read("app/api/auth/signup/route.ts")).toContain("REF_COOKIE");
+    expect(read("lib/server/attribution.ts")).toContain("REF_COOKIE");
   });
 });
 

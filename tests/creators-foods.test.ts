@@ -11,9 +11,12 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+import { GET as googleDone } from "@/app/api/auth/callback/route";
+import { GET as googleStart } from "@/app/api/auth/google/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as checkout } from "@/app/api/checkout/route";
 import { GET as barcode } from "@/app/api/foods/barcode/[code]/route";
+import { GET as exportData } from "@/app/api/export/route";
 import { GET as search } from "@/app/api/foods/search/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { GET as link } from "@/app/r/[code]/route";
@@ -58,7 +61,7 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("creator links", () => {
-  const open = (code: string) => link(new Request("http://site.test/r/x"), { params: Promise.resolve({ code }) });
+  const open = (code: string, cookie = "") => link(new NextRequest("http://site.test/r/x", { headers: { cookie } }), { params: Promise.resolve({ code }) });
 
   it("remember the creator for 30 days and always land on the home page", async () => {
     vi.stubEnv("NODE_ENV", "production");
@@ -73,6 +76,13 @@ describe("creator links", () => {
       expect(r.headers.get("set-cookie"), bad).toBeNull();
     }
     for (const bad of [null, undefined, 5, {}, ["maddox"]]) expect(creatorCode(bad)).toBeNull();
+  });
+
+  it("keep the credit with whoever came first, until that runs out", async () => {
+    expect((await open("jo", `${REF_COOKIE}=maddox`)).headers.get("set-cookie")).toBeNull();
+    const again = await proxy(new NextRequest("https://site.test/?ref=jo", { headers: { cookie: `${REF_COOKIE}=maddox` } }));
+    expect(again.cookies.get(REF_COOKIE)).toBeUndefined(); // not even renewed: 30 days from the first visit
+    expect((await open("jo", `${REF_COOKIE}=<junk>`)).cookies.get(REF_COOKIE)?.value).toBe("jo");
   });
 
   it("work as ?ref= too, on any page", async () => {
@@ -117,6 +127,17 @@ describe("creator checkout", () => {
     expect(stripe.lastSession().metadata).not.toHaveProperty("creator_code");
   });
 
+  it("credits whoever sent the sign-up, on a device that never saw the link", async () => {
+    jar.set(REF_COOKIE, "maddox");
+    expect((await signup(post("/api/auth/signup", { email: `sent${n}@example.com`, password: "long enough" }))).status).toBe(200);
+    jar.set(REF_COOKIE, "jo"); // another device, another link
+    await buy();
+    expect(stripe.lastSession().metadata).toMatchObject({ creator_code: "maddox" });
+    jar.delete(REF_COOKIE);
+    await buy();
+    expect(stripe.sessions.size).toBe(1); // the same page stays good
+  });
+
   it("credits the newest link, and never leaves two payable pages", async () => {
     jar.set(REF_COOKIE, "maddox");
     const first = await buy();
@@ -127,6 +148,64 @@ describe("creator checkout", () => {
     jar.delete(REF_COOKIE); // on another device: the page that is open stays good
     await buy();
     expect(stripe.sessions.size).toBe(2);
+  });
+});
+
+describe("sign-up attribution", () => {
+  const people = () => query<{ email: string; ref_code: string }>("select p.email, a.ref_code from public.signup_attributions a join public.profiles p using (user_id) order by a.created_at");
+  const join = async (email: string) => (await signup(post("/api/auth/signup", { email, password: "long enough", ref: "forged" }))).status;
+  beforeEach(() => supabase.clear());
+
+  it("is written when a free account is made, from the cookie only", async () => {
+    expect(await join("nobody@example.com")).toBe(200);
+    expect(await people()).toEqual([]);
+    jar.set(REF_COOKIE, "maddox");
+    expect(await join("free@example.com")).toBe(200);
+    expect(await people()).toEqual([{ email: "free@example.com", ref_code: "maddox" }]);
+    jar.set(REF_COOKIE, "<script>");
+    expect(await join("junk@example.com")).toBe(200);
+    expect(await people()).toHaveLength(1);
+    expect(await query("select creator_code, signups::int from public.creator_signups")).toEqual([{ creator_code: "maddox", signups: 1 }]);
+  });
+
+  it("works for new Google accounts, and never for one that existed before", async () => {
+    const google = async (email: string) => (await googleStart(new Request("http://site.test/api/auth/google")), googleDone)(new Request(`http://site.test/api/auth/callback?code=${await supabase.google(email)}`));
+    expect(await join("old@example.com")).toBe(200);
+    await supabase.pg.exec("update public.profiles set created_at = now() - interval '1 day'");
+    jar.set(REF_COOKIE, "maddox");
+    await google("old@example.com");
+    expect(await people()).toEqual([]);
+    await google("new@example.com");
+    jar.set(REF_COOKIE, "jo");
+    await google("new@example.com");
+    expect(await people()).toEqual([{ email: "new@example.com", ref_code: "maddox" }]);
+  });
+
+  it("never stands in the way of signing up, even before its migration has run", async () => {
+    jar.set(REF_COOKIE, "maddox");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await supabase.pg.exec("alter function public.record_signup_ref(uuid, text) rename to gone");
+    expect(await join("free@example.com")).toBe(200);
+    await supabase.pg.exec("alter function public.gone(uuid, text) rename to record_signup_ref");
+  });
+
+  it("shows people their own credit only, and lets nobody write it", async () => {
+    jar.set(REF_COOKIE, "maddox");
+    await join("a@example.com");
+    const file = await (await exportData(new Request("http://site.test/api/export"))).json() as { referredBy: string };
+    expect(file.referredBy).toBe("maddox");
+    const tokenOf = async (email: string) => {
+      const res = await supabase.fetch(`${SUPABASE}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: "sb_publishable_x" }, body: JSON.stringify({ email, password: "long enough" }) });
+      return (await res.json() as { access_token: string }).access_token;
+    };
+    jar.set(REF_COOKIE, "jo");
+    await join("b@example.com");
+    const token = await tokenOf("b@example.com");
+    expect(await supabase.as(token, "select ref_code from public.signup_attributions")).toEqual([{ ref_code: "jo" }]);
+    for (const sql of ["update public.signup_attributions set ref_code = 'me2'", "delete from public.signup_attributions", "select * from public.creator_signups", "select public.record_signup_ref(auth.uid(), 'me2')", "select public.get_signup_ref(auth.uid())"]) {
+      await expect(supabase.as(token, sql), sql).rejects.toThrow(/permission denied/);
+    }
+    await expect(supabase.as(null, "select * from public.signup_attributions")).rejects.toThrow(/permission denied/);
   });
 });
 

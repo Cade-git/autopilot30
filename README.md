@@ -95,12 +95,12 @@ An approved change starts the next day, resizes portions and groceries from then
 
 ## Creator links and payouts
 
-Give each creator `https://<site>/r/<code>` (or `https://<site>/?ref=<code>`). A code has 2 to 32 letters, digits, `-` or `_`; capitals don't matter. The code stays in the visitor's `el_ref` cookie for 30 days, and the newest link wins. At checkout it goes into the metadata of the Stripe session and subscription as `creator_code`.
+Give each creator `https://<site>/r/<code>` (or `https://<site>/?ref=<code>`). A code has 2 to 32 letters, digits, `-` or `_`; capitals don't matter. The code stays in the visitor's `el_ref` cookie for 30 days, and the first link wins. When somebody makes an account, free or paid, by email or Google, the code is saved with it in `signup_attributions` (`011_signup_attribution.sql`), so the credit survives a change of device; `creator_signups` counts them per month. At checkout the account's code, or else the cookie's, goes into the metadata of the Stripe session and subscription as `creator_code`.
 
-Run `supabase/migrations/009_creator_attributions.sql` before deploying. Then add one line per creator, `share_bps` being hundredths of a percent:
+Run `supabase/migrations/009_creator_attributions.sql` before deploying. No payout rate is set: `share_bps` is the setting, in hundredths of a percent, one per creator. When you have decided:
 
 ```sql
-insert into creators (code, name, share_bps) values ('maddox', 'Maddox Jones', 2000); -- 2000 = 20%
+insert into creators (code, name, share_bps) values ('<code>', '<name>', <100 per percent>);
 ```
 
 `creator_attributions` gets one line per payment, refund and lost dispute, keyed by Stripe's id, so nothing counts twice. The `creator_payouts` view adds them up per creator and month (real payments only, before Stripe's fees). A new share applies to payments from then on. Links work without a line in `creators`; `owed_cents` stays empty until there is one. Nobody is paid automatically. All of it is closed to the app's users: open it in the Supabase dashboard.

@@ -2,7 +2,7 @@
 -- Only the server and the project's owner can open any of this. It holds Stripe ids, never names or email addresses of buyers.
 
 -- One line per creator you pay. Links work without it; add a line to give a code its share.
--- Example: insert into creators (code, name, share_bps) values ('maddox', 'Maddox Jones', 2000);  -- 2000 = 20%
+-- Example: insert into creators (code, name) values ('jo', 'Jo Example');  -- share_bps stays empty until a rate is decided; 100 = 1%
 create table if not exists public.creators (
   code text primary key check (code ~ '^[a-z0-9][a-z0-9_-]{1,31}$'),
   name text not null,
