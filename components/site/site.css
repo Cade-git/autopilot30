@@ -2,8 +2,6 @@
   min-height: 100svh;
   overflow-x: clip;
   background: rgb(var(--page));
-  /* Keep the last lines above the docked mobile CTA without resizing the page mid-scroll. */
-  padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 
 .landing-nav {
@@ -30,12 +28,6 @@
 
 .grocery-flash {
   box-shadow: inset 0 0 0 1.5px rgb(var(--accent) / 0.35);
-}
-
-@media (min-width: 1024px) {
-  .landing {
-    padding-bottom: 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
