@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { applyBillingEvent } from "@/lib/server/billing";
 import { applyCreatorEvent } from "@/lib/server/creators";
 import { webhookSecret } from "@/lib/server/env";
-import { fail, readBody } from "@/lib/server/request";
+import { fail, limited, readBody } from "@/lib/server/request";
 import { validSignature } from "@/lib/server/stripe";
 
 /**
@@ -11,6 +11,8 @@ import { validSignature } from "@/lib/server/stripe";
  * invoice.paid, charge.refunded and charge.dispute.closed go into the creator ledger.
  */
 export async function POST(req: Request) {
+  // Far above what Stripe sends us, and Stripe repeats whatever was refused.
+  if (limited(req, "stripe", 600)) return fail(429, "slow_down");
   const secret = webhookSecret();
   if (!secret) return fail(503, "not_open");
   const body = await readBody(req, 256_000);

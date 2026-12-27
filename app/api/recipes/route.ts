@@ -14,7 +14,8 @@ async function person() {
   return access;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  if (limited(req, "recipes-get", 60)) return fail(429, "slow_down");
   const access = await person();
   if (access instanceof Response) return access;
   try {
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
+  if (limited(req, "recipes-delete", 40)) return fail(429, "slow_down");
   const access = await person();
   if (access instanceof Response) return access;
   const body = await readFields(req, 400);

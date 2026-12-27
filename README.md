@@ -111,6 +111,10 @@ insert into creators (code, name, share_bps) values ('<code>', '<name>', <100 pe
 
 `creator_attributions` gets one line per payment, refund and lost dispute, keyed by Stripe's id, so nothing counts twice. The `creator_payouts` view adds them up per creator and month (real payments only, before Stripe's fees). A new share applies to payments from then on. Links work without a line in `creators`; `owed_cents` stays empty until there is one. Nobody is paid automatically. All of it is closed to the app's users: open it in the Supabase dashboard.
 
+## Security checks
+
+`tests/security.test.ts` fails when a table lacks row level security, when a view or function is open to the wrong people, when a table people can reach works with an ended sign-in, when one person can read or change another's row, when an export holds somebody else's data, or when any route under `app/api` has no rate limit. New tables and routes are picked up by themselves; a new table with a `user_id` needs a row in that test's `person()`. Limits on signing in are counted in the database, the others in each server's memory, so they slow abuse rather than stop a large attack: add a rule in Vercel's firewall for that.
+
 ## Beta funnel
 
 `funnel_events` (`012_funnel_events.sql`) counts `quiz_complete`, `plan_viewed`, `signup`, `day1_active` (logged something on the day of sign-up), `day2_return` and `day7_return` (opened the app on that day) and `share_clicked`. Days 1, 2 and 7 go by the person's own timezone. No outside trackers, IP addresses or devices; the demo is left out. Quiz and plan views come before the account, so they count once per device. In Supabase's SQL editor:

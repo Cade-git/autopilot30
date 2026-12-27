@@ -6,7 +6,8 @@ import { asPerson } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(req: Request) {
+  if (limited(req, "push-prefs-get", 60)) return fail(429, "slow_down");
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");

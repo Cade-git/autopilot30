@@ -35,11 +35,11 @@ function readFoodPrefs(json: unknown, key: "foodDislikes" | "foodLikes"): string
 /** Personal plans are built here for signed-in accounts. With the paywall on, that also needs a subscription. The app then saves them (app/api/sync). */
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
+  if (limited(req, "plan", 30)) return fail(429, "slow_down");
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   const { account, paid } = access;
   if (!account || !paid) return fail(402, "not_paid");
-  if (limited(req, "plan", 30)) return fail(429, "slow_down");
 
   const body = await readBody(req, 80_000);
   if (body === null) return fail(413, "too_large");

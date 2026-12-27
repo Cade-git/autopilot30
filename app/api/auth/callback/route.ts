@@ -1,11 +1,12 @@
 import { cookies } from "next/headers";
 import { readNext, signInWithGoogle } from "@/lib/server/account";
-import { redirectTo, visitorIp } from "@/lib/server/request";
+import { limited, redirectTo, visitorIp } from "@/lib/server/request";
 import { cookieOptions } from "@/lib/server/supabase";
 import { NEXT_COOKIE } from "../oauth";
 
 /** Google and Supabase send the visitor back here. */
 export async function GET(req: Request) {
+  if (limited(req, "google-back", 30)) return redirectTo("/login?problem=google");
   const jar = await cookies();
   const next = jar.get(NEXT_COOKIE)?.value;
   jar.set(NEXT_COOKIE, "", { ...cookieOptions, maxAge: 0 });

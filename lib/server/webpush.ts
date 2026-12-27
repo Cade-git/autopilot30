@@ -1,4 +1,5 @@
 import { sendNotification, setVapidDetails } from "web-push";
+import { isPushAddress } from "./pushHosts";
 import { asServer } from "./supabase";
 
 export interface StoredPush {
@@ -27,6 +28,7 @@ export async function sendWebPush(
   sub: StoredPush,
   payload: { title: string; body: string; url: string },
 ): Promise<"sent" | "gone" | "skipped" | "error"> {
+  if (!isPushAddress(sub.endpoint)) return "gone";
   if (!configureVapid()) return "skipped";
   try {
     await sendNotification(

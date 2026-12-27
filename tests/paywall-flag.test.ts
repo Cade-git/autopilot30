@@ -129,7 +129,7 @@ describe("free access while the paywall is off", () => {
     // Fake Supabase speaks RPC, not table REST. 402 would mean the paywall still blocked the write.
     expect((await saveRecipe(post("/api/recipes", recipe))).status).not.toBe(402);
     expect((await saveRecipe(post("/api/recipes", recipe))).status).not.toBe(401);
-    expect((await listRecipes()).status).toBe(200);
+    expect((await listRecipes(new Request("http://site.test/api/recipes"))).status).toBe(200);
   });
 
   it("still refuses signed-out visitors and keeps accounts apart", async () => {

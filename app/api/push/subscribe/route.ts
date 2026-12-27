@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
+import { isPushAddress } from "@/lib/server/pushHosts";
 import { asPerson, db } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
@@ -10,7 +11,7 @@ function readSubscription(body: Record<string, unknown>) {
   const keys = typeof body.keys === "object" && body.keys !== null ? (body.keys as Record<string, unknown>) : body;
   const p256dh = typeof keys.p256dh === "string" ? keys.p256dh : "";
   const auth = typeof keys.auth === "string" ? keys.auth : "";
-  if (!endpoint.startsWith("https://") || endpoint.length > 2000 || !p256dh || !auth) return null;
+  if (endpoint.length > 2000 || !isPushAddress(endpoint) || !p256dh || !auth || p256dh.length > 200 || auth.length > 100) return null;
   return { endpoint, p256dh, auth, userAgent: typeof body.userAgent === "string" ? body.userAgent.slice(0, 240) : null };
 }
 
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
+  if (limited(req, "push-unsub", 30)) return fail(429, "slow_down");
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");

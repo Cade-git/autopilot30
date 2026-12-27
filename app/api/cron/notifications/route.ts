@@ -4,6 +4,7 @@ import { combine, pushMessage, type PushDay } from "@/lib/logic/pushMessage";
 import { dueSends, normalizePushPreferences, type DueSend } from "@/lib/logic/pushSchedule";
 import { hasAppAccess } from "@/lib/server/access";
 import type { Account } from "@/lib/server/account";
+import { limited } from "@/lib/server/request";
 import { db } from "@/lib/server/supabase";
 import { prunePushEndpoint, sendWebPush, vapidReady, type StoredPush } from "@/lib/server/webpush";
 
@@ -63,6 +64,7 @@ async function remind(person: Person, now: Date, count: { sent: number; pruned: 
 
 /** Sends the reminders that are due. Any schedule works: repeats, overlaps and missed runs neither double nor lose them. */
 async function run(req: Request) {
+  if (limited(req, "cron", 60)) return answer({ error: "slow_down" }, 429);
   if (!authorized(req)) return answer({ error: "unauthorized" }, 401);
   if (!vapidReady()) return answer({ ok: true, sent: 0, pruned: 0, message: "VAPID keys are not configured." });
   const now = new Date();

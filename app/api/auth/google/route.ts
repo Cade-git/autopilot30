@@ -1,12 +1,13 @@
 import { cookies } from "next/headers";
 import { googleUrl, readNext } from "@/lib/server/account";
 import { accountsReady, siteUrl } from "@/lib/server/env";
-import { redirectTo } from "@/lib/server/request";
+import { limited, redirectTo } from "@/lib/server/request";
 import { cookieOptions } from "@/lib/server/supabase";
 import { NEXT_COOKIE } from "../oauth";
 
 /** "Continue with Google". The code that comes back only works together with this browser's cookies. */
 export async function GET(req: Request) {
+  if (limited(req, "google", 30)) return redirectTo("/login?problem=google");
   const site = siteUrl();
   if (!accountsReady() || !site) return redirectTo("/login?problem=google");
   try {
