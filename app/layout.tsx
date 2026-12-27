@@ -3,6 +3,7 @@ import { DM_Sans, Fraunces } from "next/font/google";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { BottomNav } from "@/components/layout/BottomNav";
+import { RefCapture } from "@/components/share/RefCapture";
 import { InstallProvider } from "@/components/pwa/InstallProvider";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -53,6 +54,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <AppProvider>
           <InstallProvider>
             <ToastProvider>
+              <RefCapture />
               {children}
               <BottomNav />
             </ToastProvider>

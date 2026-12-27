@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
-import { FAST_FOOD_NOTE, FastFoodCard, NO_VEGETARIAN_ORDERS } from "@/components/meals/FastFoodCard";
+import { EatingOutRescue } from "@/components/meals/EatingOutRescue";
 import { FilterPills } from "@/components/meals/FilterPills";
 import type { MealFilter } from "@/components/meals/FilterPills";
 import { FoodSearch } from "@/components/meals/FoodSearch";
@@ -12,18 +12,14 @@ import { MyRecipes } from "@/components/meals/MyRecipes";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
 import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { Heart } from "lucide-react";
-import { FAST_FOOD } from "@/lib/data/fastFood";
 import { MEALS } from "@/lib/data/meals";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
-import { currentDayNumber, fastFoodAllowed, fitsSlot, getMeal, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
+import { currentDayNumber, fitsSlot, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
-import type { FastFoodOrder } from "@/lib/types";
 
 const TABS = [
   { id: "plan", label: "30-Day Plan" },
@@ -34,7 +30,7 @@ const TABS = [
 
 const MODE_PILLS = [
   ...TABS,
-  { id: "out", label: "Stuck Out / Fast Food" },
+  { id: "out", label: "Eating-Out Rescue" },
 ] as const;
 
 export default function MealsPage() {
@@ -45,6 +41,9 @@ function Meals({ state }: { state: ReadyState }) {
   const app = useApp();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("plan");
   const [fastFood, setFastFood] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("eatingOut") === "1") setFastFood(true);
+  }, []);
   return (
     <>
       <h1 className="screen-title">Meals</h1>
@@ -67,7 +66,7 @@ function Meals({ state }: { state: ReadyState }) {
         className="w-full touch-pan-x touch-pan-y overflow-y-hidden"
         itemClassName="min-w-11 px-3.5 text-[13px] sm:text-sm"
       />
-      {fastFood ? <FastFood state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : tab === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
+      {fastFood ? <EatingOutRescue state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : tab === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
     </>
   );
 }
@@ -143,57 +142,6 @@ function Library({ state }: { state: ReadyState }) {
             action={<Button variant="outline" size="md" className="w-full" onClick={() => setFilter({ slot: null, tags: [], favorites: false })}>Clear filters</Button>}
           />
         )
-      )}
-    </>
-  );
-}
-
-function FastFood({ state }: { state: ReadyState }) {
-  const app = useApp();
-  const toast = useToast();
-  const [picked, setPicked] = useState<FastFoodOrder | null>(null);
-  const orders = FAST_FOOD.filter((f) => fastFoodAllowed(f, state.profile.dietPreference));
-  const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
-
-  if (!orders.length) return <Card className="py-10 text-center text-muted">{NO_VEGETARIAN_ORDERS}</Card>;
-  return (
-    <>
-      <div className="pt-1">
-        <h2 className="font-serif text-lg font-medium">Stuck out? Order one of these.</h2>
-        <p className="text-sm text-muted">Under 600 calories, high protein, zero guilt.</p>
-      </div>
-      <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
-        {orders.map((o) => <FastFoodCard key={o.id} order={o} action="Log as a meal" onAction={() => setPicked(o)} />)}
-      </div>
-      <p className="text-xs text-muted">{FAST_FOOD_NOTE}</p>
-      {picked && (
-        <Sheet title="Which meal does it replace?" onClose={() => setPicked(null)}>
-          <div className="space-y-2">
-            {day.meals.map((pm) => (
-              <Button
-                key={pm.slot}
-                variant="neutral"
-                className="!justify-start !rounded-control text-left"
-                onClick={() => {
-                  const previous = pm.fastFoodOrderId;
-                  app.setFastFood(day.date, pm.slot, picked.id);
-                  toast(`${picked.chain} is now today's ${SLOT_LABEL[pm.slot].toLowerCase()}.`, {
-                    actionLabel: "Undo",
-                    onAction: () => app.setFastFood(day.date, pm.slot, previous),
-                  });
-                  setPicked(null);
-                }}
-              >
-                <span className="py-2">
-                  <span className="block font-semibold">{SLOT_LABEL[pm.slot]}</span>
-                  <span className="block text-sm text-muted">
-                    {pm.fastFoodOrderId ? FAST_FOOD.find((f) => f.id === pm.fastFoodOrderId)?.chain : getMeal(pm.mealId).name}
-                  </span>
-                </span>
-              </Button>
-            ))}
-          </div>
-        </Sheet>
       )}
     </>
   );

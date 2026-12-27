@@ -94,8 +94,14 @@ export async function signIn(email: string, password: string, ip: string | null)
 }
 
 /** Makes an account that can be used at once: no confirmation email, whatever Supabase's setting says. */
-export async function signUp(email: string, password: string, ip: string | null): Promise<"ok" | "taken" | "weak"> {
-  const { error } = await asServer().auth.admin.createUser({ email, password, email_confirm: true });
+export async function signUp(email: string, password: string, ip: string | null, metadata?: { ref?: string }): Promise<"ok" | "taken" | "weak"> {
+  const ref = metadata?.ref && /^[a-zA-Z0-9_-]{1,64}$/.test(metadata.ref) ? metadata.ref : undefined;
+  const { error } = await asServer().auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    ...(ref ? { user_metadata: { ref } } : {}),
+  });
   if (error) {
     if (error.code === "email_exists" || error.code === "user_already_exists") return "taken";
     if (error.code === "weak_password") return "weak";
