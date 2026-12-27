@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
-import { asPerson } from "@/lib/server/supabase";
+import { asPerson, db } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
 
@@ -25,15 +25,8 @@ export async function POST(req: Request) {
   const sub = readSubscription(body);
   if (!sub) return fail(400, "bad_request");
   try {
-    const { error } = await asPerson(access.token).from("push_subscriptions").upsert({
-      user_id: access.account.user_id,
-      endpoint: sub.endpoint,
-      p256dh: sub.p256dh,
-      auth: sub.auth,
-      user_agent: sub.userAgent,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "endpoint" });
-    if (error) throw error;
+    // Through the server: a browser somebody else was signed in on changes hands, which one person's own rights can't do.
+    await db("save_push_device", { p_user: access.account.user_id, p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_agent: sub.userAgent });
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return fail(503, "try_again");

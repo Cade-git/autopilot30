@@ -91,7 +91,13 @@ Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× 
 | Losing more than 1% of body weight a week | 100 more calories a day |
 | At or below the goal weight | Up to maintenance calories, to hold steady |
 
-An approved change starts the next day, resizes portions and groceries from then on, and pauses check-ins for two weeks. "Not now" asks again after a week. The check-in shows when the app is opened; there are no push notifications.
+An approved change starts the next day, resizes portions and groceries from then on, and pauses check-ins for two weeks. "Not now" asks again after a week. The check-in shows when the app is opened, not as a notification.
+
+## Reminders
+
+`/api/cron/notifications` sends the morning summary (today's meals, calories and steps) and the other reminders that are due, by each person's own clock and settings. The timezone follows the phone whenever the app is opened. Needs `supabase/migrations/013_push_cron.sql`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`), and a long random `CRON_SECRET`, which Vercel sends along by itself.
+
+`vercel.json` holds one daily job per hour, because Vercel's free plan refuses anything more frequent and starts each job anywhere within its hour. So reminders arrive up to two hours late there, usually within one. On the Pro plan, replace them with one job, `*/5 * * * *`; nothing else changes. Runs that repeat, overlap or go missing are fine: each reminder is claimed in `notification_sends` before it goes out. A meal that is already ticked off, or a day without a plan, gets none.
 
 ## Creator links and payouts
 

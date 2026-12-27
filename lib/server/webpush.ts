@@ -32,6 +32,8 @@ export async function sendWebPush(
     await sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify(payload),
+      // A phone that was off should not get this morning's reminder tonight.
+      { TTL: 3 * 3600, timeout: 8_000 },
     );
     return "sent";
   } catch (error) {

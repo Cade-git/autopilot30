@@ -48,6 +48,7 @@ import { isAppState, isEntry } from "./storage/validate";
 import { attachPreview, changesForSync, changesSince, editTime, firstPart, fromEntries, markSent, merge, mergeTab, noteEdits, settleEdits, stable, timesFor, toEntries } from "./sync";
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "./syncRetry";
 import type { Edits, Entries } from "./sync";
+import { forgetPushDevice } from "./push";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { clipReviewComment, parseReviewSubmission } from "./review/comment";
 import { MAX_LOGGED_FOODS, type LoggedFood } from "./logic/loggedFood";
@@ -723,6 +724,7 @@ function useAppStore() {
         await syncNow(true);
         const m = mark.current;
         if (!force && m && !isDemo(ref.current) && !filming.current && !demoSession.current && !isFilming(ref.current) && Object.keys(changesSince(m.saved, toEntries(ref.current))).length) return "unsaved";
+        await forgetPushDevice();
         if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
         left.current = true;
         mark.current = null;
