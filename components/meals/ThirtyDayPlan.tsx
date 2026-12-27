@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Collapse } from "@/components/ui/Collapse";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { targetsOn } from "@/lib/checkin";
 import { getFastFood } from "@/lib/data/fastFood";
@@ -75,7 +76,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
       />
 
       <Card className="space-y-1">
-        <p className="text-sm font-semibold">
+        <p className="text-sm font-semibold tabular-nums">
           Day {day.dayNumber}
           {dayNumber === currentDay ? " · Today" : dayNumber < currentDay ? " · Past day" : " · Upcoming"}
         </p>
@@ -156,7 +157,9 @@ function PlanMealCard({
             {open ? "Hide recipe" : "How to make it"}
             <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
           </button>
-          {open && <MealDetails meal={meal} portion={portion} />}
+          <Collapse open={open}>
+            <MealDetails meal={meal} portion={portion} />
+          </Collapse>
           {canSwap && (
             <Button variant="neutral" size="md" className="mt-2 w-full" onClick={onSwap}>
               <RefreshCw size={16} aria-hidden /> Swap Meal

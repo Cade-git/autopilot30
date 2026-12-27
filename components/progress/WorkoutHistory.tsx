@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { Dumbbell } from "lucide-react";
+import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { WORKOUT_MODE_LABELS, workoutStats, type WorkoutLog } from "@/lib/logic/workouts";
 
@@ -9,9 +12,14 @@ export function WorkoutHistory({ logs, today }: { logs: readonly WorkoutLog[]; t
     <Card className="rounded-[22px]">
       <h2 className="card-title">Workouts</h2>
       {stats.freshStart ? (
-        <p className="mt-1 text-sm text-muted">Fresh start. Bonus workouts stay optional and never affect your streak.</p>
+        <div className="mt-2 space-y-3">
+          <p className="text-sm text-muted">Fresh start. Bonus workouts stay optional and never affect your streak.</p>
+          <Link href="/today" className={`${buttonClass("outline", "md")} w-full`}>
+            <Dumbbell size={16} aria-hidden /> Open today’s bonus workout
+          </Link>
+        </div>
       ) : (
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-sm tabular-nums text-muted">
           {stats.weekCount} this week · {stats.streak}-day workout streak
         </p>
       )}

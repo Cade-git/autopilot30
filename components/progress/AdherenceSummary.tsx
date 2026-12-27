@@ -55,7 +55,7 @@ export function AdherenceSummary({ plan, logs, today, targetsOn, units }: Props)
               <li key={r.id} className="flex min-h-14 items-center gap-3">
                 <CheckCircle done={r.done} />
                 <span className="flex-1 font-medium">{r.label}</span>
-                <span className="text-sm text-muted">{r.detail}</span>
+                <span className="text-sm tabular-nums text-muted">{r.detail}</span>
               </li>
             ))}
           </ul>

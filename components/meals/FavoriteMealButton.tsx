@@ -1,7 +1,9 @@
 "use client";
 
 import { Heart } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import type { MouseEvent } from "react";
+import { checkPop, checkSpring } from "@/components/ui/springs";
 import { isFavoriteMeal } from "@/lib/logic/favorites";
 import { useApp } from "@/lib/store";
 
@@ -9,6 +11,7 @@ import { useApp } from "@/lib/store";
 export function FavoriteMealButton({ mealId, name }: { mealId: string; name: string }) {
   const { state, toggleFavoriteMeal } = useApp();
   const favorite = isFavoriteMeal(state?.favoriteMealIds, mealId);
+  const reduce = useReducedMotion();
 
   function onClick(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
@@ -17,16 +20,24 @@ export function FavoriteMealButton({ mealId, name }: { mealId: string; name: str
   }
 
   return (
-    <button
+    <motion.button
       type="button"
       aria-pressed={favorite}
       aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
       onClick={onClick}
+      whileTap={reduce ? undefined : { scale: 0.9 }}
       className={`grid size-11 shrink-0 place-items-center rounded-full transition-colors ${
         favorite ? "text-[#ff2d55]" : "text-muted"
       }`}
     >
-      <Heart size={22} strokeWidth={2.25} className={favorite ? "fill-current" : ""} aria-hidden />
-    </button>
+      <motion.span
+        key={favorite ? "on" : "off"}
+        initial={reduce ? false : { scale: 0.86 }}
+        animate={reduce ? { scale: 1 } : favorite ? checkPop : { scale: 1 }}
+        transition={checkSpring}
+      >
+        <Heart size={22} strokeWidth={2.25} className={favorite ? "fill-current" : ""} aria-hidden />
+      </motion.span>
+    </motion.button>
   );
 }

@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
+import { Collapse } from "@/components/ui/Collapse";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { APP_NAME } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
@@ -45,7 +46,9 @@ function FaqItem({ q, a }: { q: string; a: string }) {
           <Plus size={22} aria-hidden />
         </motion.span>
       </button>
-      {open && <p className="pb-5 text-muted">{a}</p>}
+      <Collapse open={open}>
+        <p className="pb-5 text-muted">{a}</p>
+      </Collapse>
     </div>
   );
 }

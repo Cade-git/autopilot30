@@ -39,7 +39,7 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
         <p className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-streak-tint px-2 py-1 text-xs font-semibold text-streak-dark sm:px-3 sm:py-1.5 sm:text-sm">
           <Flame size={14} className="fill-streak text-streak sm:hidden" aria-hidden />
           <Flame size={16} className="hidden fill-streak text-streak sm:block" aria-hidden />
-          {streak}-day streak
+          <span className="tabular-nums">{streak === 0 ? "Start streak" : `${streak}-day streak`}</span>
         </p>
       </div>
       <p className="mb-2 text-sm text-muted">

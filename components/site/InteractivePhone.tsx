@@ -215,7 +215,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                           )}
                         </span>
                         <span className="text-[11px] font-semibold leading-tight">{row.label}</span>
-                        <span className="text-[10px] tabular-nums text-muted">{row.detail}</span>
+                        <span className="whitespace-nowrap text-[10px] tabular-nums text-muted">{row.detail}</span>
                       </button>
                     </li>
                   ))}

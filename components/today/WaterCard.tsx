@@ -1,7 +1,9 @@
 "use client";
 
 import { Droplets, Undo2 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { Card } from "@/components/ui/Card";
+import { checkPop, checkSpring } from "@/components/ui/springs";
 import {
   formatWaterAmount,
   latestWeightKg,
@@ -23,11 +25,13 @@ export function WaterCard({ date }: { date: string }) {
   const pct = target > 0 ? Math.min(1, oz / target) : 0;
   const presets = waterPresets(unit);
   const canUndo = oz > 0;
+  const reached = target > 0 && oz >= target;
   const radius = 34;
   const circ = 2 * Math.PI * radius;
+  const reduce = useReducedMotion();
 
   return (
-    <Card className="space-y-3 overflow-hidden rounded-[22px]">
+    <Card className={`space-y-3 overflow-hidden rounded-[22px] ${reached ? "ring-1 ring-action/25" : ""}`}>
       <div className="flex items-center gap-3">
         <div className="relative grid size-[84px] shrink-0 place-items-center" aria-hidden>
           <svg viewBox="0 0 84 84" className="size-[84px] -rotate-90">
@@ -45,7 +49,15 @@ export function WaterCard({ date }: { date: string }) {
               className="transition-[stroke-dashoffset] duration-500 ease-out"
             />
           </svg>
-          <Droplets size={20} className="absolute text-action" />
+          <motion.span
+            key={reached ? "goal" : "sip"}
+            initial={reduce || !reached ? false : { scale: 0.86 }}
+            animate={reduce ? { scale: 1 } : reached ? checkPop : { scale: 1 }}
+            transition={checkSpring}
+            className="absolute"
+          >
+            <Droplets size={20} className="text-action" />
+          </motion.span>
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Optional water</p>
@@ -53,7 +65,9 @@ export function WaterCard({ date }: { date: string }) {
             {formatWaterAmount(oz, unit)}
             <span className="text-base font-sans font-medium text-muted"> / {formatWaterAmount(target, unit)}</span>
           </p>
-          <p className="text-xs text-muted">Skipping water never breaks your streak.</p>
+          <p className="text-xs text-muted">
+            {reached ? "Daily water goal reached. Nice work." : "Skipping water never breaks your streak."}
+          </p>
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2">
@@ -61,7 +75,7 @@ export function WaterCard({ date }: { date: string }) {
           <button
             key={preset.label}
             type="button"
-            className="press flex min-h-11 min-w-11 flex-col items-center justify-center rounded-full border border-line bg-surface px-1 text-[13px] font-semibold text-ink"
+            className="press flex min-h-11 min-w-11 flex-col items-center justify-center rounded-full border border-line bg-surface px-1 text-[13px] font-semibold tabular-nums text-ink"
             onClick={() => app.addWater(date, preset.amountOz)}
             aria-label={`${preset.label} ${preset.hint}`}
           >
