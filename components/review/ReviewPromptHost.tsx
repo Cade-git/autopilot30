@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ReviewPrompt } from "@/components/review/ReviewPrompt";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
+import { finishSetupShownThisOpen, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { reviewContextFromApp, shouldShowReviewPrompt } from "@/lib/review/prompt";
 import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
 import { useApp } from "@/lib/store";
@@ -27,6 +28,16 @@ export function ReviewPromptHost() {
     return subscribeGuidedWorkout(sync);
   }, []);
 
+  const finishSetup =
+    (typeof window !== "undefined" && finishSetupShownThisOpen()) ||
+    shouldShowFinishSetup(app.state, {
+      signedIn: !!app.accountUser,
+      demo: typeof window !== "undefined" && demoSessionActive(),
+      filming: typeof window !== "undefined" && filmingSessionActive(),
+      pathname,
+      onboarding: pathname === "/onboarding" || pathname.startsWith("/onboarding/"),
+    });
+
   const context = useMemo(
     () =>
       reviewContextFromApp({
@@ -40,8 +51,9 @@ export function ReviewPromptHost() {
       }),
     [app.accountUser, app.state, app.today, pathname, workoutActive],
   );
+  const gated = context ? { ...context, finishSetup } : null;
 
-  const eligible = !!app.checked && !!context && shouldShowReviewPrompt(context, new Date());
+  const eligible = !!app.checked && !!gated && shouldShowReviewPrompt(gated, new Date());
 
   useEffect(() => {
     if (thanksHold) return;
@@ -53,12 +65,12 @@ export function ReviewPromptHost() {
     markShown();
   }, [eligible, markShown, thanksHold]);
 
-  if (!context) return null;
+  if (!gated) return null;
 
   return (
     <ReviewPrompt
       open={open}
-      appDay={context.appDay}
+      appDay={gated.appDay}
       onDismiss={() => {
         setThanksHold(false);
         setOpen(false);
@@ -67,7 +79,7 @@ export function ReviewPromptHost() {
       onSubmit={async (input) => {
         setThanksHold(true);
         try {
-          await submit({ ...input, appDay: context.appDay });
+          await submit({ ...input, appDay: gated.appDay });
           submitted.current = true;
         } catch (error) {
           setThanksHold(false);

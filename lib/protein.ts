@@ -29,6 +29,7 @@ export function raiseProtein(
 ): DailyPlan[] {
   const dietMeals = mealsForPlan(customRecipes).filter((m) => passesDietFilter(m, dietPreference));
   const allowed = dietMeals.filter((m) => mealAllowedByPrefs(m, foodDislikes));
+  // Keep disliked meals out whenever any diet-matched alternative remains.
   const pool = allowed.length ? allowed : dietMeals;
   const favorites = new Set(favoriteMealIds);
   const slots = slotsFor(mealsPerDay ?? (plan[0]?.meals.some((meal) => meal.slot === "breakfast") ? 3 : 2));

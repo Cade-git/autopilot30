@@ -64,10 +64,34 @@ export function calcTargets(p: BodyInput): Targets {
     bmr: Math.round(bmr),
     tdee: Math.round(tdee),
     calorieTarget: roundTo(Math.max(tdee - deficit, floor), 10),
-    proteinFloorG: roundTo(clamp(0.85 * referenceLb, 90, 210), 5),
+    proteinFloorG: proteinFloorFromLb(referenceLb),
     stepTarget: steps,
     floorApplied: tdee - deficit < floor,
   };
+}
+
+/** Approved floor: 0.85 g per lb of the lower of start and goal, clamped 90–210 g, rounded to 5 g. */
+export const PROTEIN_G_PER_LB = 0.85;
+export const PROTEIN_BAND_MIN = 0.8;
+export const PROTEIN_BAND_MAX = 1.2;
+export const PROTEIN_FLOOR_MIN_G = 90;
+export const PROTEIN_FLOOR_MAX_G = 210;
+
+/**
+ * Protein grams for a reference bodyweight.
+ * The 90–210 g clamp stays in place. The result is then kept at or under 1.2 g/lb of
+ * that reference (and of goal/start, since the reference is the lower of the two).
+ * Below ~75 lb the 90 g floor would exceed 1.2 g/lb, so the 1.2 g/lb cap wins and the
+ * gram value may land under 90. Above ~262.5 lb the 210 g cap falls under 0.8 g/lb;
+ * 210 g is the safer ceiling, so the floor stays at 210 g rather than climbing with weight.
+ */
+export function proteinFloorFromLb(referenceLb: number): number {
+  const approved = roundTo(clamp(0.85 * referenceLb, PROTEIN_FLOOR_MIN_G, PROTEIN_FLOOR_MAX_G), 5);
+  const maxSafe = PROTEIN_BAND_MAX * referenceLb;
+  if (approved <= maxSafe + 1e-9) return approved;
+  const stepped = Math.floor((maxSafe + 1e-9) / 5) * 5;
+  if (stepped > 0 && stepped <= maxSafe + 1e-9) return stepped;
+  return Math.max(0, Math.floor(maxSafe + 1e-9));
 }
 
 type Logs = Record<string, DailyLog>;

@@ -9,7 +9,7 @@ import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
 import { hasCompletedQuiz } from "./onboardingGate";
 import { applyCycleAdaptation } from "./adaptation";
-import { applyDemoQuiz, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
+import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
 import { createQuickDemoState } from "./demoSeed";
 import type { PlanBuildPrefs } from "./demoPlan";
 import {
@@ -469,9 +469,59 @@ function useAppStore() {
           cycleStartDate: keep ? (s.cycleStartDate || profile.startDate) : profile.startDate,
           foodDislikes: prefs?.foodDislikes ? normalizeFoodPrefList(prefs.foodDislikes) : s.foodDislikes,
           foodLikes: prefs?.foodLikes ? normalizeFoodPrefList(prefs.foodLikes) : s.foodLikes,
+          workoutMode: prefs?.workoutMode ? normalizeWorkoutMode(prefs.workoutMode) : s.workoutMode,
           // Approved changes still hold unless the new answers lead to a new target.
           adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
         }));
+        return null;
+      },
+
+      /**
+       * Completes missing quiz answers on an existing saved plan. Rebuilds meals
+       * and keeps logs, cycle dates, review-prompt state, water, and workouts.
+       */
+      finishSetup: async (answers: QuizAnswers, prefs?: PlanBuildPrefs): Promise<Failure | null> => {
+        const s = ref.current;
+        if (!s.profile || !s.targets || !s.plan.length) return "offline";
+        const now = todayKey();
+        const profile: UserProfile = {
+          ...answers,
+          id: s.profile.id || `user-${Date.now()}`,
+          startDate: s.profile.startDate || s.plan[0]?.date || now,
+          createdAt: s.profile.createdAt || new Date().toISOString(),
+          units: answers.units ?? s.profile.units ?? "imperial",
+        };
+        if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
+          const made = applyFinishSetup(s, profile, now, prefs);
+          if (made === "unhealthy") return "unhealthy";
+          offered.current.clear();
+          update(() => made);
+          return null;
+        }
+        const made = await fetchPlan(
+          profile,
+          s.favoriteMealIds,
+          prefs?.foodDislikes ? [...prefs.foodDislikes] : s.foodDislikes,
+          prefs?.foodLikes ? [...prefs.foodLikes] : s.foodLikes,
+          s.customRecipes,
+        );
+        if (typeof made === "string") return made;
+        offered.current.clear();
+        update((cur) => {
+          const next = applyFinishSetup(
+            { ...cur, profile, targets: made.targets, plan: made.plan },
+            profile,
+            now,
+            prefs,
+          );
+          if (next === "unhealthy") return cur;
+          return {
+            ...next,
+            targets: made.targets,
+            plan: keepLivedDays(cur.plan, made.plan, now),
+          };
+        });
+        await syncNow(true);
         return null;
       },
 
