@@ -13,10 +13,12 @@ export const Dish = memo(function Dish({
   meal,
   className = "",
   priority = false,
+  sizes = "64px",
 }: {
   meal: Meal;
   className?: string;
   priority?: boolean;
+  sizes?: string;
 }) {
   const [failed, setFailed] = useState(false);
   const photoSrc = mealPhotoSrc(meal.id);
@@ -32,6 +34,7 @@ export const Dish = memo(function Dish({
           alt=""
           width={384}
           height={384}
+          sizes={sizes}
           decoding="async"
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : "auto"}

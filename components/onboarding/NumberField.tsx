@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 
 interface Props {
   label: string;
@@ -9,7 +9,7 @@ interface Props {
   placeholder?: string;
 }
 
-export function NumberField({ label, unit, value, onChange, error, placeholder }: Props) {
+export const NumberField = memo(function NumberField({ label, unit, value, onChange, error, placeholder }: Props) {
   const id = useId();
   return (
     <div className="min-w-0 flex-1">
@@ -33,4 +33,4 @@ export function NumberField({ label, unit, value, onChange, error, placeholder }
       {error && <p id={`${id}-error`} className="mt-1.5 text-sm text-streak-dark">{error}</p>}
     </div>
   );
-}
+});

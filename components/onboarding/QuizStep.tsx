@@ -2,11 +2,10 @@
 
 import { ArrowLeft } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { spring } from "@/components/ui/springs";
 
 interface Props {
   step: number;
@@ -19,8 +18,11 @@ interface Props {
   children: ReactNode;
 }
 
+const STEP_EASE = [0.22, 1, 0.36, 1] as const;
+
 export function QuizStep({ step, total, title, valid, continueLabel = "Continue", onBack, onContinue, children }: Props) {
   const reduce = useReducedMotion();
+  const [animating, setAnimating] = useState(false);
   return (
     <form
       onSubmit={(e) => {
@@ -40,11 +42,17 @@ export function QuizStep({ step, total, title, valid, continueLabel = "Continue"
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={step}
-          initial={reduce ? false : { opacity: 0, x: 18 }}
+          initial={reduce ? false : { opacity: 0.2, x: 18 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={reduce ? undefined : { opacity: 0, x: -14 }}
-          transition={spring}
+          exit={reduce ? undefined : { opacity: 0.2, x: -14 }}
+          transition={reduce ? { duration: 0 } : { duration: 0.18, ease: STEP_EASE }}
+          onAnimationStart={() => setAnimating(true)}
+          onAnimationComplete={() => setAnimating(false)}
           className="flex-1 py-8"
+          style={{
+            transform: "translate3d(0,0,0)",
+            willChange: animating && !reduce ? "transform, opacity" : "auto",
+          }}
         >
           <h1 className="screen-title mb-5">{title}</h1>
           {children}

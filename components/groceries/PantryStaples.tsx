@@ -12,7 +12,7 @@ export function PantryStaples({ items, onToggle }: { items: GroceryItem[]; onTog
   if (!items.length) return null;
   const sorted = [...items.filter((i) => !i.checked), ...items.filter((i) => i.checked)];
   return (
-    <Card className="!pb-1 mb-3 lg:mb-4">
+    <Card className="cv-aisle !pb-1 mb-3 lg:mb-4">
       <button
         type="button"
         aria-expanded={open}

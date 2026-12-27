@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { NumberField } from "@/components/onboarding/NumberField";
@@ -123,7 +123,27 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
   const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY));
-  const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  const set = useCallback((patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch })), []);
+  const selectFemale = useCallback(() => set({ sex: "female" }), [set]);
+  const selectMale = useCallback(() => set({ sex: "male" }), [set]);
+  const setAge = useCallback((age: string) => set({ age }), [set]);
+  const setFeet = useCallback((feet: string) => set({ feet }), [set]);
+  const setInches = useCallback((inches: string) => set({ inches }), [set]);
+  const setCm = useCallback((cm: string) => set({ cm }), [set]);
+  const setWeight = useCallback((weight: string) => set({ weight }), [set]);
+  const setGoal = useCallback((goal: string) => set({ goal }), [set]);
+  const selectSedentary = useCallback(() => set({ activity: "sedentary" }), [set]);
+  const selectLight = useCallback(() => set({ activity: "light" }), [set]);
+  const selectModerate = useCallback(() => set({ activity: "moderate" }), [set]);
+  const selectVery = useCallback(() => set({ activity: "very" }), [set]);
+  const selectNoGym = useCallback(() => set({ gym: false }), [set]);
+  const selectGym = useCallback(() => set({ gym: true }), [set]);
+  const selectStandard = useCallback(() => set({ diet: "standard" }), [set]);
+  const selectNoPork = useCallback(() => set({ diet: "no_pork" }), [set]);
+  const selectVegetarian = useCallback(() => set({ diet: "vegetarian" }), [set]);
+  const selectMicrowave = useCallback(() => set({ diet: "microwave_only" }), [set]);
+  const selectTwoMeals = useCallback(() => set({ meals: 2 }), [set]);
+  const selectThreeMeals = useCallback(() => set({ meals: 3 }), [set]);
 
   const age = parseNumber(d.age);
   const heightCm = readHeightCm(d);
@@ -193,29 +213,29 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
           <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft((prev) => convertUnits(prev, u))} />
           <div>
             <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-3">
-              <OptionCard label="Female" selected={d.sex === "female"} onSelect={() => set({ sex: "female" })} />
-              <OptionCard label="Male" selected={d.sex === "male"} onSelect={() => set({ sex: "male" })} />
+              <OptionCard label="Female" selected={d.sex === "female"} onSelect={selectFemale} />
+              <OptionCard label="Male" selected={d.sex === "male"} onSelect={selectMale} />
             </div>
             <p className="mt-2 text-sm text-muted">Used only to estimate your calorie needs</p>
           </div>
-          <NumberField label="Age" unit="years" value={d.age} onChange={(v) => set({ age: v })} error={ageError} />
+          <NumberField label="Age" unit="years" value={d.age} onChange={setAge} error={ageError} />
           <div>
             {d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" value={d.feet} onChange={(v) => set({ feet: v })} />
-                <NumberField label="Inches" unit="in" value={d.inches} onChange={(v) => set({ inches: v })} />
+                <NumberField label="Height" unit="ft" value={d.feet} onChange={setFeet} />
+                <NumberField label="Inches" unit="in" value={d.inches} onChange={setInches} />
               </div>
             ) : (
-              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} />
+              <NumberField label="Height" unit="cm" value={d.cm} onChange={setCm} />
             )}
             {heightTyped && !heightOk && <p className="mt-1.5 text-sm text-streak-dark">Check your height.</p>}
           </div>
-          <NumberField label="Current weight" unit={weightUnit(d.units)} value={d.weight} onChange={(v) => set({ weight: v })} error={weightTooLow ? "You're already below the healthy range for your height, so a weight-loss plan isn't right for you. Please talk to a doctor." : weightError(d.weight, weightOk)} />
+          <NumberField label="Current weight" unit={weightUnit(d.units)} value={d.weight} onChange={setWeight} error={weightTooLow ? "You're already below the healthy range for your height, so a weight-loss plan isn't right for you. Please talk to a doctor." : weightError(d.weight, weightOk)} />
         </div>
       )}
       {step === 2 && (
         <div className="space-y-4">
-          <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={goalTooLow ? `That's below the healthy range for your height. Choose ${lowest} or more.` : weightError(d.goal, goalOk)} />
+          <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={setGoal} error={goalTooLow ? `That's below the healthy range for your height. Choose ${lowest} or more.` : weightError(d.goal, goalOk)} />
           {goalOk && weightOk && goalKg >= weightKg && (
             <p className="rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
           )}
@@ -225,7 +245,15 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
         <div className="space-y-3">
           <p className="text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
           <div role="radiogroup" aria-label={TITLES[2]} className="space-y-3">
-            {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
+            {ACTIVITIES.map((a) => (
+              <OptionCard
+                key={a.id}
+                label={a.label}
+                description={a.description}
+                selected={d.activity === a.id}
+                onSelect={a.id === "sedentary" ? selectSedentary : a.id === "light" ? selectLight : a.id === "moderate" ? selectModerate : selectVery}
+              />
+            ))}
           </div>
         </div>
       )}
@@ -233,20 +261,28 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
         <div className="space-y-3">
           <p className="text-sm text-muted">This only changes the optional bonus workouts. Daily steps still come from how active you are.</p>
           <div role="radiogroup" aria-label={TITLES[3]} className="space-y-3">
-            <OptionCard label="No gym" description="Home circuits, walks, and bodyweight moves" selected={d.gym === false} onSelect={() => set({ gym: false })} />
-            <OptionCard label="Yes, I can use a gym" description="Machine and free-weight sessions" selected={d.gym === true} onSelect={() => set({ gym: true })} />
+            <OptionCard label="No gym" description="Home circuits, walks, and bodyweight moves" selected={d.gym === false} onSelect={selectNoGym} />
+            <OptionCard label="Yes, I can use a gym" description="Machine and free-weight sessions" selected={d.gym === true} onSelect={selectGym} />
           </div>
         </div>
       )}
       {step === 5 && (
         <div role="radiogroup" aria-label={TITLES[4]} className="space-y-3">
-          {DIETS.map((o) => <OptionCard key={o.id} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+          {DIETS.map((o) => (
+            <OptionCard
+              key={o.id}
+              label={o.label}
+              description={o.description}
+              selected={d.diet === o.id}
+              onSelect={o.id === "standard" ? selectStandard : o.id === "no_pork" ? selectNoPork : o.id === "vegetarian" ? selectVegetarian : selectMicrowave}
+            />
+          ))}
         </div>
       )}
       {step === 6 && (
         <div role="radiogroup" aria-label={TITLES[5]} className="space-y-3">
-          <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
-          <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
+          <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={selectTwoMeals} />
+          <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={selectThreeMeals} />
         </div>
       )}
       {step === 7 && (

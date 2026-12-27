@@ -123,7 +123,7 @@ function Groceries({ state }: { state: ReadyState }) {
           <PantryStaples items={visibleStaples} onToggle={(key) => app.toggleGrocery(week, key)} />
             </>
           )}
-          <div className="space-y-4 lg:max-w-md">
+          <div className="cv-section space-y-4 lg:max-w-md">
           <div>
             <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
             <div className="grid grid-cols-2 gap-2">

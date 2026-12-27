@@ -82,7 +82,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           const meal = getMeal(pm.mealId);
           return (
             <Card key={pm.slot} className="flex items-center gap-3 !p-3">
-              <Dish meal={meal} className="size-14" priority />
+              <Dish meal={meal} className="size-14" priority sizes="56px" />
               <div>
                 <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · {formatPortion(portions[pm.slot].portion)}</p>
                 <p className="font-semibold leading-snug">{meal.name}</p>

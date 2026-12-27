@@ -122,20 +122,20 @@ function PlanMealCard({
   const scaled = scaleMealMacros(meal, portion);
 
   return (
-    <Card>
+    <Card className="cv-card">
       <div className="flex items-start gap-1">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           {order ? (
             <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-inset text-xs font-semibold text-muted">Out</span>
           ) : (
-            <Dish meal={meal} className="size-16" />
+            <Dish meal={meal} className="size-16" sizes="64px" />
           )}
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted">
               {SLOT_LABEL[planned.slot]}
               {!order && ` · ${formatPortion(portion)}`}
             </p>
-            <h3 className="card-title">{order ? order.chain : meal.name}</h3>
+            <h3 className="card-title min-h-[2.5rem]">{order ? order.chain : meal.name}</h3>
             <p className="mt-1 text-[13px] tabular-nums text-muted">
               {order
                 ? `${order.calories} kcal · ${order.proteinG} g protein`

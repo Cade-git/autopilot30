@@ -1,27 +1,34 @@
 "use client";
 
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { TooltipContentProps } from "recharts";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Scale } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { WeightPoint } from "@/lib/calc";
-import { formatShortDate } from "@/lib/dates";
 import type { UnitSystem } from "@/lib/types";
 import { formatWeight, toDisplayWeight, weightUnit } from "@/lib/units";
+
+interface ChartRow {
+  date: string;
+  weight: number | null;
+  avg: number | null;
+}
+
+function ChartSkeleton() {
+  return <div className="h-56" aria-hidden />;
+}
+
+const WeightChartPlot = dynamic(() => import("./WeightChartPlot"), {
+  ssr: false,
+  loading: () => <ChartSkeleton />,
+});
 
 interface Props {
   points: WeightPoint[];
   goalKg: number;
   units: UnitSystem;
-}
-
-interface Row {
-  date: string;
-  weight: number | null;
-  avg: number | null;
 }
 
 /** Beyond this distance the goal line would squash the trend flat, so it is written out instead. */
@@ -41,10 +48,10 @@ export function WeightChart({ points, goalKg, units }: Props) {
   }
 
   const show = (kg: number | null) => (kg === null ? null : toDisplayWeight(kg, units));
-  const data: Row[] = points.map((p) => ({ date: p.date, weight: show(p.weightKg), avg: show(p.avgKg) }));
+  const data: ChartRow[] = points.map((p) => ({ date: p.date, weight: show(p.weightKg), avg: show(p.avgKg) }));
   const goalNear = Math.min(...weighIns) - goalKg <= GOAL_LINE_MAX_GAP_KG && goalKg - Math.max(...weighIns) <= GOAL_LINE_MAX_GAP_KG;
   const shown = [...weighIns, ...(goalNear ? [goalKg] : [])].map((kg) => toDisplayWeight(kg, units));
-  const domain = [Math.floor(Math.min(...shown) - 0.5), Math.ceil(Math.max(...shown) + 0.5)];
+  const domain: [number, number] = [Math.floor(Math.min(...shown) - 0.5), Math.ceil(Math.max(...shown) + 0.5)];
 
   return (
     <Card>
@@ -56,31 +63,7 @@ export function WeightChart({ points, goalKg, units }: Props) {
           {goalNear && <span className="w-4 border-t-2 border-dashed border-streak" />} Goal {formatWeight(goalKg, units)}
         </span>
       </div>
-      <div className="h-56">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="rgb(var(--line))" />
-            <XAxis dataKey="date" tickFormatter={formatShortDate} tick={{ fontSize: 12, fill: "rgb(var(--muted))" }} tickLine={false} axisLine={false} minTickGap={24} padding={{ left: 8, right: 8 }} />
-            <YAxis domain={domain} allowDecimals={false} width={36} tick={{ fontSize: 12, fill: "rgb(var(--muted))" }} tickLine={false} axisLine={false} />
-            <Tooltip content={ChartTooltip} cursor={{ stroke: "rgb(var(--disabled))" }} />
-            {goalNear && <ReferenceLine y={toDisplayWeight(goalKg, units)} stroke="rgb(var(--streak))" strokeDasharray="6 4" />}
-            <Line dataKey="weight" stroke="none" dot={{ r: 4, fill: "rgb(var(--detail))", stroke: "none" }} activeDot={{ r: 5, fill: "rgb(var(--detail))" }} isAnimationActive={false} />
-            <Line dataKey="avg" type="monotone" connectNulls stroke="rgb(var(--accent))" strokeWidth={2.5} strokeLinecap="round" dot={false} activeDot={{ r: 5, fill: "rgb(var(--accent))" }} isAnimationActive={false} />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+      <WeightChartPlot data={data} domain={domain} goalNear={goalNear} goalShown={toDisplayWeight(goalKg, units)} />
     </Card>
-  );
-}
-
-function ChartTooltip({ active, payload }: TooltipContentProps) {
-  const row = payload?.[0]?.payload as Row | undefined;
-  if (!active || !row) return null;
-  return (
-    <div className="rounded-control bg-ink px-3 py-2 text-xs text-white shadow-phone">
-      <p className="font-semibold">{formatShortDate(row.date)}</p>
-      {row.weight !== null && <p className="tabular-nums">Weigh-in {row.weight.toFixed(1)}</p>}
-      {row.avg !== null && <p className="tabular-nums">7-day average {row.avg.toFixed(1)}</p>}
-    </div>
   );
 }

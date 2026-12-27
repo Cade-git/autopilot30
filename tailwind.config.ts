@@ -37,7 +37,10 @@ const config: Config = {
         nav: "0 5px 20px #1d1d1f1c",
       },
       keyframes: {
-        fade: { from: { opacity: "0" }, to: { opacity: "1" } },
+        fade: {
+          from: { opacity: "0.2", transform: "translate3d(0, 8px, 0)" },
+          to: { opacity: "1", transform: "translate3d(0, 0, 0)" },
+        },
         pop: { "0%": { transform: "scale(0.6)" }, "70%": { transform: "scale(1.15)" }, "100%": { transform: "scale(1)" } },
         slideup: { from: { transform: "translateY(100%)" }, to: { transform: "translateY(0)" } },
       },

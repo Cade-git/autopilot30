@@ -15,7 +15,7 @@ import { beginGuidedWorkout, endGuidedWorkout } from "@/lib/review/workoutGate";
 type Phase = "ready" | "work" | "rest" | "done";
 
 const GLASS_SECONDARY =
-  "min-h-11 border-line bg-[rgb(255_255_255_/_0.72)] text-ink [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]";
+  "min-h-11 border-line bg-[rgb(255_255_255_/_0.92)] text-ink";
 
 function CountdownRing({ progress, children }: { progress: number; children: ReactNode }) {
   const size = 188;

@@ -8,7 +8,7 @@ export function SundayPrepTips({ tips }: { tips: string[] }) {
   const [open, setOpen] = useState(false);
   if (!tips.length) return null;
   return (
-    <Card className="!py-2">
+    <Card className="cv-section !py-2">
       <button
         type="button"
         aria-expanded={open}

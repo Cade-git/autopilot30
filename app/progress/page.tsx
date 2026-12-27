@@ -81,7 +81,7 @@ function Progress({ state }: { state: ReadyState }) {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
       <div className="space-y-4">
       <WeightChart points={points} goalKg={profile.goalWeightKg} units={profile.units} />
-      <WaterWeightCard />
+      <div className="cv-section"><WaterWeightCard /></div>
       {changes.length > 0 && (
         <Card>
           <h2 className="card-title">Plan changes you approved</h2>
@@ -93,7 +93,7 @@ function Progress({ state }: { state: ReadyState }) {
         </Card>
       )}
       </div>
-      <div className="space-y-4">
+      <div className="cv-section space-y-4">
       <AdherenceSummary plan={plan} logs={logs} today={today} targetsOn={(date) => targetsOn(state, date)} units={profile.units} />
       <HydrationSummary
         logs={logs}
@@ -117,7 +117,7 @@ function Progress({ state }: { state: ReadyState }) {
       </div>
       </div>
 
-      <footer className="pt-3">
+      <footer className="cv-section pt-3">
         <div className="mb-3 flex flex-wrap justify-center gap-x-6">
           {demo ? (
             <Link href={state.access === "paid" ? "/onboarding" : "/#price"} className={footerLink}>Get my own plan</Link>

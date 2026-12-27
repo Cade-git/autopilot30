@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { EatingOutRescue } from "@/components/meals/EatingOutRescue";
@@ -95,7 +95,7 @@ function Library({ state }: { state: ReadyState }) {
   );
   const hidesSome = MEALS.some((m) => !passesDietFilter(m, diet));
 
-  function handleUse(mealId: string) {
+  const handleUse = useCallback((mealId: string) => {
     const before = day.meals.map((meal) => ({
       slot: meal.slot,
       mealId: meal.mealId,
@@ -113,7 +113,7 @@ function Library({ state }: { state: ReadyState }) {
       actionLabel: "Undo",
       onAction: () => app.restorePlannedMeal(day.date, slot, prior),
     } : undefined);
-  }
+  }, [app, day.date, day.meals, toast]);
 
   return (
     <>
@@ -125,7 +125,7 @@ function Library({ state }: { state: ReadyState }) {
         </label>
       )}
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
-        {meals.map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} onUse={() => handleUse(m.id)} priority={i < 4} />)}
+        {meals.map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} onUse={handleUse} priority={i < 4} />)}
       </div>
       {!meals.length && (
         filter.favorites && state.favoriteMealIds.length === 0 ? (

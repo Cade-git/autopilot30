@@ -41,15 +41,16 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
         </p>
         {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
       </div>
-      <AnimatePresence mode="wait" initial={false}>
+      <div className="grid">
+      <AnimatePresence initial={false}>
         {order ? (
           <motion.div
             key={order.id}
-            initial={reduce ? false : { opacity: 0, y: 10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? undefined : { opacity: 0, y: -8, scale: 0.98 }}
-            transition={spring}
-            className="mt-2"
+            initial={reduce ? false : { opacity: 0.2, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0.2, y: -6 }}
+            transition={reduce ? { duration: 0 } : spring}
+            className="col-start-1 row-start-1 mt-2"
           >
             <h3 className="font-serif text-2xl font-medium tracking-[-0.035em]">{order.chain}</h3>
             <p className="mt-1 text-[17px] leading-snug">{order.order}</p>
@@ -65,15 +66,16 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
         ) : (
           <motion.div
             key={meal.id}
-            initial={reduce ? false : { opacity: 0, rotate: -4, scale: 0.96 }}
-            animate={{ opacity: 1, rotate: 0, scale: 1 }}
-            exit={reduce ? undefined : { opacity: 0, rotate: 4, scale: 0.96 }}
-            transition={spring}
+            initial={reduce ? false : { opacity: 0.2, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0.2, y: -6 }}
+            transition={reduce ? { duration: 0 } : spring}
+            className="col-start-1 row-start-1"
           >
             <div className="mt-3 flex items-center gap-4">
-              <Dish meal={meal} className="size-28 sm:size-36" priority />
+              <Dish meal={meal} className="size-28 sm:size-36" priority sizes="144px" />
               <div className="min-w-0">
-                <h3 className="text-balance font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] sm:text-[28px]">{meal.name}</h3>
+                <h3 className="min-h-[3.1rem] text-balance font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] sm:min-h-[3.9rem] sm:text-[28px]">{meal.name}</h3>
                 <p className="mt-2 text-sm leading-relaxed tabular-nums text-muted">
                   {meal.prepMinutes} min to make
                   <br />
@@ -91,6 +93,7 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
       <div className={`grid grid-cols-2 gap-2 ${order ? "mt-4" : ""}`}>
         <Button className="col-span-2" variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
           <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
@@ -117,7 +120,7 @@ export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMe
         {order ? (
           <span className="grid size-14 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted"><Store size={22} aria-hidden /></span>
         ) : (
-          <Dish meal={meal} className="size-14" priority />
+          <Dish meal={meal} className="size-14" priority sizes="56px" />
         )}
         <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
           <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}</span>

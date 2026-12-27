@@ -53,6 +53,7 @@
     -webkit-text-size-adjust: 100%;
     overflow-x: clip;
     overscroll-behavior-y: none;
+    scrollbar-gutter: stable;
     scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
     scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
   }
@@ -134,6 +135,30 @@
     background-image: linear-gradient(145deg, #ffffff38, transparent 58%);
     box-shadow: inset 0 1px 1px #ffffffae, 0 8px 18px rgb(var(--action) / 0.28);
     color: white;
+  }
+
+  .animate-fade {
+    animation-fill-mode: both;
+  }
+
+  .cv-auto {
+    content-visibility: auto;
+  }
+  .cv-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 168px;
+  }
+  .cv-aisle {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 240px;
+  }
+  .cv-section {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 220px;
+  }
+  .cv-chart {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 280px;
   }
 }
 

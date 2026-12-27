@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { memo } from "react";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
   onSelect: () => void;
 }
 
-export function OptionCard({ label, description, selected, onSelect }: Props) {
+export const OptionCard = memo(function OptionCard({ label, description, selected, onSelect }: Props) {
   const reduce = useReducedMotion();
   return (
     <motion.button
@@ -35,4 +36,4 @@ export function OptionCard({ label, description, selected, onSelect }: Props) {
       )}
     </motion.button>
   );
-}
+});

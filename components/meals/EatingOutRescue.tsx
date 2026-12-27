@@ -83,7 +83,7 @@ export function EatingOutRescue({ state }: { state: ReadyState }) {
       </div>
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
         {visible.map(({ order, fitsBudget }) => (
-          <div key={order.id} className={fitsBudget ? "rounded-card ring-2 ring-action/40" : ""}>
+          <div key={order.id} className={`cv-card ${fitsBudget ? "rounded-card ring-2 ring-action/40" : ""}`}>
             <FastFoodCard
               order={order}
               badge={fitsBudget ? "Fits remaining calories" : "Over remaining calories"}
