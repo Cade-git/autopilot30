@@ -160,7 +160,7 @@ function useAppStore() {
    * first, so nothing is lost when this fails: it is tried again after the next change, or when the app
    * is opened or back online.
    */
-  const syncNow = useCallback(async (onlyChanges = false): Promise<void> => {
+  const syncNow = useCallback(async (onlyChanges = false, opts?: { keepalive?: boolean }): Promise<void> => {
     if (syncing.current) await syncing.current;
     if (syncing.current) return syncing.current; // someone else waiting got there first
     const retryLater = () => {
@@ -184,7 +184,7 @@ function useAppStore() {
             m = mark.current = { ...m, saved: markSent(m.saved, changes) };
             store();
           }
-          const answer = await postSync(m.user, m.rev, changes);
+          const answer = await postSync(m.user, m.rev, changes, opts);
           if (answer === "stop") refused.current = true;
           if (isTransientSyncFailure(answer)) {
             retryLater();
@@ -337,13 +337,17 @@ function useAppStore() {
     startAgain.current = () => void start();
     void start();
 
+    const flushForHide = () => {
+      window.clearTimeout(timer.current);
+      store();
+      void syncNow(true, { keepalive: true }); // survive reload / the phone putting the app to sleep
+    };
     const refresh = () => {
       setToday(todayKey());
-      if (document.visibilityState !== "visible") {
-        window.clearTimeout(timer.current);
-        void syncNow(true); // before the phone puts the app to sleep
-      } else void start();
+      if (document.visibilityState !== "visible") flushForHide();
+      else void start();
     };
+    const onPageHide = () => flushForHide();
     const stopWatching = storage.watch((other) => {
       if (filming.current || demoSession.current) return;
       // Signed out or switched accounts in another tab: nothing of the old account may stay here.
@@ -364,6 +368,7 @@ function useAppStore() {
     setToday(todayKey());
     const clock = window.setInterval(() => setToday(todayKey()), 60_000);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pagehide", onPageHide);
     window.addEventListener("online", refresh);
     // The back button can bring a page back exactly as it was, with the old account still in memory.
     const revive = () => { if (left.current) window.location.reload(); };
@@ -373,11 +378,12 @@ function useAppStore() {
       window.clearTimeout(timer.current);
       window.clearTimeout(retryTimer.current);
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("online", refresh);
       window.removeEventListener("pageshow", revive);
       stopWatching();
     };
-  }, [show, syncNow]);
+  }, [show, store, syncNow]);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
     show(fn(ref.current));
@@ -727,8 +733,18 @@ function useAppStore() {
       },
 
       /** Push pending local changes now, used after Settings saves. */
-      flushSync: async (): Promise<void> => {
-        await syncNow(true);
+      flushSync: async (opts?: { keepalive?: boolean }): Promise<void> => {
+        store();
+        await syncNow(true, opts);
+      },
+
+      /** Write likes/dislikes to the device immediately. Plan rebuild and server sync stay on the debounced save path. */
+      writeFoodPrefs: (foodDislikes: string[], foodLikes: string[]) => {
+        update((cur) => ({
+          ...cur,
+          foodDislikes: normalizeFoodPrefList(foodDislikes),
+          foodLikes: normalizeFoodPrefList(foodLikes),
+        }));
       },
 
       /** Sends what is still unsaved, then removes everything from this device. Stops when something can't be saved, unless forced. */
@@ -786,13 +802,12 @@ function useAppStore() {
         }),
 
       saveFoodPrefs: async (foodDislikes: string[], foodLikes: string[]): Promise<Failure | null> => {
-        const s = ref.current;
         const nextDislikes = normalizeFoodPrefList(foodDislikes);
         const nextLikes = normalizeFoodPrefList(foodLikes);
-        if (!s.profile || !s.targets) {
-          update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
-          return null;
-        }
+        // Persist the picks before any plan request so a reload cannot drop them.
+        update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
+        const s = ref.current;
+        if (!s.profile || !s.targets) return null;
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { foodDislikes: nextDislikes, foodLikes: nextLikes });
           if (made === "unhealthy") return "unhealthy";

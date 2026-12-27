@@ -33,7 +33,10 @@ interface Props {
   scrollSuggestions?: boolean;
   /** Settings persists after each change. Quiz leaves this off and keeps draft state only. */
   autoSave?: boolean;
+  /** Immediate device write on every tap. Server sync stays on the debounced onAutoSave path. */
+  onLocalWrite?: (next: FoodPrefSnapshot) => void;
   onAutoSave?: (next: FoodPrefSnapshot) => void | Promise<void>;
+  onFlushSync?: () => void | Promise<void>;
 }
 
 const CHIP_SPRING = { type: "spring" as const, stiffness: 500, damping: 30 };
@@ -283,7 +286,9 @@ export function FoodPrefEditor({
   collapsible = false,
   defaultOpen = false,
   autoSave = false,
+  onLocalWrite,
   onAutoSave,
+  onFlushSync,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const toast = useToast();
@@ -295,6 +300,10 @@ export function FoodPrefEditor({
   } | null>(null);
   const onAutoSaveRef = useRef(onAutoSave);
   onAutoSaveRef.current = onAutoSave;
+  const onLocalWriteRef = useRef(onLocalWrite);
+  onLocalWriteRef.current = onLocalWrite;
+  const onFlushSyncRef = useRef(onFlushSync);
+  onFlushSyncRef.current = onFlushSync;
   const autosave = useRef(
     createFoodPrefAutosave((next) => {
       void onAutoSaveRef.current?.(next);
@@ -304,7 +313,10 @@ export function FoodPrefEditor({
 
   useEffect(() => {
     if (!autoSave) return;
-    const flush = () => autosave.current.flush();
+    const flush = () => {
+      autosave.current.flush();
+      void onFlushSyncRef.current?.();
+    };
     const onHide = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -319,7 +331,10 @@ export function FoodPrefEditor({
 
   const emitChange = (next: FoodPrefSnapshot) => {
     onChange(next);
-    if (autoSave) autosave.current.schedule(next);
+    if (autoSave) {
+      onLocalWriteRef.current?.(next);
+      autosave.current.schedule(next);
+    }
   };
 
   const confirmAdd = (field: "likes" | "dislikes", snapshot: { likes: string[]; dislikes: string[] }) => {

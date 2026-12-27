@@ -21,12 +21,18 @@ export interface SyncAnswer {
   entries: Entries;
 }
 /** Sends this device's changes and gets everyone else's. "stop" when trying again would not help. */
-export async function postSync(user: string, since: number, changes: Entries): Promise<SyncAnswer | "stop" | "later"> {
+export async function postSync(
+  user: string,
+  since: number,
+  changes: Entries,
+  opts?: { keepalive?: boolean },
+): Promise<SyncAnswer | "stop" | "later"> {
   try {
     const res = await fetch("/api/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user, since, changes }),
+      keepalive: !!opts?.keepalive,
     });
     if (res.ok) return (await res.json()) as SyncAnswer;
     return res.status === 429 || res.status >= 500 ? "later" : "stop";

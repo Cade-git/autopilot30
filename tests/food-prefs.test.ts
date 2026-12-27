@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { calcTargets } from "@/lib/calc";
+import { STORAGE_KEY } from "@/lib/config";
 import { MEALS } from "@/lib/data/meals";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
@@ -25,6 +26,7 @@ import {
 } from "@/lib/logic/foodPrefs";
 import { FAVORITE_MEAL_WEIGHT, findSwap, generatePlan, getMeal, LIKE_MATCH_BOOST, mealPlanWeight } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
+import { localStorageAdapter } from "@/lib/storage/localStorageAdapter";
 import { isAppState } from "@/lib/storage/validate";
 import { fromEntries, toEntries } from "@/lib/sync";
 import { lbToKg } from "@/lib/units";
@@ -217,6 +219,8 @@ describe("ConnecTable food preference UI", () => {
     expect(read("app/settings/page.tsx")).toContain("<FoodPrefEditor");
     expect(read("app/settings/page.tsx")).toContain("autoSave");
     expect(read("app/settings/page.tsx")).toContain("onAutoSave={savePrefs}");
+    expect(read("app/settings/page.tsx")).toContain("writeFoodPrefs");
+    expect(read("app/settings/page.tsx")).toContain("flushSync({ keepalive: true })");
     expect(read("app/settings/page.tsx")).not.toContain("Save food preferences");
     expect(read("app/settings/page.tsx")).not.toContain("setPrefsOpen");
     expect(read("components/onboarding/Onboarding.tsx")).not.toContain("autoSave");
@@ -243,6 +247,7 @@ describe("ConnecTable food preference UI", () => {
 describe("settings food preference autosave", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it("debounces writes and flushes a pending save immediately", () => {
@@ -264,6 +269,45 @@ describe("settings food preference autosave", () => {
     expect(save).toHaveBeenLastCalledWith({ likes: ["Salmon"], dislikes: [] });
     vi.advanceTimersByTime(FOOD_PREF_AUTOSAVE_MS);
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("writes picks to localStorage immediately and restores them after a reload", () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => memory.get(key) ?? null,
+        setItem: (key: string, value: string) => { memory.set(key, value); },
+        removeItem: (key: string) => { memory.delete(key); },
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+
+    const beforeTap = { ...emptyState(), access: "paid" as const, foodLikes: [] as string[], foodDislikes: [] as string[] };
+    localStorageAdapter.save({ state: beforeTap, sync: { user: "user-1", rev: 3, saved: { foodLikes: [], foodDislikes: [] } } });
+
+    // A tap writes the device copy immediately. The debounced server save has not run yet.
+    const afterTap = { ...beforeTap, foodLikes: ["Chicken"], foodDislikes: ["Tofu"] };
+    localStorageAdapter.save({ state: afterTap, sync: { user: "user-1", rev: 3, saved: { foodLikes: [], foodDislikes: [] } } });
+
+    const reloaded = localStorageAdapter.load();
+    expect(reloaded?.state.foodLikes).toEqual(["Chicken"]);
+    expect(reloaded?.state.foodDislikes).toEqual(["Tofu"]);
+    expect(memory.get(STORAGE_KEY)).toContain("Chicken");
+    vi.unstubAllGlobals();
+  });
+
+  it("writes the device copy on tap and flushes sync with keepalive on hide", () => {
+    const store = read("lib/store.tsx");
+    const editor = read("components/food/FoodPrefEditor.tsx");
+    const saveFoodPrefs = store.slice(store.indexOf("saveFoodPrefs:"), store.indexOf("updatePlanSettings:"));
+    expect(editor).toContain("onLocalWriteRef.current?.(next)");
+    expect(editor.indexOf("onLocalWriteRef.current?.(next)")).toBeLessThan(editor.indexOf("autosave.current.schedule(next)"));
+    expect(saveFoodPrefs.indexOf("foodLikes: nextLikes")).toBeLessThan(saveFoodPrefs.indexOf("fetchPlan"));
+    expect(store).toContain("writeFoodPrefs:");
+    expect(store).toContain('window.addEventListener("pagehide", onPageHide)');
+    expect(store).toContain("syncNow(true, { keepalive: true })");
+    expect(read("lib/api.ts")).toContain("keepalive: !!opts?.keepalive");
   });
 });
 

@@ -308,7 +308,11 @@ function Settings({ state }: { state: ReadyState }) {
               dislikes={dislikes}
               likes={likes}
               autoSave
+              onLocalWrite={({ dislikes: nextDislikes, likes: nextLikes }) => {
+                app.writeFoodPrefs(nextDislikes, nextLikes);
+              }}
               onAutoSave={savePrefs}
+              onFlushSync={() => app.flushSync({ keepalive: true })}
               onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
                 setDislikes(nextDislikes);
                 setLikes(nextLikes);
