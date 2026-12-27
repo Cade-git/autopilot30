@@ -244,6 +244,50 @@ export function makeWorkoutLog(input: Omit<WorkoutLog, "id"> & { id?: string }):
   };
 }
 
+/** Stable id so a same-day quick mark replaces itself instead of stacking. */
+export function quickWorkoutLogId(date: string): string {
+  return `quick-${date}`;
+}
+
+export function isQuickWorkoutLog(log: Pick<WorkoutLog, "id" | "date">): boolean {
+  return log.id === quickWorkoutLogId(log.date);
+}
+
+export function makeQuickWorkoutLog(date: string, routine: GuidedRoutine): WorkoutLog {
+  return makeWorkoutLog({
+    id: quickWorkoutLogId(date),
+    date,
+    mode: routine.mode,
+    title: routine.title,
+    durationSec: routine.durationMin * 60,
+    completedSets: totalSets(routine),
+    estKcal: routine.estKcal,
+  });
+}
+
+/** Insert or replace today's quick-marked session. A real Save & Finish log for the day is left alone. */
+export function upsertQuickWorkoutLog(logs: readonly WorkoutLog[], date: string, routine: GuidedRoutine): WorkoutLog[] {
+  if (logs.some((log) => log.date === date && !isQuickWorkoutLog(log))) {
+    return normalizeWorkoutLogs([...logs]);
+  }
+  const next = makeQuickWorkoutLog(date, routine);
+  return normalizeWorkoutLogs([...logs.filter((log) => log.id !== next.id), next]);
+}
+
+export function removeQuickWorkoutLog(logs: readonly WorkoutLog[], date: string): WorkoutLog[] {
+  const id = quickWorkoutLogId(date);
+  return logs.filter((log) => log.id !== id);
+}
+
+/** Save & Finish replaces a same-day quick mark so one workout never counts twice. */
+export function appendWorkoutLog(logs: readonly WorkoutLog[], entry: Omit<WorkoutLog, "id"> & { id?: string }): WorkoutLog[] {
+  const next = makeWorkoutLog(entry);
+  return normalizeWorkoutLogs([
+    ...logs.filter((log) => !(log.date === next.date && isQuickWorkoutLog(log))),
+    next,
+  ]);
+}
+
 export function workoutStats(logs: readonly WorkoutLog[], today: string): WorkoutStats {
   const weekStart = addDays(today, -6);
   const week = logs.filter((l) => l.date >= weekStart && l.date <= today);

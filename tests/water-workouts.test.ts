@@ -18,11 +18,16 @@ import {
 } from "@/lib/logic/water";
 import {
   GUIDED_ROUTINES,
+  appendWorkoutLog,
   estimateSessionKcal,
+  isQuickWorkoutLog,
+  makeQuickWorkoutLog,
+  removeQuickWorkoutLog,
   routineForDay,
   routinesForMode,
   swapExercise,
   totalSets,
+  upsertQuickWorkoutLog,
   workoutStats,
   type WorkoutLog,
 } from "@/lib/logic/workouts";
@@ -158,6 +163,79 @@ describe("guided workouts", () => {
     const kcal = estimateSessionKcal(routine, totalSets(routine), 150);
     expect(kcal).toBeGreaterThanOrEqual(Math.round(routine.estKcal * 0.5));
     expect(kcal).toBeLessThanOrEqual(routine.estKcal);
+  });
+
+  it("marks a workout done as a real session and updates weekly count, streak, and history", () => {
+    const today = "2027-01-07";
+    const routine = routineForDay("home", 1);
+    const marked = upsertQuickWorkoutLog([], today, routine);
+    expect(marked).toHaveLength(1);
+    expect(isQuickWorkoutLog(marked[0])).toBe(true);
+    expect(marked[0]).toMatchObject({
+      date: today,
+      mode: routine.mode,
+      title: routine.title,
+      durationSec: routine.durationMin * 60,
+      completedSets: totalSets(routine),
+      estKcal: routine.estKcal,
+    });
+    const stats = workoutStats(marked, today);
+    expect(stats.freshStart).toBe(false);
+    expect(stats.weekCount).toBe(1);
+    expect(stats.streak).toBe(1);
+    expect(stats.recent[0]?.title).toBe(routine.title);
+
+    const again = upsertQuickWorkoutLog(marked, today, routineForDay("dumbbells", 1));
+    expect(again).toHaveLength(1);
+    expect(again[0].title).toBe(routineForDay("dumbbells", 1).title);
+    expect(workoutStats(again, today).weekCount).toBe(1);
+  });
+
+  it("undoes a quick-marked workout cleanly without touching other days", () => {
+    const today = "2027-01-07";
+    const prior: WorkoutLog = {
+      id: "w-prior",
+      date: "2027-01-06",
+      mode: "quick10",
+      title: "Walk + Core",
+      durationSec: 600,
+      completedSets: 7,
+      estKcal: 45,
+    };
+    const marked = upsertQuickWorkoutLog([prior], today, routineForDay("home", 2));
+    expect(workoutStats(marked, today).weekCount).toBe(2);
+    expect(workoutStats(marked, today).streak).toBe(2);
+
+    const undone = removeQuickWorkoutLog(marked, today);
+    expect(undone).toEqual([prior]);
+    const stats = workoutStats(undone, today);
+    expect(stats.weekCount).toBe(1);
+    expect(stats.streak).toBe(1);
+    expect(stats.recent.map((row) => row.id)).toEqual(["w-prior"]);
+    expect(stats.freshStart).toBe(false);
+
+    const cleared = removeQuickWorkoutLog(upsertQuickWorkoutLog([], today, routineForDay("home", 1)), today);
+    expect(cleared).toEqual([]);
+    expect(workoutStats(cleared, today).freshStart).toBe(true);
+  });
+
+  it("lets Save & Finish replace a same-day quick mark instead of double-counting", () => {
+    const today = "2027-01-07";
+    const routine = routineForDay("home", 1);
+    const quick = upsertQuickWorkoutLog([], today, routine);
+    const saved = appendWorkoutLog(quick, {
+      date: today,
+      mode: routine.mode,
+      title: routine.title,
+      durationSec: 840,
+      completedSets: totalSets(routine),
+      estKcal: 68,
+    });
+    expect(saved).toHaveLength(1);
+    expect(isQuickWorkoutLog(saved[0])).toBe(false);
+    expect(saved[0].durationSec).toBe(840);
+    expect(workoutStats(saved, today).weekCount).toBe(1);
+    expect(makeQuickWorkoutLog(today, routine).id).toBe(`quick-${today}`);
   });
 });
 

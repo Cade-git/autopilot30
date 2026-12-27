@@ -12,7 +12,7 @@ const pill =
 
 export function OptionalExtras({ date, dayNumber }: { date: string; dayNumber: number }) {
   const app = useApp();
-  const { extras, toggleWorkout } = useDayExtras(date);
+  const { extras } = useDayExtras(date);
   const [workoutOpen, setWorkoutOpen] = useState(false);
   const mode = app.state?.workoutMode ?? "home";
 
@@ -39,7 +39,10 @@ export function OptionalExtras({ date, dayNumber }: { date: string; dayNumber: n
           done={extras.workout}
           mode={mode}
           onMode={(next) => app.setWorkoutMode(next)}
-          onToggle={toggleWorkout}
+          onToggle={(routine) => {
+            if (extras.workout) app.unmarkWorkout(date);
+            else app.markWorkoutDone(date, routine);
+          }}
           onSave={({ durationSec, completedSets, estKcal, routine }) => {
             app.saveWorkoutLog({
               date,

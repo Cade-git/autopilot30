@@ -2,6 +2,7 @@
 
 import { Pause, Play, SkipForward } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import {
   estimateSessionKcal,
@@ -61,11 +62,16 @@ export function WorkoutRunner({
   const [remaining, setRemaining] = useState(0);
   const [span, setSpan] = useState(0);
   const [elapsed, setElapsed] = useState(0);
+  const [mounted, setMounted] = useState(false);
   const started = useRef<number | null>(null);
 
   const move = routine.moves[exercise];
   const total = totalSets(routine);
   const timed = !!move?.durationSec;
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -105,6 +111,7 @@ export function WorkoutRunner({
 
   function completeSet() {
     if (!move) return;
+    if (!started.current) started.current = Date.now();
     const nextCompleted = completedSets + 1;
     setCompletedSets(nextCompleted);
     const lastSet = setIndex + 1 >= move.sets;
@@ -131,9 +138,11 @@ export function WorkoutRunner({
     startWork();
   }
 
-  const showPause = phase !== "ready" && running;
-  const showComplete = phase === "work" && !timed;
-  const startIsPrimary = !showPause && !showComplete;
+  const timedHold = phase === "work" && timed;
+  const repSet = !timed && (phase === "ready" || phase === "work");
+  const showComplete = timedHold || repSet;
+  const showTimerControls = phase === "rest" || timed;
+  const startIsPrimary = phase === "ready" && timed;
   const countdownTotal = phase === "ready" ? (move?.durationSec ?? 0) : span;
   const countdownLeft = phase === "ready" ? (move?.durationSec ?? 0) : remaining;
   const ringProgress = countdownTotal > 0 ? countdownLeft / countdownTotal : 1;
@@ -149,8 +158,8 @@ export function WorkoutRunner({
 
   if (!move && phase !== "done") return null;
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-[rgb(var(--page))] px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))]">
+  const overlay = (
+    <div className="fixed inset-0 z-50 !mt-0 overflow-y-auto bg-[rgb(var(--page))] px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))]">
       <div className="mx-auto flex min-h-[calc(100dvh-32px)] w-full max-w-md flex-col">
         <div className="mb-3 flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
@@ -179,26 +188,28 @@ export function WorkoutRunner({
                 </p>
               </CountdownRing>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <Button
-                variant={startIsPrimary ? "primary" : "neutral"}
-                className={startIsPrimary ? "min-h-11" : GLASS_SECONDARY}
-                onClick={() => {
-                  if (phase === "ready") {
-                    started.current = Date.now();
-                    startWork();
-                    return;
-                  }
-                  setRunning((v) => !v);
-                }}
-              >
-                {phase === "ready" || !running ? <><Play size={16} aria-hidden /> Start</> : <><Pause size={16} aria-hidden /> Pause</>}
-              </Button>
-              <Button variant="neutral" className={GLASS_SECONDARY} disabled={phase !== "rest"} onClick={skipRest}>
-                <SkipForward size={16} aria-hidden /> Skip Rest
-              </Button>
-            </div>
-            {phase === "work" && !timed && (
+            {showTimerControls && (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <Button
+                  variant={startIsPrimary ? "primary" : "neutral"}
+                  className={startIsPrimary ? "min-h-11" : GLASS_SECONDARY}
+                  onClick={() => {
+                    if (phase === "ready") {
+                      started.current = Date.now();
+                      startWork();
+                      return;
+                    }
+                    setRunning((v) => !v);
+                  }}
+                >
+                  {phase === "ready" ? <><Play size={16} aria-hidden /> Start</> : running ? <><Pause size={16} aria-hidden /> Pause</> : <><Play size={16} aria-hidden /> Resume</>}
+                </Button>
+                <Button variant="neutral" className={GLASS_SECONDARY} disabled={phase !== "rest"} onClick={skipRest}>
+                  <SkipForward size={16} aria-hidden /> Skip Rest
+                </Button>
+              </div>
+            )}
+            {showComplete && (
               <Button className="mt-2 min-h-11" onClick={completeSet}>
                 Complete set
               </Button>
@@ -232,4 +243,7 @@ export function WorkoutRunner({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(overlay, document.body);
 }

@@ -66,10 +66,39 @@ describe("bonus workout UI", () => {
     expect(sheet).toContain("Start Workout");
     expect(sheet).toContain("Swap");
     expect(sheet).toContain("no-gym circuit");
+    expect(sheet).toContain("onToggle(routine)");
+    expect(extras).toContain("markWorkoutDone");
+    expect(extras).toContain("unmarkWorkout");
     expect(nav).toContain('{ href: "/today", label: "Today"');
     expect(nav).toContain('{ href: "/meals", label: "Meals"');
     expect(nav).toContain('{ href: "/groceries", label: "Groceries"');
     expect(nav).toContain('{ href: "/progress", label: "Progress"');
     expect(nav).not.toMatch(/Workout/);
+  });
+
+  it("logs Mark Workout Done through the same workout store Progress reads", () => {
+    const extras = read("components/today/OptionalExtras.tsx");
+    const store = read("lib/store.tsx");
+    const history = read("components/progress/WorkoutHistory.tsx");
+    expect(extras).toContain("app.markWorkoutDone(date, routine)");
+    expect(extras).toContain("app.unmarkWorkout(date)");
+    expect(store).toContain("upsertQuickWorkoutLog");
+    expect(store).toContain("removeQuickWorkoutLog");
+    expect(store).toContain("appendWorkoutLog");
+    expect(history).toContain("workoutStats");
+    expect(read("app/progress/page.tsx")).toContain("state.workoutLogs");
+  });
+
+  it("keeps the runner overlay flush and exposes Complete set for holds and reps", () => {
+    const runner = read("components/today/WorkoutRunner.tsx");
+    expect(runner).toContain("!mt-0");
+    expect(runner).toContain("createPortal");
+    expect(runner).toContain("Complete set");
+    expect(runner).toContain("timedHold");
+    expect(runner).toContain("repSet");
+    expect(runner).toContain("showTimerControls");
+    expect(runner).toContain("Resume");
+    expect(runner).toContain("rgb(var(--accent))");
+    expect(runner).not.toContain('phase === "work" && !timed && (');
   });
 });

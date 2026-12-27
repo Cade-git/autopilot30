@@ -26,7 +26,7 @@ export function BonusWorkoutSheet({
   done: boolean;
   mode: WorkoutMode;
   onMode: (mode: WorkoutMode) => void;
-  onToggle: () => void;
+  onToggle: (routine: GuidedRoutine) => void;
   onSave: (summary: { durationSec: number; completedSets: number; estKcal: number; routine: GuidedRoutine }) => void;
   onClose: () => void;
 }) {
@@ -109,7 +109,7 @@ export function BonusWorkoutSheet({
           <Button
             variant="neutral"
             className="min-h-11 border-line bg-[rgb(255_255_255_/_0.72)] text-ink [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]"
-            onClick={onToggle}
+            onClick={() => onToggle(routine)}
           >
             {done ? "Undo" : "Mark Workout Done"}
           </Button>
