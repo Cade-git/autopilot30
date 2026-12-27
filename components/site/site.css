@@ -1,20 +1,16 @@
 .landing {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  overflow: hidden;
+  min-height: 100svh;
+  overflow-x: clip;
   background: rgb(var(--page));
 }
 
-.landing-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-x: clip;
-  overflow-y: auto;
-}
-
 .landing-nav {
-  background: rgb(255 255 255 / 0.94);
+  background: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 .landing-glow {
@@ -22,7 +18,13 @@
 }
 
 .phone-scroll {
+  overflow-x: clip;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.landing .phone-scroll[data-phone-main]:not([data-scroll-armed="true"]) {
+  overflow-y: hidden;
 }
 .phone-scroll::-webkit-scrollbar {
   display: none;
@@ -35,5 +37,11 @@
 @media (prefers-reduced-motion: reduce) {
   .landing * {
     scroll-behavior: auto;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .landing-nav {
+    background: rgb(255 255 255 / 0.98);
   }
 }

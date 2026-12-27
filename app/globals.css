@@ -52,10 +52,12 @@
   html {
     -webkit-text-size-adjust: 100%;
     overflow-x: clip;
+    scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
   }
   body {
     @apply font-sans text-base text-ink antialiased;
     overflow-x: clip;
+    min-height: 100svh;
     background: rgb(var(--page));
     font-optical-sizing: auto;
   }
@@ -102,6 +104,14 @@
     border-radius: 999px;
     background: rgb(var(--inset));
     border: 1px solid rgb(var(--line));
+    touch-action: pan-x pan-y;
+  }
+
+  .app-topbar {
+    background: color-mix(in srgb, rgb(var(--surface)) 90%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+    transform: translate3d(0, 0, 0);
   }
   .nav-sled-pill {
     border-radius: 999px;
@@ -132,10 +142,28 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .glass, .glass-nav, .glass-strong, .landing-nav {
+  .glass, .glass-nav, .glass-strong, .landing-nav, .app-topbar {
     background: rgb(255 255 255 / 0.96);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+}
+
+/* iOS Safari repaints backdrop-filter on every momentum-scroll frame. Keep the glass fill, drop the live blur. */
+@media (hover: none) and (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .glass,
+  .glass-nav,
+  .glass-strong {
+    background: rgb(255 255 255 / 0.92);
+  }
+  .app-topbar {
+    background: rgb(var(--surface) / 0.96);
   }
 }
 

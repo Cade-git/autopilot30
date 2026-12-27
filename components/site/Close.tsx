@@ -72,7 +72,7 @@ export function Close({ legal }: { legal: boolean }) {
           <CloseCtas className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch sm:max-w-none sm:items-center" />
         </Reveal>
       </section>
-      <footer className="bg-pine px-5 pb-[calc(32px+env(safe-area-inset-bottom))]">
+      <footer className="bg-pine px-5 pb-[calc(112px+env(safe-area-inset-bottom))] lg:pb-[calc(32px+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[1120px] border-t border-white/15 pt-8 text-white">
           <p className="mb-3 flex items-center gap-2 font-serif text-lg font-medium tracking-[-0.04em]">
             <BrandMark className="size-7" />

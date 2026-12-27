@@ -22,18 +22,16 @@ export default async function LandingPage({
   return (
     <PlanProvider>
       <div className="landing">
-        <div id="landing-scroll" className="landing-scroll">
-          <div id="top" />
-          <FilmingExit />
-          <main>
-            <Hero />
-            <WholeJob />
-            <SwapDemo />
-            <DriveThru />
-            <StallDemo />
-            <Close legal={business() !== null} />
-          </main>
-        </div>
+        <div id="top" />
+        <FilmingExit />
+        <main>
+          <Hero />
+          <WholeJob />
+          <SwapDemo />
+          <DriveThru />
+          <StallDemo />
+          <Close legal={business() !== null} />
+        </main>
         <SiteNav />
       </div>
     </PlanProvider>

@@ -182,6 +182,12 @@
     background-color: #fff;
   }
 }
+@media (hover: none) and (pointer: coarse) {
+  .glass-blur {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .press:not(:disabled):hover,
   .press:active:not(:disabled),
