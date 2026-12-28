@@ -113,6 +113,25 @@ describe("onboarding quiz resume", () => {
     expect(readOnboardingDraft(null, storage)?.answers.weight).toBe("180");
   });
 
+  it("claims a signed-out draft for the user who signs in and keeps the answers", () => {
+    const storage = memoryStorage();
+    saveOnboardingDraft({ owner: null, step: 4, answers: ANSWERS }, storage);
+    reconcileOnboardingDraftOwner("user-1", storage);
+    expect(readOnboardingDraft("user-1", storage)).toEqual({ step: 4, answers: ANSWERS });
+    expect(JSON.parse(storage.data[ONBOARDING_DRAFT_KEY]).owner).toBe("user-1");
+  });
+
+  it("clears a draft owned by a different user and clears a corrupt draft", () => {
+    const storage = memoryStorage();
+    saveOnboardingDraft({ owner: "user-a", step: 3, answers: ANSWERS }, storage);
+    reconcileOnboardingDraftOwner("user-b", storage);
+    expect(storage.data[ONBOARDING_DRAFT_KEY]).toBeUndefined();
+
+    storage.setItem(ONBOARDING_DRAFT_KEY, "{not json");
+    reconcileOnboardingDraftOwner("user-1", storage);
+    expect(storage.data[ONBOARDING_DRAFT_KEY]).toBeUndefined();
+  });
+
   it("clears the draft on completion and on sign out", () => {
     const storage = memoryStorage();
     saveOnboardingDraft({ owner: "user-1", step: 5, answers: ANSWERS }, storage);

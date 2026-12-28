@@ -15,7 +15,11 @@ import { GET as callback } from "@/app/api/auth/callback/route";
 import { GET as google } from "@/app/api/auth/google/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as sync } from "@/app/api/sync/route";
-import { agreePath, needsConsentRedirect } from "@/lib/consentGate";
+import { agreeDestination, agreePath, needsConsentRedirect } from "@/lib/consentGate";
+import { hasCompletedQuiz } from "@/lib/onboardingGate";
+import { applyLocalQuiz } from "@/lib/demoPlan";
+import { emptyState } from "@/lib/state";
+import { ONBOARDING_DRAFT_KEY, readOnboardingDraft, saveOnboardingDraft, type OnboardingDraftAnswers } from "@/lib/onboardingDraft";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 
@@ -43,12 +47,21 @@ describe("consent redirect logic", () => {
     }
   });
 
+  it("does not redirect once consent is true", () => {
+    expect(needsConsentRedirect({ pathname: "/today", signedIn: true, consented: true, demo: false, filming: false })).toBe(false);
+    expect(needsConsentRedirect({ pathname: "/onboarding", signedIn: true, consented: true, demo: false, filming: false })).toBe(false);
+    expect(agreeDestination({ hasPlan: true, next: "/today" })).toBe("/today");
+    expect(agreeDestination({ hasPlan: true, next: null })).toBe("/today");
+    expect(agreeDestination({ hasPlan: false, next: "/today" })).toBe("/onboarding");
+  });
+
   it("never redirects demo or film sessions", () => {
     expect(needsConsentRedirect({ pathname: "/today", signedIn: true, consented: false, demo: true, filming: false })).toBe(false);
     expect(needsConsentRedirect({ pathname: "/demo", signedIn: true, consented: false, demo: true, filming: false })).toBe(false);
     expect(needsConsentRedirect({ pathname: "/today", signedIn: true, consented: false, demo: false, filming: true })).toBe(false);
     expect(needsConsentRedirect({ pathname: "/today", signedIn: false, consented: false, demo: false, filming: false })).toBe(false);
     expect(needsConsentRedirect({ pathname: "/today", signedIn: true, consented: true, demo: false, filming: false })).toBe(false);
+    expect(needsConsentRedirect({ pathname: "/onboarding", signedIn: true, consented: true, demo: false, filming: false })).toBe(false);
     expect(needsConsentRedirect({ pathname: "/today", signedIn: true, consented: null, demo: false, filming: false })).toBe(false);
   });
 });

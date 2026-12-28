@@ -1,26 +1,28 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
 import { ELIGIBILITY_NOTE } from "@/lib/config";
-import { hasCompletedQuiz, hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
+import { agreeDestination } from "@/lib/consentGate";
+import { hasCompletedQuiz, hasPendingQuiz } from "@/lib/onboardingGate";
 import { useApp } from "@/lib/store";
 
 export function AgreeForm({ next }: { next: string | null }) {
   const router = useRouter();
-  const { state } = useApp();
+  const { markConsented, refreshAccount } = useApp();
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigated = useRef(false);
   const ready = clickwrapReady(agreed);
 
   async function submit() {
-    if (!ready || busy) return;
+    if (!ready || busy || navigated.current) return;
     setBusy(true);
     setError(null);
     const { status } = await postJson("/api/auth/agree", { agreed: true });
@@ -29,9 +31,12 @@ export function AgreeForm({ next }: { next: string | null }) {
       setError("That didn't work just now. Check your connection and try again.");
       return;
     }
-    const pending = hasPendingQuiz() || hasCompletedQuiz(state);
-    const dest = signedInDestination(false, pending);
-    router.replace(dest === "/onboarding" ? "/onboarding" : (next ?? "/today"));
+    markConsented();
+    const latest = await refreshAccount();
+    if (navigated.current) return;
+    navigated.current = true;
+    const hasPlan = hasCompletedQuiz(latest) || hasPendingQuiz();
+    router.replace(agreeDestination({ hasPlan, next }));
   }
 
   async function leave() {

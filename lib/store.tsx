@@ -115,6 +115,8 @@ function useAppStore() {
   const syncing = useRef<Promise<boolean> | null>(null);
   /** True only after the latest `/api/sync` call returned 200. */
   const lastSyncOk = useRef(false);
+  /** Why the latest sync did not succeed. */
+  const lastSyncBlock = useRef<"consent" | "offline" | null>(null);
   const timer = useRef(0);
   const retryTimer = useRef(0);
   const syncRetries = useRef(0);
@@ -127,7 +129,7 @@ function useAppStore() {
   const stored = useRef<Entries>({});
   /** The server refused a sync, so what we believe about who is signed in or paying is out of date. */
   const refused = useRef(false);
-  const startAgain = useRef<() => void>(() => {});
+  const startAgain = useRef<() => Promise<void>>(async () => {});
   /** Signed out: this page is about to go away and must not write the old account's data back. */
   const left = useRef(false);
   /** Hidden filming session: local-only, never mixed with the real account copy. */
@@ -172,6 +174,7 @@ function useAppStore() {
     if (syncing.current) await syncing.current;
     if (syncing.current) return syncing.current; // someone else waiting got there first
     lastSyncOk.current = false;
+    lastSyncBlock.current = null;
     const retryLater = () => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (syncRetries.current >= 3) return;
@@ -207,9 +210,13 @@ function useAppStore() {
             setSyncPending(hasPendingSync(mark.current.saved, ref.current));
             continue;
           }
-          if (answer === "consent") return;
+          if (answer === "consent") {
+            lastSyncBlock.current = "consent";
+            return;
+          }
           if (answer === "stop") refused.current = true;
           if (isTransientSyncFailure(answer)) {
+            lastSyncBlock.current = "offline";
             retryLater();
             return;
           }
@@ -329,9 +336,12 @@ function useAppStore() {
           // Sign-in must never wipe quiz answers already on this device.
           // Pull the account first so a complete saved plan is not overwritten by an empty local copy.
           const local = isPlaceholderProfile(ref.current) ? { ...emptyState(), settings: ref.current.settings } : ref.current;
+          const previousMark = mark.current;
           mark.current = { user, rev: 0, saved: {} };
           const pulled = await postSync(user, 0, {});
           if (pulled === "consent") {
+            // Leave the marker unset so a later start() pulls the account after /agree.
+            mark.current = previousMark;
             setChecked(true);
             return;
           }
@@ -366,7 +376,7 @@ function useAppStore() {
       }
       setChecked(true); // Offline: keep what the last check said.
     };
-    startAgain.current = () => void start();
+    startAgain.current = () => start();
     // Local copy is already on screen. Access checks and the first sync wait until after paint.
     let cancelled = false;
     let started = false;
@@ -768,12 +778,22 @@ function useAppStore() {
         })),
 
       /** Saves the quiz profile, likes, dislikes, targets, and 30-day plan to the signed-in account. */
-      commitOnboarding: async (): Promise<boolean> => {
+      commitOnboarding: async (): Promise<"ok" | "consent" | "offline"> => {
         const synced = await syncNow();
         // Consent 403 and offline failures keep the draft so the quiz can resume after /agree.
         if (synced && !demoSession.current && !filming.current) clearOnboardingDraft();
-        return synced;
+        if (synced) return "ok";
+        return lastSyncBlock.current === "consent" ? "consent" : "offline";
       },
+
+      /** Re-reads /api/access and, once consent exists, pulls the account plan. */
+      refreshAccount: async (): Promise<AppState> => {
+        await startAgain.current();
+        return ref.current;
+      },
+
+      /** Marks consent locally so ConsentGate cannot bounce back to /agree during refresh. */
+      markConsented: () => setConsented(true),
 
       /** Push pending local changes now, used after Settings saves. */
       flushSync: async (): Promise<void> => {

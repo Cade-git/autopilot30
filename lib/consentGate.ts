@@ -11,6 +11,12 @@ const OPEN_WITHOUT_CONSENT = new Set([
   "/agree",
 ]);
 
+/** After a successful agree, a finished or pending plan opens the original path or Today. */
+export function agreeDestination(input: { hasPlan: boolean; next: string | null }): string {
+  if (input.hasPlan) return input.next ?? "/today";
+  return "/onboarding";
+}
+
 export function agreePath(next?: string | null): string {
   if (!next || next === "/agree" || next.startsWith("/agree?")) return "/agree";
   return `/agree?next=${encodeURIComponent(next)}`;
