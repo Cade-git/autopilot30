@@ -239,11 +239,15 @@
 }
 
 .legal-document-toc li {
-  margin: 0 0 9px;
+  margin: 0;
 }
 
 .legal-document-toc a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   color: #0059bc;
+  line-height: 1.4;
   text-decoration: none;
 }
 
