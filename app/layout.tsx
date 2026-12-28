@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Fraunces } from "next/font/google";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { RouteProviders } from "@/components/layout/RouteProviders";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/config";
+import { REF_HEAD_CAPTURE_SCRIPT } from "@/lib/refHeadCapture";
 import "./globals.css";
 import "@/components/ui/glass.css";
 
@@ -44,8 +46,12 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection(); // pages are built per request so each gets its own script code (see proxy.ts)
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className={`${dmSans.variable} ${fraunces.variable}`}>
+      <head>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: REF_HEAD_CAPTURE_SCRIPT }} />
+      </head>
       <body>
         <RouteProviders>{children}</RouteProviders>
         <ServiceWorkerRegister />
