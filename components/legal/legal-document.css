@@ -17,10 +17,17 @@
 .legal-site-footer-inner {
   box-sizing: border-box;
   width: 100%;
-  max-width: 1080px;
   margin: 0 auto;
   padding-left: 24px;
   padding-right: 24px;
+}
+
+.legal-site-header-inner {
+  max-width: 1080px;
+}
+
+.legal-site-footer-inner {
+  max-width: 700px;
 }
 
 .legal-site-header-inner {
@@ -320,10 +327,14 @@
 }
 
 @media (max-width: 430px) {
-  .legal-site-header-inner,
+  .legal-site-header-inner {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
   .legal-site-footer-inner {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding-left: 20px;
+    padding-right: 20px;
   }
 
   .legal-site-back-label {
