@@ -878,7 +878,8 @@ function useAppStore() {
               continue;
             }
             // Persist the picks before the plan request so a reload during /api/plan cannot lose them.
-            update((cur) => ({ ...cur, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes }));
+            update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
+            show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
             const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes);
             if (typeof made === "string") {
               failure = made;
