@@ -6,7 +6,8 @@ import { isAppState } from "./validate";
 
 const isMark = (v: unknown): v is SyncMark => {
   const m = v as Partial<SyncMark> | null;
-  return typeof m?.user === "string" && Number.isSafeInteger(m.rev) && typeof m.saved === "object" && m.saved !== null;
+  return typeof m?.user === "string" && Number.isSafeInteger(m.rev) && typeof m.saved === "object" && m.saved !== null
+    && (m.lastSyncedAt == null || typeof m.lastSyncedAt === "string");
 };
 
 function read(raw: string): Saved | null {

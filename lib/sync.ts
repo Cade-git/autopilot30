@@ -214,11 +214,6 @@ function dropMissingMealSlots(now: Entries, received: Entries): void {
   }
 }
 
-/** True when anything still differs from the last acknowledged snapshot, including in-flight unsure keys. */
-export function hasPendingSync(saved: Entries, state: AppState): boolean {
-  return Object.keys(changesSince(saved, toEntries(state))).length > 0 || Object.values(saved).some(unsure);
-}
-
 /**
  * Takes in the server's answer. Pending local edits and in-flight changes stay, and are sent next time.
  * `changes` is the batch the server just acknowledged.
