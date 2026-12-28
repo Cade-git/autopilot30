@@ -1,4 +1,5 @@
 import { SITE_URL } from "./config";
+import { isPaywallEnabled } from "./flags";
 
 export const REF_STORAGE_KEY = "easylean:ref";
 export const SHARE_REF_STORAGE_KEY = "easylean:share-ref";
@@ -75,7 +76,7 @@ export function planShareText({ calorieTarget, proteinFloorG, refCode }: PlanSha
   const protein = Math.round(proteinFloorG);
   const ref = sanitizeRefCode(refCode ?? null);
   const url = ref ? `${SITE_URL}?ref=${encodeURIComponent(ref)}` : SITE_URL;
-  return `Just got my 30-day EasyLean plan — ${calories} cal · ${protein}g protein · zero calorie tracking. Try it free: ${url}`;
+  return `Just got my 30-day EasyLean plan — ${calories} cal · ${protein}g protein · no calorie counting. ${isPaywallEnabled() ? "Try it" : "Try it free"}: ${url}`;
 }
 
 export function planShareContainsPrivateWeight(text: string, weights: readonly number[] = []): boolean {

@@ -133,7 +133,7 @@ export function SiteNav() {
               {isPaywallEnabled() ? "Start Your Plan" : "Start Free"}
             </button>
             {!isPaywallEnabled() && (
-              <p className="px-3 pb-1.5 pt-1 text-center text-[12px] font-semibold text-muted">{FREE_ACCOUNT_NOTE}</p>
+              <p className="px-3 pb-1.5 pt-1 text-center text-[13px] font-semibold text-muted">{FREE_ACCOUNT_NOTE}</p>
             )}
           </div>
         </div>

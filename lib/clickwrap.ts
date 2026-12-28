@@ -2,7 +2,7 @@
 export const CLICKWRAP_AGREEMENT =
   "I agree to the Terms of Service and Privacy Policy, and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.";
 
-export const REFUND_PROMISE = "Cancel anytime in 1 tap · Easy refunds (support@easylean.app)";
+export const REFUND_PROMISE = "Cancel anytime online · Easy refunds (support@easylean.app)";
 
 export const SIGN_IN_PATH = "/signin";
 export const SIGN_UP_PATH = "/signin?mode=signup";

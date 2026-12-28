@@ -13,7 +13,7 @@ describe("refunds and legal updates", () => {
     expect(page).toBeTruthy();
     const src = read("app/refunds/page.tsx");
     expect(src).toContain("Cancel anytime");
-    expect(src).toContain("1 tap");
+    expect(src).not.toContain("1 tap");
     expect(src).toContain(SUPPORT_EMAIL);
     expect(src).toContain('href="/terms"');
     expect(src).toContain('href="/settings"');

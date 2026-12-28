@@ -10,6 +10,8 @@ export const DEFAULT_BILLING: BillingPlan = "yearly";
 /** Old one-time price. Kept so older launch checks and imports still resolve. */
 export const PRICE_USD = 24;
 export const PLAN_DAYS = 30;
+/** Who may use the app. The quiz and the server refuse any other age, so every page must say the same. */
+export const ELIGIBILITY_NOTE = "For adults aged 18 to 80 only";
 
 export const STORAGE_KEY = "autopilot30:v1";
 export const STORAGE_VERSION = 1;
