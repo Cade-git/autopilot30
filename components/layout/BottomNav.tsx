@@ -3,12 +3,13 @@
 import { CalendarCheck, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { getCheckIn } from "@/lib/checkin";
 import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
+import { useKeyboardOpen } from "@/lib/ui/useKeyboardOpen";
 import { isReady } from "./AppScreen";
 import { bendGlass } from "./bendGlass";
 
@@ -19,22 +20,44 @@ const TABS = [
   { href: "/progress", label: "Progress", Icon: TrendingDown },
 ];
 
+function useDesktopRail() {
+  const [rail, setRail] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setRail(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  return rail;
+}
+
 /** Lives in the root layout so it stays put, and keeps moving, while the screens change. */
 export function BottomNav() {
   const { state, today } = useApp();
   const pathname = usePathname();
+  const keyboardOpen = useKeyboardOpen();
   if (!state || !today || state.access === "none" || !isReady(state) || !(TABS.some((t) => t.href === pathname) || pathname === "/settings")) return null;
-  return <Bar pathname={pathname} alertOnToday={getCheckIn(state, today) !== null} />;
+  return <Bar pathname={pathname} alertOnToday={getCheckIn(state, today) !== null} keyboardOpen={keyboardOpen} />;
 }
 
 /** A floating glass bar on phones and tablets; a side rail on desktop. */
-function Bar({ pathname, alertOnToday }: { pathname: string; alertOnToday: boolean }) {
+function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alertOnToday: boolean; keyboardOpen: boolean }) {
   const bar = useSlidingPill<HTMLDivElement>("[aria-current]", pathname);
+  const rail = useDesktopRail();
+  const hideForKeyboard = keyboardOpen && !rail;
   useEffect(() => bendGlass(bar.current!), [bar]);
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[448px] lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:w-60 lg:max-w-none lg:border-r lg:border-line lg:bg-surface lg:p-4"
+      aria-hidden={hideForKeyboard || undefined}
+      data-bottom-nav=""
+      data-keyboard-hidden={hideForKeyboard ? "true" : "false"}
+      className={`fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[448px] transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:w-60 lg:max-w-none lg:translate-y-0 lg:border-r lg:border-line lg:bg-surface lg:p-4 lg:opacity-100 ${
+        hideForKeyboard
+          ? "pointer-events-none invisible translate-y-[calc(100%+1.5rem)] opacity-0"
+          : "translate-y-0 opacity-100"
+      }`}
     >
       <div className="pointer-events-none absolute inset-x-[-12px] -top-8 h-8 bg-gradient-to-t from-[rgb(var(--page))] to-transparent lg:hidden" />
       <Link href="/" className="mb-6 mt-2 hidden min-h-11 items-center gap-2 px-3 font-serif text-xl font-medium tracking-[-0.05em] lg:flex">
