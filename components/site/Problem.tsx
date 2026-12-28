@@ -16,7 +16,7 @@ export function Problem() {
           Calorie counting works. Until you quit.
         </h2>
         <p className="mt-4 max-w-[40rem] text-lg leading-snug text-muted lg:text-xl">
-          Weighing food, scanning barcodes and doing macro math at every meal takes time most people don't have, so they burn out and give up. {APP_NAME} skips the tracking. You tell us what you like, and we tell you exactly what to eat and do each day. Just follow the screen.
+          Weighing food, scanning barcodes and doing macro math at every meal takes time, and it's easy to burn out. {APP_NAME} plans the meals first, so there's no food diary to fill in. You tell us what you like, and we show you what to eat and do each day. Tap a meal when you've eaten it.
         </p>
       </Reveal>
 

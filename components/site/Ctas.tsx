@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { useToast } from "@/components/ui/Toast";
 import { clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE } from "@/lib/clickwrap";
+import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { usePlanChoice } from "./PlanChoice";
 import { PLANS } from "./plans";
@@ -63,9 +64,10 @@ export function HeroCtas({ className = "" }: { className?: string }) {
       </motion.div>
       <p className="mt-3 text-sm text-muted">
         {isPaywallEnabled()
-          ? <>No calorie counting · No{"\u00A0"}gym required · Cancel anytime in{"\u00A0"}1{"\u00A0"}tap.</>
+          ? <>Paid subscription: {PLANS.yearly.price} or {PLANS.monthly.price}. Renews automatically until you cancel.</>
           : FREE_ACCOUNT_NOTE}
       </p>
+      <p className="mt-1 text-sm text-muted">{ELIGIBILITY_NOTE}</p>
     </div>
   );
 }
@@ -89,7 +91,7 @@ export function PriceCtas({ className = "" }: { className?: string }) {
           Create Free Account
         </Link>
         <p className="text-sm leading-snug text-muted">
-          {FREE_ACCOUNT_NOTE}. Take the quiz, then create a free account with Google or email so your plan saves across devices.
+          {FREE_ACCOUNT_NOTE}. {ELIGIBILITY_NOTE}. Take the quiz, then create a free account with Google or email so your plan saves across devices.
         </p>
         <p className="text-sm">
           <Link href="/signin" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
@@ -101,6 +103,7 @@ export function PriceCtas({ className = "" }: { className?: string }) {
   }
   return (
     <div className={`flex flex-col gap-3 ${className}`}>
+      <p className="text-sm leading-snug text-muted">{ELIGIBILITY_NOTE}.</p>
       <Clickwrap checked={agreed} onChange={setAgreed} />
       {closed && (
         <p role="status" className="rounded-2xl border border-line bg-pale px-4 py-3 text-sm leading-snug text-ink">
@@ -143,6 +146,7 @@ export function CloseCtas({ className = "" }: { className?: string }) {
       {!isPaywallEnabled() && (
         <p className="mt-3 text-center text-sm text-white/70">{FREE_ACCOUNT_NOTE}</p>
       )}
+      <p className="mt-1 text-center text-sm text-white/70">{ELIGIBILITY_NOTE}</p>
     </div>
   );
 }

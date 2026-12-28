@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { DEFAULT_BILLING } from "@/lib/config";
+import { isPaywallEnabled } from "@/lib/flags";
 import { isPaid, needsCard, refreshBilling, TEST_STATUS } from "@/lib/server/access";
 import { currentAccount, updateAccount } from "@/lib/server/account";
 import { accountsReady, liveKey, siteUrl, stripeKey, stripePriceId, testCheckout } from "@/lib/server/env";
@@ -14,6 +15,7 @@ const to = (url: string) => NextResponse.json({ url }, { headers: { "Cache-Contr
  */
 export async function POST(req: Request) {
   if (limited(req, "checkout", 10)) return fail(429, "slow_down");
+  if (!isPaywallEnabled()) return fail(403, "paywall_disabled");
   const body = await readFields(req, 200);
   if (body instanceof Response) return body;
   // An empty request means the default. Anything unclear is refused: never guess what to charge.

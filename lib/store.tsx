@@ -7,6 +7,7 @@ import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
+import { clearOnboardingDraft, reconcileOnboardingDraftOwner } from "./onboardingDraft";
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
 import { applyCycleAdaptation } from "./adaptation";
@@ -44,7 +45,7 @@ import { emptyState } from "./state";
 import { localStorageAdapter } from "./storage/localStorageAdapter";
 import type { SyncMark } from "./storage/StorageAdapter";
 import { isAppState } from "./storage/validate";
-import { changesForSync, changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, mergeTab, stable, toEntries } from "./sync";
+import { changesForSync, changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, mergeTab, shouldPostSync, stable, toEntries } from "./sync";
 import { sendableChanges } from "./syncSend";
 import { isTransientSyncFailure, rateLimitRetryMs, SYNC_RETRY_MS } from "./syncRetry";
 import { afterIdle } from "./idle";
@@ -196,10 +197,13 @@ function useAppStore() {
           const changes = sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid));
           const pending = Object.keys(changes).length > 0;
           setSyncPending(hasPendingSync(m.saved, ref.current) || pending);
-          // Nothing new since the last ack: do not POST an empty or already-acked batch.
-          if (!pending) return;
-          m = mark.current = { ...m, saved: markSent(m.saved, changes) };
-          store();
+          // Empty batches stay skipped after this session has read the account (one sync per burst).
+          // After a reload the marker is restored but the account has not been read yet, so still pull.
+          if (!shouldPostSync(pending, readFrom.current, m.user)) return;
+          if (pending) {
+            m = mark.current = { ...m, saved: markSent(m.saved, changes) };
+            store();
+          }
           const answer = await postSync(m.user, m.rev, changes, opts);
           if (answer && typeof answer === "object" && "badKey" in answer) {
             console.error(`sync skipped invalid entry ${answer.badKey}`);
@@ -327,6 +331,8 @@ function useAppStore() {
         setSessionKnown(true);
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
+        // A leftover quiz draft must never greet the next person on a shared phone.
+        if (!filming.current && !demoSession.current) reconcileOnboardingDraftOwner(user ?? null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -778,6 +784,7 @@ function useAppStore() {
       /** Saves the quiz profile, likes, dislikes, targets, and 30-day plan to the signed-in account. */
       commitOnboarding: async (): Promise<void> => {
         await syncNow();
+        if (!demoSession.current && !filming.current) clearOnboardingDraft();
       },
 
       /** Push pending local changes now, used after Settings saves. */
@@ -805,6 +812,7 @@ function useAppStore() {
         left.current = true;
         mark.current = null;
         storage.clear();
+        clearOnboardingDraft();
         return "done";
       },
 
@@ -813,6 +821,7 @@ function useAppStore() {
         left.current = true;
         mark.current = null;
         storage.clear();
+        clearOnboardingDraft();
       },
 
       forgiveMissedDays: () =>

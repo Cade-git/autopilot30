@@ -7,7 +7,7 @@ const MINUTES = DAY_ONE.reduce((sum, m) => sum + m.prepMinutes, 0);
 const DAY_SHARE = Math.max(4, (MINUTES / 1440) * 100);
 
 const JOB = [
-  { step: "01", title: "Eat what's on the screen", text: "Breakfast, lunch, dinner, and a snack are already picked and sized. Tick them off. No weighing, no macros, no photos." },
+  { step: "01", title: "Eat what's on the screen", text: "Breakfast, lunch, dinner, and a snack are already picked and sized. Tap each one when you've eaten it. No weighing food and no macro math." },
   { step: "02", title: "Shop the list it wrote", text: "Your grocery list is already built from those meals. Swap a dish and the list updates itself." },
   { step: "03", title: "Walk the step goal", text: "One walking target, set to how active you already are. Already lift? Keep going — workouts stay optional." },
 ];
@@ -20,7 +20,7 @@ export function WholeJob() {
           Here's what to eat. Here's what to do.
         </h2>
         <p className="mt-4 max-w-[38rem] text-lg leading-snug text-muted lg:text-xl">
-          {APP_NAME} handles everything. Zero food logging · Simple daily meals · Walks + optional workouts. Walk at home or keep going to the gym.
+          {APP_NAME} does the planning. No food diary · Simple daily meals · Walks + optional workouts. Walk at home or keep going to the gym.
         </p>
       </Reveal>
 

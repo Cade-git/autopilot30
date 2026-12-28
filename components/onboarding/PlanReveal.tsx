@@ -73,7 +73,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       <p className="mt-4">No counting needed — your meals are already picked to fit. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
-          We set your target at a safe minimum so your plan stays balanced.
+          Your target is set at the lowest number of calories we allow.
         </p>
       )}
       <h2 className="card-title mb-3 mt-8">{preview || demo ? "Day 1 meals" : `Day ${dayNumber} meals`}</h2>

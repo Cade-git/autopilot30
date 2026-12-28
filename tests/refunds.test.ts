@@ -13,7 +13,7 @@ describe("refunds and legal updates", () => {
     expect(page).toBeTruthy();
     const src = read("app/refunds/page.tsx");
     expect(src).toContain("Cancel anytime");
-    expect(src).toContain("1 tap");
+    expect(src).not.toContain("1 tap");
     expect(src).toContain(SUPPORT_EMAIL);
     expect(src).toContain('href="/terms"');
     expect(src).toContain('href="/settings"');
@@ -24,9 +24,9 @@ describe("refunds and legal updates", () => {
   it("links refunds from Settings and discloses Gemini plus Web Push on /privacy", () => {
     expect(read("app/settings/page.tsx")).toContain('href="/refunds"');
     expect(read("app/settings/page.tsx")).toContain("Billing & Refunds");
-    const privacy = read("app/privacy/page.tsx");
+    const privacy = read("app/privacy/privacy.md");
     expect(privacy).toContain("Google Gemini");
-    expect(privacy).toContain("Please do not upload medical records or sensitive personal photos");
+    expect(privacy).toContain("Please do not upload medical records, photos of people, or other private information");
     expect(privacy).toContain("push subscription endpoint");
   });
 

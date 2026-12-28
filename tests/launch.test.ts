@@ -17,7 +17,7 @@ describe("clickwrap", () => {
     expect(CLICKWRAP_AGREEMENT).toBe(
       "I agree to the Terms of Service and Privacy Policy, and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.",
     );
-    expect(REFUND_PROMISE).toBe("Cancel anytime in 1 tap · Easy refunds (support@easylean.app)");
+    expect(REFUND_PROMISE).toBe("Cancel anytime online · Easy refunds (support@easylean.app)");
   });
 
   it("blocks continue, sign-up, and checkout until the box is checked", () => {
@@ -112,7 +112,7 @@ describe("public launch routes", () => {
   });
 
   it("shows the refund promise on the paywall, account, progress, and terms", () => {
-    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "components/site/PublicPaywall.tsx", "app/account/page.tsx", "app/progress/page.tsx", "app/terms/page.tsx"]) {
+    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "components/site/PublicPaywall.tsx", "app/account/page.tsx", "app/progress/page.tsx", "components/site/Close.tsx"]) {
       expect(read(file)).toContain("REFUND_PROMISE");
     }
   });

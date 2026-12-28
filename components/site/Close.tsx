@@ -7,7 +7,8 @@ import { useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Collapse } from "@/components/ui/Collapse";
 import { Disclaimer } from "@/components/ui/Disclaimer";
-import { APP_NAME } from "@/lib/config";
+import { REFUND_PROMISE } from "@/lib/clickwrap";
+import { APP_NAME, PRICES } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { CloseCtas } from "./Ctas";
 import { Pricing } from "./Pricing";
@@ -17,17 +18,17 @@ import { spring } from "./springs";
 const FAQ: [string, string][] = [
   ["Who is it not for?", "Anyone under 18 or over 80, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them. If you're pregnant or breastfeeding, have a medical condition, or have had an eating disorder, talk to a doctor first."],
   ["Do I need a gym?", "No gym required. EasyLean works whether you walk at home or already lift. The daily plan is simple meals, a step goal, and optional workouts — with no calorie counting or macro math."],
-  ["Do I have to count calories or log food?", "No. Your meals are already planned and sized. You don't weigh food, count macros, or snap photos of every plate."],
-  ["How is this different from tracking apps?", "Those apps wait for you to record what you ate. This one tells you what to eat and what to do, then you follow the screen."],
+  ["Do I have to count calories or log food?", "No. Your meals are already planned and sized, so there's no food diary to fill in. You tap a meal when you've eaten it, and the app shows the calories and protein it already worked out. You can also record your weight, steps and water, or search for an extra food and log it."],
+  ["How is this different from tracking apps?", "Most of those apps wait for you to look up and enter what you ate. This one plans the meals first, and you tap each one when you've eaten it."],
   ["What if I eat out?", "Use the Stuck Out / Fast Food list. The order is already written. Pick it and it takes the place of that meal."],
   ["What if I miss a day?", "Tap once to reset without guilt. Your weigh-ins stay, and you carry on from today."],
   ["Does it work on iPhone and Android?", "Yes, and on your computer. It runs in your browser and can be added to your home screen."],
-  ["How does billing work?", "Yearly is $39.99 and renews each year. Monthly is $12.99 and renews each month. Cancel anytime in 1 tap · Easy refunds (support@easylean.app)."],
+  ["How does billing work?", `Yearly is $${PRICES.yearly} and renews automatically each year. Monthly is $${PRICES.monthly} and renews automatically each month. Your card is charged each time until you cancel. ${REFUND_PROMISE}.`],
 ];
 
 const FREE_FAQ: [string, string][] = [
   ...FAQ.slice(0, -1),
-  ["Do I need to pay or start a trial?", "No trial. Just create a free account after the quick quiz (Google or email) so the plan saves across devices. No card needed."],
+  ["How does billing work?", "EasyLean is free right now. Create a free account with no credit card. If paid plans launch later, we'll tell you before anything changes."],
 ];
 
 function FaqItem({ q, a }: { q: string; a: string }) {
