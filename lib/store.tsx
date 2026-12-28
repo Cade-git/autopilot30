@@ -7,6 +7,7 @@ import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
+import { clearOnboardingDraft, reconcileOnboardingDraftOwner } from "./onboardingDraft";
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
 import { applyCycleAdaptation } from "./adaptation";
@@ -307,6 +308,8 @@ function useAppStore() {
         setSessionKnown(true);
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
+        // A leftover quiz draft must never greet the next person on a shared phone.
+        if (!filming.current && !demoSession.current) reconcileOnboardingDraftOwner(user ?? null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -752,6 +755,7 @@ function useAppStore() {
       /** Saves the quiz profile, likes, dislikes, targets, and 30-day plan to the signed-in account. */
       commitOnboarding: async (): Promise<void> => {
         await syncNow();
+        if (!demoSession.current && !filming.current) clearOnboardingDraft();
       },
 
       /** Push pending local changes now, used after Settings saves. */
@@ -769,6 +773,7 @@ function useAppStore() {
         left.current = true;
         mark.current = null;
         storage.clear();
+        clearOnboardingDraft();
         return "done";
       },
 
@@ -777,6 +782,7 @@ function useAppStore() {
         left.current = true;
         mark.current = null;
         storage.clear();
+        clearOnboardingDraft();
       },
 
       forgiveMissedDays: () =>
