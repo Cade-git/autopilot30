@@ -39,7 +39,11 @@ const APP_PATHS = [
   "/onboarding/finish",
 ] as const;
 
+/** Public image files (e.g. /meals/m38.webp from public/) are never app pages, so the landing can show them signed out. */
+const PUBLIC_IMAGE = /\.(webp|png|jpe?g|gif|svg|avif|ico)$/i;
+
 export function isAppPath(pathname: string): boolean {
+  if (PUBLIC_IMAGE.test(pathname)) return false;
   return APP_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 

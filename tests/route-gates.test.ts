@@ -57,6 +57,17 @@ describe("signed-out app routes", () => {
     }
   });
 
+  it("serves public meal photos signed out but still gates /meals pages", async () => {
+    for (const path of ["/meals/m38.webp", "/meals/m19.webp", "/meals/M68.WEBP"]) {
+      const res = await proxy(new NextRequest(`https://real.example${path}`));
+      expect(locationOf(res), path).toBeNull();
+    }
+    for (const path of ["/meals", "/meals/m38"]) {
+      const res = await proxy(new NextRequest(`https://real.example${path}`));
+      expect(locationOf(res), path).toBe(`https://real.example/signin?next=${encodeURIComponent(path)}`);
+    }
+  });
+
   it("lets a real Supabase session open /today", async () => {
     const joined = await signup(new Request("http://site.test/api/auth/signup", {
       method: "POST",
