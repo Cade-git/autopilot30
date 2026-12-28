@@ -43,6 +43,7 @@ export function LegalChrome({ children }: { children: ReactNode }) {
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/refunds">Refunds</Link>
+            <Link href="/consumer-health-data">Consumer Health Data Privacy Policy</Link>
             <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           </nav>
           <p className="legal-site-copy">© 2026 {APP_NAME}</p>

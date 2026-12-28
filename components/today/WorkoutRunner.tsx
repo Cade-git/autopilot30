@@ -3,6 +3,7 @@
 import { Pause, Play, SkipForward } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { WorkoutSafetyNote } from "@/components/legal/WorkoutSafetyNote";
 import { Button } from "@/components/ui/Button";
 import {
   estimateSessionKcal,
@@ -178,6 +179,7 @@ export function WorkoutRunner({
 
         {phase !== "done" && move && (
           <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
+            {phase === "ready" && <WorkoutSafetyNote className="mb-3" />}
             <p className="text-sm text-muted">{routine.title}</p>
             <h2 className="mt-1 font-serif text-[28px] font-medium tracking-[-0.04em]">{move.name}</h2>
             <p className="mt-1 text-[15px] text-muted">{move.cue}</p>

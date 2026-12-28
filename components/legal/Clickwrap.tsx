@@ -26,7 +26,7 @@ export function Clickwrap({
         className="mt-0.5 size-5 shrink-0 accent-[rgb(var(--action))]"
       />
       <span className="min-w-0 leading-5">
-        I agree to the{" "}
+        I am 18 to 80 years old and agree to the{" "}
         <span className="whitespace-nowrap">
           <Link href="/terms" target="_blank" rel="noopener noreferrer" className={legalLink} onClick={(e) => e.stopPropagation()}>
             Terms of Service

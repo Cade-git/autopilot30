@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
+import { AllergenNote } from "@/components/legal/AllergenNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
@@ -254,6 +255,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
       {step === 7 && (
         <div className="space-y-3">
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
+          <AllergenNote />
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}

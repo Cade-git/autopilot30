@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { WorkoutSafetyNote } from "@/components/legal/WorkoutSafetyNote";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import {
@@ -105,6 +106,7 @@ export function BonusWorkoutSheet({
           <p className="mb-3 text-sm text-muted">
             Walks count, and you can mark this done after your own workout. Skipping extras never breaks your streak.
           </p>
+          <WorkoutSafetyNote className="mb-3" />
           <Button className="mb-2" onClick={() => setRunning(true)}>Start Workout</Button>
           <Button
             variant="neutral"

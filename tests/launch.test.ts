@@ -15,7 +15,7 @@ const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 describe("clickwrap", () => {
   it("keeps the exact agreement and refund lines", () => {
     expect(CLICKWRAP_AGREEMENT).toBe(
-      "I agree to the Terms of Service and Privacy Policy, and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.",
+      "I am 18 to 80 years old and agree to the Terms of Service and Privacy Policy, and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.",
     );
     expect(REFUND_PROMISE).toBe("Cancel anytime online · Easy refunds (support@easylean.app)");
   });

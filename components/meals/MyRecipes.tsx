@@ -3,6 +3,7 @@
 import { Camera, ClipboardPaste } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
+import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -280,6 +281,7 @@ function RecipeReview({
           <p className="text-sm font-semibold text-link">Fit to plan: {formatMultiplier(multiplier)}</p>
           <p className="mt-1 text-xs text-muted">Recommended so this meal lands near your daily calories and 0.85 g/lb protein floor.</p>
         </div>
+        <AllergenNote />
         <Button
           disabled={busy || !form.title.trim()}
           onClick={() => {

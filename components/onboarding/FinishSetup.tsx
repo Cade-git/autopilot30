@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
+import { AllergenNote } from "@/components/legal/AllergenNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { QuizStep } from "@/components/onboarding/QuizStep";
@@ -306,6 +307,7 @@ export function FinishSetup() {
       {current === "food" && (
         <div className="space-y-3">
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
+          <AllergenNote />
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
