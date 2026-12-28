@@ -12,7 +12,7 @@ import { PaceSummary } from "@/components/progress/PaceSummary";
 import { ResetButton } from "@/components/progress/ResetButton";
 import { WaterWeightCard } from "@/components/progress/WaterWeightCard";
 import { WorkoutHistory } from "@/components/progress/WorkoutHistory";
-import { WeightChart } from "@/components/progress/WeightChart";
+import { WeightChartSlot } from "@/components/progress/WeightChartSlot";
 import { useInstall } from "@/components/pwa/InstallProvider";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -80,7 +80,7 @@ function Progress({ state }: { state: ReadyState }) {
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
       <div className="space-y-4">
-      <WeightChart points={points} goalKg={profile.goalWeightKg} units={profile.units} />
+      <WeightChartSlot points={points} goalKg={profile.goalWeightKg} units={profile.units} />
       <WaterWeightCard />
       {changes.length > 0 && (
         <Card>

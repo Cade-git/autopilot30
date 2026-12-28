@@ -13,6 +13,7 @@ import {
   parseVersionPayload,
   readSeenBuildId,
   shouldHoldUpdateBanner,
+  shouldReloadOnControllerChange,
   shouldShowUpdateBanner,
   updateAvailable,
   writeSeenBuildId,
@@ -158,6 +159,18 @@ describe("suppression", () => {
   });
 });
 
+describe("service worker controller change", () => {
+  it("does not reload on the first install claim when there was no controller", () => {
+    expect(shouldReloadOnControllerChange({ hadController: false, updateRequested: false })).toBe(false);
+    expect(shouldReloadOnControllerChange({ hadController: false, updateRequested: true })).toBe(false);
+  });
+
+  it("reloads for a real update only after the user taps Refresh", () => {
+    expect(shouldReloadOnControllerChange({ hadController: true, updateRequested: false })).toBe(false);
+    expect(shouldReloadOnControllerChange({ hadController: true, updateRequested: true })).toBe(true);
+  });
+});
+
 describe("update plumbing", () => {
   it("serves a public no-store build id and keeps the banner off the service worker skip path", async () => {
     const api = await getApiVersion();
@@ -177,6 +190,11 @@ describe("update plumbing", () => {
     expect(layout).toContain("RouteProviders");
     expect(read("components/layout/AppShell.tsx")).toContain("<UpdateBanner />");
     expect(read("components/layout/LandingAppChrome.tsx")).toContain("<UpdateBanner />");
+    expect(read("components/UpdateBanner.tsx")).toContain("shouldReloadOnControllerChange");
+    expect(read("components/UpdateBanner.tsx")).toContain("hadController");
+    const swNav = sw.slice(sw.indexOf('request.mode === "navigate"'));
+    expect(swNav).toContain("fetch(request)");
+    expect(swNav.indexOf("fetch(request)")).toBeLessThan(swNav.indexOf("caches.match"));
     expect(read("app/settings/page.tsx")).toContain("shortBuildId()");
     expect(read("proxy.ts")).not.toContain("/api/version");
   });

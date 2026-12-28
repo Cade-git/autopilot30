@@ -5,12 +5,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
-import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
-import { SharePlanButton } from "@/components/share/SharePlanButton";
-import { ShareTodayButton } from "@/components/share/ShareTodayButton";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
-import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
 import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { MealCard, MealRow } from "@/components/today/MealCard";
@@ -22,10 +18,12 @@ import { StreakHeader } from "@/components/today/StreakHeader";
 import { WeighInCard } from "@/components/today/WeighInCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { lazyClient, retryableImport } from "@/components/ui/LazyChunk";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { cycleStartDateOf } from "@/lib/cycle";
+import { afterIdle } from "@/lib/idle";
 import { computeEatenMacros } from "@/lib/logic";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
@@ -33,6 +31,29 @@ import { dayPortions } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
 import { useApp } from "@/lib/store";
 import type { MealSlot } from "@/lib/types";
+import { useTodayShareData } from "@/lib/useTodayShareData";
+
+const loadShareToday = retryableImport(() =>
+  import("@/components/share/ShareTodayButton").then((mod) => mod.ShareTodayButton),
+);
+const loadSharePlan = retryableImport(() =>
+  import("@/components/share/SharePlanButton").then((mod) => mod.SharePlanButton),
+);
+const loadSwapMeal = retryableImport(() =>
+  import("@/components/meals/SwapMealSheet").then((mod) => mod.SwapMealSheet),
+);
+const loadFastFood = retryableImport(() =>
+  import("@/components/meals/FastFoodPicker").then((mod) => mod.FastFoodPicker),
+);
+
+const ShareTodayButton = lazyClient(loadShareToday, () => (
+  <span className="inline-flex min-h-11 min-w-[5.75rem]" aria-hidden />
+));
+const SharePlanButton = lazyClient(loadSharePlan, () => (
+  <span className="inline-flex min-h-11 w-full" aria-hidden />
+));
+const SwapMealSheet = lazyClient(loadSwapMeal);
+const FastFoodPicker = lazyClient(loadFastFood);
 
 export default function TodayPage() {
   return <AppScreen>{(state) => <Today state={state} />}</AppScreen>;
@@ -53,10 +74,19 @@ function Today({ state }: { state: ReadyState }) {
   /** A meal the user opened; otherwise the next uneaten one is in focus. */
   const [opened, setOpened] = useState<MealSlot | null>(null);
   const [installDismissed, setInstallDismissed] = useState(state.settings.installBannerDismissed);
+  const { data: shareData, isShareHidden } = useTodayShareData();
 
   useEffect(() => {
     if (readInstallDismissed(window.localStorage) || state.settings.installBannerDismissed) setInstallDismissed(true);
   }, [state.settings.installBannerDismissed]);
+
+  useEffect(() => afterIdle(() => {
+    loadShareToday.prefetch();
+    loadSharePlan.prefetch();
+    loadSwapMeal.prefetch();
+    loadFastFood.prefetch();
+    void import("html-to-image").catch(() => {});
+  }), []);
 
   const day = plan[Math.min(viewed ?? currentDay, currentDay) - 1];
   const log = logs[day.date];
@@ -93,8 +123,8 @@ function Today({ state }: { state: ReadyState }) {
         streak={streak(plan, logs, app.today)}
         onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
       />
-      <div className="flex justify-end">
-        <ShareTodayButton />
+      <div className="flex min-h-11 justify-end">
+        {!isShareHidden && shareData ? <ShareTodayButton /> : null}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">

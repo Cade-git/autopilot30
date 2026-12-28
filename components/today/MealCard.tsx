@@ -73,7 +73,7 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
             <div className="mt-3 flex items-center gap-4">
               <Dish meal={meal} className="size-28 sm:size-36" priority />
               <div className="min-w-0">
-                <h3 className="text-balance font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] sm:text-[28px]">{meal.name}</h3>
+                <h3 className="min-h-[2.24em] text-balance font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] sm:min-h-[2.24em] sm:text-[28px]">{meal.name}</h3>
                 <p className="mt-2 text-sm leading-relaxed tabular-nums text-muted">
                   {meal.prepMinutes} min to make
                   <br />

@@ -1,4 +1,3 @@
-import { toBlob } from "html-to-image";
 import { targetsOn } from "./checkin";
 import { SITE_URL } from "./config";
 import { cycleStartDateOf } from "./cycle";
@@ -140,6 +139,14 @@ async function waitForCardImages(node: HTMLElement): Promise<void> {
 /** Rasterize the card node to a PNG Blob. Call this before the share tap so iOS keeps transient activation. */
 export async function renderShareCardBlob(node: HTMLElement): Promise<Blob | null> {
   if (typeof window === "undefined") return null;
+  try {
+    return await rasterizeShareCard(node);
+  } catch {
+    return null;
+  }
+}
+
+async function rasterizeShareCard(node: HTMLElement): Promise<Blob | null> {
   const options = {
     pixelRatio: 1,
     cacheBust: true,
@@ -151,6 +158,8 @@ export async function renderShareCardBlob(node: HTMLElement): Promise<Blob | nul
     filter: includeSameOriginNode,
   };
   await waitForCardImages(node);
+  // Load the rasterizer only when the user exports, not on first Today paint.
+  const { toBlob } = await import("html-to-image");
   // iOS Safari can leave images blank on the first paint; keep the second result.
   await toBlob(node, options);
   return toBlob(node, options);

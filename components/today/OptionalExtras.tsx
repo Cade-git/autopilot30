@@ -1,11 +1,17 @@
 "use client";
 
 import { Check, Dumbbell } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { lazyClient, retryableImport } from "@/components/ui/LazyChunk";
+import { afterIdle } from "@/lib/idle";
 import { useApp } from "@/lib/store";
-import { BonusWorkoutSheet } from "./BonusWorkoutSheet";
 import { WaterCard } from "./WaterCard";
 import { useDayExtras } from "./useDayExtras";
+
+const loadBonusWorkout = retryableImport(() =>
+  import("./BonusWorkoutSheet").then((mod) => mod.BonusWorkoutSheet),
+);
+const BonusWorkoutSheet = lazyClient(loadBonusWorkout);
 
 const pill =
   "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold tracking-[-0.01em] sm:px-3 sm:text-sm";
@@ -15,6 +21,8 @@ export function OptionalExtras({ date, dayNumber }: { date: string; dayNumber: n
   const { extras } = useDayExtras(date);
   const [workoutOpen, setWorkoutOpen] = useState(false);
   const mode = app.state?.workoutMode ?? "home";
+
+  useEffect(() => afterIdle(() => loadBonusWorkout.prefetch()), []);
 
   return (
     <section aria-label="Optional extras" className="scroll-mb-28 space-y-3">
