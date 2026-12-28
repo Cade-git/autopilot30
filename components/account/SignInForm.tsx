@@ -85,12 +85,12 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
 
   return (
     <div className="w-full">
-      <div className="mb-6 flex items-center gap-2.5">
+      <div className="mb-3 flex items-center gap-2.5">
         <BrandMark className="size-10 rounded-lg" />
         <span className="font-serif text-[22px] font-medium tracking-[-0.04em] text-ink">{APP_NAME}</span>
       </div>
       <h1 className="font-serif text-[32px] font-medium leading-[1.12] tracking-[-0.04em]">{mode === "signup" ? signupCopy().title : TEXT[mode].title}</h1>
-      <p className="mb-6 mt-2 text-[15px] leading-6 text-muted">
+      <p className="mb-4 mt-1.5 text-[15px] leading-6 text-muted">
         {mode === "forgot"
           ? "We'll email you a link to choose a new one."
           : mode === "signup" && !isPaywallEnabled()
@@ -98,8 +98,8 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
             : "Your plan and progress are saved to your account, on every device you sign in on."}
       </p>
       {needsAgreement && (
-        <div className="mb-5">
-          <p className="mb-3 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
+        <div className="mb-3">
+          <p className="mb-2 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
           <Clickwrap checked={agreed} onChange={setAgreed} />
         </div>
       )}
@@ -112,17 +112,33 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
           ) : (
             <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
-          <div className="my-5 flex items-center gap-3" role="separator" aria-label="or">
+          {needsAgreement && (
+            <p
+              className={`mt-1.5 min-h-5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`}
+              aria-hidden={ready}
+            >
+              Tick the box above to continue
+            </p>
+          )}
+          <div className="my-3 flex items-center gap-3" role="separator" aria-label="or">
             <span className="h-px flex-1 bg-line" aria-hidden />
             <span className="text-sm text-muted">or</span>
             <span className="h-px flex-1 bg-line" aria-hidden />
           </div>
         </>
       )}
+      {needsAgreement && !google && (
+        <p
+          className={`mb-3 min-h-5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`}
+          aria-hidden={ready}
+        >
+          Tick the box above to continue
+        </p>
+      )}
       {sent ? (
         <p role="status" className="rounded-control bg-brand-tint p-3 text-sm">If {email} has an account, a link is on its way. Check your spam folder too.</p>
       ) : (
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
           {mode !== "forgot" && (
             <TextField
@@ -131,7 +147,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
               minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
             />
           )}
-          <div className="min-h-[1.25rem]">
+          <div className="min-h-10">
             {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
           </div>
           <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
@@ -139,7 +155,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
           </Button>
         </form>
       )}
-      <div className="mt-4 flex flex-wrap justify-center">
+      <div className="mt-2 flex flex-wrap justify-center">
         {mode !== "signin" && <button type="button" className={link} onClick={() => change("signin")}>I have an account</button>}
         {mode !== "signup" && <button type="button" className={link} onClick={() => change("signup")}>Create an account</button>}
         {mode === "signin" && <button type="button" className={link} onClick={() => change("forgot")}>Forgot password?</button>}

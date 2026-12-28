@@ -25,7 +25,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       // Supabase plan cannot be decided here. SignedInContinue reads the device.
       if (await accountHasCompletedPlan(access.token)) redirect(returnTo ?? signedInDestination(true));
       return (
-        <main className="flex min-h-dvh flex-col justify-center px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
+        <main className="flex min-h-dvh flex-col justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
           <div className="mx-auto w-full max-w-[400px]">
             <SignedInContinue returnTo={returnTo} />
           </div>
@@ -35,7 +35,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     if (!next) redirect("/#price");
   }
   return (
-    <main className="flex min-h-dvh flex-col justify-center overflow-x-clip px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
+    <main className="flex min-h-dvh flex-col justify-center overflow-x-clip px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
       <div className="mx-auto w-full max-w-[400px] md:rounded-card md:border md:border-line md:bg-surface md:p-8 md:shadow-card">
         {account && next ? (
           <ContinueToCheckout interval={next} />
