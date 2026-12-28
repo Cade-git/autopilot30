@@ -31,7 +31,7 @@ export async function postSync(
   since: number,
   changes: Entries,
   opts?: { keepalive?: boolean },
-): Promise<SyncAnswer | "stop" | SyncLater> {
+): Promise<SyncAnswer | "stop" | SyncLater | { badKey: string }> {
   try {
     const res = await fetch("/api/sync", {
       method: "POST",
@@ -40,6 +40,10 @@ export async function postSync(
       keepalive: !!opts?.keepalive,
     });
     if (res.ok) return (await res.json()) as SyncAnswer;
+    if (res.status === 400) {
+      const data = (await res.json().catch(() => null)) as { error?: string; key?: string } | null;
+      if (data?.error === "bad_entry" && typeof data.key === "string" && data.key) return { badKey: data.key };
+    }
     if (res.status === 429 || res.status >= 500) {
       return { later: true, status: res.status, retryAfter: res.headers.get("Retry-After") };
     }

@@ -214,8 +214,16 @@ function dropMissingMealSlots(now: Entries, received: Entries): void {
   }
 }
 
-/** Takes in the server's answer. Pending local edits and in-flight changes stay, and are sent next time. */
-export function merge(received: Entries, saved: Entries, sent: Entries, now: Entries): { saved: Entries; now: Entries } {
+/** True when anything still differs from the last acknowledged snapshot, including in-flight unsure keys. */
+export function hasPendingSync(saved: Entries, state: AppState): boolean {
+  return Object.keys(changesSince(saved, toEntries(state))).length > 0 || Object.values(saved).some(unsure);
+}
+
+/**
+ * Takes in the server's answer. Pending local edits and in-flight changes stay, and are sent next time.
+ * `changes` is the batch the server just acknowledged.
+ */
+export function merge(received: Entries, saved: Entries, sent: Entries, now: Entries, changes: Entries = {}): { saved: Entries; now: Entries } {
   const nextSaved = { ...saved, ...received };
   const nextNow = { ...now };
   for (const [k, v] of Object.entries(received)) {
@@ -226,7 +234,20 @@ export function merge(received: Entries, saved: Entries, sent: Entries, now: Ent
     nextNow[k] = v;
   }
   dropMissingMealSlots(nextNow, received);
+  // A 200 means every sent key is acknowledged, even when a deleted meal is no longer in local entries.
+  for (const [k, sentVal] of Object.entries(changes)) {
+    const acked = sentVal === null ? null : k in received ? received[k] : sentVal;
+    nextSaved[k] = acked;
+    const stillAsSent = sentVal === null ? !(k in now) || now[k] === null : same(now[k], sentVal);
+    if (!stillAsSent) continue; // a later edit stays local and is queued against the acked value
+    if (sentVal === null) delete nextNow[k];
+    else if (k in received && same(nextNow[k], sent[k])) nextNow[k] = received[k];
+  }
   for (const k of Object.keys(nextSaved)) if (outdated(k, planOf(nextSaved))) delete nextSaved[k];
-  for (const [k, v] of Object.entries(nextNow)) if (v === null && k.startsWith("meal:")) nextSaved[k] = null;
   return { saved: nextSaved, now: nextNow };
+}
+
+/** Drop a server-rejected key from the unsure queue so it is not resent until the local value changes. */
+export function dropRejectedEntry(saved: Entries, key: string, now: Entries): Entries {
+  return { ...saved, [key]: key in now ? now[key] : null };
 }

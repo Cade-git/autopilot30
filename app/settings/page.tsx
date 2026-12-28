@@ -349,7 +349,7 @@ function Settings({ state }: { state: ReadyState }) {
           <div className={row}>
             <span className="text-muted">Last synced</span>
             <span className="max-w-[58%] truncate text-right font-semibold">
-              {app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
+              {app.syncPending ? "Not yet" : app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
             </span>
           </div>
           {!localOnly && (
