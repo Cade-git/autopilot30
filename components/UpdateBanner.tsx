@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
+import { afterIdle } from "@/lib/idle";
 import { useApp } from "@/lib/store";
 import {
   VERSION_POLL_MS,
@@ -81,9 +82,9 @@ export function UpdateBanner() {
     await refreshWaiting();
   }, [refreshWaiting]);
 
-  useEffect(() => {
+  useEffect(() => afterIdle(() => {
     void checkVersion();
-  }, [checkVersion]);
+  }), [checkVersion]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -124,9 +125,11 @@ export function UpdateBanner() {
     };
 
     let stopWatch: (() => void) | undefined;
-    void navigator.serviceWorker.getRegistration().then((registration) => {
-      if (cancelled || !registration) return;
-      stopWatch = watch(registration);
+    const stopIdle = afterIdle(() => {
+      void navigator.serviceWorker.getRegistration().then((registration) => {
+        if (cancelled || !registration) return;
+        stopWatch = watch(registration);
+      });
     });
     const onController = () => {
       if (reloaded.current) return;
@@ -136,6 +139,7 @@ export function UpdateBanner() {
     navigator.serviceWorker.addEventListener("controllerchange", onController);
     return () => {
       cancelled = true;
+      stopIdle();
       stopWatch?.();
       navigator.serviceWorker.removeEventListener("controllerchange", onController);
     };
@@ -144,12 +148,16 @@ export function UpdateBanner() {
   useEffect(() => {
     const bump = () => setHeldTick((n) => n + 1);
     const stopWorkout = subscribeGuidedWorkout(bump);
-    const observer = new MutationObserver(bump);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "aria-modal"] });
+    let observer: MutationObserver | undefined;
+    const stopIdle = afterIdle(() => {
+      observer = new MutationObserver(bump);
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "aria-modal"] });
+    });
     window.addEventListener("popstate", bump);
     return () => {
+      stopIdle();
       stopWorkout();
-      observer.disconnect();
+      observer?.disconnect();
       window.removeEventListener("popstate", bump);
     };
   }, []);

@@ -47,6 +47,7 @@ import { isAppState } from "./storage/validate";
 import { changesForSync, changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, mergeTab, stable, toEntries } from "./sync";
 import { sendableChanges } from "./syncSend";
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "./syncRetry";
+import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { clipReviewComment, parseReviewSubmission } from "./review/comment";
@@ -345,7 +346,18 @@ function useAppStore() {
       setChecked(true); // Offline: keep what the last check said.
     };
     startAgain.current = () => void start();
-    void start();
+    // Local copy is already on screen. Access checks and the first sync wait until after paint.
+    let cancelled = false;
+    let started = false;
+    const kickoff = () => {
+      if (cancelled || started) return;
+      started = true;
+      void start();
+    };
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(kickoff);
+    });
+    const stopIdle = afterIdle(kickoff, 700);
 
     const refresh = () => {
       setToday(todayKey());
@@ -379,6 +391,9 @@ function useAppStore() {
     const revive = () => { if (left.current) window.location.reload(); };
     window.addEventListener("pageshow", revive);
     return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      stopIdle();
       window.clearInterval(clock);
       window.clearTimeout(timer.current);
       window.clearTimeout(retryTimer.current);

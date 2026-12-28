@@ -1,5 +1,3 @@
-"use client";
-
 import { Calculator, ScanBarcode, Scale } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
 import { Reveal, Stagger, StaggerItem } from "./Reveal";
