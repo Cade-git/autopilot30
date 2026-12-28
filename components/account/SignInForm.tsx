@@ -7,7 +7,7 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
-import type { BillingPlan } from "@/lib/config";
+import { ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
 import { readStoredRef } from "@/lib/sharePlan";
@@ -95,6 +95,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
       </p>
       {needsAgreement && (
         <div className="mb-4">
+          <p className="mb-3 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
           <Clickwrap checked={agreed} onChange={setAgreed} />
         </div>
       )}

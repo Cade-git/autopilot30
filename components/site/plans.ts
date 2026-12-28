@@ -16,7 +16,7 @@ export const PLANS: Record<
     name: "Yearly",
     price: `$${yearly}/yr`,
     detail: `$${yearlyMonthly}/mo · Save ${savePct}%`,
-    renew: `Renews at $${yearly} each year until you cancel.`,
+    renew: `Renews automatically at $${yearly} each year until you cancel.`,
     badge: "Best Value",
   },
   monthly: {
@@ -24,6 +24,6 @@ export const PLANS: Record<
     name: "Monthly",
     price: `$${monthly}/mo`,
     detail: "Billed monthly",
-    renew: `Renews at $${monthly} each month until you cancel.`,
+    renew: `Renews automatically at $${monthly} each month until you cancel.`,
   },
 };

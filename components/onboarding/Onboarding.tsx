@@ -12,6 +12,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { minHealthyKg } from "@/lib/calc";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
+import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { isDemo } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
@@ -190,6 +191,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
     >
       {step === 1 && (
         <div className="space-y-5">
+          <p className="text-sm text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone younger or older.</p>
           <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft((prev) => convertUnits(prev, u))} />
           <div>
             <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-3">
