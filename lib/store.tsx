@@ -44,8 +44,8 @@ import { emptyState } from "./state";
 import { localStorageAdapter } from "./storage/localStorageAdapter";
 import type { SyncMark } from "./storage/StorageAdapter";
 import { isAppState } from "./storage/validate";
-import { changesForSync, changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, mergeTab, stable, toEntries } from "./sync";
-import { sendableChanges } from "./syncSend";
+import { changesForSync, changesSince, dropRejectedEntry, fromEntries, markSent, merge, mergeTab, stable, toEntries } from "./sync";
+import { dropUnsendableSaved, hasPendingSync, sendableChanges } from "./syncSend";
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "./syncRetry";
 import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
@@ -179,12 +179,21 @@ function useAppStore() {
           let m = mark.current;
           if (!m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
           const sent = toEntries(ref.current);
+          const cleaned = dropUnsendableSaved(m.saved, sent);
+          if (Object.keys(cleaned).length !== Object.keys(m.saved).length || Object.keys(m.saved).some((key) => !(key in cleaned))) {
+            m = mark.current = { ...m, saved: cleaned };
+            store();
+          }
           const paid = ref.current.access === "paid";
-          const changes = sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid));
+          const changes = sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid), () => {});
           const pending = Object.keys(changes).length > 0;
           setSyncPending(hasPendingSync(m.saved, ref.current) || pending);
           // Nothing new since the last ack: do not POST an empty or already-acked batch.
-          if (!pending) return;
+          if (!pending) {
+            setSyncPending(false);
+            if (m.lastSyncedAt) setLastSyncedAt(m.lastSyncedAt);
+            return;
+          }
           m = mark.current = { ...m, saved: markSent(m.saved, changes) };
           store();
           const answer = await postSync(m.user, m.rev, changes);
@@ -209,14 +218,16 @@ function useAppStore() {
             retryLater();
             return;
           }
-          mark.current = { user: m.user, rev: answer.rev, saved: merged.saved };
+          const stillPending = hasPendingSync(merged.saved, next);
+          const syncedAt = stillPending ? m.lastSyncedAt ?? null : new Date().toISOString();
+          mark.current = { user: m.user, rev: answer.rev, saved: merged.saved, lastSyncedAt: syncedAt };
           readFrom.current = m.user;
           syncRetries.current = 0;
-          const stillPending = hasPendingSync(merged.saved, next);
           setSyncPending(stillPending);
-          if (!stillPending) setLastSyncedAt(new Date().toISOString());
+          if (!stillPending && syncedAt) setLastSyncedAt(syncedAt);
           if (stable(toEntries(next)) === stable(now)) store();
           else show(next);
+          store();
         }
       } catch {
         // Local state is already saved. Retry on the next change, reconnect, or this delay.
@@ -270,9 +281,21 @@ function useAppStore() {
       const saved = storage.load();
       mark.current = saved?.sync ?? null;
       ref.current = saved?.state ?? emptyState();
+      if (mark.current) {
+        const cleaned = dropUnsendableSaved(mark.current.saved, toEntries(ref.current));
+        const pending = hasPendingSync(cleaned, ref.current);
+        const lastSyncedAt = mark.current.lastSyncedAt ?? (!pending && mark.current.rev > 0 ? new Date().toISOString() : null);
+        mark.current = { ...mark.current, saved: cleaned, lastSyncedAt };
+        setLastSyncedAt(lastSyncedAt);
+        setSyncPending(pending);
+      } else {
+        setLastSyncedAt(null);
+        setSyncPending(false);
+      }
       stored.current = toEntries(ref.current);
       sample.current = isDemo(ref.current) ? ref.current : null;
       setState(ref.current);
+      if (mark.current) storage.save({ state: ref.current, sync: mark.current });
     }
 
     let first = true;
@@ -297,6 +320,8 @@ function useAppStore() {
         stored.current = toEntries(ref.current);
         sample.current = isDemo(ref.current) ? ref.current : null;
         setState(ref.current);
+        setLastSyncedAt(mark.current?.lastSyncedAt ?? null);
+        setSyncPending(!!mark.current && hasPendingSync(mark.current.saved, ref.current));
       }
       const access = await fetchAccess();
       if (access) {
@@ -312,12 +337,13 @@ function useAppStore() {
           // Sign-in must never wipe quiz answers already on this device.
           // Pull the account first so a complete saved plan is not overwritten by an empty local copy.
           const local = isPlaceholderProfile(ref.current) ? { ...emptyState(), settings: ref.current.settings } : ref.current;
-          mark.current = { user, rev: 0, saved: {} };
+          mark.current = { user, rev: 0, saved: {}, lastSyncedAt: null };
+          setLastSyncedAt(null);
           const pulled = await postSync(user, 0, {});
           if (pulled && typeof pulled !== "string" && "entries" in pulled) {
             const remote = fromEntries(pulled.entries, { ...emptyState(), settings: local.settings });
             const merged = mergeQuizOnSignIn(local, remote);
-            mark.current = { user, rev: pulled.rev, saved: pulled.entries };
+            mark.current = { user, rev: pulled.rev, saved: pulled.entries, lastSyncedAt: null };
             readFrom.current = user;
             ref.current = merged;
           } else {
@@ -765,6 +791,8 @@ function useAppStore() {
         if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
         left.current = true;
         mark.current = null;
+        setLastSyncedAt(null);
+        setSyncPending(false);
         storage.clear();
         return "done";
       },
@@ -773,6 +801,8 @@ function useAppStore() {
       forgetDevice: () => {
         left.current = true;
         mark.current = null;
+        setLastSyncedAt(null);
+        setSyncPending(false);
         storage.clear();
       },
 

@@ -6,6 +6,8 @@ export interface SyncMark {
   user: string;
   rev: number;
   saved: Entries;
+  /** ISO time of the last sync that finished with nothing pending. */
+  lastSyncedAt?: string | null;
 }
 
 export interface Saved {

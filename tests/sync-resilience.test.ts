@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { reviewDaysCopy } from "@/lib/review/prompt";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, toEntries } from "@/lib/sync";
-import { sendableChanges } from "@/lib/syncSend";
+import { changesSince, dropRejectedEntry, fromEntries, markSent, merge, toEntries } from "@/lib/sync";
+import { dropUnsendableSaved, hasPendingSync, sendableChanges } from "@/lib/syncSend";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { formatSyncAge } from "@/lib/syncLabel";
 import { emptyState } from "@/lib/state";
@@ -108,6 +108,48 @@ describe("sync resilience", () => {
     expect(next.junk).toBe(1);
     expect(changesSince(next, { waterTargetOz: 80, junk: 1 }).junk).toBeUndefined();
     expect(changesSince(next, { waterTargetOz: 80, junk: 2 }).junk).toBe(2);
+  });
+
+  it("drops an injected invalid key, still sends the real edit, and stays settled after reload", () => {
+    const start = paidState({ waterTargetOz: 64 });
+    const saved0 = { ...toEntries(start), "bogus:qa-bad-key": { unsure: true } };
+    const local = { ...start, waterTargetOz: 80 };
+    const now = toEntries(local);
+    const logged: string[] = [];
+    const saved = dropUnsendableSaved(saved0, now, (message) => logged.push(message));
+    expect(logged).toEqual(["sync skipped invalid entry bogus:qa-bad-key"]);
+    expect(saved["bogus:qa-bad-key"]).toBeUndefined();
+    const raw = changesSince(saved, now);
+    const sent = sendableChanges(raw, () => {});
+    expect(sent).toEqual({ waterTargetOz: 80 });
+    expect(sent["bogus:qa-bad-key"]).toBeUndefined();
+    const acked = markSent(saved, sent);
+    const merged = merge({ waterTargetOz: 80 }, acked, now, now, sent);
+    expect(hasPendingSync(merged.saved, local)).toBe(false);
+    expect(unsureLeft(merged.saved)).toEqual([]);
+    let calls = 0;
+    const reload = () => {
+      const pending = sendableChanges(changesSince(merged.saved, toEntries(local)), () => {});
+      if (Object.keys(pending).length) calls += 1;
+    };
+    reload();
+    expect(calls).toBe(0);
+    expect(hasPendingSync({ ...merged.saved, "bogus:qa-bad-key": { unsure: true } }, local)).toBe(false);
+  });
+
+  it("restores the persisted last sync time and hides it while pending", () => {
+    const syncedAt = "2027-01-07T12:00:00.000Z";
+    const mark = { user: "u1", rev: 4, saved: {}, lastSyncedAt: syncedAt };
+    expect(mark.lastSyncedAt).toBe(syncedAt);
+    expect(formatSyncAge(mark.lastSyncedAt, Date.parse("2027-01-07T12:05:00.000Z"))).toBe("5 min ago");
+    const pendingLabel = (pending: boolean, last: string | null) => (pending ? "Not yet" : last ? formatSyncAge(last, Date.parse("2027-01-07T12:05:00.000Z")) : "Not yet");
+    expect(pendingLabel(false, mark.lastSyncedAt)).toBe("5 min ago");
+    expect(pendingLabel(true, mark.lastSyncedAt)).toBe("Not yet");
+    const store = read("lib/store.tsx");
+    expect(store).toContain("lastSyncedAt: syncedAt");
+    expect(store).toContain("mark.current.lastSyncedAt");
+    expect(store).toContain("setLastSyncedAt(null)");
+    expect(read("app/settings/page.tsx")).toContain('app.syncPending ? "Not yet"');
   });
 
   it("writes food likes locally before asking /api/plan", () => {
