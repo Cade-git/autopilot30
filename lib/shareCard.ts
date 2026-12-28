@@ -35,7 +35,6 @@ export type ShareCardResult = "shared" | "downloaded" | "cancelled" | "failed";
 
 export interface ShareCardImageOptions {
   text?: string;
-  url?: string;
   filename?: string;
 }
 
@@ -101,8 +100,16 @@ export function isTodayShareHidden(input: TodayShareHiddenInput): boolean {
   return false;
 }
 
+function errorName(error: unknown): string | null {
+  return typeof error === "object" && error !== null && "name" in error ? String((error as { name: string }).name) : null;
+}
+
 function isAbortError(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "name" in error && (error as { name: string }).name === "AbortError";
+  return errorName(error) === "AbortError";
+}
+
+function isNotAllowedError(error: unknown): boolean {
+  return errorName(error) === "NotAllowedError";
 }
 
 function includeSameOriginNode(node: HTMLElement): boolean {
@@ -116,7 +123,23 @@ function includeSameOriginNode(node: HTMLElement): boolean {
   }
 }
 
-async function renderCardPng(node: HTMLElement): Promise<Blob | null> {
+async function waitForCardImages(node: HTMLElement): Promise<void> {
+  if (typeof node.querySelectorAll !== "function") return;
+  const images = [...node.querySelectorAll("img")];
+  await Promise.all(
+    images.map((image) => {
+      if (image.complete) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        image.addEventListener("load", () => resolve(), { once: true });
+        image.addEventListener("error", () => resolve(), { once: true });
+      });
+    }),
+  );
+}
+
+/** Rasterize the card node to a PNG Blob. Call this before the share tap so iOS keeps transient activation. */
+export async function renderShareCardBlob(node: HTMLElement): Promise<Blob | null> {
+  if (typeof window === "undefined") return null;
   const options = {
     pixelRatio: 1,
     cacheBust: true,
@@ -127,6 +150,7 @@ async function renderCardPng(node: HTMLElement): Promise<Blob | null> {
     skipAutoScale: true,
     filter: includeSameOriginNode,
   };
+  await waitForCardImages(node);
   // iOS Safari can leave images blank on the first paint; keep the second result.
   await toBlob(node, options);
   return toBlob(node, options);
@@ -141,36 +165,60 @@ function downloadPng(blob: Blob, filename: string): void {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(objectUrl);
+  // Safari can cancel the download if the object URL is revoked immediately.
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+function downloadResult(blob: Blob, filename: string): ShareCardResult {
+  try {
+    downloadPng(blob, filename);
+    return "downloaded";
+  } catch {
+    return "failed";
+  }
+}
+
+/**
+ * Share a cached PNG from the tap handler. `navigator.share` is invoked before any await
+ * so iOS Safari still treats it as a user gesture. File shares send `{ files, text }` only.
+ */
+export function shareOrDownloadBlob(blob: Blob, opts: ShareCardImageOptions = {}): Promise<ShareCardResult> {
+  if (typeof window === "undefined" || typeof document === "undefined") return Promise.resolve("failed");
+  const filename = opts.filename ?? SHARE_CARD_FILENAME;
+  const file = new File([blob], filename, { type: "image/png" });
+  const payload: ShareData = { files: [file] };
+  if (opts.text) payload.text = opts.text;
+
+  if (typeof navigator !== "undefined" && typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+    try {
+      return navigator.share(payload).then(
+        () => "shared" as const,
+        (error: unknown) => {
+          if (isAbortError(error)) return "cancelled";
+          if (isNotAllowedError(error)) return downloadResult(blob, filename);
+          return "failed";
+        },
+      );
+    } catch (error) {
+      if (isAbortError(error)) return Promise.resolve("cancelled");
+      if (isNotAllowedError(error)) return Promise.resolve(downloadResult(blob, filename));
+      return Promise.resolve("failed");
+    }
+  }
+
+  return Promise.resolve(downloadResult(blob, filename));
 }
 
 /**
  * Rasterize the card in the browser and hand the PNG to the native share sheet,
  * or download it when file sharing is unavailable. Nothing is uploaded.
+ * Prefer pre-rendering with `renderShareCardBlob` and sharing on tap via `shareOrDownloadBlob`.
  */
 export async function shareCardImage(node: HTMLElement, opts: ShareCardImageOptions = {}): Promise<ShareCardResult> {
-  if (typeof window === "undefined" || typeof document === "undefined") return "failed";
   try {
-    const blob = await renderCardPng(node);
+    const blob = await renderShareCardBlob(node);
     if (!blob) return "failed";
-    const filename = opts.filename ?? SHARE_CARD_FILENAME;
-    const file = new File([blob], filename, { type: "image/png" });
-    const payload: ShareData = { files: [file] };
-    if (opts.text) payload.text = opts.text;
-    if (opts.url) payload.url = opts.url;
-
-    if (typeof navigator !== "undefined" && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share(payload);
-        return "shared";
-      } catch (error) {
-        if (isAbortError(error)) return "cancelled";
-        return "failed";
-      }
-    }
-
-    downloadPng(blob, filename);
-    return "downloaded";
+    return shareOrDownloadBlob(blob, opts);
   } catch (error) {
     if (isAbortError(error)) return "cancelled";
     return "failed";

@@ -9,8 +9,10 @@ import {
   SHARE_CARD_HEADLINE,
   SHARE_CARD_HEIGHT,
   SHARE_CARD_WIDTH,
-  shareCardImage,
+  renderShareCardBlob,
+  shareOrDownloadBlob,
   type ShareCardResult,
+  type TodayShareData,
 } from "@/lib/shareCard";
 import { useTodayShareData } from "@/lib/useTodayShareData";
 
@@ -18,6 +20,10 @@ function statusCopy(result: ShareCardResult | null): string | null {
   if (result === "downloaded") return "Image saved.";
   if (result === "failed") return "Could not share the image.";
   return null;
+}
+
+function shareText(data: TodayShareData): string {
+  return `${SHARE_CARD_HEADLINE} ${data.refUrl}`;
 }
 
 /** Opens a scaled preview of the 1080×1920 card, then shares or downloads the PNG. */
@@ -29,6 +35,8 @@ export function ShareTodayButton() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<ShareCardResult | null>(null);
   const [scale, setScale] = useState(320 / SHARE_CARD_WIDTH);
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [preparing, setPreparing] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -41,25 +49,56 @@ export function ShareTodayButton() {
     return () => observer.disconnect();
   }, [open]);
 
-  if (isShareHidden || !data) return null;
-
-  async function share() {
-    const node = exportRef.current?.querySelector("[data-today-share-card]");
-    if (!(node instanceof HTMLElement) || !data) return;
-    setBusy(true);
-    setStatus(null);
-    const result = await shareCardImage(node, {
-      text: SHARE_CARD_HEADLINE,
-      url: data.refUrl,
-    });
-    setBusy(false);
-    if (result === "cancelled" || result === "shared") {
-      setStatus(null);
-      if (result === "shared") setOpen(false);
+  useEffect(() => {
+    if (!open || !data) {
+      setBlob(null);
+      setPreparing(false);
       return;
     }
-    setStatus(result);
+    let cancelled = false;
+    setBlob(null);
+    setPreparing(true);
+    const frame = window.requestAnimationFrame(() => {
+      const node = exportRef.current?.querySelector("[data-today-share-card]");
+      if (!(node instanceof HTMLElement)) {
+        if (!cancelled) {
+          setPreparing(false);
+          setStatus("failed");
+        }
+        return;
+      }
+      void renderShareCardBlob(node).then((next) => {
+        if (cancelled) return;
+        setBlob(next);
+        setPreparing(false);
+        if (!next) setStatus("failed");
+      });
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, [open, data]);
+
+  if (isShareHidden || !data) return null;
+
+  function share() {
+    if (!blob || !data || preparing) return;
+    setBusy(true);
+    setStatus(null);
+    // Keep navigator.share on this tap: the PNG is already cached.
+    void shareOrDownloadBlob(blob, { text: shareText(data) }).then((result) => {
+      setBusy(false);
+      if (result === "cancelled" || result === "shared") {
+        setStatus(null);
+        if (result === "shared") setOpen(false);
+        return;
+      }
+      setStatus(result);
+    });
   }
+
+  const shareDisabled = preparing || busy || !blob;
 
   return (
     <>
@@ -115,9 +154,9 @@ export function ShareTodayButton() {
                 </div>
               </div>
             </div>
-            <Button className="mt-4" disabled={busy} onClick={() => void share()}>
+            <Button className="mt-4" disabled={shareDisabled} onClick={share}>
               <Share size={18} aria-hidden />
-              {busy ? "Preparing…" : "Share"}
+              {preparing ? "Preparing…" : "Share"}
             </Button>
             {statusCopy(status) && (
               <p className="mt-2 text-center text-sm text-muted" role="status">

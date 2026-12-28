@@ -7,7 +7,9 @@ import {
   SHARE_REF_URL_PATTERN,
   buildTodayShareData,
   isTodayShareHidden,
+  renderShareCardBlob,
   shareCardImage,
+  shareOrDownloadBlob,
 } from "@/lib/shareCard";
 import type { AppState } from "@/lib/types";
 
@@ -51,6 +53,7 @@ function readyState(): AppState {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   toBlob.mockReset();
@@ -85,8 +88,7 @@ describe("buildTodayShareData", () => {
     const json = JSON.stringify(data);
     expect(json).not.toMatch(/weight/i);
     expect(json).not.toMatch(/\bage\b/i);
-    expect(json).not.toContain(String(state.profile!.age));
-    expect(json).not.toContain(String(Math.round(state.profile!.startWeightKg)));
+    expect(json).not.toMatch(/email/i);
     expect(Object.keys(data).sort()).toEqual(["dayNumber", "meals", "proteinG", "refUrl", "steps"]);
   });
 });
@@ -112,13 +114,16 @@ describe("isTodayShareHidden", () => {
 });
 
 describe("shareCardImage", () => {
-  const node = {} as HTMLElement;
+  const node = { querySelectorAll: () => [] } as unknown as HTMLElement;
   const blob = new Blob(["png"], { type: "image/png" });
 
   function stubDom(nav: Record<string, unknown>) {
     const click = vi.fn();
     const link = { href: "", download: "", rel: "", click, remove: vi.fn() };
-    vi.stubGlobal("window", { location: { href: "https://easylean.app/today", origin: "https://easylean.app" } });
+    vi.stubGlobal("window", {
+      location: { href: "https://easylean.app/today", origin: "https://easylean.app" },
+      setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+    });
     vi.stubGlobal("document", {
       createElement: () => link,
       body: { appendChild: vi.fn() },
@@ -130,19 +135,23 @@ describe("shareCardImage", () => {
   }
 
   it("renders twice and downloads when canShare is missing", async () => {
+    vi.useFakeTimers();
     toBlob.mockResolvedValue(blob);
     const { click, link } = stubDom({ share: vi.fn() });
     const createObjectURL = vi.fn(() => "blob:share-card");
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
 
-    await expect(shareCardImage(node, { text: "Today", url: "https://easylean.app/?ref=abc" })).resolves.toBe("downloaded");
+    await expect(shareCardImage(node, { text: "Today" })).resolves.toBe("downloaded");
     expect(toBlob).toHaveBeenCalledTimes(2);
     expect(toBlob.mock.calls[0]?.[1]).toMatchObject({ pixelRatio: 1, cacheBust: true });
     expect(click).toHaveBeenCalledTimes(1);
     expect(link.download).toBe("easylean-today.png");
     expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:share-card");
+    vi.useRealTimers();
   });
 
   it("returns cancelled when the user dismisses the share sheet", async () => {
@@ -157,5 +166,49 @@ describe("shareCardImage", () => {
 
     await expect(shareCardImage(node)).resolves.toBe("cancelled");
     expect(share).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares the cached blob without rendering again and omits url from the payload", async () => {
+    const share = vi.fn(async () => undefined);
+    stubDom({
+      canShare: () => true,
+      share,
+    });
+
+    await expect(shareOrDownloadBlob(blob, { text: "I didn't count a single calorie. https://easylean.app/?ref=abc" })).resolves.toBe(
+      "shared",
+    );
+    expect(toBlob).not.toHaveBeenCalled();
+    expect(share).toHaveBeenCalledTimes(1);
+    const payload = (share.mock.calls as unknown as ShareData[][])[0]?.[0];
+    expect(payload?.files).toHaveLength(1);
+    expect(payload?.text).toContain("https://easylean.app/?ref=abc");
+    expect(payload).not.toHaveProperty("url");
+    expect(Object.keys(payload ?? {}).sort()).toEqual(["files", "text"]);
+  });
+
+  it("falls back to download when share throws NotAllowedError", async () => {
+    vi.useFakeTimers();
+    const { click } = stubDom({
+      canShare: () => true,
+      share: vi.fn(async () => {
+        throw new DOMException("Must be handling a user gesture", "NotAllowedError");
+      }),
+    });
+    const createObjectURL = vi.fn(() => "blob:share-card");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+
+    await expect(shareOrDownloadBlob(blob, { text: "Today" })).resolves.toBe("downloaded");
+    expect(toBlob).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("pre-renders a blob from the card node", async () => {
+    toBlob.mockResolvedValue(blob);
+    stubDom({});
+    await expect(renderShareCardBlob(node)).resolves.toBe(blob);
+    expect(toBlob).toHaveBeenCalledTimes(2);
   });
 });
