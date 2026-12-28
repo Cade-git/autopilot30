@@ -127,7 +127,7 @@ export async function proxy(request: NextRequest) {
     "font-src 'self'",
     "connect-src 'self'", // the browser never talks to Supabase itself
     "object-src 'none'",
-    "base-uri 'none'",
+    "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
   ].join("; ");
