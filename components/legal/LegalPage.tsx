@@ -33,6 +33,7 @@ export function LegalPage({ title, effectiveDate, updated, intro, sections }: Le
           {intro && <div className="legal-document-body legal-document-intro">{intro}</div>}
           {sections.length > 0 && (
             <nav className="legal-document-toc" aria-label="Contents">
+              <p className="legal-document-toc-label">Contents</p>
               <ol>
                 {sections.map((section) => (
                   <li key={section.id}>
