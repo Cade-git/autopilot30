@@ -51,6 +51,16 @@ export function reviewAppDay(state: Pick<AppState, "cycleStartDate" | "profile">
   return cycleDayNumber(state, today);
 }
 
+/** Prompt line under the title. Day 0 is the pre-plan / unknown count. */
+export function reviewDaysCopy(appDay: number | null | undefined): string {
+  if (appDay === 0) return "You're just getting started. A quick rating helps us make your plan better.";
+  if (typeof appDay === "number" && Number.isFinite(appDay) && appDay >= 1) {
+    const unit = appDay === 1 ? "day" : "days";
+    return `You're ${appDay} ${unit} in. A quick rating helps us make your plan better.`;
+  }
+  return "You're a few days in. A quick rating helps us make your plan better.";
+}
+
 export function isReviewBlockedPath(pathname: string): boolean {
   if (!pathname) return true;
   if (pathname === "/" || pathname === "/signin" || pathname === "/login" || pathname === "/film") return true;

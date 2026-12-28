@@ -28,6 +28,7 @@ import { isDemo, isFilming } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
 import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
+import { formatSyncAge } from "@/lib/syncLabel";
 import type { DietPreference, Pace } from "@/lib/types";
 import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
 
@@ -341,7 +342,7 @@ function Settings({ state }: { state: ReadyState }) {
           <div className={row}>
             <span className="text-muted">Last synced</span>
             <span className="max-w-[58%] truncate text-right font-semibold">
-              {app.lastSyncedAt ? new Date(app.lastSyncedAt).toLocaleString() : localOnly ? "Stays on this device" : "Not yet"}
+              {app.syncPending ? "Not yet" : app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
             </span>
           </div>
           {!localOnly && (

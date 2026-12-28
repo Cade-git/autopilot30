@@ -145,8 +145,8 @@ export function isEntry(key: string, value: unknown): boolean {
     return b === undefined && (value === null || (Array.isArray(value) && value.length <= 20 && value.every((x) => isAdjustment(x) && Object.keys(x as Rec).length === 5)));
   }
   if (kind === "meal") {
-    return extra === undefined && /^([1-9]|[12]\d|30)$/.test(b ?? "") && SLOTS.includes(c) && isMealValue(value) &&
-      only(value as Rec, ["mealId", "originalMealId", "swapCount", "eaten", "fastFoodOrderId"]);
+    return extra === undefined && /^([1-9]|[12]\d|30)$/.test(b ?? "") && SLOTS.includes(c) &&
+      (value === null || (isMealValue(value) && only(value as Rec, ["mealId", "originalMealId", "swapCount", "eaten", "fastFoodOrderId"])));
   }
   return kind === "grocery" && /^\d$/.test(b ?? "") && !!c && (value === null || value === true);
 }
