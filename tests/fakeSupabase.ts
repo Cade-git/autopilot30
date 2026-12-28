@@ -104,7 +104,15 @@ export class FakeSupabase {
     const bearer = headers.get("authorization")?.replace("Bearer ", "");
     const token = bearer === key ? null : bearer;
     const no = (status: number, error_code: string) => Response.json({ code: status, error_code, msg: error_code }, { status });
-    const show = (u: FakeUser) => ({ id: u.id, aud: "authenticated", email: u.email, app_metadata: u.app_metadata, user_metadata: {}, created_at: "2027-01-01T00:00:00Z" });
+    const show = (u: FakeUser) => ({
+      id: u.id,
+      aud: "authenticated",
+      email: u.email,
+      app_metadata: { ...u.app_metadata, provider: u.google ? "google" : "email", providers: [u.google ? "google" : "email"] },
+      identities: [{ provider: u.google ? "google" : "email" }],
+      user_metadata: {},
+      created_at: "2027-01-01T00:00:00Z",
+    });
 
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (table) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { DEFAULT_PUSH_PREFERENCES, normalizePushPreferences, pushPreferencesRow } from "@/lib/logic/pushSchedule";
 import { checkAccess } from "@/lib/server/access";
+import { consentDenied } from "@/lib/server/consent";
 import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
@@ -10,6 +11,8 @@ export async function GET() {
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
+  const denied = await consentDenied(access.account.user_id);
+  if (denied) return denied;
   try {
     const { data, error } = await asPerson(access.token).from("notification_preferences").select("*").eq("user_id", access.account.user_id).maybeSingle();
     if (error) throw error;
@@ -28,6 +31,8 @@ export async function POST(req: Request) {
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
+  const denied = await consentDenied(access.account.user_id);
+  if (denied) return denied;
   const body = await readFields(req, 4_000);
   if (body instanceof Response) return body;
   const preferences = normalizePushPreferences(body);

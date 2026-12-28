@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isCustomRecipe, isCustomRecipeId, normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { checkAccess } from "@/lib/server/access";
+import { consentDenied } from "@/lib/server/consent";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
 import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
@@ -11,6 +12,8 @@ async function person() {
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
+  const denied = await consentDenied(access.account.user_id);
+  if (denied) return denied;
   return access;
 }
 

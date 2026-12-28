@@ -102,6 +102,8 @@ function useAppStore() {
   const [sessionKnown, setSessionKnown] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountUser, setAccountUser] = useState<string | null>(null);
+  /** null until `/api/access` answers. false means this signed-in account has no consent row. */
+  const [consented, setConsented] = useState<boolean | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncPending, setSyncPending] = useState(false);
   const ref = useRef<AppState>(emptyState());
@@ -198,6 +200,7 @@ function useAppStore() {
             setSyncPending(hasPendingSync(mark.current.saved, ref.current));
             continue;
           }
+          if (answer === "consent") return;
           if (answer === "stop") refused.current = true;
           if (isTransientSyncFailure(answer)) {
             retryLater();
@@ -307,6 +310,7 @@ function useAppStore() {
         setSessionKnown(true);
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
+        setConsented(user ? access.consented === true : null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -317,6 +321,7 @@ function useAppStore() {
           const local = isPlaceholderProfile(ref.current) ? { ...emptyState(), settings: ref.current.settings } : ref.current;
           mark.current = { user, rev: 0, saved: {} };
           const pulled = await postSync(user, 0, {});
+          if (pulled === "consent") return;
           if (pulled && typeof pulled !== "string" && "entries" in pulled) {
             const remote = fromEntries(pulled.entries, { ...emptyState(), settings: local.settings });
             const merged = mergeQuizOnSignIn(local, remote);
@@ -1030,7 +1035,7 @@ function useAppStore() {
     [show, syncNow, update],
   );
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, syncPending, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;
