@@ -98,30 +98,6 @@ function parseDraft(raw: string): OnboardingDraft | null {
   }
 }
 
-/**
- * A quiz started while signed out is stored with owner `null`. Signing in should
- * keep those answers: rewrite the draft onto the new user id.
- */
-function claimAnonymousDraft(
-  draft: OnboardingDraft,
-  owner: string | null,
-  storage: OnboardingDraftStorage,
-): OnboardingDraft {
-  if (draft.owner !== null || owner === null) return draft;
-  const claimed: OnboardingDraft = {
-    version: draft.version,
-    owner,
-    step: draft.step,
-    answers: draft.answers,
-  };
-  try {
-    storage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(claimed));
-  } catch {
-    // Private mode or full quota: the in-memory claim still lets this session restore.
-  }
-  return claimed;
-}
-
 function readRaw(storage: OnboardingDraftStorage | null): string | null {
   if (!storage) return null;
   try {
@@ -191,9 +167,8 @@ export function saveOnboardingDraft(
 }
 
 /**
- * Restore a draft for this owner. A signed-out draft is claimed for the signed-in
- * user. Corrupted, wrong-version, or mismatched drafts are deleted so the next
- * person on a shared phone never sees someone else's numbers.
+ * Restore a draft for this owner. Corrupted, wrong-version, or mismatched drafts
+ * are deleted so the next person on a shared phone never sees someone else's numbers.
  */
 export function readOnboardingDraft(
   owner: string | null,
@@ -202,23 +177,23 @@ export function readOnboardingDraft(
   if (!storage || !onboardingDraftsAllowed()) return null;
   const raw = readRaw(storage);
   if (!raw) return null;
-  const parsed = parseDraft(raw);
-  if (!parsed) {
+  const draft = parseDraft(raw);
+  if (!draft) {
     clearOnboardingDraft(storage);
     return null;
   }
-  const draft = claimAnonymousDraft(parsed, owner, storage);
   if (draft.owner !== owner) {
+    if (draft.owner === null && owner) {
+      saveOnboardingDraft({ owner, step: draft.step, answers: draft.answers }, storage);
+      return { step: clampOnboardingStep(draft.step), answers: draft.answers };
+    }
     clearOnboardingDraft(storage);
     return null;
   }
   return { step: clampOnboardingStep(draft.step), answers: draft.answers };
 }
 
-/**
- * Drop a leftover draft when the signed-in account is not the one that saved it.
- * A draft saved while signed out is claimed for the user who just signed in.
- */
+/** Drop a leftover draft when the signed-in account is not the one that saved it. A signed-out draft is claimed by the user who signs in. */
 export function reconcileOnboardingDraftOwner(
   owner: string | null,
   storage: OnboardingDraftStorage | null = browserStorage(),
@@ -226,11 +201,15 @@ export function reconcileOnboardingDraftOwner(
   if (!storage || !onboardingDraftsAllowed()) return;
   const raw = readRaw(storage);
   if (!raw) return;
-  const parsed = parseDraft(raw);
-  if (!parsed) {
+  const draft = parseDraft(raw);
+  if (!draft) {
     clearOnboardingDraft(storage);
     return;
   }
-  const draft = claimAnonymousDraft(parsed, owner, storage);
-  if (draft.owner !== owner) clearOnboardingDraft(storage);
+  if (draft.owner === owner) return;
+  if (draft.owner === null && owner) {
+    saveOnboardingDraft({ owner, step: draft.step, answers: draft.answers }, storage);
+    return;
+  }
+  clearOnboardingDraft(storage);
 }
