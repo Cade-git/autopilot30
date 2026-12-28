@@ -113,6 +113,65 @@ describe("onboarding quiz resume", () => {
     expect(readOnboardingDraft(null, storage)?.answers.weight).toBe("180");
   });
 
+  it("claims a signed-out draft when that visitor signs in and keeps step and answers", () => {
+    const storage = memoryStorage();
+    saveOnboardingDraft({ owner: null, step: 4, answers: ANSWERS }, storage);
+
+    reconcileOnboardingDraftOwner("user-1", storage);
+    const claimed = JSON.parse(storage.data[ONBOARDING_DRAFT_KEY]) as {
+      version: number;
+      owner: string | null;
+      step: number;
+      answers: OnboardingDraftAnswers;
+    };
+    expect(claimed.version).toBe(ONBOARDING_DRAFT_VERSION);
+    expect(claimed.owner).toBe("user-1");
+    expect(claimed.step).toBe(4);
+    expect(claimed.answers).toEqual(ANSWERS);
+    expect(readOnboardingDraft("user-1", storage)).toEqual({ step: 4, answers: ANSWERS });
+  });
+
+  it("returns a claimed signed-out draft on the onboarding restore path", () => {
+    const storage = memoryStorage();
+    saveOnboardingDraft({ owner: null, step: 5, answers: ANSWERS }, storage);
+
+    expect(readOnboardingDraft("user-1", storage)).toEqual({ step: 5, answers: ANSWERS });
+    const claimed = JSON.parse(storage.data[ONBOARDING_DRAFT_KEY]) as { owner: string | null; step: number };
+    expect(claimed.owner).toBe("user-1");
+    expect(claimed.step).toBe(5);
+  });
+
+  it("clears a draft owned by a different user id", () => {
+    const storage = memoryStorage();
+    saveOnboardingDraft({ owner: "user-a", step: 3, answers: ANSWERS }, storage);
+    reconcileOnboardingDraftOwner("user-b", storage);
+    expect(storage.data[ONBOARDING_DRAFT_KEY]).toBeUndefined();
+    expect(readOnboardingDraft("user-b", storage)).toBeNull();
+  });
+
+  it("clears corrupt and wrong-version drafts on reconcile", () => {
+    const storage = memoryStorage();
+    storage.setItem(ONBOARDING_DRAFT_KEY, "{not json");
+    reconcileOnboardingDraftOwner("user-1", storage);
+    expect(storage.data[ONBOARDING_DRAFT_KEY]).toBeUndefined();
+
+    storage.setItem(
+      ONBOARDING_DRAFT_KEY,
+      JSON.stringify({ version: 99, owner: null, step: 2, answers: ANSWERS }),
+    );
+    reconcileOnboardingDraftOwner("user-1", storage);
+    expect(storage.data[ONBOARDING_DRAFT_KEY]).toBeUndefined();
+    expect(readOnboardingDraft("user-1", storage)).toBeNull();
+  });
+
+  it("clears a user-owned draft when the visitor is signed out", () => {
+    const storage = memoryStorage();
+    saveOnboardingDraft({ owner: "user-1", step: 3, answers: ANSWERS }, storage);
+    reconcileOnboardingDraftOwner(null, storage);
+    expect(storage.data[ONBOARDING_DRAFT_KEY]).toBeUndefined();
+    expect(readOnboardingDraft(null, storage)).toBeNull();
+  });
+
   it("clears the draft on completion and on sign out", () => {
     const storage = memoryStorage();
     saveOnboardingDraft({ owner: "user-1", step: 5, answers: ANSWERS }, storage);
