@@ -19,6 +19,7 @@ import {
   normalizeFoodTerm,
   sameFoodTerm,
 } from "@/lib/logic/foodPrefs";
+import { handleFoodChipPointerDown } from "./foodPrefChipTap";
 import "./food-pref.css";
 
 interface Props {
@@ -100,7 +101,7 @@ function FoodChip({
       data-state={selected ? "selected" : "unselected"}
       data-tone={tone === "likes" ? "like" : "dislike"}
       aria-pressed={selected}
-      onPointerDown={(event) => event.preventDefault()}
+      onPointerDown={(event) => handleFoodChipPointerDown(event)}
       onClick={onToggle}
       whileTap={reduce ? undefined : { scale: 0.95 }}
       transition={CHIP_SPRING}

@@ -6,6 +6,7 @@ import { STORAGE_KEY } from "@/lib/config";
 import { MEALS } from "@/lib/data/meals";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
+import { handleFoodChipPointerDown } from "@/components/food/foodPrefChipTap";
 import { createFoodPrefAutosave, FOOD_PREF_AUTOSAVE_MS } from "@/lib/logic/foodPrefAutosave";
 import { createFoodPrefNetworkQueue } from "@/lib/logic/foodPrefNetwork";
 import { parseRetryAfterMs, rateLimitRetryMs } from "@/lib/syncRetry";
@@ -236,13 +237,97 @@ describe("ConnecTable food preference UI", () => {
   it("keeps chip taps from focusing search or remounting the list", () => {
     const editor = read("components/food/FoodPrefEditor.tsx");
     expect(editor).toContain('type="button"');
+    expect(editor).toContain("onPointerDown={(event) => handleFoodChipPointerDown(event)}");
     expect(editor).toContain("onPointerDown={(event) => event.preventDefault()}");
     expect(editor).toContain("data-state={selected ? \"selected\" : \"unselected\"}");
+    expect(read("components/food/foodPrefChipTap.ts")).toContain("search.blur()");
+    expect(read("components/food/foodPrefChipTap.ts")).toContain("requestAnimationFrame");
+    expect(read("components/food/foodPrefChipTap.ts")).not.toContain("search.focus()");
     expect(editor).toContain("key={item.id}");
     expect(editor).not.toContain("inputRef.current?.focus()");
     expect(editor).not.toContain("overflow-x-auto");
     expect(editor).not.toContain("scrollIntoView");
     expect(read("components/food/food-pref.css")).toContain("overflow-anchor: none");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("blurs a focused search on chip tap and restores the previous scroll", () => {
+    const frames: FrameRequestCallback[] = [];
+    const search = {
+      nodeName: "INPUT",
+      getAttribute: (name: string) => (name === "aria-label" ? "Add a favorite" : null),
+      blur: vi.fn(),
+      focus: vi.fn(),
+      parentElement: null as HTMLElement | null,
+    };
+    const editor = {
+      contains: (node: unknown) => node === search,
+    };
+    const chip = {
+      closest: (selector: string) => (selector === ".food-pref-editor" ? editor : null),
+    };
+    let scrollY = 640;
+    const scrollTo = vi.fn((x: number, y: number) => {
+      scrollY = y;
+      void x;
+    });
+
+    vi.stubGlobal("document", { activeElement: search, querySelector: () => editor });
+    vi.stubGlobal("window", {
+      scrollX: 0,
+      get scrollY() {
+        return scrollY;
+      },
+      scrollTo,
+    });
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal("getComputedStyle", () => ({ overflow: "visible", overflowX: "visible", overflowY: "visible" }));
+
+    const preventDefault = vi.fn();
+    handleFoodChipPointerDown({ preventDefault, currentTarget: chip as unknown as EventTarget });
+
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(search.blur).toHaveBeenCalledTimes(1);
+    expect(search.focus).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+
+    scrollY = 120;
+    frames[0]?.(0);
+    expect(scrollTo).toHaveBeenCalledWith(0, 640);
+    expect(scrollY).toBe(640);
+    expect(search.focus).not.toHaveBeenCalled();
+  });
+
+  it("leaves chip taps unchanged when search is not focused", () => {
+    const search = {
+      nodeName: "INPUT",
+      getAttribute: (name: string) => (name === "aria-label" ? "Add a favorite" : null),
+      blur: vi.fn(),
+      focus: vi.fn(),
+    };
+    const editor = { contains: () => false };
+    const chip = { closest: () => editor };
+    const scrollTo = vi.fn();
+    const raf = vi.fn();
+
+    vi.stubGlobal("document", { activeElement: { nodeName: "BUTTON" }, querySelector: () => editor });
+    vi.stubGlobal("window", { scrollX: 0, scrollY: 480, scrollTo });
+    vi.stubGlobal("requestAnimationFrame", raf);
+
+    const preventDefault = vi.fn();
+    handleFoodChipPointerDown({ preventDefault, currentTarget: chip as unknown as EventTarget });
+
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(search.blur).not.toHaveBeenCalled();
+    expect(search.focus).not.toHaveBeenCalled();
+    expect(raf).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 
