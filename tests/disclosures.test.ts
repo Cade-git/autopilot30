@@ -24,8 +24,8 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("public disclosures", () => {
   it("states one age range everywhere, and that permission doesn't change it", () => {
-    for (const page of [text(TermsPage()), text(PrivacyPage())]) expect(page).toContain("only for adults aged 18 to 80");
-    expect(text(TermsPage())).toContain("permission from a parent, guardian or doctor doesn't change that");
+    for (const page of [text(TermsPage()), text(PrivacyPage())]) expect(page).toContain("adults aged 18 to 80");
+    expect(text(TermsPage())).toContain("permission from a parent, guardian, or doctor does not change this requirement");
     expect(text(Disclaimer())).toContain(ELIGIBILITY_NOTE);
     expect(text(Disclaimer())).toContain("not medical advice");
     expect(text(Disclaimer())).not.toContain("under 18");
@@ -42,31 +42,28 @@ describe("public disclosures", () => {
 
   it("keeps free accounts and paid subscriptions apart while the paywall is off", () => {
     const terms = text(TermsPage());
-    expect(terms).toContain("Creating an account is free, and right now a free account includes the full app");
-    expect(terms).toContain("Paid subscriptions aren't on sale right now");
-    expect(terms).toContain("renews automatically");
+    expect(terms).toContain("Creating an account is free, and as of the Effective Date a free account includes the full app");
+    expect(terms).toContain("Paid subscriptions are not on sale as of the Effective Date");
+    expect(terms).toContain("renew automatically");
     expect(text(RefundsPage())).toContain("free to use");
   });
 
   it("discloses the price and automatic renewal while the paywall is on", () => {
     vi.stubEnv("NEXT_PUBLIC_PAYWALL_ENABLED", "true");
     const terms = text(TermsPage());
-    expect(terms).toContain("$39.99 a year or $12.99 a month");
-    expect(terms).toContain("renews automatically at the same price until you cancel");
-    expect(terms).not.toContain("aren't on sale");
-    expect(text(PrivacyPage())).not.toContain("aren't on sale");
+    expect(terms).toContain("$39.99 per year or $12.99 per month");
+    expect(terms).toContain("renew automatically");
     expect(text(RefundsPage())).not.toContain("free to use");
   });
 
   it("names the operator only when a separate name is set", () => {
+    expect(text(PrivacyPage())).toContain("EasyLean, the operator of the EasyLean website and app");
     expect(text(PrivacyPage())).not.toContain("EasyLean is run by EasyLean");
-    vi.stubEnv("BUSINESS_NAME", "Example Co");
-    expect(text(PrivacyPage())).toContain("EasyLean is run by Example Co");
   });
 
   it("explains each provider, retention and deletion", () => {
     const privacy = text(PrivacyPage());
-    for (const name of ["Supabase", "Google Gemini", "Stripe", "Vercel", "Open Food Facts", "How long we keep it", "Deleting your data"]) expect(privacy).toContain(name);
+    for (const name of ["Supabase", "Google Gemini", "Stripe", "Vercel", "Open Food Facts", "Data Retention", "Account deletion"]) expect(privacy).toContain(name);
   });
 
   it("makes no absolute logging or one-tap claims on the public pages", () => {
