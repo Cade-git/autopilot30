@@ -20,6 +20,13 @@ const FRAUNCES_DISPLAY = {
   fontOpticalSizing: "none" as const,
   fontVariationSettings: '"opsz" 144, "wght" 500',
 };
+/** Lower optical size keeps Fraunces hairlines, especially the "e" crossbar, visible in the PNG. */
+const FRAUNCES_HEADLINE = {
+  fontFamily: SERIF,
+  fontWeight: 600,
+  fontOpticalSizing: "none" as const,
+  fontVariationSettings: '"opsz" 36, "wght" 600',
+};
 
 function displayRefUrl(url: string): string {
   return url.replace(/^https?:\/\//i, "");
@@ -87,7 +94,7 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
       <h1
         style={{
           margin: "56px 0 0",
-          ...FRAUNCES_DISPLAY,
+          ...FRAUNCES_HEADLINE,
           fontSize: 108,
           letterSpacing: "-0.01em",
           lineHeight: 1.04,
