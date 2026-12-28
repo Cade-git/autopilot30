@@ -59,6 +59,10 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
   const googleNext = next ?? returnTo;
   const needsAgreement = mode === "signup";
   const ready = !needsAgreement || clickwrapReady(agreed);
+  const googleParams = new URLSearchParams();
+  if (googleNext) googleParams.set("next", googleNext);
+  if (mode === "signup") googleParams.set("consent", "1");
+  const googleHref = googleParams.size ? `/api/auth/google?${googleParams}` : "/api/auth/google";
 
   const change = (m: Mode) => { setMode(m); setError(null); setSent(false); };
 
@@ -102,7 +106,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
       {google && mode !== "forgot" && (
         <>
           {ready ? (
-            <a href={`/api/auth/google${googleNext ? `?next=${encodeURIComponent(googleNext)}` : ""}`} className={buttonClass("neutral")}>Continue with Google</a>
+            <a href={googleHref} className={buttonClass("neutral")}>Continue with Google</a>
           ) : (
             <span className={`${buttonClass("neutral")} pointer-events-none opacity-50`} aria-disabled="true">Continue with Google</span>
           )}

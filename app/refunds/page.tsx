@@ -39,7 +39,9 @@ export default function RefundsPage() {
           heading: isPaywallEnabled() ? "2. Easy refunds" : "3. Easy refunds",
           body: (
             <LegalText>
-              Write to support@easylean.app if an EasyLean charge looks wrong or you want a refund. EasyLean makes refunds easy and replies from that address.
+              {isPaywallEnabled()
+                ? "If you want a refund of an EasyLean subscription charge, write to support@easylean.app within 14 days after that charge. EasyLean will refund that charge. When a refund is issued, access to the paid subscription ends, and the subscription is canceled so it does not renew. You can also cancel without asking for a refund. After cancellation, access continues until the end of the period already paid for. Nothing on this page limits any refund right you have under applicable law."
+                : "EasyLean is free to use, and paid subscriptions are not on sale. A free account is not charged, so there is nothing to refund. If paid subscriptions are offered later, this page will state the refund window, what is refunded, and what happens to access. You can write to support@easylean.app with a billing question. Nothing on this page limits any refund right you have under applicable law."}
             </LegalText>
           ),
         },

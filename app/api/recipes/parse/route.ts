@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { emptyRecipeDraft, ESTIMATED_MACROS_NOTE, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
+import { isRecipePhotoEnabled } from "@/lib/recipePhoto";
 import { parseRecipeWithGemini } from "@/lib/server/gemini";
 import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
 
@@ -15,6 +16,8 @@ export async function POST(req: Request) {
   const text = typeof body.text === "string" ? body.text : "";
   const imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64.replace(/^data:image\/\w+;base64,/, "") : "";
   const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
+
+  if (imageBase64 && !isRecipePhotoEnabled()) return fail(403, "photo_disabled");
 
   const gemini = await parseRecipeWithGemini({ text, imageBase64: imageBase64 || undefined, mimeType });
   if (gemini) {
