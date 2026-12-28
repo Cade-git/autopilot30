@@ -61,6 +61,7 @@ export function BonusWorkoutSheet({
 
   return (
       <Sheet title="Bonus workout" onClose={onClose}>
+        <WorkoutSafetyNote className="mb-3" />
         <p className="mb-3 text-sm tabular-nums text-muted">Day {dayNumber} of 30 · optional extras</p>
         <div className="mb-3 grid grid-cols-2 gap-2">
           {labels.map(([id, label]) => (
@@ -106,7 +107,6 @@ export function BonusWorkoutSheet({
           <p className="mb-3 text-sm text-muted">
             Walks count, and you can mark this done after your own workout. Skipping extras never breaks your streak.
           </p>
-          <WorkoutSafetyNote className="mb-3" />
           <Button className="mb-2" onClick={() => setRunning(true)}>Start Workout</Button>
           <Button
             variant="neutral"
