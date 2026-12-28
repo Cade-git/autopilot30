@@ -1,20 +1,36 @@
+import { Beef, Footprints } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
 import { SHARE_CARD_HEADLINE, SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, type TodayShareData } from "@/lib/shareCard";
 import { SLOT_LABEL } from "@/lib/plan";
 
-const PAGE = "#F5F5F7";
-const SURFACE = "#FFFFFF";
-const INK = "#1D1D1F";
+const PAGE = "#f5f5f7";
+const SURFACE = "#ffffff";
+const INK = "#1d1d1f";
 const MUTED = "#606066";
-const LINE = "#DEDEE3";
-const ACTION = "#006BE0";
-const PALE = "#E6F1FF";
+const LINE = "#dedee3";
+const ACCENT = "#007aff";
+const PALE = "#e6f1ff";
+const SANS = "var(--font-dm), Arial, sans-serif";
+const SERIF = "var(--font-fraunces), Georgia, serif";
+const SIDE = 88;
+
+function displayRefUrl(url: string): string {
+  return url.replace(/^https?:\/\//i, "");
+}
+
+function formatCount(value: number): string {
+  return value.toLocaleString("en-US");
+}
 
 /**
  * Presentational 1080×1920 story card. Share/export logic lives in lib/shareCard.ts
  * so this file can be restyled without touching that module.
  */
 export function TodayShareCard({ data }: { data: TodayShareData }) {
+  const mealCount = data.meals.length;
+  const photo = mealCount >= 4 ? 148 : 164;
+  const mealGap = mealCount >= 4 ? 18 : 22;
+
   return (
     <article
       data-today-share-card=""
@@ -22,97 +38,143 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
         boxSizing: "border-box",
         width: SHARE_CARD_WIDTH,
         height: SHARE_CARD_HEIGHT,
-        padding: "72px 64px 64px",
+        padding: `80px ${SIDE}px 72px`,
         display: "flex",
         flexDirection: "column",
         background: PAGE,
         color: INK,
-        fontFamily: "var(--font-dm), Arial, sans-serif",
+        fontFamily: SANS,
         overflow: "hidden",
       }}
     >
-      <header style={{ display: "flex", alignItems: "center", gap: 20 }}>
-        <img
-          src="/icons/icon-192.png"
-          alt=""
-          width={72}
-          height={72}
-          style={{ width: 72, height: 72, borderRadius: 18, display: "block" }}
-        />
-        <p
-          style={{
-            margin: 0,
-            fontFamily: "var(--font-fraunces), Georgia, serif",
-            fontSize: 48,
-            fontWeight: 500,
-            letterSpacing: "-0.04em",
-          }}
-        >
-          {APP_NAME}
-        </p>
+      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 18, minWidth: 0 }}>
+          <img
+            src="/icons/icon-192.png"
+            alt=""
+            width={64}
+            height={64}
+            style={{ width: 64, height: 64, borderRadius: 16, display: "block", flexShrink: 0 }}
+          />
+          <p
+            style={{
+              margin: 0,
+              fontFamily: SERIF,
+              fontSize: 40,
+              fontWeight: 500,
+              letterSpacing: "-0.04em",
+              lineHeight: 1,
+            }}
+          >
+            {APP_NAME}
+          </p>
+        </div>
+        <div style={{ textAlign: "right", flexShrink: 0 }}>
+          <p style={{ margin: 0, fontSize: 22, fontWeight: 500, color: MUTED, letterSpacing: "-0.01em" }}>Today&apos;s plan</p>
+          {data.dayNumber != null && (
+            <p style={{ margin: "6px 0 0", fontSize: 22, fontWeight: 500, color: MUTED, letterSpacing: "-0.01em" }}>
+              Day {data.dayNumber}
+            </p>
+          )}
+        </div>
       </header>
 
-      <p style={{ margin: "48px 0 0", fontSize: 28, fontWeight: 600, color: MUTED, letterSpacing: "0.04em", textTransform: "uppercase" }}>
-        Today&apos;s plan
-      </p>
       <h1
         style={{
-          margin: "8px 0 0",
-          fontFamily: "var(--font-fraunces), Georgia, serif",
-          fontSize: 84,
+          margin: "56px 0 0",
+          fontFamily: SERIF,
+          fontSize: 120,
           fontWeight: 500,
-          letterSpacing: "-0.04em",
-          lineHeight: 1.05,
+          letterSpacing: "-0.045em",
+          lineHeight: 0.96,
         }}
       >
-        Day {data.dayNumber}
+        {SHARE_CARD_HEADLINE}
       </h1>
+      <p style={{ margin: "22px 0 0", fontSize: 32, fontWeight: 500, color: MUTED, letterSpacing: "-0.015em", lineHeight: 1.3 }}>
+        My app picked every meal for me.
+      </p>
 
-      <ul style={{ listStyle: "none", margin: "40px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 20, flex: 1 }}>
+      <ul
+        style={{
+          listStyle: "none",
+          margin: "40px 0 0",
+          padding: 0,
+          display: "flex",
+          flexDirection: "column",
+          gap: mealGap,
+          flex: 1,
+          minHeight: 0,
+          justifyContent: "space-between",
+        }}
+      >
         {data.meals.map((meal) => (
           <li
             key={meal.slot}
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 24,
+              gap: 28,
               background: SURFACE,
               border: `1px solid ${LINE}`,
-              borderRadius: 28,
-              padding: 16,
-              minHeight: 132,
+              borderRadius: 40,
+              padding: 22,
+              minHeight: photo + 44,
+              boxSizing: "border-box",
             }}
           >
             {meal.imageSrc ? (
               <img
                 src={meal.imageSrc}
                 alt=""
-                width={112}
-                height={112}
-                style={{ width: 112, height: 112, borderRadius: 20, objectFit: "cover", display: "block", flexShrink: 0 }}
+                width={photo}
+                height={photo}
+                style={{
+                  width: photo,
+                  height: photo,
+                  borderRadius: 28,
+                  objectFit: "cover",
+                  display: "block",
+                  flexShrink: 0,
+                }}
               />
             ) : (
               <span
                 aria-hidden
                 style={{
-                  width: 112,
-                  height: 112,
-                  borderRadius: 20,
+                  width: photo,
+                  height: photo,
+                  borderRadius: 28,
                   background: PALE,
                   flexShrink: 0,
                 }}
               />
             )}
-            <span style={{ minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 22, fontWeight: 600, color: MUTED }}>{SLOT_LABEL[meal.slot]}</span>
+            <span style={{ minWidth: 0, flex: 1 }}>
               <span
                 style={{
                   display: "block",
-                  marginTop: 6,
-                  fontSize: 32,
+                  fontSize: 18,
                   fontWeight: 600,
-                  lineHeight: 1.2,
+                  color: MUTED,
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                }}
+              >
+                {SLOT_LABEL[meal.slot]}
+              </span>
+              <span
+                style={{
+                  display: "-webkit-box",
+                  marginTop: 8,
+                  fontSize: 44,
+                  fontWeight: 600,
+                  lineHeight: 1.15,
+                  letterSpacing: "-0.03em",
+                  color: INK,
                   overflow: "hidden",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
                 }}
               >
                 {meal.name}
@@ -122,51 +184,81 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
         ))}
       </ul>
 
-      <div style={{ display: "flex", gap: 16, marginTop: 36 }}>
-        <span
+      <div style={{ display: "flex", gap: 16, marginTop: 32 }}>
+        <div
           style={{
             flex: 1,
             background: PALE,
-            color: ACTION,
-            borderRadius: 999,
-            padding: "22px 28px",
-            fontSize: 28,
-            fontWeight: 700,
-            textAlign: "center",
+            borderRadius: 32,
+            padding: "28px 32px 26px",
+            boxSizing: "border-box",
           }}
         >
-          Protein {data.proteinG} g+
-        </span>
-        <span
+          <Beef size={32} color={ACCENT} aria-hidden />
+          <p
+            style={{
+              margin: "16px 0 0",
+              fontSize: 56,
+              fontWeight: 600,
+              letterSpacing: "-0.04em",
+              lineHeight: 1,
+              color: INK,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {formatCount(data.proteinG)}
+            <span style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em", marginLeft: 6 }}>g</span>
+          </p>
+          <p style={{ margin: "10px 0 0", fontSize: 22, fontWeight: 500, color: MUTED }}>Protein target</p>
+        </div>
+        <div
           style={{
             flex: 1,
-            background: SURFACE,
-            color: INK,
-            border: `1px solid ${LINE}`,
-            borderRadius: 999,
-            padding: "22px 28px",
-            fontSize: 28,
-            fontWeight: 700,
-            textAlign: "center",
+            background: PALE,
+            borderRadius: 32,
+            padding: "28px 32px 26px",
+            boxSizing: "border-box",
           }}
         >
-          Steps {data.steps.toLocaleString("en-US")}
-        </span>
+          <Footprints size={32} color={ACCENT} aria-hidden />
+          <p
+            style={{
+              margin: "16px 0 0",
+              fontSize: 56,
+              fontWeight: 600,
+              letterSpacing: "-0.04em",
+              lineHeight: 1,
+              color: INK,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {formatCount(data.steps)}
+          </p>
+          <p style={{ margin: "10px 0 0", fontSize: 22, fontWeight: 500, color: MUTED }}>Daily steps</p>
+        </div>
       </div>
 
-      <p
-        style={{
-          margin: "40px 0 0",
-          fontFamily: "var(--font-fraunces), Georgia, serif",
-          fontSize: 44,
-          fontWeight: 500,
-          letterSpacing: "-0.03em",
-          lineHeight: 1.2,
-        }}
-      >
-        {SHARE_CARD_HEADLINE}
-      </p>
-      <p style={{ margin: "20px 0 0", fontSize: 26, color: MUTED, wordBreak: "break-all" }}>{data.refUrl}</p>
+      <footer style={{ marginTop: 28 }}>
+        <div style={{ height: 1, background: LINE }} />
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 24, marginTop: 24 }}>
+          <p
+            style={{
+              margin: 0,
+              fontSize: 24,
+              fontWeight: 600,
+              color: ACCENT,
+              letterSpacing: "-0.015em",
+              minWidth: 0,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {displayRefUrl(data.refUrl)}
+          </p>
+          <p style={{ margin: 0, fontSize: 24, fontWeight: 500, color: MUTED, flexShrink: 0 }}>No gym required.</p>
+        </div>
+      </footer>
     </article>
   );
 }
