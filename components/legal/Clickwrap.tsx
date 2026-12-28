@@ -2,10 +2,19 @@
 
 import Link from "next/link";
 import { useId } from "react";
+import { CLICKWRAP_AGREEMENT } from "@/lib/clickwrap";
 
 /** 44px hit area without stretching the wrapped agreement lines. */
 const legalLink =
   "relative z-10 -my-3 inline-flex min-h-11 min-w-11 items-center whitespace-nowrap px-0.5 align-middle font-semibold leading-none text-link underline underline-offset-2";
+
+const TERMS = "Terms of Service";
+const PRIVACY = "Privacy Policy";
+const termsAt = CLICKWRAP_AGREEMENT.indexOf(TERMS);
+const privacyAt = CLICKWRAP_AGREEMENT.indexOf(PRIVACY);
+const BEFORE_LINKS = CLICKWRAP_AGREEMENT.slice(0, termsAt);
+const BETWEEN_LINKS = CLICKWRAP_AGREEMENT.slice(termsAt + TERMS.length, privacyAt);
+const AFTER_LINKS = CLICKWRAP_AGREEMENT.slice(privacyAt + PRIVACY.length);
 
 /** Required agreement with Terms and Privacy opening in a new tab so the form stays put. */
 export function Clickwrap({
@@ -26,17 +35,17 @@ export function Clickwrap({
         className="mt-0.5 size-5 shrink-0 accent-[rgb(var(--action))]"
       />
       <span className="min-w-0 leading-5">
-        I am 18 to 80 years old and agree to the{" "}
+        {BEFORE_LINKS}
         <span className="whitespace-nowrap">
           <Link href="/terms" target="_blank" rel="noopener noreferrer" className={legalLink} onClick={(e) => e.stopPropagation()}>
-            Terms of Service
-          </Link>{" "}
-          and{" "}
+            {TERMS}
+          </Link>
+          {BETWEEN_LINKS}
           <Link href="/privacy" target="_blank" rel="noopener noreferrer" className={legalLink} onClick={(e) => e.stopPropagation()}>
-            Privacy Policy
+            {PRIVACY}
           </Link>
         </span>
-        , and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.
+        {AFTER_LINKS}
       </span>
     </label>
   );

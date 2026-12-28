@@ -112,24 +112,26 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
           ) : (
             <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
-          {needsAgreement && (
-            <p
-              className={`mt-1.5 min-h-5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`}
-              aria-hidden={ready}
-            >
-              Tick the box above to continue
-            </p>
-          )}
-          <div className="my-3 flex items-center gap-3" role="separator" aria-label="or">
-            <span className="h-px flex-1 bg-line" aria-hidden />
-            <span className="text-sm text-muted">or</span>
-            <span className="h-px flex-1 bg-line" aria-hidden />
+          <div className={`relative ${needsAgreement ? "pt-8" : "pt-3"} pb-3`}>
+            {needsAgreement && (
+              <p
+                className={`absolute inset-x-0 top-1.5 text-center text-sm leading-5 text-muted transition-opacity duration-150 ${ready ? "opacity-0" : "opacity-100"}`}
+                aria-hidden={ready}
+              >
+                Tick the box above to continue
+              </p>
+            )}
+            <div className="flex items-center gap-3" role="separator" aria-label="or">
+              <span className="h-px flex-1 bg-line" aria-hidden />
+              <span className="text-sm text-muted">or</span>
+              <span className="h-px flex-1 bg-line" aria-hidden />
+            </div>
           </div>
         </>
       )}
       {needsAgreement && !google && (
         <p
-          className={`mb-3 min-h-5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`}
+          className={`mb-3 min-h-5 text-center text-sm leading-5 text-muted transition-opacity duration-150 ${ready ? "opacity-0" : "opacity-100"}`}
           aria-hidden={ready}
         >
           Tick the box above to continue
@@ -147,7 +149,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
               minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
             />
           )}
-          <div className="min-h-10">
+          <div className="h-10">
             {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
           </div>
           <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
