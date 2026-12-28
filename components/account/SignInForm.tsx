@@ -112,30 +112,32 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
           ) : (
             <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
-          <div className={`relative ${needsAgreement ? "pt-8" : "pt-3"} pb-3`}>
-            {needsAgreement && (
-              <p
-                className={`absolute inset-x-0 top-1.5 text-center text-sm leading-5 text-muted transition-opacity duration-150 ${ready ? "opacity-0" : "opacity-100"}`}
-                aria-hidden={ready}
-              >
+          {needsAgreement && (
+            <div
+              className={`grid overflow-hidden transition-[grid-template-rows,margin] duration-150 ${ready ? "my-0 grid-rows-[0fr]" : "mt-1.5 mb-1.5 grid-rows-[1fr]"}`}
+              aria-hidden={ready}
+            >
+              <p className="overflow-hidden text-center text-sm leading-5 text-muted">
                 Tick the box above to continue
               </p>
-            )}
-            <div className="flex items-center gap-3" role="separator" aria-label="or">
-              <span className="h-px flex-1 bg-line" aria-hidden />
-              <span className="text-sm text-muted">or</span>
-              <span className="h-px flex-1 bg-line" aria-hidden />
             </div>
+          )}
+          <div className={`${needsAgreement && !ready ? "mb-3" : "my-3"} flex items-center gap-3`} role="separator" aria-label="or">
+            <span className="h-px flex-1 bg-line" aria-hidden />
+            <span className="text-sm text-muted">or</span>
+            <span className="h-px flex-1 bg-line" aria-hidden />
           </div>
         </>
       )}
       {needsAgreement && !google && (
-        <p
-          className={`mb-3 min-h-5 text-center text-sm leading-5 text-muted transition-opacity duration-150 ${ready ? "opacity-0" : "opacity-100"}`}
+        <div
+          className={`grid transition-[grid-template-rows,margin] duration-150 ${ready ? "mb-0 grid-rows-[0fr]" : "mb-3 grid-rows-[1fr]"}`}
           aria-hidden={ready}
         >
-          Tick the box above to continue
-        </p>
+          <p className="overflow-hidden text-center text-sm leading-5 text-muted">
+            Tick the box above to continue
+          </p>
+        </div>
       )}
       {sent ? (
         <p role="status" className="rounded-control bg-brand-tint p-3 text-sm">If {email} has an account, a link is on its way. Check your spam folder too.</p>
@@ -149,7 +151,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
               minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
             />
           )}
-          <div className="h-10">
+          <div className="min-h-10">
             {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
           </div>
           <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
