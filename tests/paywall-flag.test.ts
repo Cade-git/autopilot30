@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 
 import { GET as access } from "@/app/api/access/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
+import { POST as checkout } from "@/app/api/checkout/route";
 import { POST as makePlan } from "@/app/api/plan/route";
 import { GET as listRecipes, POST as saveRecipe } from "@/app/api/recipes/route";
 import { POST as sync } from "@/app/api/sync/route";
@@ -130,6 +131,14 @@ describe("free access while the paywall is off", () => {
     expect((await saveRecipe(post("/api/recipes", recipe))).status).not.toBe(402);
     expect((await saveRecipe(post("/api/recipes", recipe))).status).not.toBe(401);
     expect((await listRecipes()).status).toBe(200);
+  });
+
+  it("refuses checkout with 403 and never calls Stripe while the paywall is off", async () => {
+    expect(await join()).toBe(200);
+    const res = await checkout(post("/api/checkout", { interval: "yearly" }));
+    expect(res.status).toBe(403);
+    expect(await json<{ error: string }>(res)).toEqual({ error: "paywall_disabled" });
+    expect(stripe.sent).toHaveLength(0);
   });
 
   it("still refuses signed-out visitors and keeps accounts apart", async () => {
