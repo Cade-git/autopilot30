@@ -13,6 +13,13 @@ const PALE = "#e6f1ff";
 const SANS = "var(--font-dm), Arial, sans-serif";
 const SERIF = "var(--font-fraunces), Georgia, serif";
 const SIDE = 88;
+/** Pin Fraunces to a display optical size so html-to-image does not fall back to a tight text cut. */
+const FRAUNCES_DISPLAY = {
+  fontFamily: SERIF,
+  fontWeight: 500,
+  fontOpticalSizing: "none" as const,
+  fontVariationSettings: '"opsz" 144, "wght" 500',
+};
 
 function displayRefUrl(url: string): string {
   return url.replace(/^https?:\/\//i, "");
@@ -29,7 +36,6 @@ function formatCount(value: number): string {
 export function TodayShareCard({ data }: { data: TodayShareData }) {
   const mealCount = data.meals.length;
   const photo = mealCount >= 4 ? 148 : 164;
-  const mealGap = mealCount >= 4 ? 18 : 22;
 
   return (
     <article
@@ -59,9 +65,8 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
           <p
             style={{
               margin: 0,
-              fontFamily: SERIF,
+              ...FRAUNCES_DISPLAY,
               fontSize: 40,
-              fontWeight: 500,
               letterSpacing: "-0.04em",
               lineHeight: 1,
             }}
@@ -82,11 +87,10 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
       <h1
         style={{
           margin: "56px 0 0",
-          fontFamily: SERIF,
-          fontSize: 120,
-          fontWeight: 500,
-          letterSpacing: "-0.045em",
-          lineHeight: 0.96,
+          ...FRAUNCES_DISPLAY,
+          fontSize: 108,
+          letterSpacing: "-0.01em",
+          lineHeight: 1.04,
         }}
       >
         {SHARE_CARD_HEADLINE}
@@ -95,17 +99,16 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
         My app picked every meal for me.
       </p>
 
+      <div aria-hidden style={{ flex: 1, minHeight: 24 }} />
+
       <ul
         style={{
           listStyle: "none",
-          margin: "40px 0 0",
+          margin: 0,
           padding: 0,
           display: "flex",
           flexDirection: "column",
-          gap: mealGap,
-          flex: 1,
-          minHeight: 0,
-          justifyContent: "space-between",
+          gap: 24,
         }}
       >
         {data.meals.map((meal) => (
@@ -184,7 +187,9 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
         ))}
       </ul>
 
-      <div style={{ display: "flex", gap: 16, marginTop: 32 }}>
+      <div aria-hidden style={{ flex: 1, minHeight: 24 }} />
+
+      <div style={{ display: "flex", gap: 16 }}>
         <div
           style={{
             flex: 1,
