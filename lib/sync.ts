@@ -174,6 +174,16 @@ export function changesForSync(saved: Entries, state: AppState, rev: number, pai
 }
 
 /**
+ * Whether this sync round must POST `/api/sync`.
+ * Empty batches stay skipped after this page session has already read the account, which keeps
+ * rapid taps to one request. A reload restores the localStorage marker but not that in-memory
+ * read, so the first round still pulls: otherwise finishing onboarding never talks to the server.
+ */
+export function shouldPostSync(pending: boolean, readFrom: string | null, user: string): boolean {
+  return pending || readFrom !== user;
+}
+
+/**
  * Marks what is being sent as "the server may have either". If the answer gets lost, these values are sent again
  * whatever they are by then, so undoing something is never mistaken for no change.
  */
