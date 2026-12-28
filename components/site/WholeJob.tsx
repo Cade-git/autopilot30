@@ -1,5 +1,3 @@
-"use client";
-
 import { APP_NAME } from "@/lib/config";
 import { generatePlan, getMeal } from "@/lib/plan";
 import { Reveal, Stagger, StaggerItem } from "./Reveal";

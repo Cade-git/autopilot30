@@ -1,4 +1,40 @@
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type { NextConfig } from "next";
+
+/** Commit SHA on Vercel, else deployment id, else a value written once per local build. */
+function resolveBuildId(): string {
+  const fromVercel = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID;
+  if (fromVercel) {
+    process.env.NEXT_PUBLIC_BUILD_ID = fromVercel;
+    return fromVercel;
+  }
+  if (process.env.NEXT_PUBLIC_BUILD_ID) return process.env.NEXT_PUBLIC_BUILD_ID;
+
+  // Keep the stamp outside .next so cleanDistDir cannot mint a second id mid-build.
+  const stamp = path.join(process.cwd(), "node_modules", ".cache", "easy-lean-build-id");
+  try {
+    const existing = fs.readFileSync(stamp, "utf8").trim();
+    if (existing) {
+      process.env.NEXT_PUBLIC_BUILD_ID = existing;
+      return existing;
+    }
+  } catch {
+    // First config load for this install.
+  }
+  const generated = randomUUID();
+  process.env.NEXT_PUBLIC_BUILD_ID = generated;
+  try {
+    fs.mkdirSync(path.dirname(stamp), { recursive: true });
+    fs.writeFileSync(stamp, generated);
+  } catch {
+    // Read-only disk: this process still shares the generated value.
+  }
+  return generated;
+}
+
+const BUILD_ID = resolveBuildId();
 
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
@@ -13,6 +49,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID },
   // The old address for buyers on a new device. The sales page still links to it.
   redirects: async () => [{ source: "/restore", destination: "/account", permanent: false }],
   headers: async () => [

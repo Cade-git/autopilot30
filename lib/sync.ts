@@ -192,11 +192,62 @@ export function mergeTab(before: Entries, stored: Entries, now: Entries): Entrie
   return out;
 }
 
-/** Takes in the server's answer. Anything changed here while the request was under way is kept, and sent next time. */
-export function merge(received: Entries, saved: Entries, sent: Entries, now: Entries): { saved: Entries; now: Entries } {
+const unsure = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v) && (v as { unsure?: unknown }).unsure === true;
+
+/** Drop local meal slots that a full day pull no longer includes, so a deleted breakfast does not linger. */
+function dropMissingMealSlots(now: Entries, received: Entries): void {
+  const days = new Map<string, Set<string>>();
+  for (const key of Object.keys(received)) {
+    const [kind, plan, day, slot] = key.split(":");
+    if (kind !== "meal" || !plan || !day || !slot) continue;
+    const id = `${plan}:${day}`;
+    const slots = days.get(id) ?? new Set<string>();
+    slots.add(slot);
+    days.set(id, slots);
+  }
+  if (!days.size) return;
+  for (const key of Object.keys(now)) {
+    const [kind, plan, day, slot] = key.split(":");
+    if (kind !== "meal" || !plan || !day || !slot) continue;
+    const slots = days.get(`${plan}:${day}`);
+    if (slots && !slots.has(slot)) now[key] = null;
+  }
+}
+
+/** True when anything still differs from the last acknowledged snapshot, including in-flight unsure keys. */
+export function hasPendingSync(saved: Entries, state: AppState): boolean {
+  return Object.keys(changesSince(saved, toEntries(state))).length > 0 || Object.values(saved).some(unsure);
+}
+
+/**
+ * Takes in the server's answer. Pending local edits and in-flight changes stay, and are sent next time.
+ * `changes` is the batch the server just acknowledged.
+ */
+export function merge(received: Entries, saved: Entries, sent: Entries, now: Entries, changes: Entries = {}): { saved: Entries; now: Entries } {
   const nextSaved = { ...saved, ...received };
   const nextNow = { ...now };
-  for (const [k, v] of Object.entries(received)) if (same(now[k], sent[k])) nextNow[k] = v;
+  for (const [k, v] of Object.entries(received)) {
+    if (!same(now[k], sent[k])) continue; // changed here while the request was under way
+    const snapshot = saved[k];
+    // Last-synced snapshot still differs from this device: keep the local edit and push it next.
+    if (!unsure(snapshot) && !same(now[k], snapshot) && !same(now[k], v)) continue;
+    nextNow[k] = v;
+  }
+  dropMissingMealSlots(nextNow, received);
+  // A 200 means every sent key is acknowledged, even when a deleted meal is no longer in local entries.
+  for (const [k, sentVal] of Object.entries(changes)) {
+    const acked = sentVal === null ? null : k in received ? received[k] : sentVal;
+    nextSaved[k] = acked;
+    const stillAsSent = sentVal === null ? !(k in now) || now[k] === null : same(now[k], sentVal);
+    if (!stillAsSent) continue; // a later edit stays local and is queued against the acked value
+    if (sentVal === null) delete nextNow[k];
+    else if (k in received && same(nextNow[k], sent[k])) nextNow[k] = received[k];
+  }
   for (const k of Object.keys(nextSaved)) if (outdated(k, planOf(nextSaved))) delete nextSaved[k];
   return { saved: nextSaved, now: nextNow };
+}
+
+/** Drop a server-rejected key from the unsure queue so it is not resent until the local value changes. */
+export function dropRejectedEntry(saved: Entries, key: string, now: Entries): Entries {
+  return { ...saved, [key]: key in now ? now[key] : null };
 }

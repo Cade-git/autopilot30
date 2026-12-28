@@ -157,10 +157,42 @@ describe("share text and referral capture", () => {
     expect(captureRefFromSearch("?utm=1&ref=launch-week", storage)).toBe("launch-week");
     expect(readStoredRef(storage)).toBe("launch-week");
     expect(storage.data["easylean:ref"]).toBe("launch-week");
+    expect(captureRefFromSearch("?utm_source=tiktok&utm_medium=paid", storage)).toBeNull();
+    expect(readStoredRef(storage)).toBe("launch-week");
+    expect(captureRefFromSearch("?utm_source=tiktok&ref=friend_01", storage)).toBe("friend_01");
+    expect(storage.data["easylean:ref"]).toBe("friend_01");
     expect(read("components/share/RefCapture.tsx")).toContain("captureRefFromSearch");
+    expect(read("components/layout/SiteShell.tsx")).toContain("<RefCapture />");
+    expect(read("components/layout/IdleSiteChrome.tsx")).not.toContain("RefCapture");
+    expect(read("components/layout/IdleSiteChrome.tsx")).toContain("LandingAppChrome");
     expect(read("app/api/auth/signup/route.ts")).toContain("body.ref");
     expect(read("lib/server/account.ts")).toContain("user_metadata");
     expect(read("components/account/SignInForm.tsx")).toContain("readStoredRef");
+  });
+
+  it("validates head-script ref and utm_source with the RefCapture allowlist", async () => {
+    const { captureHeadParams, REF_HEAD_CAPTURE_SCRIPT, sanitizeHeadParam, UTM_SOURCE_STORAGE_KEY } = await import("@/lib/refHeadCapture");
+    expect(sanitizeHeadParam("tiktok")).toBe("tiktok");
+    expect(sanitizeHeadParam(" friend_01 ")).toBe("friend_01");
+    expect(sanitizeHeadParam("bad code")).toBeNull();
+    expect(sanitizeHeadParam("<script>")).toBeNull();
+    expect(sanitizeHeadParam("a".repeat(64))).toBe("a".repeat(64));
+    expect(sanitizeHeadParam("a".repeat(65))).toBeNull();
+    const storage = memoryStorage();
+    expect(captureHeadParams("?ref=friend_01&utm_source=tiktok", storage)).toEqual({ ref: "friend_01", utmSource: "tiktok" });
+    expect(storage.data["easylean:ref"]).toBe("friend_01");
+    expect(storage.data[UTM_SOURCE_STORAGE_KEY]).toBe("tiktok");
+    expect(captureHeadParams("?ref=bad code&utm_source=<x>", storage)).toEqual({ ref: null, utmSource: null });
+    expect(storage.data["easylean:ref"]).toBe("friend_01");
+    expect(REF_HEAD_CAPTURE_SCRIPT.length).toBeLessThan(400);
+    expect(REF_HEAD_CAPTURE_SCRIPT).toContain("easylean:ref");
+    expect(REF_HEAD_CAPTURE_SCRIPT).toContain("easylean:utm_source");
+    expect(REF_HEAD_CAPTURE_SCRIPT).toContain("^[a-zA-Z0-9_-]{1,64}$");
+    expect(read("app/layout.tsx")).toContain("REF_HEAD_CAPTURE_SCRIPT");
+    expect(read("app/layout.tsx")).toContain("x-nonce");
+    expect(read("components/share/RefCapture.tsx")).toContain("captureRefFromSearch");
+    expect(read("components/site/Ctas.tsx")).toContain("href={GET_STARTED_PATH}");
+    expect(read("app/api/auth/signup/route.ts")).not.toContain("utm_source");
   });
 });
 

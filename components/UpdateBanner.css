@@ -1,0 +1,108 @@
+.update-banner-slot {
+  position: fixed;
+  left: 50%;
+  z-index: 45;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translate3d(-50%, 0, 0);
+  pointer-events: none;
+}
+
+.update-banner-slot[data-nav="true"] {
+  /* Nav sits 10px above the safe area and is 64px tall; leave 12px between banner and tabs. */
+  bottom: calc(10px + 64px + 12px + env(safe-area-inset-bottom, 0px));
+}
+
+.update-banner-slot[data-nav="false"] {
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  .update-banner-slot[data-nav="true"] {
+    /* Desktop nav is a side rail, so sit above the safe area. */
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.update-banner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 4px 4px 4px 14px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.85);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  border: 1px solid rgb(var(--line));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  color: rgb(var(--ink));
+  font-family: var(--font-dm), "DM Sans", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .update-banner {
+    background: rgb(var(--surface));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.update-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 0;
+  flex: 1;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.update-banner-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: rgb(var(--accent));
+}
+
+.update-banner-copy {
+  color: rgb(var(--ink));
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.update-banner-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgb(var(--accent));
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.update-banner-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(var(--muted));
+  cursor: pointer;
+}
