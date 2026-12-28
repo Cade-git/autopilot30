@@ -156,6 +156,7 @@ describe("accounts", () => {
     await join();
     const page = await proxy(new NextRequest("https://real.example/", { headers: { cookie: `${SESSION_COOKIE}=x` } }));
     expect(page.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    expect(page.headers.get("content-security-policy")).toContain("base-uri 'self'");
     supabase.lasts = 30; // about to run out
     await enter();
     const old = jar.get(SESSION_COOKIE)!;
