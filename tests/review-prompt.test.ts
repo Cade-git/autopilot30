@@ -157,7 +157,7 @@ describe("review comment length", () => {
     expect(parseReviewSubmission({ rating: 0, comment: "", canFeature: false })).toBeNull();
     expect(read("components/review/ReviewPrompt.tsx")).toContain("maxLength={REVIEW_COMMENT_MAX}");
     expect(read("components/review/ReviewPrompt.tsx")).toContain("{comment.length}/{REVIEW_COMMENT_MAX}");
-    expect(read("components/review/ReviewPrompt.tsx")).toContain("You're a few days in");
+    expect(read("components/review/ReviewPrompt.tsx")).toContain("reviewDaysCopy");
   });
 });
 

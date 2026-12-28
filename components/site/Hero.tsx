@@ -1,5 +1,3 @@
-"use client";
-
 import { APP_NAME } from "@/lib/config";
 import { HeroCtas } from "./Ctas";
 import { InteractivePhone } from "./InteractivePhone";

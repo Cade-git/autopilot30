@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { pressSpring, softSpring } from "@/components/ui/springs";
 import { REVIEW_COMMENT_MAX, clipReviewComment } from "@/lib/review/comment";
+import { reviewDaysCopy } from "@/lib/review/prompt";
 import "./review-prompt.css";
 
 export interface ReviewPromptSubmit {
@@ -28,10 +29,7 @@ export function ReviewPrompt({
   onSubmit: (input: ReviewPromptSubmit) => Promise<void> | void;
   onDismiss: () => void;
 }) {
-  const daysIn =
-    typeof appDay === "number" && Number.isFinite(appDay) && appDay >= 1
-      ? `You're ${appDay} days in. A quick rating helps us make your plan better.`
-      : "You're a few days in. A quick rating helps us make your plan better.";
+  const daysIn = reviewDaysCopy(appDay);
   const reduce = useReducedMotion();
   const titleId = useId();
   const commentId = useId();

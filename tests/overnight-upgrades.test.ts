@@ -157,7 +157,14 @@ describe("share text and referral capture", () => {
     expect(captureRefFromSearch("?utm=1&ref=launch-week", storage)).toBe("launch-week");
     expect(readStoredRef(storage)).toBe("launch-week");
     expect(storage.data["easylean:ref"]).toBe("launch-week");
+    expect(captureRefFromSearch("?utm_source=tiktok&utm_medium=paid", storage)).toBeNull();
+    expect(readStoredRef(storage)).toBe("launch-week");
+    expect(captureRefFromSearch("?utm_source=tiktok&ref=friend_01", storage)).toBe("friend_01");
+    expect(storage.data["easylean:ref"]).toBe("friend_01");
     expect(read("components/share/RefCapture.tsx")).toContain("captureRefFromSearch");
+    expect(read("components/layout/SiteShell.tsx")).toContain("<RefCapture />");
+    expect(read("components/layout/IdleSiteChrome.tsx")).not.toContain("RefCapture");
+    expect(read("components/layout/IdleSiteChrome.tsx")).toContain("LandingAppChrome");
     expect(read("app/api/auth/signup/route.ts")).toContain("body.ref");
     expect(read("lib/server/account.ts")).toContain("user_metadata");
     expect(read("components/account/SignInForm.tsx")).toContain("readStoredRef");

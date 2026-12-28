@@ -44,8 +44,10 @@ import { emptyState } from "./state";
 import { localStorageAdapter } from "./storage/localStorageAdapter";
 import type { SyncMark } from "./storage/StorageAdapter";
 import { isAppState } from "./storage/validate";
-import { changesForSync, changesSince, fromEntries, markSent, merge, mergeTab, stable, toEntries } from "./sync";
+import { changesForSync, changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, mergeTab, stable, toEntries } from "./sync";
+import { sendableChanges } from "./syncSend";
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "./syncRetry";
+import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { clipReviewComment, parseReviewSubmission } from "./review/comment";
@@ -101,6 +103,7 @@ function useAppStore() {
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountUser, setAccountUser] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [syncPending, setSyncPending] = useState(false);
   const ref = useRef<AppState>(emptyState());
   /** Meals already offered per "date|slot", so repeated swaps cycle through options. */
   const offered = useRef(new Map<string, Set<string>>());
@@ -160,7 +163,7 @@ function useAppStore() {
    * first, so nothing is lost when this fails: it is tried again after the next change, or when the app
    * is opened or back online.
    */
-  const syncNow = useCallback(async (onlyChanges = false): Promise<void> => {
+  const syncNow = useCallback(async (_onlyChanges = false): Promise<void> => {
     if (syncing.current) await syncing.current;
     if (syncing.current) return syncing.current; // someone else waiting got there first
     const retryLater = () => {
@@ -177,14 +180,21 @@ function useAppStore() {
           if (!m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
           const sent = toEntries(ref.current);
           const paid = ref.current.access === "paid";
-          const changes = changesForSync(m.saved, ref.current, m.rev, paid);
+          const changes = sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid));
           const pending = Object.keys(changes).length > 0;
-          if (!pending && (onlyChanges || round > 0)) return;
-          if (pending) {
-            m = mark.current = { ...m, saved: markSent(m.saved, changes) };
-            store();
-          }
+          setSyncPending(hasPendingSync(m.saved, ref.current) || pending);
+          // Nothing new since the last ack: do not POST an empty or already-acked batch.
+          if (!pending) return;
+          m = mark.current = { ...m, saved: markSent(m.saved, changes) };
+          store();
           const answer = await postSync(m.user, m.rev, changes);
+          if (answer && typeof answer === "object" && "badKey" in answer) {
+            console.error(`sync skipped invalid entry ${answer.badKey}`);
+            mark.current = { ...m, saved: dropRejectedEntry(m.saved, answer.badKey, toEntries(ref.current)) };
+            store();
+            setSyncPending(hasPendingSync(mark.current.saved, ref.current));
+            continue;
+          }
           if (answer === "stop") refused.current = true;
           if (isTransientSyncFailure(answer)) {
             retryLater();
@@ -193,7 +203,7 @@ function useAppStore() {
           if (typeof answer === "string" || mark.current !== m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
 
           const now = toEntries(ref.current);
-          const merged = merge(answer.entries, m.saved, sent, now);
+          const merged = merge(answer.entries, m.saved, sent, now, changes);
           const next = fromEntries(merged.now, ref.current);
           if (!isAppState(next)) {
             retryLater();
@@ -202,10 +212,11 @@ function useAppStore() {
           mark.current = { user: m.user, rev: answer.rev, saved: merged.saved };
           readFrom.current = m.user;
           syncRetries.current = 0;
-          setLastSyncedAt(new Date().toISOString());
+          const stillPending = hasPendingSync(merged.saved, next);
+          setSyncPending(stillPending);
+          if (!stillPending) setLastSyncedAt(new Date().toISOString());
           if (stable(toEntries(next)) === stable(now)) store();
           else show(next);
-          if (!pending) return;
         }
       } catch {
         // Local state is already saved. Retry on the next change, reconnect, or this delay.
@@ -303,7 +314,7 @@ function useAppStore() {
           const local = isPlaceholderProfile(ref.current) ? { ...emptyState(), settings: ref.current.settings } : ref.current;
           mark.current = { user, rev: 0, saved: {} };
           const pulled = await postSync(user, 0, {});
-          if (pulled && typeof pulled !== "string") {
+          if (pulled && typeof pulled !== "string" && "entries" in pulled) {
             const remote = fromEntries(pulled.entries, { ...emptyState(), settings: local.settings });
             const merged = mergeQuizOnSignIn(local, remote);
             mark.current = { user, rev: pulled.rev, saved: pulled.entries };
@@ -335,7 +346,18 @@ function useAppStore() {
       setChecked(true); // Offline: keep what the last check said.
     };
     startAgain.current = () => void start();
-    void start();
+    // Local copy is already on screen. Access checks and the first sync wait until after paint.
+    let cancelled = false;
+    let started = false;
+    const kickoff = () => {
+      if (cancelled || started) return;
+      started = true;
+      void start();
+    };
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(kickoff);
+    });
+    const stopIdle = afterIdle(kickoff, 700);
 
     const refresh = () => {
       setToday(todayKey());
@@ -369,6 +391,9 @@ function useAppStore() {
     const revive = () => { if (left.current) window.location.reload(); };
     window.addEventListener("pageshow", revive);
     return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      stopIdle();
       window.clearInterval(clock);
       window.clearTimeout(timer.current);
       window.clearTimeout(retryTimer.current);
@@ -801,6 +826,8 @@ function useAppStore() {
           await syncNow(true);
           return null;
         }
+        // Persist the picks before the plan request so a reload during /api/plan cannot lose them.
+        update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
         const made = await fetchPlan(s.profile, s.favoriteMealIds, nextDislikes, nextLikes, s.customRecipes);
         if (typeof made === "string") return made;
         offered.current.clear();
@@ -1000,7 +1027,7 @@ function useAppStore() {
     [show, syncNow, update],
   );
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, lastSyncedAt, syncPending, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

@@ -25,7 +25,11 @@ export async function POST(req: Request) {
   if (typeof changes !== "object" || changes === null || Array.isArray(changes)) return fail(400, "bad_request");
   const entries = Object.entries(changes);
   if (entries.length && !paid) return fail(402, "not_paid");
-  if (entries.length > 3_000 || !entries.every(([k, v]) => isEntry(k, v))) return fail(400, "bad_request");
+  if (entries.length > 3_000) return fail(400, "bad_request");
+  const bad = entries.find(([k, v]) => !isEntry(k, v));
+  if (bad) {
+    return NextResponse.json({ error: "bad_entry", key: bad[0] }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
   try {
     // As the signed-in person, so the database itself refuses anybody else's rows.
     const { data, error } = await asPerson(token).rpc("sync_my_data", { p_since: since, p_changes: changes });
