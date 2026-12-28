@@ -7,6 +7,7 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
 import { SharePlanButton } from "@/components/share/SharePlanButton";
+import { ShareTodayButton } from "@/components/share/ShareTodayButton";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
@@ -92,6 +93,9 @@ function Today({ state }: { state: ReadyState }) {
         streak={streak(plan, logs, app.today)}
         onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
       />
+      <div className="flex justify-end">
+        <ShareTodayButton />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
