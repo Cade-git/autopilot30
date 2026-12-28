@@ -28,7 +28,7 @@ const FAQ: [string, string][] = [
 
 const FREE_FAQ: [string, string][] = [
   ...FAQ.slice(0, -1),
-  ["Do I need to pay or start a trial?", "No. Creating an account is free, right now it includes the full app, and we don't ask for a card. There's no trial that turns into a payment. Paid subscriptions aren't on sale right now, and a free account can't become a paid one unless you choose a plan and pay for it."],
+  ["How does billing work?", "EasyLean is free right now. Create a free account with no credit card. If paid plans launch later, we'll tell you before anything changes."],
 ];
 
 function FaqItem({ q, a }: { q: string; a: string }) {

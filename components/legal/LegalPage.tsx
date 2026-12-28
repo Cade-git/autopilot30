@@ -1,24 +1,77 @@
-import { ChevronLeft } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { LegalChrome } from "./LegalChrome";
+import { parseLegalMarkdown, renderBlocks, renderInline } from "./markdown";
+import "./legal-document.css";
 
-export function LegalPage({ title, sections }: { title: string; sections: [string, ReactNode][] }) {
+export type LegalSection = {
+  id: string;
+  heading: string;
+  body: ReactNode;
+};
+
+export type LegalDocumentProps = {
+  title: string;
+  effectiveDate?: string;
+  updated?: string;
+  intro?: ReactNode;
+  sections: LegalSection[];
+};
+
+/** Continuous legal document: title, dates, optional contents, numbered sections. */
+export function LegalPage({ title, effectiveDate, updated, intro, sections }: LegalDocumentProps) {
   return (
-    <main className="mx-auto max-w-2xl px-5 py-12">
-      <Link
-        href="/"
-        className="-ml-2 inline-flex min-h-11 min-w-11 items-center gap-0.5 px-2 font-semibold text-action"
-      >
-        <ChevronLeft size={20} aria-hidden />
-        Back
-      </Link>
-      <h1 className="mb-8 mt-2 font-serif text-[32px] font-medium leading-tight tracking-[-0.04em]">{title}</h1>
-      {sections.map(([heading, body]) => (
-        <section key={heading} className="surface-card mb-4 rounded-card p-5">
-          <h2 className="mb-1 text-lg font-semibold tracking-[-0.02em]">{heading}</h2>
-          <div className="leading-relaxed text-muted">{body}</div>
-        </section>
-      ))}
-    </main>
+    <LegalChrome>
+      <main className="legal-document">
+        <article>
+          <h1>{title}</h1>
+          {(effectiveDate || updated) && (
+            <div className="legal-document-dates">
+              {effectiveDate && <p className="legal-document-date">Effective Date: {effectiveDate}</p>}
+              {updated && <p className="legal-document-date">Last Updated: {updated}</p>}
+            </div>
+          )}
+          {intro && <div className="legal-document-body legal-document-intro">{intro}</div>}
+          {sections.length > 0 && (
+            <nav className="legal-document-toc" aria-label="Contents">
+              <p className="legal-document-toc-label">Contents</p>
+              <ol>
+                {sections.map((section) => (
+                  <li key={section.id}>
+                    <a href={`#${section.id}`}>{section.heading}</a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )}
+          {sections.map((section) => (
+            <section key={section.id} id={section.id}>
+              <h2>{section.heading}</h2>
+              <div className="legal-document-body">{section.body}</div>
+            </section>
+          ))}
+        </article>
+      </main>
+    </LegalChrome>
   );
+}
+
+export function LegalMarkdownPage({ source }: { source: string }) {
+  const doc = parseLegalMarkdown(source);
+  return (
+    <LegalPage
+      title={doc.title}
+      effectiveDate={doc.effectiveDate}
+      updated={doc.updated}
+      intro={renderBlocks(doc.intro)}
+      sections={doc.sections.map((section) => ({
+        id: section.id,
+        heading: section.heading,
+        body: renderBlocks(section.blocks),
+      }))}
+    />
+  );
+}
+
+export function LegalText({ children }: { children: string }) {
+  return <p>{renderInline(children)}</p>;
 }
