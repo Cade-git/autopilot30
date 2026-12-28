@@ -195,8 +195,9 @@ describe("onboarding reload sync", () => {
   it("keeps store coalescing and the completeQuiz account-read gate", () => {
     const store = read("lib/store.tsx");
     expect(store).toContain("shouldPostSync(pending, readFrom.current, m.user)");
-    expect(store).toContain("if (syncing.current) await syncing.current;");
-    expect(store).toContain("if (syncing.current) return syncing.current;");
+    expect(store).toContain("syncAgain.current = true");
+    expect(store).toContain("await syncing.current;");
+    expect(store).toContain("while (syncAgain.current)");
     expect(store).toContain('if (!mark.current || readFrom.current !== mark.current.user) return "offline";');
     expect(store).toContain("await syncNow();");
     expect(read("components/onboarding/Onboarding.tsx")).toContain("completeQuiz");
