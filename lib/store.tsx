@@ -7,6 +7,7 @@ import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
+import { clearOnboardingDraft, reconcileOnboardingDraftOwner } from "./onboardingDraft";
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
 import { applyCycleAdaptation } from "./adaptation";
@@ -111,7 +112,9 @@ function useAppStore() {
   const offered = useRef(new Map<string, Set<string>>());
 
   const mark = useRef<SyncMark | null>(null);
-  const syncing = useRef<Promise<void> | null>(null);
+  const syncing = useRef<Promise<boolean> | null>(null);
+  /** True only after the latest `/api/sync` call returned 200. */
+  const lastSyncOk = useRef(false);
   const timer = useRef(0);
   const retryTimer = useRef(0);
   const syncRetries = useRef(0);
@@ -165,9 +168,10 @@ function useAppStore() {
    * first, so nothing is lost when this fails: it is tried again after the next change, or when the app
    * is opened or back online.
    */
-  const syncNow = useCallback(async (_onlyChanges = false): Promise<void> => {
+  const syncNow = useCallback(async (_onlyChanges = false): Promise<boolean> => {
     if (syncing.current) await syncing.current;
     if (syncing.current) return syncing.current; // someone else waiting got there first
+    lastSyncOk.current = false;
     const retryLater = () => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (syncRetries.current >= 3) return;
@@ -187,7 +191,10 @@ function useAppStore() {
           setSyncPending(hasPendingSync(m.saved, ref.current) || pending);
           // Empty batches stay skipped after this session has read the account (one sync per burst).
           // After a reload the marker is restored but the account has not been read yet, so still pull.
-          if (!shouldPostSync(pending, readFrom.current, m.user)) return;
+          if (!shouldPostSync(pending, readFrom.current, m.user)) {
+            lastSyncOk.current = readFrom.current === m.user;
+            return;
+          }
           if (pending) {
             m = mark.current = { ...m, saved: markSent(m.saved, changes) };
             store();
@@ -217,6 +224,7 @@ function useAppStore() {
           }
           mark.current = { user: m.user, rev: answer.rev, saved: merged.saved };
           readFrom.current = m.user;
+          lastSyncOk.current = true;
           syncRetries.current = 0;
           const stillPending = hasPendingSync(merged.saved, next);
           setSyncPending(stillPending);
@@ -229,7 +237,7 @@ function useAppStore() {
         retryLater();
       }
     };
-    syncing.current = run().finally(() => { syncing.current = null; });
+    syncing.current = run().then(() => lastSyncOk.current).finally(() => { syncing.current = null; });
     return syncing.current;
   }, [show, store]);
 
@@ -311,6 +319,8 @@ function useAppStore() {
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
         setConsented(user ? access.consented === true : null);
+        // A leftover quiz draft must never greet the next person on a shared phone.
+        if (!filming.current && !demoSession.current) reconcileOnboardingDraftOwner(user ?? null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -321,7 +331,10 @@ function useAppStore() {
           const local = isPlaceholderProfile(ref.current) ? { ...emptyState(), settings: ref.current.settings } : ref.current;
           mark.current = { user, rev: 0, saved: {} };
           const pulled = await postSync(user, 0, {});
-          if (pulled === "consent") return;
+          if (pulled === "consent") {
+            setChecked(true);
+            return;
+          }
           if (pulled && typeof pulled !== "string" && "entries" in pulled) {
             const remote = fromEntries(pulled.entries, { ...emptyState(), settings: local.settings });
             const merged = mergeQuizOnSignIn(local, remote);
@@ -755,8 +768,11 @@ function useAppStore() {
         })),
 
       /** Saves the quiz profile, likes, dislikes, targets, and 30-day plan to the signed-in account. */
-      commitOnboarding: async (): Promise<void> => {
-        await syncNow();
+      commitOnboarding: async (): Promise<boolean> => {
+        const synced = await syncNow();
+        // Consent 403 and offline failures keep the draft so the quiz can resume after /agree.
+        if (synced && !demoSession.current && !filming.current) clearOnboardingDraft();
+        return synced;
       },
 
       /** Push pending local changes now, used after Settings saves. */
@@ -774,6 +790,7 @@ function useAppStore() {
         left.current = true;
         mark.current = null;
         storage.clear();
+        clearOnboardingDraft();
         return "done";
       },
 
@@ -782,6 +799,7 @@ function useAppStore() {
         left.current = true;
         mark.current = null;
         storage.clear();
+        clearOnboardingDraft();
       },
 
       forgiveMissedDays: () =>
