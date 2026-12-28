@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { BrandMark } from "@/components/ui/BrandMark";
-import { Button, buttonClass } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
-import { ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
+import { APP_NAME, ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
 import { readStoredRef } from "@/lib/sharePlan";
@@ -83,10 +84,13 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
   }
 
   return (
-    <>
-      <BrandMark className="mb-4 size-10 rounded-lg" />
-      <h1 className="text-[32px] font-extrabold leading-tight">{mode === "signup" ? signupCopy().title : TEXT[mode].title}</h1>
-      <p className="mb-6 mt-2 text-muted">
+    <div className="w-full">
+      <div className="mb-3 flex items-center gap-2.5">
+        <BrandMark className="size-10 rounded-lg" />
+        <span className="font-serif text-[22px] font-medium tracking-[-0.04em] text-ink">{APP_NAME}</span>
+      </div>
+      <h1 className="font-serif text-[32px] font-medium leading-[1.12] tracking-[-0.04em]">{mode === "signup" ? signupCopy().title : TEXT[mode].title}</h1>
+      <p className="mb-4 mt-1.5 text-[15px] leading-6 text-muted">
         {mode === "forgot"
           ? "We'll email you a link to choose a new one."
           : mode === "signup" && !isPaywallEnabled()
@@ -94,25 +98,47 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
             : "Your plan and progress are saved to your account, on every device you sign in on."}
       </p>
       {needsAgreement && (
-        <div className="mb-4">
-          <p className="mb-3 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
+        <div className="mb-3">
+          <p className="mb-2 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
           <Clickwrap checked={agreed} onChange={setAgreed} />
         </div>
       )}
       {google && mode !== "forgot" && (
         <>
           {ready ? (
-            <a href={`/api/auth/google${googleNext ? `?next=${encodeURIComponent(googleNext)}` : ""}`} className={buttonClass("neutral")}>Continue with Google</a>
+            <GoogleButton href={`/api/auth/google${googleNext ? `?next=${encodeURIComponent(googleNext)}` : ""}`}>
+              Continue with Google
+            </GoogleButton>
           ) : (
-            <span className={`${buttonClass("neutral")} pointer-events-none opacity-50`} aria-disabled="true">Continue with Google</span>
+            <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
-          <p className="my-4 text-center text-sm text-muted">or</p>
+          {needsAgreement && (
+            <p
+              className={`mt-1.5 min-h-5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`}
+              aria-hidden={ready}
+            >
+              Tick the box above to continue
+            </p>
+          )}
+          <div className="my-3 flex items-center gap-3" role="separator" aria-label="or">
+            <span className="h-px flex-1 bg-line" aria-hidden />
+            <span className="text-sm text-muted">or</span>
+            <span className="h-px flex-1 bg-line" aria-hidden />
+          </div>
         </>
+      )}
+      {needsAgreement && !google && (
+        <p
+          className={`mb-3 min-h-5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`}
+          aria-hidden={ready}
+        >
+          Tick the box above to continue
+        </p>
       )}
       {sent ? (
         <p role="status" className="rounded-control bg-brand-tint p-3 text-sm">If {email} has an account, a link is on its way. Check your spam folder too.</p>
       ) : (
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
           {mode !== "forgot" && (
             <TextField
@@ -121,13 +147,15 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
               minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
             />
           )}
-          {error && <p role="alert" className="text-sm text-streak-dark">{error}</p>}
+          <div className="min-h-10">
+            {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
+          </div>
           <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
             {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy().button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>
       )}
-      <div className="mt-3 flex flex-wrap justify-center">
+      <div className="mt-2 flex flex-wrap justify-center">
         {mode !== "signin" && <button type="button" className={link} onClick={() => change("signin")}>I have an account</button>}
         {mode !== "signup" && <button type="button" className={link} onClick={() => change("signup")}>Create an account</button>}
         {mode === "signin" && <button type="button" className={link} onClick={() => change("forgot")}>Forgot password?</button>}
@@ -145,6 +173,6 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
           before you continue.
         </p>
       )}
-    </>
+    </div>
   );
 }

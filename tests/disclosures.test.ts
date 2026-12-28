@@ -37,7 +37,7 @@ describe("public disclosures", () => {
     expect(quiz.indexOf("{ELIGIBILITY_NOTE}")).toBeLessThan(quiz.indexOf('label="Age"'));
     const form = read("components/account/SignInForm.tsx");
     expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeGreaterThan(-1);
-    expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeLessThan(form.indexOf("Continue with Google</a>"));
+    expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeLessThan(form.indexOf("Continue with Google"));
   });
 
   it("keeps free accounts and paid subscriptions apart while the paywall is off", () => {
