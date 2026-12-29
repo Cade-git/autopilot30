@@ -34,7 +34,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   const [busy, setBusy] = useState(false);
   const dayNumber = preview || demo ? 1 : currentDayNumber(profile.startDate, today);
   const day = plan[dayNumber - 1];
-  const portions = dayPortions(day, targets.calorieTarget);
+  const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const stats = [
     { label: "Daily calories", value: targets.calorieTarget.toLocaleString("en-US") },
     { label: "Protein floor", value: `${targets.proteinFloorG} g` },

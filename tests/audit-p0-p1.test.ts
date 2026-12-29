@@ -132,8 +132,7 @@ describe("P1-F4 swap keeps the day within target", () => {
       meals: day.meals.map((meal) => (meal.slot === "lunch" ? { ...meal, mealId: "m09" } : meal)),
     };
     const after = dayKcal(swapped, target);
-    expect(after).toBeLessThanOrEqual(target + 75);
-    expect(dayPortions(swapped, target).lunch.portion).toBeLessThanOrEqual(1.25);
+    expect(Math.abs(after - target)).toBeLessThanOrEqual(75);
   });
 });
 

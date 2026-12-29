@@ -33,7 +33,7 @@ function Groceries({ state }: { state: ReadyState }) {
   const [hideChecked, setHideChecked] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
+  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget, (date) => targetsOn(state, date).proteinFloorG);
   const { mains, staples } = splitPantryStaples(items);
   const checked = items.filter((i) => i.checked).length;
   const visibleMains = hideChecked ? mains.filter((i) => !i.checked) : mains;

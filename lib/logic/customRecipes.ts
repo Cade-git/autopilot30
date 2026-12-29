@@ -171,23 +171,47 @@ export function parseRecipeIngredientDraftLine(line: string): Ingredient | null 
   return parseIngredientLine(trimmed);
 }
 
+const VULGAR_FRACTIONS: Record<string, number> = {
+  "¼": 0.25,
+  "½": 0.5,
+  "¾": 0.75,
+  "⅓": 1 / 3,
+  "⅔": 2 / 3,
+  "⅛": 0.125,
+  "⅜": 0.375,
+  "⅝": 0.625,
+  "⅞": 0.875,
+};
+const VULGAR_CLASS = "¼½¾⅓⅔⅛⅜⅝⅞";
+
+/** Mixed numbers, slash fractions, and unicode vulgar fractions at the start of a line. */
+export function parseQuantityPrefix(text: string): { qty: number; rest: string } | null {
+  const mixedUnicode = text.match(new RegExp(`^(\\d+)\\s*([${VULGAR_CLASS}])\\s*(.*)$`));
+  if (mixedUnicode) return { qty: Number(mixedUnicode[1]) + VULGAR_FRACTIONS[mixedUnicode[2]], rest: mixedUnicode[3] };
+  const unicode = text.match(new RegExp(`^([${VULGAR_CLASS}])\\s*(.*)$`));
+  if (unicode) return { qty: VULGAR_FRACTIONS[unicode[1]], rest: unicode[2] };
+  const mixed = text.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s*(.*)$/);
+  if (mixed && Number(mixed[3])) return { qty: Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]), rest: mixed[4] };
+  const slash = text.match(/^(\d+)\s*\/\s*(\d+)\s*(.*)$/);
+  if (slash && Number(slash[2])) return { qty: Number(slash[1]) / Number(slash[2]), rest: slash[3] };
+  const decimal = text.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+  if (decimal) return { qty: Number(decimal[1]), rest: decimal[2] };
+  return null;
+}
+
 export function parseIngredientLine(line: string): Ingredient | null {
   const cleaned = line.replace(/^[-*•]\s*/, "").replace(/^\d+[.)]\s+/, "").trim();
   if (!cleaned || cleaned.length > 80) return null;
   if (parseRecipeMetadataLine(cleaned)) return null;
   if (looksLikeRecipeInstruction(cleaned)) return null;
-  const match = cleaned.match(new RegExp(`^(\\d+(?:\\.\\d+)?|\\d+\\/\\d+)?\\s*(?:(${UNIT_PATTERN})\\b)?\\s*(.+)$`, "i"));
-  if (!match) return { name: cleaned, qty: 1, unit: "count", aisle: guessAisle(cleaned) };
-  const qtyRaw = match[1];
-  let qty = 1;
-  if (qtyRaw?.includes("/")) {
-    const [a, b] = qtyRaw.split("/").map(Number);
-    qty = b ? a / b : 1;
-  } else if (qtyRaw) qty = Number(qtyRaw);
-  const unit = canonicalRecipeUnit(match[2] ?? "count");
-  const name = (match[3] ?? cleaned).trim();
+  const quantity = parseQuantityPrefix(cleaned);
+  const rest = (quantity?.rest ?? cleaned).trim();
+  const unitMatch = rest.match(new RegExp(`^(${UNIT_PATTERN})\\b\\s*(.*)$`, "i"));
+  const unit = canonicalRecipeUnit(unitMatch?.[1] ?? "count");
+  const name = (unitMatch ? unitMatch[2] : rest).trim() || cleaned;
   if (!name) return null;
   if (looksLikeRecipeInstruction(name)) return null;
+  const qty = quantity?.qty ?? 1;
   return { name: name.slice(0, 60), qty: Number.isFinite(qty) && qty > 0 ? qty : 1, unit: unit.slice(0, 12) || "count", aisle: guessAisle(name) };
 }
 

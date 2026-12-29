@@ -63,7 +63,7 @@ function Today({ state }: { state: ReadyState }) {
   const targets = targetsOn(state, day.date);
   const checkIn = viewed === null ? getCheckIn(state, app.today) : null;
   const focus = day.meals.find((m) => (opened ? m.slot === opened : !m.eaten));
-  const portions = dayPortions(day, targets.calorieTarget);
+  const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const checklist = dayChecklist(day, log);
   const hasCompletedDay = plan.some((d) => d.date <= app.today && dayChecklist(d, logs[d.date]).complete);
 
@@ -148,7 +148,7 @@ function Today({ state }: { state: ReadyState }) {
             </p>
           )}
 
-          <TodayMacros day={day} calorieTarget={targets.calorieTarget} extraFoods={log?.extraFoods} />
+          <TodayMacros day={day} calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} extraFoods={log?.extraFoods} />
           <div className="flex items-center justify-between gap-3 px-1">
             <Link href="/meals?eatingOut=1" className="min-h-11 text-sm font-semibold text-action">Eating out?</Link>
             <div className="min-w-[11rem]">
