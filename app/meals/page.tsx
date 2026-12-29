@@ -11,7 +11,6 @@ import { FoodSearch } from "@/components/meals/FoodSearch";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { MyRecipes } from "@/components/meals/MyRecipes";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
-import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SlidingPills } from "@/components/ui/SlidingPills";
@@ -51,7 +50,6 @@ function Meals({ state }: { state: ReadyState }) {
     <>
       <h1 className="screen-title">Meals</h1>
       <AllergenNote />
-      {tab === "plan" && !fastFood && <CycleCompleteBanner state={state} today={app.today} />}
       <SlidingPills
         items={MODE_PILLS.map((item) => ({ id: item.id, label: item.label }))}
         value={fastFood ? "out" : tab}
@@ -100,23 +98,13 @@ function Library({ state }: { state: ReadyState }) {
   const hidesSome = MEALS.some((m) => !passesDietFilter(m, diet));
 
   function handleUse(mealId: string) {
-    const before = day.meals.map((meal) => ({
-      slot: meal.slot,
-      mealId: meal.mealId,
-      swapCount: meal.swapCount,
-      eaten: meal.eaten,
-      fastFoodOrderId: meal.fastFoodOrderId,
-    }));
+    const undo = app.rememberDay(day.date);
     const slot = app.placeMeal(day.date, mealId);
     if (!slot) {
       toast("Already on today's plan.");
       return;
     }
-    const prior = before.find((meal) => meal.slot === slot);
-    toast(`Added as today's ${SLOT_LABEL[slot].toLowerCase()}.`, prior ? {
-      actionLabel: "Undo",
-      onAction: () => app.restorePlannedMeal(day.date, slot, prior),
-    } : undefined);
+    toast(`Added as today's ${SLOT_LABEL[slot].toLowerCase()}.`, { actionLabel: "Undo", onAction: undo });
   }
 
   return (

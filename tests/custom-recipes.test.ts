@@ -82,7 +82,7 @@ describe("portion auto-fit", () => {
     setCustomMeals([recipe]);
     expect(getMeal(recipe.id).name).toBe("Turkey chili");
     const plan = generatePlan(
-      { dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" },
+      { dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" },
       mealsForPlan([recipe]),
     );
     expect(plan).toHaveLength(30);

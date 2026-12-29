@@ -1,4 +1,6 @@
+import { fromLibrary } from "../data/library";
 import { MEALS } from "../data/meals";
+import { avoids } from "./avoidFoods";
 import { isCustomRecipeId } from "./customRecipes";
 import type { Meal, MealSlot } from "../types";
 
@@ -86,7 +88,7 @@ function hasKeyword(haystack: string, keyword: string): boolean {
   const needle = keyword.trim().toLowerCase();
   if (!needle) return false;
   if (needle.includes(" ")) return haystack.includes(needle);
-  return new RegExp(`(?:^|[^a-z])${escapeRegExp(needle)}(?:$|[^a-z])`).test(haystack);
+  return new RegExp(`(?:^|[^a-z])${escapeRegExp(needle)}(?:e?s)?(?:$|[^a-z])`).test(haystack);
 }
 
 /** Legacy search text kept so older chip ids still match the same meals. */
@@ -133,16 +135,14 @@ export function mealMatchesNormalizedTerm(meal: Meal, term: string): boolean {
   return !!needle && normalizedMealSearchText(meal).includes(needle);
 }
 
-function porkSausageOnly(text: string): boolean {
-  if (hasKeyword(text, "pork") || hasKeyword(text, "bacon") || hasKeyword(text, "ham")) return true;
-  if (!hasKeyword(text, "sausage")) return false;
-  if (text.includes("chicken sausage") || text.includes("turkey sausage")) return false;
-  return true;
-}
+const NOT_PORK = /\b(turkey|chicken|beef|vegan|vegetarian|plant[- ]based)\b/i;
+/** Turkey bacon and chicken sausage are fine for somebody who avoids pork. Each food is read on its own. */
+const isPork = (food: string): boolean =>
+  hasKeyword(food, "pork") || (["bacon", "ham", "sausage"].some((word) => hasKeyword(food, word)) && !NOT_PORK.test(food));
 
 function matchesDislikeChip(meal: Meal, chip: DislikeChipId, text: string): boolean {
   if (chip === "pork") {
-    return hasKeyword(text, "pork") || hasKeyword(text, "bacon") || hasKeyword(text, "ham") || porkSausageOnly(text) || meal.tags.includes("contains_pork");
+    return meal.tags.includes("contains_pork") || [meal.name, ...meal.ingredients.map((i) => i.name)].some((food) => isPork(food.toLowerCase()));
   }
   if (chip === "gluten") {
     return DISLIKE_SYNONYMS.gluten.some((word) => hasKeyword(text, word));
@@ -192,11 +192,7 @@ function catalogTerms(meals: readonly Meal[] = MEALS): string[] {
   return [...unique.values()].reverse().filter((term) => meals.some((meal) => mealMatchesNormalizedTerm(meal, term)));
 }
 
-const FOOD_CATALOG = catalogTerms();
-
-export function foodPrefCatalog(): readonly string[] {
-  return FOOD_CATALOG;
-}
+export const foodPrefCatalog: () => readonly string[] = fromLibrary(() => catalogTerms());
 
 /** Up to 10 prefix-matched suggestions, excluding anything already saved in likes or dislikes. */
 export function foodSuggestions(
@@ -205,14 +201,14 @@ export function foodSuggestions(
   saved: readonly string[],
 ): string[] {
   const defaults = field === "likes" ? DEFAULT_LIKE_CHIPS : DEFAULT_DISLIKE_CHIPS;
-  const pool = [...new Set([...defaults, ...FOOD_CATALOG])].filter(
+  const pool = [...new Set([...defaults, ...foodPrefCatalog()])].filter(
     (term) => !saved.some((item) => sameFoodTerm(item, term)),
   );
   const needle = normalizeFoodTerm(query);
   return (needle ? pool.filter((term) => normalizeFoodTerm(term).startsWith(needle)) : pool).slice(0, 10);
 }
 
-export function canonicalFoodTerm(raw: string, catalog: readonly string[] = FOOD_CATALOG): string {
+export function canonicalFoodTerm(raw: string, catalog: readonly string[] = foodPrefCatalog()): string {
   const trimmed = raw.trim().slice(0, MAX_PREF_LEN);
   return catalog.find((term) => sameFoodTerm(term, trimmed)) ?? trimmed;
 }
@@ -262,6 +258,7 @@ export function applyFoodPrefAdd(
 export function mealMatchesDislike(meal: Meal, dislike: string): boolean {
   const key = dislike.trim().toLowerCase();
   if (!key) return false;
+  if (avoids(key, normalizeFoodTerm(key), [meal.name, ...meal.ingredients.map((i) => i.name)])) return true;
   const text = mealSearchText(meal);
   if (DISLIKE_IDS.has(key)) return matchesDislikeChip(meal, key as DislikeChipId, text);
   return mealMatchesNormalizedTerm(meal, dislike);

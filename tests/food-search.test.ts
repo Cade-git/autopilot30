@@ -9,24 +9,6 @@ import { generatePlan } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import { isAppState } from "@/lib/storage/validate";
 
-describe("curated meals m57–m68", () => {
-  it("adds 12 meals with integer macros, ingredients, and photos", () => {
-    const extra = MEALS.filter((m) => Number(m.id.slice(1)) >= 57);
-    expect(extra.map((m) => m.id)).toEqual(["m57", "m58", "m59", "m60", "m61", "m62", "m63", "m64", "m65", "m66", "m67", "m68"]);
-    expect(new Set(extra.map((m) => m.slot)).size).toBeGreaterThanOrEqual(3);
-    for (const meal of extra) {
-      for (const key of ["calories", "proteinG", "carbs", "fat", "fiber"] as const) {
-        expect(Number.isInteger(meal[key]), `${meal.id} ${key}`).toBe(true);
-      }
-      expect(meal.ingredients.length).toBeGreaterThan(0);
-      expect(meal.ingredients.every((i) => i.name && i.qty > 0 && i.unit && i.aisle)).toBe(true);
-      expect(mealPhotoSrc(meal.id)).toBe(`/meals/${meal.id}.webp`);
-    }
-    expect(extra.some((m) => m.tags.includes("vegetarian") && !m.ingredients.some((i) => /milk|yogurt|cheese|egg/i.test(i.name)))).toBe(true);
-    expect(extra.some((m) => m.tags.includes("no_cook"))).toBe(true);
-  });
-});
-
 describe("food search normalization", () => {
   it("normalizes USDA and Open Food Facts payloads", () => {
     expect(normalizeUsdaFood({
@@ -108,7 +90,7 @@ describe("food search normalization", () => {
 
 describe("quick-logged foods", () => {
   it("adds logged food macros to Today's eaten totals", () => {
-    const [day] = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" });
+    const [day] = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" });
     const extra = [{
       id: "log-1", name: "Banana", servingSize: "1 medium", multiplier: 1,
       calories: 105, proteinG: 1, carbs: 27, fat: 0, fiber: 3, source: "curated",

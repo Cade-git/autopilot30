@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { calcTargets, isHealthyPlan } from "@/lib/calc";
 import { composePlan } from "@/lib/composePlan";
-import { MEALS } from "@/lib/data/meals";
+import { fromSavedDiet } from "@/lib/eatingStyle";
+import { withPorkDisliked } from "@/lib/legacyState";
+import { loadLibrary } from "@/lib/server/library";
 import { normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { normalizeFavoriteMealIds } from "@/lib/logic/favorites";
 import { isFoodPrefList, normalizeFoodPrefList } from "@/lib/logic/foodPrefs";
@@ -23,9 +25,9 @@ function readFavoriteMealIds(v: unknown): string[] | null {
   if (typeof v !== "object" || v === null) return [];
   const ids = (v as { favoriteMealIds?: unknown }).favoriteMealIds;
   if (ids === undefined) return [];
-  if (!Array.isArray(ids) || ids.length > MEALS.length) return null;
-  const normalized = normalizeFavoriteMealIds(ids);
-  return normalized.length === ids.length ? normalized : null;
+  if (!Array.isArray(ids) || ids.length > 1000 || !ids.every((id) => typeof id === "string" && id.length <= 80)) return null;
+  // A heart on a meal this server hasn't read yet is left out rather than failing the plan.
+  return normalizeFavoriteMealIds(ids);
 }
 
 function readFoodPrefs(json: unknown, key: "foodDislikes" | "foodLikes"): string[] | null {
@@ -55,11 +57,15 @@ export async function POST(req: Request) {
   } catch {
     return fail(400, "bad_request");
   }
+  // An app from before the meal library can't show its meals. It asks again after it has updated.
+  if (typeof (json as { library?: unknown } | null)?.library !== "string") return fail(409, "update_app");
+  await loadLibrary();
   const input = readPlanInput(json);
   if (!input) return fail(400, "bad_request");
   const favoriteMealIds = readFavoriteMealIds(json);
   if (!favoriteMealIds) return fail(400, "bad_request");
-  const foodDislikes = readFoodPrefs(json, "foodDislikes");
+  const listed = readFoodPrefs(json, "foodDislikes");
+  const foodDislikes = listed && fromSavedDiet((json as { dietPreference?: unknown }).dietPreference).dislikesPork ? withPorkDisliked(listed) : listed;
   const foodLikes = readFoodPrefs(json, "foodLikes");
   if (!foodDislikes || !foodLikes) return fail(400, "bad_request");
   const customRecipes = normalizeCustomRecipes((json as { customRecipes?: unknown }).customRecipes);

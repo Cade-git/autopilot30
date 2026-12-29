@@ -1,5 +1,5 @@
 import { compressRecipeImages } from "./compressImage";
-import { linkInText } from "./recipeLink";
+import { linkInText, readPageLink, readRecipeLink } from "./recipeLink";
 
 /** The browser's side of recipe import: asks the server what is open, sends the photo, video, or link, and can be cancelled. */
 export interface ImportStatus {
@@ -7,6 +7,21 @@ export interface ImportStatus {
   link: { enabled: boolean };
   photo: { enabled: boolean; remainingToday: number; dailyLimit: number };
   video: { enabled: boolean; remainingToday: number; dailyLimit: number; maxSeconds: number; maxMb: number };
+}
+
+/** A link the import can use, out of whatever was copied. */
+export function recipeLinkIn(copied: string): string | null {
+  const link = linkInText(copied);
+  return link && (readRecipeLink(link) || readPageLink(link)) ? link : null;
+}
+
+let offered: string | null = null;
+/** Hands a link to the import screen without putting it in the address. */
+export const offerRecipeLink = (link: string) => { offered = link; };
+export function takeOfferedLink(): string | null {
+  const link = offered;
+  offered = null;
+  return link;
 }
 
 /** Its message is ready to show. */
@@ -152,6 +167,8 @@ export interface SharedRecipe {
   files: File[];
   link: string;
   caption: string;
+  /** They already said yes to this link, so reading starts by itself. */
+  start?: boolean;
 }
 
 /** Takes what the phone's share menu left behind (public/sw.js) and deletes it. Null when there is nothing. */

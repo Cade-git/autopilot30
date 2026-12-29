@@ -1,8 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatEatenSummary, formatMacroPair, formatMealMacroLine, roundMacro } from "@/components/meals/macroFormat";
-import { MEAL_PHOTO_IDS, MEALS, mealPhotoSrc } from "@/lib/data/meals";
+import { MEALS, mealPhotoSrc } from "@/lib/data/meals";
 import { createFilmingState } from "@/lib/demoSeed";
 import { isFavoriteMeal, toggleFavoriteMealIds } from "@/lib/logic/favorites";
 import { computeDayMacros, computeEatenMacros, scaleMealMacros } from "@/lib/logic";
@@ -11,21 +11,15 @@ import { dayPortions } from "@/lib/portions";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
-const PHOTO_IDS = Array.from({ length: 68 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`);
-const MEAL_IDS = Array.from({ length: 68 }, (_, i) => `m${String(i + 1).padStart(2, "0")}`);
 
 describe("meal photos", () => {
-  it("ships 68 local WebP photos and registers every curated meal in MEAL_PHOTO_IDS", () => {
-    const files = readdirSync(path.join(root, "public/meals")).filter((name) => name.endsWith(".webp")).sort();
-    expect(files).toEqual(PHOTO_IDS.map((id) => `${id}.webp`));
-    expect([...MEAL_PHOTO_IDS].sort()).toEqual(PHOTO_IDS);
-    expect(MEALS.map((meal) => meal.id)).toEqual(MEAL_IDS);
-    expect(MEAL_PHOTO_IDS.size).toBe(68);
-    for (const id of MEAL_IDS) {
-      expect(MEAL_PHOTO_IDS.has(id)).toBe(true);
-      expect(existsSync(path.join(root, "public/meals", `${id}.webp`))).toBe(true);
-      expect(mealPhotoSrc(id)).toBe(`/meals/${id}.webp`);
+  it("shows our photo when there is one and the meal's emoji when there isn't", () => {
+    for (const meal of MEALS) {
+      const photo = mealPhotoSrc(meal.id);
+      expect(photo === null || existsSync(path.join(root, "public", photo)), meal.id).toBe(true);
+      expect(meal.emoji, meal.id).toBeTruthy();
     }
+    expect(read("components/meals/Dish.tsx")).toContain("emoji");
   });
 
   it("renders photos from this origin in Dish", () => {
@@ -46,7 +40,7 @@ describe("service worker cache", () => {
 
 describe("macro UI rounding", () => {
   it("rounds displayed macros from unrounded helper totals", () => {
-    const meal = getMeal("m01");
+    const meal = { ...getMeal("m01"), calories: 330, proteinG: 28, carbs: 42, fat: 5, fiber: 5 };
     const scaled = scaleMealMacros(meal, 1.25);
     expect(scaled.calories).toBe(412.5);
     expect(roundMacro(scaled.calories)).toBe(413);
@@ -55,7 +49,7 @@ describe("macro UI rounding", () => {
     );
     expect(formatMealMacroLine(scaleMealMacros(meal, 1))).toBe("28g P · 42g C · 5g F · 5g fiber");
 
-    const [day] = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" });
+    const [day] = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" });
     const target = 1630;
     const eatenDay = { ...day, meals: day.meals.map((mealPlan, i) => ({ ...mealPlan, eaten: i === 0 })) };
     const eaten = computeEatenMacros(eatenDay, target);
@@ -85,11 +79,11 @@ describe("macro UI rounding", () => {
 });
 
 describe("favorite meals UI", () => {
-  it("toggles favorites and filming mode starts with m01, m07, and m21", () => {
-    expect(toggleFavoriteMealIds([], "m29")).toEqual(["m29"]);
-    expect(toggleFavoriteMealIds(["m29"], "m29")).toEqual([]);
+  it("toggles favorites and filming mode starts with three", () => {
+    expect(toggleFavoriteMealIds([], "el001")).toEqual(["el001"]);
+    expect(toggleFavoriteMealIds(["el001"], "el001")).toEqual([]);
     expect(isFavoriteMeal(["m01", "m07", "m21"], "m01")).toBe(true);
-    expect(createFilmingState("2027-01-12").favoriteMealIds).toEqual(["m01", "m07", "m21"]);
+    expect(createFilmingState("2027-01-12").favoriteMealIds).toHaveLength(3);
   });
 
   it("wires a 44px heart with aria-pressed and stopPropagation on meal cards", () => {

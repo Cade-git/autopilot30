@@ -1,3 +1,4 @@
+import { libraryVersion } from "./data/library";
 import type { CustomRecipe } from "./logic/customRecipes";
 import { recipesForPlan, type RecipePlan, type RecipePlanMode } from "./logic/recipePlan";
 import type { PlanInput } from "./planRequest";
@@ -47,6 +48,8 @@ export async function fetchAccess(device?: string | null): Promise<AccessAnswer 
 export interface SyncAnswer {
   rev: number;
   entries: Entries;
+  /** Not saved: the database doesn't know these yet. */
+  held?: string[];
 }
 export interface SyncLater {
   later: true;
@@ -64,7 +67,7 @@ export async function postSync(
     const res = await fetch("/api/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user, since, changes }),
+      body: JSON.stringify({ user, since, changes, v: 2 }),
       keepalive: !!opts?.keepalive,
     });
     if (await consentRequired(res)) return "consent";
@@ -115,7 +118,7 @@ export async function fetchPlan(
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes: usable, recipePlan }),
+      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes: usable, recipePlan, library: libraryVersion() }),
     });
     if (await consentRequired(res)) return "offline";
     if (res.status === 402) return "unpaid";

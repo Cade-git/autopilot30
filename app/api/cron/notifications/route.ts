@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { dueSends, normalizePushPreferences, PUSH_COPY } from "@/lib/logic/pushSchedule";
+import { smartReminderFor } from "@/lib/server/smartReminder";
 import { db } from "@/lib/server/supabase";
 import { prunePushEndpoint, sendWebPush, vapidReady, type StoredPush } from "@/lib/server/webpush";
 
@@ -31,13 +32,20 @@ async function remind(person: Person, now: Date, count: Count) {
   let devices = person.devices;
   for (const { slot, date } of dueSends(normalizePushPreferences(person.prefs), now, LATEST)) {
     if (!devices.length) return;
+    const message = slot === "use_soon"
+      ? await smartReminderFor(person.user_id, date).catch((error: unknown) => {
+          console.error(error instanceof Error ? error.message : "Could not work out a food reminder");
+          return null; // the other reminders still go out
+        })
+      : PUSH_COPY[slot];
+    if (!message) continue;
     const key = { p_user: person.user_id, p_slot: slot, p_date: date };
     // Claimed before sending: a run that dies half way loses one reminder, but nobody ever gets it twice.
     if (!(await db<boolean>("claim_push", key))) continue;
     let reached = false;
     let retry = false;
     for (const device of [...devices]) {
-      const result = await sendWebPush(device, PUSH_COPY[slot]);
+      const result = await sendWebPush(device, message);
       if (result === "sent") { reached = true; count.sent += 1; }
       if (result === "error") { retry = true; count.failed += 1; }
       if (result === "gone") {

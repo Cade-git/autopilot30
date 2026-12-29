@@ -392,7 +392,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                 <TrendChart />
                 <div className="mt-3 rounded-[22px] bg-pine p-3.5 text-white">
                   <p className="text-[15px] font-bold leading-tight tracking-[-0.03em]">
-                    {approved ? "Done. It starts tomorrow." : "Your weight has held steady. Want a small change?"}
+                    {approved ? "Done. It starts tomorrow." : "Your weight has held steady. Time for a small change."}
                   </p>
                   <p className="mt-2 flex items-baseline gap-1.5">
                     <motion.span
@@ -412,10 +412,10 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                       approved ? "bg-white/15 text-white" : "bg-white text-ink"
                     }`}
                   >
-                    {approved ? "Undo and look again" : "Yes, change it"}
+                    {approved ? "Undo and look again" : "See the change"}
                   </button>
                   <p className="mt-2 text-center text-[11px] text-white/70">
-                    {approved ? "Meals and grocery list resized for you." : "Nothing changes unless you say yes."}
+                    {approved ? "Meals and grocery list resized for you." : "Tap to see the change."}
                   </p>
                 </div>
               </motion.div>

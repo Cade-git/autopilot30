@@ -40,6 +40,7 @@ import {
 import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
+import { EATING_STYLES } from "@/lib/eatingStyle";
 import type { ActivityLevel, DietPreference, Pace, UnitSystem, UserProfile } from "@/lib/types";
 import type { WorkoutMode } from "@/lib/logic/workouts";
 import {
@@ -57,18 +58,12 @@ const ACTIVITIES: { id: ActivityLevel; label: string; description: string }[] = 
   { id: "moderate", label: "Moderately active", description: "Active most days, exercise 3–5 days/week" },
   { id: "very", label: "Very active", description: "Physical job or hard exercise 6–7 days/week" },
 ];
-const DIETS: { id: DietPreference; label: string; description: string }[] = [
-  { id: "standard", label: "Standard", description: "I eat everything" },
-  { id: "no_pork", label: "No pork", description: "Everything except pork" },
-  { id: "vegetarian", label: "Vegetarian", description: "No meat or fish" },
-  { id: "microwave_only", label: "Super lazy / microwave-only", description: "Microwave or no cooking at all" },
-];
 const TITLES = [
   "Tell us your stats",
   "What's your goal weight?",
   "How active are you right now?",
   "Do you have gym access?",
-  "Any food preferences?",
+  "How do you like to eat?",
   "How many meals a day?",
   "Foods you like or avoid",
 ];
@@ -343,7 +338,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       )}
       {step === 5 && (
         <div role="radiogroup" aria-label={TITLES[4]} className="space-y-3">
-          {DIETS.map((o) => <OptionCard key={o.id} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={`${o.emoji} ${o.label}`} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
         </div>
       )}
       {step === 6 && (

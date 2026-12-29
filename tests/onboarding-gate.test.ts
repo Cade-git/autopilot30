@@ -54,7 +54,7 @@ const ANSWERS = {
   startWeightKg: lbToKg(180),
   goalWeightKg: lbToKg(155),
   activityLevel: "light" as const,
-  dietPreference: "standard" as const,
+  dietPreference: "everything" as const,
   mealsPerDay: 3 as const,
 };
 const PREFS = { foodLikes: ["chicken", "berries"], foodDislikes: ["fish_seafood", "cilantro"] };
@@ -252,7 +252,7 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     const payload = changesForSync({}, pending!, 0, true);
     expect(payload.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
     expect(payload.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
-    expect(payload.favorites).toEqual(["m01"]);
+    expect(payload.favorites).toEqual(["el178"]); // m01's place in today's library
     expect(payload.waterUnit).toBe("cups");
     expect(payload.workoutMode).toBe("gym");
 
@@ -274,14 +274,14 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     expect(pulled.rev).toBe(1);
     expect(pulled.entries.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
     expect(pulled.entries.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
-    expect(pulled.entries.favorites).toEqual(["m01"]);
+    expect(pulled.entries.favorites).toEqual(["el178"]);
     expect(pulled.entries.waterUnit).toBe("cups");
     expect(pulled.entries.workoutMode).toBe("gym");
 
     const hydrated = fromEntries(pulled.entries, blank);
     expect(hydrated.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
     expect(hydrated.foodDislikes).toEqual(CASE_B_PREFS.foodDislikes);
-    expect(hydrated.favoriteMealIds).toEqual(["m01"]);
+    expect(hydrated.favoriteMealIds).toEqual(["el178"]);
     expect(hydrated.waterUnit).toBe("cups");
     expect(hydrated.workoutMode).toBe("gym");
     expect(hydrated.profile?.age).toBe(35);

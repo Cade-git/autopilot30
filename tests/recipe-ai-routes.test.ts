@@ -242,7 +242,7 @@ describe("recipe import routes", () => {
       expect((await planMode(post("/m", { mode: "only" }))).status).toBe(401);
     });
     it("builds a plan around the recipes that are sent", async () => {
-      const answers = { sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70, activityLevel: "light", dietPreference: "standard", mealsPerDay: 3, startDate: "2026-12-28" };
+      const answers = { sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70, activityLevel: "light", dietPreference: "everything", mealsPerDay: 3, startDate: "2026-12-28", library: "test" };
       const dinners = async (recipePlan?: object) => {
         const res = await makePlan(post("/api/plan", { ...answers, customRecipes: [1, 2, 3, 4].map((n) => saved(n)), recipePlan }));
         expect(res.status).toBe(200);

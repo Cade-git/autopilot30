@@ -109,6 +109,14 @@ export function RecipeImportPanel({
     }
   }
 
+  const started = useRef(false);
+  useEffect(() => {
+    // They already said yes to this link. A video asks once more, because it uses up one of the day's imports.
+    if (!shared?.start || started.current || isVideo || !linkReady) return;
+    started.current = true;
+    void run("website", (signal) => importPage(link.trim(), signal));
+  });
+
   function cancel() {
     running.current?.abort();
     running.current = null;

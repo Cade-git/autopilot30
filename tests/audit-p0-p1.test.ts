@@ -31,7 +31,7 @@ Brown turkey with onion. Add beans and tomatoes. Simmer 20 minutes.`;
 
 const PROFILE = {
   id: "u1",
-  dietPreference: "standard" as const,
+  dietPreference: "everything" as const,
   mealsPerDay: 3 as const,
   startDate: "2027-01-01",
   createdAt: "2027-01-01T00:00:00.000Z",
@@ -107,7 +107,7 @@ describe("P0-F2 grocery instruction guard", () => {
       createdAt: "2027-01-01T00:00:00.000Z",
       updatedAt: "2027-01-01T00:00:00.000Z",
     }]);
-    const plan = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" }).map((day, index) =>
+    const plan = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" }).map((day, index) =>
       index !== 0 ? day : { ...day, meals: day.meals.map((meal) => (meal.slot === "dinner" ? { ...meal, mealId: "cr-bad-chili-01", originalMealId: "cr-bad-chili-01" } : meal)) },
     );
     const list = buildGroceryList(plan, 0, {}, () => 1600);
@@ -208,6 +208,7 @@ describe("P1-F9 grocery count nouns", () => {
   it("still formats package yogurt counts without inventing a unit", () => {
     const cups: GroceryItem = {
       key: "greek yogurt cup (5.3 oz)|count",
+      food: { key: "greek yogurt cup", name: "Greek yogurt cup", aisle: "dairy_eggs", qty: 2, unit: "count" },
       name: "Greek yogurt (5.3 oz)",
       qty: 2,
       unit: "count",

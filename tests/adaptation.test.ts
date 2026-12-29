@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyCycleAdaptation, previewCycleAdaptation } from "@/lib/adaptation";
-import { calcTargets, CALORIE_FLOOR } from "@/lib/calc";
+import { calcTargets, CALORIE_FLOOR, lowestCalories } from "@/lib/calc";
 import { isCycleComplete } from "@/lib/cycle";
 import { addDays } from "@/lib/dates";
 import { applyLocalQuiz } from "@/lib/demoPlan";
@@ -24,7 +24,7 @@ const ANSWERS = {
   startWeightKg: lbToKg(180),
   goalWeightKg: lbToKg(155),
   activityLevel: "light" as const,
-  dietPreference: "standard" as const,
+  dietPreference: "everything" as const,
   mealsPerDay: 3 as const,
 };
 
@@ -83,18 +83,27 @@ describe("cycle progress analysis", () => {
 });
 
 describe("smart goal adaptation", () => {
-  it("cuts 100–150 kcal and bumps steps on a high-adherence plateau, never below the safe floor", () => {
+  it("cuts up to 150 kcal and bumps steps on a high-adherence plateau, but never past the pace caps", () => {
     const today = "2027-01-30";
+    // Eating above the caps leaves room for a cut.
+    const roomy = cycleState(today, 30, (s) => { s.targets = { ...s.targets!, calorieTarget: 1900 }; });
+    fillLogs(roomy, today, { startLb: 180, endLb: 179.4, checkIn: true, steps: 9000 });
+    const cut = previewCycleAdaptation(roomy, today)!;
+    expect(cut.calorieDecision).toBe("plateau_cut");
+    expect(cut.calorieDelta).toBe(-150);
+    // Already as low as the caps allow: food stays, walking goes up.
     const state = cycleState(today, 30, () => {});
     fillLogs(state, today, { startLb: 180, endLb: 179.4, checkIn: true, steps: 9000 });
     const preview = previewCycleAdaptation(state, today)!;
-    expect(preview.calorieDecision).toBe("plateau_cut");
-    expect(preview.calorieDelta).toBeGreaterThanOrEqual(-150);
-    expect(preview.calorieDelta).toBeLessThanOrEqual(-100);
+    expect(preview.after.calorieTarget).toBe(lowestCalories(preview.nextProfile));
     expect(preview.after.calorieTarget).toBeGreaterThanOrEqual(CALORIE_FLOOR.female);
-    expect(preview.stepDecision).toBe("raise");
-    expect(preview.stepDelta).toBeGreaterThanOrEqual(500);
-    expect(preview.stepDelta).toBeLessThanOrEqual(1000);
+    expect(preview.calorieDelta).toBeLessThanOrEqual(0);
+    expect(preview.summary).toContain("already as low as we take them");
+    for (const p of [cut, preview]) {
+      expect(p.stepDecision).toBe("raise");
+      expect(p.stepDelta).toBeGreaterThanOrEqual(500);
+      expect(p.stepDelta).toBeLessThanOrEqual(1000);
+    }
   });
 
   it("holds calories on a healthy 0.5–2.0 lb/week pace", () => {
@@ -188,9 +197,8 @@ describe("cycle N to N+1 persistence", () => {
     expect(restored.cycleStartDate).toBe(today);
   });
 
-  it("exposes the celebratory review UI on Today, Meals, and Settings", () => {
-    expect(read("app/today/page.tsx")).toContain("CycleCompleteBanner");
-    expect(read("app/meals/page.tsx")).toContain("CycleCompleteBanner");
+  it("tells people about new targets on Today, and keeps the early review in Settings", () => {
+    expect(read("app/today/page.tsx")).toContain("NewTargetsCard");
     expect(read("app/settings/page.tsx")).toContain("Review & Adapt Next Month");
     expect(read("components/plan/CycleAdaptSheet.tsx")).toContain("Month Complete — Your Next 30-Day Plan");
     expect(read("components/plan/CycleAdaptSheet.tsx")).toContain("Start Month");

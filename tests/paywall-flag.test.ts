@@ -36,7 +36,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 const ANSWERS = {
   sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70,
-  activityLevel: "light", dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01",
+  activityLevel: "light", dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01",
 };
 const PASSWORD = "long enough";
 const post = (pathName: string, body: unknown = {}, headers: Record<string, string> = {}) =>
@@ -45,7 +45,7 @@ const get = (pathName: string) => new Request(`http://site.test${pathName}`);
 const json = async <T,>(res: Response) => (await res.json()) as T;
 const who = async () => json<{ paid: boolean; user: string | null }>(await access(get("/api/access")));
 const join = async (email = "a@example.com") => (await signup(post("/api/auth/signup", { ...AGREED, email, password: PASSWORD }))).status;
-const plan = async () => (await makePlan(post("/api/plan", ANSWERS))).status;
+const plan = async () => (await makePlan(post("/api/plan", { ...ANSWERS, library: "test" }))).status;
 
 const unpaidAccount = (): Account => ({
   user_id: "user-1",
@@ -113,7 +113,7 @@ describe("free access while the paywall is off", () => {
     expect(paid).toBe(true);
     expect(await plan()).toBe(200);
 
-    const made = await json<Pick<AppState, "plan" | "targets">>(await makePlan(post("/api/plan", ANSWERS)));
+    const made = await json<Pick<AppState, "plan" | "targets">>(await makePlan(post("/api/plan", { ...ANSWERS, library: "test" })));
     const state = {
       ...emptyState(), ...made, access: "paid" as const, planId: "p",
       profile: { ...ANSWERS, id: "user-1", units: "imperial", createdAt: "2027-01-01T00:00:00.000Z" } as UserProfile,

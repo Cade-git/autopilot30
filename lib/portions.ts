@@ -35,139 +35,63 @@ export interface SlotPortion {
 /** Swap matching already uses ±75 kcal; a swapped day should land inside that band. */
 export const SWAP_DAY_KCAL_TOLERANCE = 75;
 
-export function isSingleUnitMeal(meal: { singleUnit?: boolean; name: string }): boolean {
-  if (meal.singleUnit) return true;
-  return /\b(wrap|burrito|bowl|shake|smoothie|sandwich|quesadilla|taco|bar)s?\b/i.test(meal.name);
+/** The nearest quarter serving of a meal to a number of calories. Half a serving is the least we call a meal. */
+export function portionFor(meal: { calories: number }, budgetKcal: number): number {
+  return Math.min(6, Math.max(0.5, Math.round(budgetKcal / meal.calories / STEP) * STEP));
 }
 
-export function allowedSwapPortions(mealId: string, slot: MealSlot, swappedPick: boolean, slotBudgetKcal: number): number[] {
-  const meal = getMeal(mealId);
-  const single = isSingleUnitMeal(meal);
-  if (swappedPick) {
-    const farUnder = !single && meal.calories < slotBudgetKcal * 0.85;
-    return farUnder ? [1, 1.5] : [1];
-  }
-  if (single) return slot === "snack" ? [1, 2] : [1];
-  if (slot === "snack") return [0.5, 0.75, 1, 1.25, 1.5, 2];
-  return [0.75, 1, 1.25, 1.5];
+/** What a slot is meant to supply on this day. */
+export function slotBudget(day: DailyPlan, slot: MealSlot, calorieTarget: number): number {
+  const planned = day.meals.find((m) => m.slot === slot)!;
+  if (planned.portion !== undefined) return planned.portion * getMeal(planned.mealId).calories;
+  return originalPortions(day, calorieTarget).get(slot)! * getMeal(planned.originalMealId).calories;
 }
 
-function dayTotals(day: DailyPlan, portions: Map<MealSlot, number>): { kcal: number; proteinG: number } {
-  return day.meals.reduce(
-    (sum, meal) => {
-      const food = getMeal(meal.mealId);
-      const portion = portions.get(meal.slot) ?? 0;
-      return { kcal: sum.kcal + food.calories * portion, proteinG: sum.proteinG + food.proteinG * portion };
-    },
-    { kcal: 0, proteinG: 0 },
-  );
-}
+const swappedSlots = (day: DailyPlan) => day.meals.filter((meal) => meal.mealId !== meal.originalMealId && !meal.fastFoodOrderId);
 
-interface DayScore {
-  kcalOk: boolean;
-  proteinG: number;
-  nonOne: number;
-  doubledSnack: boolean;
-  mainThreeQuarter: boolean;
-  kcalGap: number;
-}
-
-function scoreDay(totals: { kcal: number; proteinG: number }, calorieTarget: number, chosen: Map<MealSlot, number>, day: DailyPlan): DayScore {
-  const kcalGap = Math.abs(totals.kcal - calorieTarget);
-  const kcalOk = totals.kcal >= calorieTarget - SWAP_DAY_KCAL_TOLERANCE - 1e-6 && totals.kcal <= calorieTarget + SWAP_DAY_KCAL_TOLERANCE + 1e-6;
-  let nonOne = 0;
-  let doubledSnack = false;
-  let mainThreeQuarter = false;
-  for (const meal of day.meals) {
-    const portion = chosen.get(meal.slot) ?? 1;
-    if (Math.abs(portion - 1) > 1e-6) nonOne += 1;
-    if (meal.slot === "snack" && Math.abs(portion - 2) < 1e-6) doubledSnack = true;
-    if (meal.slot !== "snack" && Math.abs(portion - 0.75) < 1e-6) mainThreeQuarter = true;
-  }
-  return { kcalOk, proteinG: totals.proteinG, nonOne, doubledSnack, mainThreeQuarter, kcalGap };
-}
-
-function betterScore(next: DayScore, best: DayScore | null): boolean {
-  if (!best) return true;
-  if (next.kcalOk !== best.kcalOk) return next.kcalOk;
-  if (next.kcalOk && best.kcalOk) {
-    if (Math.abs(next.proteinG - best.proteinG) > 1e-6) return next.proteinG > best.proteinG;
-    if (next.nonOne !== best.nonOne) return next.nonOne < best.nonOne;
-    if (next.doubledSnack !== best.doubledSnack) return !next.doubledSnack;
-    if (next.mainThreeQuarter !== best.mainThreeQuarter) return next.mainThreeQuarter;
-    return next.kcalGap < best.kcalGap - 1e-6;
-  }
-  if (Math.abs(next.kcalGap - best.kcalGap) > 1e-6) return next.kcalGap < best.kcalGap;
-  if (Math.abs(next.proteinG - best.proteinG) > 1e-6) return next.proteinG > best.proteinG;
-  return next.nonOne < best.nonOne;
-}
-
-function swappedSlots(day: DailyPlan) {
-  return day.meals.filter((meal) => meal.mealId !== meal.originalMealId && !meal.fastFoodOrderId);
-}
-
-function searchSwapPortions(day: DailyPlan, original: Map<MealSlot, number>, calorieTarget: number, proteinFloorG: number): Map<MealSlot, number> {
-  const unlocked = day.meals.filter((meal) => !meal.fastFoodOrderId);
-  const chosen = new Map<MealSlot, number>();
-  for (const meal of day.meals) chosen.set(meal.slot, 1);
-
-  let best: Map<MealSlot, number> | null = null;
-  let bestScore: DayScore | null = null;
-  const walk = (index: number) => {
-    if (index === unlocked.length) {
-      const totals = dayTotals(day, chosen);
-      const doubledSnack = day.meals.some((meal) => meal.slot === "snack" && Math.abs((chosen.get(meal.slot) ?? 1) - 2) < 1e-6);
-      if (doubledSnack && totals.kcal > calorieTarget + SWAP_DAY_KCAL_TOLERANCE + 1e-6) return;
-      const score = scoreDay(totals, calorieTarget, chosen, day);
-      if (betterScore(score, bestScore)) {
-        bestScore = score;
-        best = new Map(chosen);
-      }
+/**
+ * After a swap the new meal is sized to what its slot was meant to supply, and the others move a quarter serving at
+ * most, so the day still lands on its calories. Protein breaks ties.
+ */
+function balanceSwap(day: DailyPlan, original: Map<MealSlot, number>, calorieTarget: number, proteinFloorG: number): Map<MealSlot, number> {
+  const rows = day.meals.map((m) => {
+    const meal = getMeal(m.mealId);
+    const base = m.mealId === m.originalMealId || m.fastFoodOrderId ? original.get(m.slot)! : portionFor(meal, original.get(m.slot)! * getMeal(m.originalMealId).calories);
+    return { slot: m.slot, meal, base, options: m.fastFoodOrderId ? [base] : [base, base - STEP, base + STEP].filter((x) => x >= Math.min(base, 0.5)) };
+  });
+  let best: { chosen: number[]; score: number[] } | null = null;
+  const walk = (chosen: number[]) => {
+    if (chosen.length < rows.length) {
+      for (const portion of rows[chosen.length].options) walk([...chosen, portion]);
       return;
     }
-    const meal = unlocked[index];
-    const budget = (original.get(meal.slot) ?? 1) * getMeal(meal.originalMealId).calories;
-    const swappedPick = meal.mealId !== meal.originalMealId;
-    for (const portion of allowedSwapPortions(meal.mealId, meal.slot, swappedPick, budget)) {
-      chosen.set(meal.slot, portion);
-      walk(index + 1);
-    }
+    const kcal = rows.reduce((sum, r, i) => sum + r.meal.calories * chosen[i], 0);
+    const protein = rows.reduce((sum, r, i) => sum + r.meal.proteinG * chosen[i], 0);
+    const gap = Math.abs(kcal - calorieTarget);
+    const inside = gap <= SWAP_DAY_KCAL_TOLERANCE;
+    const moved = rows.filter((r, i) => chosen[i] !== r.base).length;
+    const short = Math.max(0, proteinFloorG - protein);
+    const score = [inside ? 0 : gap, Math.round(short), moved, gap];
+    const better = !best || score.reduce((d, x, i) => d || x - best!.score[i], 0) < 0;
+    if (better) best = { chosen, score };
   };
-  if (unlocked.length) walk(0);
-  if (!best && unlocked.length) {
-    const retry = (index: number) => {
-      if (index === unlocked.length) {
-        const score = scoreDay(dayTotals(day, chosen), calorieTarget, chosen, day);
-        if (betterScore(score, bestScore)) {
-          bestScore = score;
-          best = new Map(chosen);
-        }
-        return;
-      }
-      const meal = unlocked[index];
-      const budget = (original.get(meal.slot) ?? 1) * getMeal(meal.originalMealId).calories;
-      for (const portion of allowedSwapPortions(meal.mealId, meal.slot, meal.mealId !== meal.originalMealId, budget)) {
-        chosen.set(meal.slot, portion);
-        retry(index + 1);
-      }
-    };
-    retry(0);
-  }
-  return best ?? chosen;
+  walk([]);
+  return new Map(rows.map((r, i) => [r.slot, best!.chosen[i]]));
 }
 
 /** True when some allowed swap portion set can land inside the calorie band. */
 export function swapScaleFeasible(day: DailyPlan, calorieTarget: number, proteinFloorG = 0): boolean {
   if (!swappedSlots(day).length) return true;
   const original = originalPortions(day, calorieTarget);
-  const chosen = searchSwapPortions(day, original, calorieTarget, proteinFloorG);
-  const totals = dayTotals(day, chosen);
-  return Math.abs(totals.kcal - calorieTarget) <= SWAP_DAY_KCAL_TOLERANCE + 1e-6;
+  const chosen = balanceSwap(day, original, calorieTarget, proteinFloorG);
+  const kcal = day.meals.reduce((sum, m) => sum + getMeal(m.mealId).calories * chosen.get(m.slot)!, 0);
+  return Math.abs(kcal - calorieTarget) <= SWAP_DAY_KCAL_TOLERANCE + 1e-6;
 }
 
 /** Calorie note only when no allowed combination fits the band; otherwise a protein note if needed. */
 export function swapDayNote(day: DailyPlan, calorieTarget: number, proteinFloorG = 0): string | null {
-  if (!day.meals.some((meal) => meal.mealId !== meal.originalMealId)) return null;
+  // A day with something eaten off plan has its own note.
+  if (day.meals.some((meal) => meal.portion !== undefined) || !day.meals.some((meal) => meal.mealId !== meal.originalMealId)) return null;
   const portions = dayPortions(day, calorieTarget, proteinFloorG);
   const totals = day.meals.reduce(
     (sum, meal) => {
@@ -191,13 +115,15 @@ export function swapDayNote(day: DailyPlan, calorieTarget: number, proteinFloorG
 }
 
 /**
- * Unswapped days keep the generated portions. After a swap, the chosen meal stays near 1×
- * and the other slots move only within natural portions.
+ * Unswapped days keep the generated portions. After a swap the day is balanced again. A day that was resized after
+ * eating off plan (lib/rebalance.ts) keeps the portions it was given.
  */
 export function dayPortions(day: DailyPlan, calorieTarget: number, proteinFloorG = 0): Record<MealSlot, SlotPortion> {
   const original = originalPortions(day, calorieTarget);
   const swapped = day.meals.some((meal) => meal.mealId !== meal.originalMealId);
-  const chosen = swapped ? searchSwapPortions(day, original, calorieTarget, proteinFloorG) : original;
+  const resized = day.meals.some((meal) => meal.portion !== undefined);
+  const planned = swapped ? balanceSwap(day, original, calorieTarget, proteinFloorG) : original;
+  const chosen = resized ? new Map(day.meals.map((meal) => [meal.slot, meal.portion ?? planned.get(meal.slot)!])) : planned;
 
   return Object.fromEntries(
     day.meals.map((m) => {

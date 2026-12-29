@@ -50,6 +50,20 @@ export const minHealthyKg = (heightCm: number) => HEALTHY_BMI * (heightCm / 100)
 export const isHealthyPlan = (p: Pick<BodyInput, "heightCm" | "startWeightKg" | "goalWeightKg">) =>
   Math.min(p.startWeightKg, p.goalWeightKg) >= minHealthyKg(p.heightCm);
 
+export type Goal = "lose" | "maintain" | "gain";
+/** A goal this close to today's weight means staying there. */
+export const MAINTAIN_WITHIN_LB = 3;
+/** What the goal weight says somebody wants. Nobody is asked twice. */
+export function goalOf(p: Pick<BodyInput, "startWeightKg" | "goalWeightKg">): Goal {
+  const change = kgToLb(p.goalWeightKg) - kgToLb(p.startWeightKg);
+  if (Math.abs(change) <= MAINTAIN_WITHIN_LB + 0.05) return "maintain";
+  return change < 0 ? "lose" : "gain";
+}
+
+/** Gaining slowly: about half a pound a week, and never more than a tenth above what the body uses. */
+export const GAIN_SURPLUS = 300;
+export const MAX_SURPLUS_SHARE = 0.1;
+
 /** Mifflin-St Jeor, unrounded. */
 export function calcBmr(p: Pick<BodyInput, "sex" | "age" | "heightCm" | "startWeightKg">): number {
   return 10 * p.startWeightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === "female" ? -161 : 5);
@@ -58,11 +72,11 @@ export function calcBmr(p: Pick<BodyInput, "sex" | "age" | "heightCm" | "startWe
 function targetsForPace(p: BodyInput, pace: Pace | undefined): Targets {
   const bmr = calcBmr(p);
   const tdee = bmr * ACTIVITY_MULTIPLIER[p.activityLevel];
-  // Already at (or below) the goal: hold steady instead of cutting.
-  const maintaining = p.goalWeightKg >= p.startWeightKg;
+  const goal = goalOf(p);
   const paceDeficit = pace ? PACE_DEFICIT[pace] : null;
   const wanted = paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
-  const deficit = maintaining ? 0 : Math.min(wanted, tdee * MAX_CUT_SHARE, (p.startWeightKg * MAX_WEEKLY_LOSS * KCAL_PER_KG) / 7);
+  const cut = Math.min(wanted, tdee * MAX_CUT_SHARE, (p.startWeightKg * MAX_WEEKLY_LOSS * KCAL_PER_KG) / 7);
+  const deficit = goal === "lose" ? cut : goal === "gain" ? -Math.min(GAIN_SURPLUS, tdee * MAX_SURPLUS_SHARE) : 0;
   const floor = CALORIE_FLOOR[p.sex];
   const referenceLb = cleanLb(Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg)));
   const steps = p.dailyStepTarget !== undefined ? clamp(Math.round(p.dailyStepTarget), STEP_TARGET_MIN, STEP_TARGET_MAX) : STEP_TARGET[p.activityLevel];
@@ -75,6 +89,13 @@ function targetsForPace(p: BodyInput, pace: Pace | undefined): Targets {
     stepTarget: steps,
     floorApplied: tdee - deficit < floor,
   };
+}
+
+/** The lowest calories we ever set for somebody at this weight: the floor, and never past the pace caps. */
+export function lowestCalories(p: BodyInput): number {
+  const tdee = calcBmr(p) * ACTIVITY_MULTIPLIER[p.activityLevel];
+  const cut = Math.min(tdee * MAX_CUT_SHARE, (p.startWeightKg * MAX_WEEKLY_LOSS * KCAL_PER_KG) / 7);
+  return roundTo(Math.max(CALORIE_FLOOR[p.sex], tdee - cut), 10); // the same rounding as the target itself
 }
 
 /** True when Faster still lowers the calorie target below Steady after the safety caps. */

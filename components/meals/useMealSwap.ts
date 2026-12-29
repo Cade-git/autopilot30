@@ -12,8 +12,7 @@ export function useMealSwap() {
   return (date: string, slot: MealSlot) => {
     const planned = app.state?.plan.find((day) => day.date === date)?.meals.find((meal) => meal.slot === slot);
     if (!planned) return null;
-    const previousId = planned.mealId;
-    const previousCount = planned.swapCount;
+    const undo = app.rememberDay(date);
     const next = app.swapMeal(date, slot);
     if (!next) {
       toast("No close swap available for this meal.");
@@ -21,7 +20,7 @@ export function useMealSwap() {
     }
     toast(`Swapped to ${next.name}`, {
       actionLabel: "Undo",
-      onAction: () => app.undoSwap(date, slot, previousId, previousCount),
+      onAction: undo,
     });
     return next;
   };

@@ -1,134 +1,75 @@
 import { CALORIE_FLOOR } from "./calc";
-import { mealFitsWeekCores, pickWeekCoreProteins, weekIndexForDay } from "./coreProteins";
-import type { CustomRecipe } from "./logic/customRecipes";
+import { MEALS } from "./data/library";
 import { isCustomRecipeId } from "./logic/customRecipes";
-import { mealIsPlannable, mealLikeScore } from "./logic/foodPrefs";
-import { fitsSlot, getMeal, mealsForPlan, passesDietFilter, slotsFor } from "./plan";
+import { mealLikeScore } from "./logic/foodPrefs";
+import { isTreat, mealsForSlot, proteinOf, treatsPerWeek, type PoolProfile } from "./mealPool";
+import { getMeal } from "./plan";
+import { MAX_PER_WEEK } from "./planner";
 import { dayPortions } from "./portions";
-import type { DailyPlan, Meal, Targets, UserProfile } from "./types";
+import type { DailyPlan, Targets, UserProfile } from "./types";
 
+/** Protein in a day's planned meals at their portions. */
 export function dayProteinG(day: DailyPlan, calorieTarget: number): number {
   const portions = dayPortions(day, calorieTarget);
   return day.meals.reduce((sum, m) => sum + getMeal(m.mealId).proteinG * portions[m.slot].portion, 0);
 }
 
-/** Keep the 30-day rotation from leaning on one high-protein meal. */
-const MAX_MEAL_USES = 15;
+const weekOf = (dayNumber: number) => Math.floor((dayNumber - 1) / 7);
 
 /**
- * The rotation ignores protein, which leaves some days (mostly vegetarian ones) under the
- * protein floor. Checked at today's calories and after the cut a check-in may make. Swaps as few meals as it can on those days, preferring the least used.
+ * Lifts days that fall short of the protein goal by trading a meal for one with more protein. Protein is a goal, not a
+ * rule: a trade keeps the kind of protein (beef stays beef), the variety and the treats of the week, and a day that
+ * can't get there stays as it is. Calories never move, because portions are sized to the target either way.
  */
 export function raiseProtein(
   plan: DailyPlan[],
-  { dietPreference, sex, mealsPerDay }: Pick<UserProfile, "dietPreference" | "sex"> & { mealsPerDay?: 2 | 3 },
+  profile: PoolProfile & Pick<UserProfile, "sex"> & Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg">>,
   targets: Targets,
   favoriteMealIds: readonly string[] = [],
   foodDislikes: readonly string[] = [],
   foodLikes: readonly string[] = [],
-  customRecipes: readonly CustomRecipe[] = [],
 ): DailyPlan[] {
-  const dietMeals = mealsForPlan(customRecipes).filter((m) => passesDietFilter(m, dietPreference));
-  // Never a disliked meal, even when the protein floor can't be reached without one.
-  const pool = dietMeals.filter((m) => mealIsPlannable(m, foodDislikes));
   const favorites = new Set(favoriteMealIds);
-  const slots = slotsFor(mealsPerDay ?? (plan[0]?.meals.some((meal) => meal.slot === "breakfast") ? 3 : 2));
-  const weekCores = Array.from({ length: Math.ceil(plan.length / 7) || 1 }, (_, week) =>
-    pickWeekCoreProteins(pool, dietPreference, week, foodLikes, foodDislikes, slots),
-  );
-  const coresOn = (dayNumber: number) => weekCores[weekIndexForDay(dayNumber)] ?? [];
-  const clustered = (dayNumber: number, meals: Meal[]) => {
-    const cores = coresOn(dayNumber);
-    const fitting = meals.filter((meal) => mealFitsWeekCores(meal, cores) || favorites.has(meal.id));
-    return fitting.length ? fitting : meals;
-  };
-  const levels = [0, 100].map((cut) => Math.min(targets.calorieTarget, Math.max(CALORIE_FLOOR[sex], targets.calorieTarget - cut)));
+  // Also after a check-in that trims 100 calories.
+  const levels = [0, 100].map((cut) => Math.min(targets.calorieTarget, Math.max(CALORIE_FLOOR[profile.sex], targets.calorieTarget - cut)));
   const lowest = (day: DailyPlan) => Math.min(...levels.map((kcal) => dayProteinG(day, kcal)));
-  const uses = new Map<string, number>();
-  const count = (id: string, by: number) => uses.set(id, (uses.get(id) ?? 0) + by);
-  plan.forEach((d) => d.meals.forEach((m) => count(m.mealId, 1)));
+  const treats = treatsPerWeek(profile);
+  const next = [...plan];
+  const pools = new Map((["breakfast", "lunch", "dinner", "snack"] as const).map((slot) => [slot, mealsForSlot(slot, profile, foodDislikes, MEALS)]));
 
-  const raised = plan.map((day) => {
-    let best = day;
-    let protein = lowest(day);
-    for (let tries = 0; protein < targets.proteinFloorG && tries < day.meals.length * 2; tries++) {
-      const swapPool = clustered(best.dayNumber, pool);
-      const fromPool = (source: Meal[]) =>
-        best.meals.flatMap((planned, i) =>
-          source
-            // The person's own recipes stay where they were put.
-            .filter((m) => !isCustomRecipeId(planned.mealId) && fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id))
-            .map((m) => {
-              const meals = best.meals.map((p, j) => (j === i ? { ...p, mealId: m.id, originalMealId: m.id } : p));
-              const next = { ...best, meals };
-              return { next, out: planned.mealId, in: m.id, protein: lowest(next) };
-            }),
-        );
-      const clusteredOptions = fromPool(swapPool);
-      const options = clusteredOptions.some((option) => option.protein > protein) ? clusteredOptions : fromPool(pool);
-      const preferFavorite = (a: { in: string; out: string; protein: number }, b: { in: string; out: string; protein: number }) =>
-        Number(favorites.has(b.in)) - Number(favorites.has(a.in)) ||
-        Number(favorites.has(a.out)) - Number(favorites.has(b.out)) ||
-        mealLikeScore(getMeal(b.in), foodLikes) - mealLikeScore(getMeal(a.in), foodLikes);
-      const byUses = (a: { in: string }, b: { in: string }) => (uses.get(a.in) ?? 0) - (uses.get(b.in) ?? 0);
-      const byId = (a: { in: string; out: string }, b: { in: string; out: string }) => a.in.localeCompare(b.in) || a.out.localeCompare(b.out);
-      const underCap = (o: { in: string }) => (uses.get(o.in) ?? 0) < MAX_MEAL_USES;
-      const enough = options.filter((o) => o.protein >= targets.proteinFloorG);
-      const improving = options.filter((o) => o.protein > protein);
-      const finish = enough.filter(underCap);
-      const climb = improving.filter(underCap);
-      const pick = finish.length
-        ? finish.sort((a, b) => preferFavorite(a, b) || byUses(a, b) || b.protein - a.protein || byId(a, b))[0]
-        : enough.length
-          ? enough.sort((a, b) => preferFavorite(a, b) || byUses(a, b) || b.protein - a.protein || byId(a, b))[0]
-          : climb.length
-            ? climb.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein || byUses(a, b) || byId(a, b))[0]
-            : improving.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein || byUses(a, b) || byId(a, b))[0];
-      if (!pick || pick.protein <= protein) break;
-      count(pick.out, -1);
-      count(pick.in, 1);
-      best = pick.next;
-      protein = pick.protein;
+  next.forEach((_, index) => {
+    for (let tries = 0; tries < 4; tries++) {
+      const day = next[index];
+      const protein = lowest(day);
+      if (protein >= targets.proteinFloorG) return;
+      const week = next.filter((d) => weekOf(d.dayNumber) === weekOf(day.dayNumber)).flatMap((d) => d.meals.map((m) => m.mealId));
+      const near = new Set([next[index - 1], day, next[index + 1]].flatMap((d) => d?.meals.map((m) => m.mealId) ?? []));
+      const month = new Map<string, number>();
+      for (const d of next) for (const m of d.meals) month.set(m.mealId, (month.get(m.mealId) ?? 0) + 1);
+      const treatsNow = week.filter((id) => isTreat(getMeal(id))).length;
+
+      const options = day.meals.flatMap((planned) => {
+        // Their own recipes and hearted meals stay where they are.
+        if (isCustomRecipeId(planned.mealId) || favorites.has(planned.mealId)) return [];
+        const current = getMeal(planned.mealId);
+        return pools.get(planned.slot)!
+          .filter((meal) =>
+            proteinOf(meal) === proteinOf(current) && !near.has(meal.id) && week.filter((id) => id === meal.id).length < MAX_PER_WEEK &&
+            meal.proteinG / meal.calories > current.proteinG / current.calories &&
+            (!isTreat(meal) || isTreat(current) || treatsNow < treats))
+          .map((meal) => {
+            const changed = { ...day, meals: day.meals.map((m) => (m.slot === planned.slot ? { ...m, mealId: meal.id, originalMealId: meal.id } : m)) };
+            const now = lowest(changed);
+            return { changed, now, id: meal.id, rank: 3 * Number(favorites.has(meal.id)) + mealLikeScore(meal, foodLikes) - 2 * (month.get(meal.id) ?? 0) };
+          });
+      }).filter((option) => option.now > protein);
+      const enough = options.filter((option) => option.now >= targets.proteinFloorG);
+      const pick = enough.length
+        ? enough.sort((a, b) => b.rank - a.rank || a.now - b.now || a.id.localeCompare(b.id))[0]
+        : options.sort((a, b) => b.now + 3 * b.rank - (a.now + 3 * a.rank) || a.id.localeCompare(b.id))[0];
+      if (!pick) return;
+      next[index] = pick.changed;
     }
-    return best;
   });
-  return rebalanceUses(raised, pool, targets.proteinFloorG, sex, targets.calorieTarget, favorites, clustered);
-}
-
-/** After protein is raised, spread any meal that landed more than MAX_MEAL_USES times. */
-function rebalanceUses(
-  plan: DailyPlan[],
-  pool: Meal[],
-  proteinFloorG: number,
-  sex: UserProfile["sex"],
-  calorieTarget: number,
-  favorites: ReadonlySet<string> = new Set(),
-  clustered: (dayNumber: number, meals: Meal[]) => Meal[] = (_day, meals) => meals,
-): DailyPlan[] {
-  const uses = new Map<string, number>();
-  const count = (id: string, by: number) => uses.set(id, (uses.get(id) ?? 0) + by);
-  plan.forEach((d) => d.meals.forEach((m) => count(m.mealId, 1)));
-  const levels = [0, 100].map((cut) => Math.min(calorieTarget, Math.max(CALORIE_FLOOR[sex], calorieTarget - cut)));
-  const lowest = (day: DailyPlan) => Math.min(...levels.map((kcal) => dayProteinG(day, kcal)));
-
-  return plan.map((day) => {
-    let best = day;
-    for (const planned of day.meals) {
-      if ((uses.get(planned.mealId) ?? 0) <= MAX_MEAL_USES) continue;
-      if (favorites.has(planned.mealId)) continue;
-      const replacement = clustered(best.dayNumber, pool)
-        .filter((m) => fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id) && (uses.get(m.id) ?? 0) < MAX_MEAL_USES)
-        .map((m) => {
-          const meals = best.meals.map((p) => (p.slot === planned.slot ? { ...p, mealId: m.id, originalMealId: m.id } : p));
-          return { meal: m, next: { ...best, meals }, protein: lowest({ ...best, meals }) };
-        })
-        .filter((o) => o.protein >= proteinFloorG)
-        .sort((a, b) => (uses.get(a.meal.id) ?? 0) - (uses.get(b.meal.id) ?? 0) || b.meal.proteinG - a.meal.proteinG || a.meal.id.localeCompare(b.meal.id))[0];
-      if (!replacement) continue;
-      count(planned.mealId, -1);
-      count(replacement.meal.id, 1);
-      best = replacement.next;
-    }
-    return best;
-  });
+  return next;
 }

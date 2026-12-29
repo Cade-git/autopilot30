@@ -37,17 +37,20 @@ import {
   stopFilmingSession,
   stripFilmingQuery,
 } from "./filming";
-import { checkKey } from "./groceries";
+import { addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem } from "./kitchen";
+import { openSavedLibrary, refreshLibrary } from "./libraryClient";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
 import { keepLivedDays } from "./livedPlan";
 import { findSwap, getMeal, mealsForPlan, recentMealIds, setCustomMeals, targetSlot } from "./plan";
+import { slotBudget } from "./portions";
 import { missedDays } from "./progress";
+import { recheckTargets } from "./recheck";
 import { emptyState } from "./state";
 import { localStorageAdapter } from "./storage/localStorageAdapter";
 import type { SyncMark } from "./storage/StorageAdapter";
 import { isAppState } from "./storage/validate";
-import { changesForSync, changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, mergeTab, shouldPostSync, stable, toEntries } from "./sync";
+import { changesForSync, changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, mergeTab, shouldPostSync, stable, toEntries, without } from "./sync";
 import { sendableChanges } from "./syncSend";
 import { isTransientSyncFailure, rateLimitRetryMs, SYNC_RETRY_MS } from "./syncRetry";
 import { afterIdle } from "./idle";
@@ -81,7 +84,7 @@ import {
   type WorkoutLog,
   type WorkoutMode,
 } from "./logic/workouts";
-import type { AppState, DailyLog, Meal, MealSlot, PlannedMeal, UserProfile } from "./types";
+import type { AppState, DailyLog, Meal, MealSlot, UserProfile } from "./types";
 import { swapOutDisliked } from "./dislikedPlan";
 import { mustWipe, wipeDevice } from "./wipeDevice";
 
@@ -92,22 +95,18 @@ export type QuizAnswers = Omit<UserProfile, "id" | "startDate" | "createdAt">;
 
 const newPlanId = () => crypto.randomUUID();
 
-function patchMeal(s: AppState, date: string, slot: MealSlot, patch: Partial<PlannedMeal>): AppState {
-  return {
-    ...s,
-    plan: s.plan.map((d) =>
-      d.date !== date ? d : { ...d, meals: d.meals.map((m) => (m.slot === slot ? { ...m, ...patch } : m)) },
-    ),
-  };
-}
-
 function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState {
   const prev = s.logs[date] ?? { date, stepsDone: false };
   return { ...s, logs: { ...s.logs, [date]: { ...prev, ...patch } } };
 }
 
+/** Asks for a newer meal library this often while the app stays open. */
+const LIBRARY_EVERY_MS = 6 * 3_600_000;
+
 function useAppStore() {
   const [state, setState] = useState<AppState | null>(null);
+  /** Plans are only ids, so nothing opens before the meals are on this device. After the first time they always are. */
+  const [libraryReady, setLibraryReady] = useState(false);
   const [today, setToday] = useState("");
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
@@ -125,6 +124,8 @@ function useAppStore() {
   /** Meals already offered per "date|slot", so repeated swaps cycle through options. */
   const offered = useRef(new Map<string, Set<string>>());
 
+  /** What the account can't store yet (its table isn't there). Kept on this device and offered again next time. */
+  const held = useRef(new Set<string>());
   const mark = useRef<SyncMark | null>(null);
   const syncing = useRef<Promise<boolean> | null>(null);
   const syncAgain = useRef(false);
@@ -239,7 +240,7 @@ function useAppStore() {
           if (!m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
           const sent = toEntries(ref.current);
           const paid = ref.current.access === "paid";
-          const changes = sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid));
+          const changes = without(sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid)), held.current);
           const pending = Object.keys(changes).length > 0;
           setSyncPending(hasPendingSync(m.saved, ref.current) || pending);
           // Empty batches stay skipped after this session has read the account (one sync per burst).
@@ -257,7 +258,7 @@ function useAppStore() {
             console.error(`sync skipped invalid entry ${answer.badKey}`);
             mark.current = { ...m, saved: dropRejectedEntry(m.saved, answer.badKey, toEntries(ref.current)) };
             store();
-            setSyncPending(hasPendingSync(mark.current.saved, ref.current));
+            setSyncPending(hasPendingSync(mark.current.saved, ref.current, held.current));
             continue;
           }
           if (answer === "consent") {
@@ -274,7 +275,8 @@ function useAppStore() {
           if (typeof answer === "string" || "later" in answer || mark.current !== m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
 
           const now = toEntries(ref.current);
-          const merged = merge(answer.entries, m.saved, sent, now, changes);
+          for (const key of answer.held ?? []) held.current.add(key);
+          const merged = merge(answer.entries, without(m.saved, held.current), sent, now, without(changes, held.current));
           const next = fromEntries(merged.now, ref.current);
           if (!isAppState(next)) {
             retryLater();
@@ -285,7 +287,7 @@ function useAppStore() {
           lastSyncOk.current = true;
           syncRetries.current = 0;
           rateLimitRetries.current = 0;
-          const stillPending = hasPendingSync(merged.saved, next);
+          const stillPending = hasPendingSync(merged.saved, next, held.current);
           setSyncPending(stillPending);
           if (!stillPending) setLastSyncedAt(new Date().toISOString());
           if (stable(toEntries(next)) === stable(now)) store();
@@ -315,6 +317,43 @@ function useAppStore() {
   }, [show, store]);
 
   useEffect(() => {
+    let asked = 0;
+    let retry = 0;
+    let gone = false;
+    const refresh = async () => {
+      if (Date.now() - asked < LIBRARY_EVERY_MS) return;
+      asked = Date.now();
+      const result = await refreshLibrary();
+      if (gone) return;
+      if (result === "failed") {
+        asked = 0;
+        window.clearTimeout(retry);
+        retry = window.setTimeout(() => void refresh(), 5000);
+        return;
+      }
+      setLibraryReady(true);
+      // Meals may have changed under the plan on screen.
+      if (result === "new") setState((now) => (now ? { ...now } : now));
+    };
+    let stopIdle = () => {};
+    if (openSavedLibrary()) {
+      setLibraryReady(true);
+      stopIdle = afterIdle(() => void refresh(), 3000);
+    } else void refresh();
+    const again = () => { if (document.visibilityState === "visible") void refresh(); };
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      gone = true;
+      stopIdle();
+      window.clearTimeout(retry);
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!libraryReady) return;
     const demoEntry = demoQueryOpen() || demoPathOpen();
     const filmingOn = filmingQueryOpen() || filmingPathOpen() || (!demoEntry && filmingSessionActive());
     const demoOn = !filmingOn && (demoEntry || demoSessionActive());
@@ -433,7 +472,17 @@ function useAppStore() {
         }
         const level = paid ? "paid" : isDemo(ref.current) ? "demo" : "none";
         if (ref.current.access !== level || before !== ref.current) show({ ...ref.current, access: level });
-        if (user) await syncNow();
+        const upToDate = user ? await syncNow() : true;
+        // Only on what the account really holds, so two phones never each start their own new month.
+        if (upToDate && !isDemo(ref.current)) {
+          const now = todayKey();
+          const next = tidyKitchen(swapOutDisliked(recheckTargets(ref.current, now), now), now);
+          if (next !== ref.current) {
+            offered.current.clear();
+            show(next);
+            if (user) await syncNow();
+          }
+        }
         if (user && paid) {
           if (ref.current.recipePlanUnsent && ref.current.recipePlanMode) {
             const mode = ref.current.recipePlanMode;
@@ -545,7 +594,7 @@ function useAppStore() {
       window.removeEventListener("pageshow", revive);
       stopWatching();
     };
-  }, [forgetEverything, show, store, syncNow]);
+  }, [forgetEverything, libraryReady, show, store, syncNow]);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
     show(fn(ref.current));
@@ -779,8 +828,22 @@ function useAppStore() {
       toggleEaten: (date: string, slot: MealSlot) =>
         update((s) => {
           const meal = s.plan.find((d) => d.date === date)?.meals.find((m) => m.slot === slot);
-          return meal ? patchMeal(s, date, slot, { eaten: !meal.eaten }) : s;
+          return meal ? setEaten(s, date, slot, !meal.eaten) : s;
         }),
+
+      /** Call before a change to a day. What it returns puts the day back, with the food that belonged to it. */
+      rememberDay: (date: string): (() => void) => {
+        const { plan, stock } = ref.current;
+        const day = plan.find((d) => d.date === date);
+        return () => { if (day) update((s) => restoreDay(s, day, stock)); };
+      },
+
+      /** "I ate something else": an order, a quick estimate or one of their recipes. The rest of the day is resized. */
+      ateSomethingElse: (date: string, slot: MealSlot, what: { orderId: string } | { mealId: string }) =>
+        update((s) => ateSomethingElse(s, date, slot, what)),
+
+      /** Hides the "Your new targets" card. */
+      seenNewTargets: () => update((s) => ({ ...s, settings: { ...s.settings, newTargets: null } })),
 
       /** Returns the new meal, or null when nothing is close enough. */
       swapMeal: (date: string, slot: MealSlot): Meal | null => {
@@ -798,11 +861,12 @@ function useAppStore() {
           favoriteMealIds: s.favoriteMealIds,
           foodDislikes: s.foodDislikes,
           foodLikes: s.foodLikes,
+          budgetKcal: s.targets ? slotBudget(day, slot, targetsOn({ targets: s.targets, adjustments: s.adjustments }, date).calorieTarget) : undefined,
         });
         if (!next) return null;
         // An already-seen pick means the cycle restarted.
         offered.current.set(key, seen.has(next.id) ? new Set([planned.mealId, next.id]) : seen.add(next.id));
-        update((st) => patchMeal(st, date, slot, { mealId: next.id, swapCount: planned.swapCount + 1 }));
+        update((st) => putMeal(st, date, slot, next.id));
         return next;
       },
 
@@ -812,7 +876,7 @@ function useAppStore() {
         const day = s.plan.find((d) => d.date === date);
         const planned = day?.meals.find((m) => m.slot === slot);
         if (!day || !planned || planned.mealId === mealId) return null;
-        update((st) => patchMeal(st, date, slot, { mealId, swapCount: planned.swapCount + 1, fastFoodOrderId: undefined }));
+        update((st) => putMeal(st, date, slot, mealId));
         return getMeal(mealId);
       },
 
@@ -824,36 +888,25 @@ function useAppStore() {
         return true;
       },
 
-      /** Restores the meal that was on this slot before the last swap. */
-      undoSwap: (date: string, slot: MealSlot, mealId: string, swapCount: number) =>
-        update((s) => patchMeal(s, date, slot, { mealId, swapCount })),
-
-      /** Puts back a planned meal after an accidental library or recipe replace. */
-      restorePlannedMeal: (
-        date: string,
-        slot: MealSlot,
-        meal: Pick<PlannedMeal, "mealId" | "swapCount" | "eaten" | "fastFoodOrderId">,
-      ) =>
-        update((s) => patchMeal(s, date, slot, {
-          mealId: meal.mealId,
-          swapCount: meal.swapCount,
-          eaten: meal.eaten,
-          fastFoodOrderId: meal.fastFoodOrderId,
-        })),
-
-
       /** Puts a library meal on the given day. Returns the slot, or null if it is already there. */
       placeMeal: (date: string, mealId: string): MealSlot | null => {
         const day = ref.current.plan.find((d) => d.date === date);
         if (!day || day.meals.some((m) => m.mealId === mealId && !m.fastFoodOrderId)) return null;
         const slot = targetSlot(day, getMeal(mealId));
-        const swapCount = (day.meals.find((m) => m.slot === slot)?.swapCount ?? 0) + 1;
-        update((s) => patchMeal(s, date, slot, { mealId, swapCount, fastFoodOrderId: undefined }));
+        update((s) => putMeal(s, date, slot, mealId));
         return slot;
       },
 
+      /** Puts a recipe on the coming week. Its ingredients are on the grocery list from then on. */
+      addToThisWeek: (mealId: string): { date: string; slot: MealSlot } | { already: string } | null => {
+        const added = addToThisWeek(ref.current, mealId, todayKey());
+        if (!added || "already" in added) return added;
+        update(() => added.state);
+        return { date: added.date, slot: added.slot };
+      },
+
       setFastFood: (date: string, slot: MealSlot, orderId: string | undefined) =>
-        update((s) => patchMeal(s, date, slot, { fastFoodOrderId: orderId })),
+        update((s) => planEatingOut(s, date, slot, orderId)),
 
       setSteps: (date: string, steps: number | undefined) =>
         update((s) => {
@@ -992,7 +1045,7 @@ function useAppStore() {
       signOut: async (force: boolean): Promise<"done" | "unsaved" | "offline"> => {
         await syncNow(true);
         const m = mark.current;
-        if (!force && m && !isDemo(ref.current) && !filming.current && !demoSession.current && !isFilming(ref.current) && Object.keys(changesSince(m.saved, toEntries(ref.current))).length) return "unsaved";
+        if (!force && m && !isDemo(ref.current) && !filming.current && !demoSession.current && !isFilming(ref.current) && Object.keys(without(changesSince(m.saved, toEntries(ref.current)), held.current)).length) return "unsaved";
         if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
         left.current = true;
         mark.current = null;
@@ -1012,22 +1065,24 @@ function useAppStore() {
 
       restoreLogs: (logs: AppState["logs"]) => update((s) => ({ ...s, logs })),
 
+      /** Checks an item off, which also puts it in the kitchen, or takes that back. */
       toggleGrocery: (weekIndex: number, itemKey: string) =>
-        update((s) => {
-          const key = checkKey(weekIndex, itemKey);
-          return { ...s, groceryChecks: { ...s.groceryChecks, [key]: !s.groceryChecks[key] } };
-        }),
+        update((s) => toggleGroceryItem(s, weekIndex, itemKey, todayKey())),
 
-      clearGroceryWeek: (weekIndex: number) =>
-        update((s) => ({
-          ...s,
-          groceryChecks: Object.fromEntries(
-            Object.entries(s.groceryChecks).filter(([k]) => !k.startsWith(`${weekIndex}:`)),
-          ),
-        })),
+      /** Everything checked is at home. Returns how many things that is. */
+      doneShopping: (weekIndex: number): number => {
+        const { state: next, count } = doneShopping(ref.current, weekIndex, todayKey());
+        if (next !== ref.current) update(() => next);
+        return count;
+      },
 
-      restoreGroceryChecks: (groceryChecks: Record<string, boolean>) =>
-        update((s) => ({ ...s, groceryChecks })),
+      /** "I froze it": the food keeps much longer. */
+      freezeFood: (foodKey: string) => update((s) => froze(s, foodKey, todayKey())),
+
+      clearGroceryWeek: (weekIndex: number) => update((s) => clearGroceries(s, weekIndex, todayKey())),
+
+      restoreGroceryChecks: ({ groceryChecks, stock }: Pick<AppState, "groceryChecks" | "stock">) =>
+        update((s) => ({ ...s, groceryChecks, stock })),
 
       updateSettings: (patch: Partial<AppState["settings"]>) =>
         update((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
@@ -1053,7 +1108,7 @@ function useAppStore() {
         return foodPrefPlanRef.current?.wait() ?? null;
       },
 
-      updatePlanSettings: async (patch: Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg" | "pace" | "mealsPerDay" | "dietPreference" | "dailyStepTarget" | "activityLevel">>): Promise<Failure | null> => {
+      updatePlanSettings: async (patch: Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg" | "pace" | "mealsPerDay" | "dietPreference" | "quickMeals" | "dailyStepTarget" | "activityLevel">>): Promise<Failure | null> => {
         const s = ref.current;
         if (!s.profile) return "offline";
         const profile = { ...s.profile, ...patch };

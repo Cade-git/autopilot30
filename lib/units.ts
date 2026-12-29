@@ -32,7 +32,7 @@ const FRACTIONS: [number, string][] = [
 
 /** 1.5 cup → "1½ cups"; counts have no unit word. */
 /** Written the same for one and for many. */
-const INVARIANT = new Set(["oz", "tbsp", "tsp", "fl oz", "g", "kg", "ml", "lb"]);
+const INVARIANT = new Set(["oz", "tbsp", "tsp", "fl oz", "g", "kg", "ml", "lb", "dozen"]);
 
 export function formatQty(qty: number, unit: string): string {
   if (unit === "to taste") return unit;
@@ -41,6 +41,8 @@ export function formatQty(qty: number, unit: string): string {
   const n = frac ? `${whole || ""}${frac[1]}` : String(Number(qty.toFixed(2)));
   if (unit === "count") return n;
   if (INVARIANT.has(unit) || qty <= 1) return `${n} ${unit}`;
+  if (unit.startsWith("pack of ")) return `${n} ${unit.replace("pack", "packs")}`;
+  if (unit === "loaf") return `${n} loaves`;
   return `${n} ${unit}${/(?:ch|sh)$/.test(unit) ? "es" : "s"}`;
 }
 

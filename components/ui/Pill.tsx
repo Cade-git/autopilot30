@@ -16,6 +16,8 @@ const TAG_LABEL: Record<MealTag, string> = {
   no_cook: "No-cook",
   high_protein: "High protein",
   contains_pork: "Contains pork",
+  quick: "Quick",
+  treat: "Treat",
 };
 
 export function MealTags({ tags }: { tags: MealTag[] }) {

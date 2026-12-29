@@ -21,7 +21,7 @@ export function DriveThru() {
             Stuck at the drive‑thru? The order is already written.
           </h2>
           <p className="mt-4 max-w-[36rem] text-lg leading-snug text-muted lg:text-xl">
-            {FAST_FOOD.length} word-for-word orders from {chains.length} chains, each about 600 calories or less. Read one out loud. Pick it in the app and it takes the place of that meal.
+            {FAST_FOOD.length} word-for-word orders from {chains.length} chains, each under 700 calories. Read one out loud. Pick it in the app and it takes the place of that meal.
           </p>
         </Reveal>
 

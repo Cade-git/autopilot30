@@ -19,7 +19,7 @@ const START = "2026-12-28";
 const TODAY = addDays(START, 2);
 const PROFILE = {
   id: "u", sex: "female", age: 45, heightCm: 165, startWeightKg: 84, goalWeightKg: 72, activityLevel: "light", pace: "steady",
-  mealsPerDay: 3, dietPreference: "standard", dailyStepTarget: 7000, startDate: START, createdAt: `${START}T00:00:00Z`, units: "imperial",
+  mealsPerDay: 3, dietPreference: "everything", dailyStepTarget: 7000, startDate: START, createdAt: `${START}T00:00:00Z`, units: "imperial",
 } as UserProfile;
 const TARGETS = calcTargets(PROFILE);
 
@@ -76,14 +76,14 @@ describe("bugs found in review", () => {
     for (const food of ["celery ribs", "hamburger buns", "oyster mushrooms", "vegan sausages", "chickpeas", "tofu", "graham crackers"]) expect([food, allowed(food, "vegetarian")]).toEqual([food, true]);
   });
   it("never plans pork for people who avoid it", () => {
-    for (const food of ["sausages", "hams", "pancetta", "pork chops"]) expect([food, allowed(food, "no_pork")]).toEqual([food, false]);
-    for (const food of ["chicken sausages", "turkey bacon", "ground beef"]) expect([food, allowed(food, "no_pork")]).toEqual([food, true]);
+    for (const food of ["sausages", "hams", "pancetta", "pork chops"]) expect([food, allowed(food, "everything", ["pork"])]).toEqual([food, false]);
+    for (const food of ["chicken sausages", "turkey bacon", "ground beef"]) expect([food, allowed(food, "everything", ["pork"])]).toEqual([food, true]);
   });
   it("leaves out foods the person avoids under their other names", () => {
     for (const [food, avoid] of [["all-purpose flour", "gluten"], ["spaghetti", "gluten"], ["flour tortillas", "gluten"], ["prawns", "fish_seafood"], ["prawns", "Fish"], ["hazelnuts", "nuts"], ["almonds", "nuts"], ["heavy cream", "dairy"], ["cayenne", "spicy"], ["shiitake", "Mushrooms"]]) {
-      expect([food, avoid, allowed(food, "standard", [avoid])]).toEqual([food, avoid, false]);
+      expect([food, avoid, allowed(food, "everything", [avoid])]).toEqual([food, avoid, false]);
     }
-    for (const [food, avoid] of [["almond flour", "gluten"], ["rice noodles", "gluten"], ["coconut cream", "dairy"], ["black beans", "nuts"]]) expect([food, avoid, allowed(food, "standard", [avoid])]).toEqual([food, avoid, true]);
+    for (const [food, avoid] of [["almond flour", "gluten"], ["rice noodles", "gluten"], ["coconut cream", "dairy"], ["black beans", "nuts"]]) expect([food, avoid, allowed(food, "everything", [avoid])]).toEqual([food, avoid, true]);
   });
 
   it("keeps the name and numbers of a deleted recipe on days already lived", () => {

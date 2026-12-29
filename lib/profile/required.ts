@@ -1,7 +1,8 @@
 import { MAX_PLAUSIBLE_AGE } from "../config";
 import { isDateKey } from "../dates";
+import { isEatingStyle, isOldDiet } from "../eatingStyle";
 import { isPlausibleWeightKg } from "../units";
-import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "../types";
+import type { ActivityLevel, Sex, UnitSystem, UserProfile } from "../types";
 
 /** Quiz answers the plan formulas need. Pace and a custom step goal stay optional. */
 export const REQUIRED_QUIZ_FIELDS = [
@@ -19,7 +20,6 @@ export type RequiredQuizField = (typeof REQUIRED_QUIZ_FIELDS)[number];
 
 const SEXES: readonly Sex[] = ["female", "male"];
 const ACTIVITIES: readonly ActivityLevel[] = ["sedentary", "light", "moderate", "very"];
-const DIETS: readonly DietPreference[] = ["standard", "no_pork", "vegetarian", "microwave_only"];
 const UNITS: readonly UnitSystem[] = ["imperial", "metric"];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -41,7 +41,7 @@ function fieldMissing(profile: Record<string, unknown>, field: RequiredQuizField
     case "activityLevel":
       return !ACTIVITIES.includes(value as ActivityLevel);
     case "dietPreference":
-      return !DIETS.includes(value as DietPreference);
+      return !isEatingStyle(value) && !isOldDiet(value);
     case "mealsPerDay":
       return value !== 2 && value !== 3;
   }

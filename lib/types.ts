@@ -8,11 +8,14 @@ import type { WorkoutLog, WorkoutMode } from "./logic/workouts";
 export type Sex = "female" | "male";
 export type UnitSystem = "imperial" | "metric";
 export type ActivityLevel = "sedentary" | "light" | "moderate" | "very";
-export type DietPreference = "standard" | "no_pork" | "vegetarian" | "microwave_only";
+/** Which proteins lunches and dinners lean on. See lib/eatingStyle.ts. */
+export type DietPreference = "everything" | "beef_lover" | "chicken_lover" | "vegetarian";
+/** What a meal is built around. Turkey counts as chicken. */
+export type MealProtein = "beef" | "chicken" | "seafood" | "pork" | "vegetarian";
 export type Pace = "gentle" | "steady" | "faster";
 export type MealSlot = "breakfast" | "lunch" | "dinner" | "snack";
 export type Aisle = "meat_deli" | "dairy_eggs" | "produce" | "pantry_frozen";
-export type MealTag = "vegetarian" | "microwave_only" | "contains_pork" | "no_cook" | "high_protein";
+export type MealTag = "vegetarian" | "microwave_only" | "contains_pork" | "no_cook" | "high_protein" | "quick" | "treat";
 
 export interface UserProfile {
   id: string;
@@ -24,6 +27,8 @@ export interface UserProfile {
   goalWeightKg: number;
   activityLevel: ActivityLevel;
   dietPreference: DietPreference;
+  /** Settings: plan lunches and dinners that are fast to make. */
+  quickMeals?: boolean;
   mealsPerDay: 2 | 3; // a snack is always included
   pace?: Pace; // missing on older plans: treated as steady
   dailyStepTarget?: number; // 6,000–12,000 when set; otherwise derived from activity
@@ -45,6 +50,8 @@ export interface Ingredient {
   qty: number; // amount for ONE serving
   unit: string; // oz | cup | tbsp | tsp | count | scoop | can | bag | bottle | pouch
   aisle: Aisle;
+  /** What that amount weighs, when we know. */
+  grams?: number;
 }
 
 export interface Meal {
@@ -62,6 +69,12 @@ export interface Meal {
   ingredients: Ingredient[];
   steps: string[];
   emoji?: string;
+  /** What a library meal is built around. A person's own recipes leave it out. */
+  protein?: MealProtein;
+  /** A file under /public. Without one the card shows the emoji. */
+  photo?: string;
+  /** Taken out of the library, but still on days that name it. */
+  retired?: boolean;
   /** For a person's own recipe: how many of its servings one planned portion holds. */
   servingScale?: number;
   /** Wraps, bowls, shakes, and other plated single units. Swap scaling may only use 1×, or 2× for snacks. */
@@ -72,11 +85,22 @@ export interface FastFoodOrder {
   id: string;
   chain: string;
   order: string;
-  calories: number; // approximate, must be under 600
+  calories: number; // approximate
   proteinG: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
   vegetarian: boolean;
   containsPork: boolean;
+  containsSeafood?: boolean;
+  protein?: MealProtein;
+  /** Only sold in the morning. */
+  breakfastOnly?: boolean;
+  /** Exactly what to ask for. */
   tip?: string;
+  /** When the chain's own numbers were last read (YYYY-MM-DD). */
+  checked?: string;
+  retired?: boolean;
 }
 
 export interface PlannedMeal {
@@ -85,7 +109,9 @@ export interface PlannedMeal {
   originalMealId: string; // meal assigned by the generator
   swapCount: number;
   eaten: boolean;
-  fastFoodOrderId?: string; // set if replaced with a bailout order
+  fastFoodOrderId?: string; // set if replaced with a fast food order or a quick estimate
+  /** Servings, when the rest of a day was resized after eating off plan. Otherwise worked out from the day. */
+  portion?: number;
 }
 
 export interface DailyPlan {
@@ -109,13 +135,32 @@ export interface DailyLog {
 }
 
 export interface GroceryItem {
-  key: string; // normalized name + "|" + unit
+  key: string; // the food's key, see lib/logic/storeFoods.ts
   name: string;
   qty: number;
   unit: string;
   aisle: Aisle;
   checked: boolean;
   mealIds: string[];
+  /** The same amount as the kitchen counts it. */
+  food: { key: string; name: string; aisle: Aisle; qty: number; unit: string };
+  /** The first and last day a meal still to come needs it. */
+  neededFrom?: string;
+  neededOn?: string;
+}
+
+/** One food at home. */
+export interface StockItem {
+  name: string;
+  /** What is left, in `unit`. Zero once it is used up. */
+  qty: number;
+  /** "g" for anything we can weigh, "ml" for other liquids, else what it is counted in. */
+  unit: string;
+  aisle: Aisle;
+  boughtOn: string; // local YYYY-MM-DD
+  frozenOn?: string;
+  /** The last thing that changed it, so taking that back is exact. */
+  last?: { id: string; qty: number };
 }
 
 /** One answered plan check-in. */
@@ -155,9 +200,25 @@ export interface AppState {
   reviewPromptDismissCount: number;
   reviewPromptLastDismissedAt: string | null;
   reviewSubmittedAt: string | null;
+  /** Food at home, by food. Kept up by shopping and eating, never shown as a list to manage. */
+  stock?: Record<string, StockItem>;
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;
     notifications: NotificationPrefs;
+    /** The latest automatic change of targets, shown on Today until they tap "Got it". */
+    newTargets?: NewTargets | null;
   };
+}
+
+export type NewTargetsWhy = "new_weight" | "held_steady" | "more_steps" | "losing_fast" | "reached_goal" | "no_weigh_in";
+export interface NewTargets {
+  on: string;
+  why: NewTargetsWhy;
+  /** The weight it was worked out from. */
+  kg?: number;
+  before: Pick<Targets, "calorieTarget" | "proteinFloorG" | "stepTarget">;
+  after: Pick<Targets, "calorieTarget" | "proteinFloorG" | "stepTarget">;
+  /** Set when a new 30 days started. */
+  month?: number;
 }

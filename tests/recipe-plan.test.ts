@@ -15,7 +15,7 @@ import type { AppState, DailyPlan, MealSlot, UserProfile } from "@/lib/types";
 const TODAY = "2026-12-28";
 const PROFILE: UserProfile = {
   id: "u", sex: "female", age: 45, heightCm: 165, startWeightKg: 84, goalWeightKg: 72, activityLevel: "light", pace: "steady",
-  mealsPerDay: 3, dietPreference: "standard", dailyStepTarget: 7000, startDate: TODAY, createdAt: `${TODAY}T00:00:00Z`, units: "imperial",
+  mealsPerDay: 3, dietPreference: "everything", dailyStepTarget: 7000, startDate: TODAY, createdAt: `${TODAY}T00:00:00Z`, units: "imperial",
 } as UserProfile;
 const TARGETS = calcTargets(PROFILE);
 
@@ -159,7 +159,8 @@ describe("keeping the week steady", () => {
     expect(after.plan.slice(1).every((d) => new Set(d.meals.map((m) => m.mealId)).size === d.meals.length)).toBe(true);
     setCustomMeals([]);
     expect(getMeal(id).name).toBe("Saved recipe");
-    expect(() => getMeal("nope")).toThrow();
+    // A meal this device hasn't heard of yet stands in instead of breaking the screen.
+    expect(getMeal("el999").name).toBe("New meal");
     expect(replaceMeal(before, "cr-unknown-1", today)).toBe(before);
   });
   it("remembers the choice on the device and through a quiz edit", () => {

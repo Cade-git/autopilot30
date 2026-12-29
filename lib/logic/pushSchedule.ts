@@ -9,6 +9,7 @@ export const PUSH_SLOTS = [
   "hydration_nudge",
   "evening_nudge",
   "weekly_grocery",
+  "use_soon",
 ] as const;
 
 export type PushSlot = (typeof PUSH_SLOTS)[number];
@@ -30,7 +31,12 @@ export interface PushPreferences {
   eveningTime: string;
   weeklyGrocery: boolean;
   weeklyGroceryTime: string;
+  /** Food at home to use or thaw. Once a day at most, before dinner. */
+  useSoon: boolean;
 }
+
+/** In time to cook with it tonight, or to move it out of the freezer for tomorrow. */
+export const USE_SOON_TIME = "16:00";
 
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   timezone: "UTC",
@@ -49,6 +55,7 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   eveningTime: "20:00",
   weeklyGrocery: true,
   weeklyGroceryTime: "10:00",
+  useSoon: true,
 };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -104,6 +111,7 @@ export function normalizePushPreferences(v: unknown): PushPreferences {
     eveningTime: time("eveningTime", "evening_time", DEFAULT_PUSH_PREFERENCES.eveningTime),
     weeklyGrocery: bool("weeklyGrocery", "weekly_grocery", DEFAULT_PUSH_PREFERENCES.weeklyGrocery),
     weeklyGroceryTime: time("weeklyGroceryTime", "weekly_grocery_time", DEFAULT_PUSH_PREFERENCES.weeklyGroceryTime),
+    useSoon: bool("useSoon", "use_soon", DEFAULT_PUSH_PREFERENCES.useSoon),
   };
 }
 
@@ -125,6 +133,7 @@ export function pushPreferencesRow(prefs: PushPreferences): Record<string, unkno
     evening_time: prefs.eveningTime,
     weekly_grocery: prefs.weeklyGrocery,
     weekly_grocery_time: prefs.weeklyGroceryTime,
+    use_soon: prefs.useSoon,
     updated_at: new Date().toISOString(),
   };
 }
@@ -193,6 +202,7 @@ export function duePushSlots(prefs: PushPreferences, clock: LocalClock, windowMi
     ["hydration_nudge", prefs.hydrationNudge && !quiet, prefs.hydrationTime],
     ["evening_nudge", prefs.eveningNudge, prefs.eveningTime],
     ["weekly_grocery", prefs.weeklyGrocery && clock.weekday === "Sun", prefs.weeklyGroceryTime],
+    ["use_soon", prefs.useSoon, USE_SOON_TIME],
   ];
   return slots.filter(([, on, time]) => on && due(time)).map(([slot]) => slot);
 }
@@ -205,7 +215,8 @@ export function alreadySent(sent: ReadonlySet<string>, userId: string, slot: Pus
   return sent.has(sendKey(userId, slot, localDate));
 }
 
-export const PUSH_COPY: Record<PushSlot, { title: string; body: string; url: string }> = {
+/** The food reminder has no fixed words: lib/smartReminder.ts writes it, or decides there is nothing to say. */
+export const PUSH_COPY: Record<Exclude<PushSlot, "use_soon">, { title: string; body: string; url: string }> = {
   morning_summary: { title: "Today's EasyLean plan", body: "Open Today for meals, calories, and your step target.", url: "/today" },
   breakfast: { title: "Breakfast reminder", body: "Your planned breakfast is ready when you are.", url: "/today" },
   lunch: { title: "Lunch reminder", body: "Your planned lunch is waiting on Today.", url: "/today" },

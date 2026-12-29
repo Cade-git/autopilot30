@@ -21,7 +21,7 @@ const profile: UserProfile = {
   startWeightKg: 80,
   goalWeightKg: 70,
   activityLevel: "light",
-  dietPreference: "standard",
+  dietPreference: "everything",
   mealsPerDay: 3,
   startDate: "2027-01-01",
   createdAt: "2027-01-01T00:00:00.000Z",

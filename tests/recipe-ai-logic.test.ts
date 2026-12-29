@@ -275,17 +275,16 @@ describe("fit to plan", () => {
   });
 
   it("warns about dislikes and offers a swap the person does eat", () => {
-    expect(recipeWarnings(recipe(["Mushrooms", "Rice"]), ["mushrooms"], "standard")).toEqual([{ text: "Contains mushrooms (on your dislikes)", swap: "Try zucchini instead." }]);
-    expect(recipeWarnings(recipe(["Mushrooms"]), ["mushrooms", "zucchini"], "standard")[0].swap).toBe("Try eggplant instead.");
-    expect(recipeWarnings(recipe(["Salmon fillet"]), ["fish_seafood"], "standard")[0].text).toMatch(/^Contains salmon fillet \(.*on your dislikes\)$/);
-    expect(recipeWarnings(recipe(["Rice"]), ["mushrooms"], "standard")).toEqual([]);
+    expect(recipeWarnings(recipe(["Mushrooms", "Rice"]), ["mushrooms"], "everything")).toEqual([{ text: "Contains mushrooms (on your dislikes)", swap: "Try zucchini instead." }]);
+    expect(recipeWarnings(recipe(["Mushrooms"]), ["mushrooms", "zucchini"], "everything")[0].swap).toBe("Try eggplant instead.");
+    expect(recipeWarnings(recipe(["Salmon fillet"]), ["fish_seafood"], "everything")[0].text).toMatch(/^Contains salmon fillet \(.*on your dislikes\)$/);
+    expect(recipeWarnings(recipe(["Rice"]), ["mushrooms"], "everything")).toEqual([]);
   });
 
   it("warns about the diet once per food", () => {
     expect(recipeWarnings(recipe(["Chicken breast", "Rice"]), ["chicken"], "vegetarian")).toEqual([{ text: "Contains chicken breast (you eat vegetarian)", swap: "Try tofu instead." }]);
-    expect(recipeWarnings(recipe(["Vegan sausage", "Turkey bacon"]), [], "no_pork")).toEqual([]);
-    expect(recipeWarnings(recipe(["Bacon"]), [], "no_pork")[0].text).toBe("Contains bacon (you avoid pork)");
-    expect(recipeWarnings(recipe(["Rice"], ["Bake in the oven"]), [], "microwave_only")).toHaveLength(1);
+    expect(recipeWarnings(recipe(["Vegan sausage", "Turkey bacon"]), ["pork"], "everything")).toEqual([]);
+    expect(recipeWarnings(recipe(["Bacon"]), ["pork"], "everything")[0].text).toMatch(/^Contains bacon \(.*on your dislikes\)$/);
   });
 });
 

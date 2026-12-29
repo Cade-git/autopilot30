@@ -39,10 +39,12 @@ export async function POST(req: Request) {
   if (body instanceof Response) return body;
   const preferences = normalizePushPreferences(body);
   try {
-    const { error } = await asPerson(access.token).from("notification_preferences").upsert({
-      user_id: access.account.user_id,
-      ...pushPreferencesRow(preferences),
-    });
+    const table = asPerson(access.token).from("notification_preferences");
+    const { use_soon, ...older } = pushPreferencesRow(preferences);
+    const row = { user_id: access.account.user_id, ...older };
+    let { error } = await table.upsert({ ...row, use_soon });
+    // Migration 112 has not been applied yet: everything else still saves.
+    if (error?.code === "PGRST204") ({ error } = await table.upsert(row));
     if (error) throw error;
     return NextResponse.json({ ok: true, preferences }, { headers: { "Cache-Control": "no-store" } });
   } catch {

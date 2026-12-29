@@ -14,7 +14,7 @@ const ANSWERS = {
   startWeightKg: lbToKg(180),
   goalWeightKg: lbToKg(155),
   activityLevel: "light" as const,
-  dietPreference: "standard" as const,
+  dietPreference: "everything" as const,
   mealsPerDay: 3 as const,
 };
 const OTHER = { ...ANSWERS, age: 41, startWeightKg: lbToKg(190), goalWeightKg: lbToKg(160) };

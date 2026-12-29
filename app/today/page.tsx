@@ -5,14 +5,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
-import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
+import { ClipboardOffer } from "@/components/meals/ClipboardOffer";
 import { SharePlanButton } from "@/components/share/SharePlanButton";
 import { ShareTodayButton } from "@/components/share/ShareTodayButton";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
-import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
 import { CheckInCard } from "@/components/today/CheckInCard";
+import { NewTargetsCard } from "@/components/today/NewTargetsCard";
+import { OffPlanSheet } from "@/components/today/OffPlanSheet";
 import { MealCard, MealRow } from "@/components/today/MealCard";
 import { OptionalExtras } from "@/components/today/OptionalExtras";
 import { TodayMacros } from "@/components/today/TodayMacros";
@@ -29,7 +30,8 @@ import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { dislikesOnPlate } from "@/lib/dislikedPlan";
 import { cycleStartDateOf } from "@/lib/cycle";
-import { computeEatenMacros } from "@/lib/logic";
+import { toThaw, bestSoon } from "@/lib/kitchen";
+import { offPlanNote } from "@/lib/rebalance";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
 import { dayPortions, swapDayNote } from "@/lib/portions";
@@ -61,18 +63,28 @@ function Today({ state }: { state: ReadyState }) {
     if (readInstallDismissed(window.localStorage) || state.settings.installBannerDismissed) setInstallDismissed(true);
   }, [state.settings.installBannerDismissed]);
 
+  // A reminder about food to use opens the swap it suggests.
+  useEffect(() => {
+    const slot = new URLSearchParams(window.location.search).get("swap");
+    if (slot && ["breakfast", "lunch", "dinner", "snack"].includes(slot)) setSwapping(slot as MealSlot);
+  }, []);
+
   const day = plan[Math.min(viewed ?? currentDay, currentDay) - 1];
   const log = logs[day.date];
   const targets = targetsOn(state, day.date);
-  const checkIn = viewed === null ? getCheckIn(state, app.today) : null;
+  // The sample shows the check-in as a question. Real targets follow the weigh-ins by themselves (lib/recheck.ts).
+  const checkIn = viewed === null && isDemo(state) ? getCheckIn(state, app.today) : null;
+  const newTargets = viewed === null ? state.settings.newTargets : null;
+  const thaw = viewed === null ? toThaw(state, app.today) : null;
+  const extraKcal = (log?.extraFoods ?? []).reduce((sum, food) => sum + food.calories, 0);
+  const dayNote = offPlanNote(day, targets.calorieTarget, extraKcal) ?? swapDayNote(day, targets.calorieTarget, targets.proteinFloorG);
   const focus = day.meals.find((m) => (opened ? m.slot === opened : !m.eaten));
   const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const checklist = dayChecklist(day, log);
   const hasCompletedDay = plan.some((d) => d.date <= app.today && dayChecklist(d, logs[d.date]).complete);
 
   async function startOver() {
-    const failure = isDemo(state) ? ((await app.reloadDemo()) ? null : "offline") : await app.startNewThirtyDays();
-    if (failure) return toast(failureText(failure));
+    if (!(await app.reloadDemo())) return toast(failureText("offline"));
     setViewed(null);
     window.scrollTo(0, 0);
   }
@@ -102,37 +114,36 @@ function Today({ state }: { state: ReadyState }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
-          <CycleCompleteBanner state={state} today={app.today} />
-          {finished && (
+          {finished && isDemo(state) && (
             <Card className="space-y-3 text-center">
               <p className="card-title">Day 30 of 30 · Plan complete</p>
               <p className="text-sm text-muted">Your weigh-in history carries over.</p>
-              <Button onClick={startOver}>{isDemo(state) ? "Restart the demo" : "Start a new 30 days"}</Button>
+              <Button onClick={startOver}>Restart the demo</Button>
             </Card>
           )}
+          {newTargets && <NewTargetsCard targets={newTargets} units={profile.units} onDone={app.seenNewTargets} />}
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}
           <PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} />
 
           <section id="meals" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2" aria-label="Meals">
-            {swapDayNote(day, targets.calorieTarget, targets.proteinFloorG) && (
-              <p className="px-1 text-sm text-muted">{swapDayNote(day, targets.calorieTarget, targets.proteinFloorG)}</p>
-            )}
+            {dayNote && <p className="px-1 text-sm text-muted">{dayNote}</p>}
+            {thaw && <p className="px-1 text-sm text-muted">Move the {listNames(thaw.foods)} from the freezer to the fridge today, for tomorrow&apos;s {thaw.meal}.</p>}
             {focus && (
               <MealCard
                 key={`${day.date}-${focus.slot}`}
                 planned={focus}
-                note={day.date >= app.today && dislikesOnPlate(focus, state.foodDislikes).length > 0 ? <DislikedMealNote planned={focus} state={state} /> : undefined}
+                note={day.date >= app.today && dislikesOnPlate(focus, state.foodDislikes).length > 0 ? <DislikedMealNote planned={focus} state={state} /> : <UseSoonNote foods={bestSoon(state, day.date, focus.slot, app.today)} />}
                 size={portions[focus.slot]}
                 onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
-                onEatingOut={() => setPickingFor(focus.slot)}
+                onSomethingElse={() => setPickingFor(focus.slot)}
                 onUsePlanned={() => {
-                  const previous = focus.fastFoodOrderId;
+                  const undo = app.rememberDay(day.date);
                   app.setFastFood(day.date, focus.slot, undefined);
                   toast("Back to your planned meal.", {
                     actionLabel: "Undo",
-                    onAction: () => app.setFastFood(day.date, focus.slot, previous),
+                    onAction: undo,
                   });
                 }}
               />
@@ -142,7 +153,7 @@ function Today({ state }: { state: ReadyState }) {
                 <MealRow
                   key={m.slot}
                   planned={m}
-                  note={day.date >= app.today ? <DislikedMealNote planned={m} state={state} action={false} /> : undefined}
+                  note={day.date >= app.today ? dislikesOnPlate(m, state.foodDislikes).length > 0 ? <DislikedMealNote planned={m} state={state} action={false} /> : <UseSoonNote foods={bestSoon(state, day.date, m.slot, app.today)} /> : undefined}
                   onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }}
                   onToggleEaten={() => toggleEaten(m.slot)}
                 />
@@ -163,6 +174,7 @@ function Today({ state }: { state: ReadyState }) {
               <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} compact />
             </div>
           </div>
+          {!isDemo(state) && <ClipboardOffer />}
           {(log?.extraFoods?.length ?? 0) > 0 && (
             <Card className="space-y-2 rounded-[22px]">
               <p className="text-sm font-semibold">Logged foods</p>
@@ -210,25 +222,16 @@ function Today({ state }: { state: ReadyState }) {
         </div>
       </div>
 
-      {pickingFor && (
-        <FastFoodPicker
-          diet={profile.dietPreference}
-          foodDislikes={state.foodDislikes}
-          remainingCalories={Math.max(0, targets.calorieTarget - computeEatenMacros(day, targets.calorieTarget, log?.extraFoods).calories)}
-          remainingProteinG={Math.max(0, targets.proteinFloorG - computeEatenMacros(day, targets.calorieTarget, log?.extraFoods).proteinG)}
-          onClose={() => setPickingFor(null)}
-          onPick={(orderId) => {
-            const previous = day.meals.find((meal) => meal.slot === pickingFor)?.fastFoodOrderId;
-            app.setFastFood(day.date, pickingFor, orderId);
-            setPickingFor(null);
-            toast("Logged as eating out.", {
-              actionLabel: "Undo",
-              onAction: () => app.setFastFood(day.date, pickingFor, previous),
-            });
-          }}
-        />
-      )}
+      {pickingFor && <OffPlanSheet state={state} date={day.date} slot={pickingFor} onClose={() => { setPickingFor(null); setOpened(null); }} />}
       {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}
     </>
   );
+}
+
+const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** Only when it matters: food in this meal that is best used by tomorrow. */
+function UseSoonNote({ foods }: { foods: string[] }) {
+  if (!foods.length) return null;
+  return <span className="mt-0.5 block text-[13px] text-streak-dark">Use soon: {listNames(foods)}</span>;
 }

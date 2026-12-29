@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listSwapOptions, findSwap, generatePlan, getMeal, mealsForPlan, passesDietFilter, setCustomMeals } from "@/lib/plan";
 import { calcTargets } from "@/lib/calc";
-import { CORE_PROTEIN_FAMILIES } from "@/lib/coreProteins";
 import { MEALS } from "@/lib/data/meals";
 import { STAPLES } from "@/lib/data/staples";
 import { applyLocalQuiz, rebuildFuturePlan, rebuildUpcomingPlan } from "@/lib/demoPlan";
@@ -111,7 +110,8 @@ describe("reminder times", () => {
 
   it("keeps opted-out reminders silent", () => {
     expect(day(prefs({ enabled: false }), "2027-01-10T00:00:00Z")).toEqual([]);
-    expect(day(prefs({ mealReminders: false }), "2027-01-10T00:00:00Z")).toEqual([]);
+    expect(day(prefs({ mealReminders: false, useSoon: false }), "2027-01-10T00:00:00Z")).toEqual([]);
+    expect(day(prefs({ mealReminders: false }), "2027-01-10T00:00:00Z").every((d) => d.slot === "use_soon")).toBe(true);
   });
 
   it("holds late reminders in quiet hours, but keeps a time the person picked there", () => {
@@ -131,9 +131,9 @@ describe("reminder times", () => {
 describe("disliked foods are never planned", () => {
   const profile = (over: Partial<UserProfile>): UserProfile => ({
     id: "u", units: "imperial", sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70, activityLevel: "light", pace: "steady",
-    dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01", createdAt: "2027-01-01T00:00:00Z", ...over,
+    dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01", createdAt: "2027-01-01T00:00:00Z", ...over,
   } as UserProfile);
-  const DIETS: DietPreference[] = ["standard", "no_pork", "vegetarian", "microwave_only"];
+  const DIETS: DietPreference[] = ["everything", "beef_lover", "chicken_lover", "vegetarian"];
   /** Same numbers on every run, so a failure can be repeated. */
   const random = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -144,7 +144,7 @@ describe("disliked foods are never planned", () => {
   const words = [...new Set([
     ...DISLIKE_CHIPS.map((c) => c.id as string),
     ...[...MEALS, ...STAPLES].flatMap((m) => m.ingredients.map((i) => i.name)),
-    ...CORE_PROTEIN_FAMILIES,
+    "chicken", "turkey", "beef", "shrimp", "salmon", "tuna", "cod", "pork",
   ])];
   const recipe = { id: "cr-11111111-1111-4111-8111-111111111111", title: "Chicken soup", servings: 2, prepMinutes: 20, calories: 420, proteinG: 38, carbs: 30, fat: 12, fiber: 4, slot: "dinner", ingredients: [{ name: "Chicken breast", qty: 6, unit: "oz", aisle: "meat_deli" }], steps: ["Cook."], source: "manual", createdAt: "2027-01-01T00:00:00Z" } as unknown as CustomRecipe;
 
@@ -161,7 +161,7 @@ describe("disliked foods are never planned", () => {
       const meals = mealsForPlan(recipes);
       const context = `seed ${n + 1}: ${foodDislikes.join(", ")}`;
       const first = generatePlan(person, meals, favorites, { favoriteMealIds: favorites, foodDislikes });
-      const plan = raiseProtein(first, person, calcTargets(person), favorites, foodDislikes, [], recipes);
+      const plan = raiseProtein(first, person, calcTargets(person), favorites, foodDislikes, []);
       if (!first.length) {
         // Only when there is truly nothing: no meal and no staple is left.
         expect([...meals, ...STAPLES].filter((m) => passesDietFilter(m, person.dietPreference) && !mealIsDisliked(m, foodDislikes)), context).toEqual([]);
@@ -238,7 +238,7 @@ describe("disliked foods are never planned", () => {
     expect(rebuildUpcomingPlan(before, "2027-01-03", before.profile!, { foodDislikes })).toBe("needs_likes");
     expect(rebuildFuturePlan(before, "2027-01-03", { foodDislikes }).plan).toBe(before.plan);
     expect(failureText("needs_likes")).toBe(NEEDS_LIKES);
-    expect(NEEDS_LIKES).toBe("Your disliked foods and diet rule out every meal we can plan. Remove a few disliked foods, or change your diet preference, and try again.");
+    expect(NEEDS_LIKES).toBe("The foods you avoid rule out every meal we can plan. Remove a few of them, or change your eating style, and try again.");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "needs_likes" }, { status: 422 })));
     expect(await fetchPlan(answers as never)).toBe("needs_likes");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "below_healthy_weight" }, { status: 422 })));

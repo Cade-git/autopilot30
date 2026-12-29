@@ -42,7 +42,7 @@ import { AGREED } from "./agreed";
 
 const ANSWERS = {
   sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70,
-  activityLevel: "light", dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01",
+  activityLevel: "light", dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01",
 };
 const DAY = 86_400;
 const PASSWORD = "long enough";
@@ -52,7 +52,7 @@ const get = (path: string) => new Request(`http://site.test${path}`);
 const json = async <T,>(res: Response) => (await res.json()) as T;
 const who = async () => json<{ paid: boolean; user: string | null }>(await access(get("/api/access")));
 const paid = async () => (await who()).paid;
-const plan = async (change: object = {}) => (await makePlan(post("/api/plan", { ...ANSWERS, ...change }))).status;
+const plan = async (change: object = {}) => (await makePlan(post("/api/plan", { ...ANSWERS, ...change, library: "test" }))).status;
 const urlOf = async (res: Response) => (await json<{ url: string }>(res)).url;
 const buy = async (body: unknown = {}) => urlOf(await checkout(post("/api/checkout", body)));
 const back = async () => (await comeBack(get("/api/checkout/return"))).headers.get("location");
@@ -622,7 +622,7 @@ describe("syncing", () => {
       const sent = toEntries(this.state);
       const changes = changesSince(this.saved, sent);
       this.saved = markSent(this.saved, changes);
-      const res = await sync(post("/api/sync", { user: this.user, since: this.rev, changes }));
+      const res = await sync(post("/api/sync", { v: 2, user: this.user, since: this.rev, changes }));
       expect(res.status).toBe(200);
       if (answerLost) return;
       const answer = await json<{ rev: number; entries: Entries }>(res);
@@ -640,7 +640,7 @@ describe("syncing", () => {
     }
     async newPlan(planId: string, change: object = {}) {
       useDevice(this.cookies);
-      const made = await json<Pick<AppState, "targets" | "plan">>(await makePlan(post("/api/plan", { ...ANSWERS, ...change })));
+      const made = await json<Pick<AppState, "targets" | "plan">>(await makePlan(post("/api/plan", { ...ANSWERS, ...change, library: "test" })));
       const profile = { ...ANSWERS, ...change, id: "user-1", units: "imperial", createdAt: "2027-01-01T00:00:00.000Z" } as UserProfile;
       this.state = { ...this.state, planId, profile, ...made, groceryChecks: {}, adjustments: [] };
     }
@@ -906,21 +906,21 @@ describe("syncing", () => {
 
 describe("the database", () => {
   const D = "2027-01-01";
-  const TABLES = ["profiles", "subscriptions", "daily_logs", "grocery_checks"];
+  const TABLES = ["profiles", "subscriptions", "daily_logs", "grocery_checks", "food_state"];
   /** A subscriber with a plan, a logged day and a checked grocery item. */
   const resident = async (email: string) => {
     useDevice(new Map());
     await join(email);
     await subscribe();
     const user = (await who()).user!;
-    const made = await json<Pick<AppState, "plan" | "targets">>(await makePlan(post("/api/plan", ANSWERS)));
+    const made = await json<Pick<AppState, "plan" | "targets">>(await makePlan(post("/api/plan", { ...ANSWERS, library: "test" })));
     const state = {
       ...emptyState(), ...made, planId: "p", profile: { ...ANSWERS, id: "user-1", units: "imperial", createdAt: "2027-01-01T00:00:00.000Z" } as UserProfile,
       logs: { [D]: { date: D, stepsDone: true, steps: 8000, weightKg: 97.159485654, water: 3, workout: true } }, groceryChecks: { "0:eggs|count": true },
     } as AppState;
     state.plan[0].meals[0] = { ...state.plan[0].meals[0], eaten: true };
     state.plan[0].meals[1] = { ...state.plan[0].meals[1], mealId: state.plan[1].meals[1].mealId, swapCount: 1 };
-    expect((await sync(post("/x", { user, since: 0, changes: toEntries(state) }))).status).toBe(200);
+    expect((await sync(post("/x", { v: 2, user, since: 0, changes: toEntries(state) }))).status).toBe(200);
     return { user, token: tokenOf(), state };
   };
 
@@ -975,7 +975,7 @@ describe("the database", () => {
 
   it("saves daily data as the person, never with the secret key", async () => {
     await resident("a@example.com");
-    const saves = supabase.sent.filter((s) => s.path.endsWith("/sync_my_data"));
+    const saves = supabase.sent.filter((s) => s.path.endsWith("/sync_my_data_v2"));
     expect(saves).toHaveLength(1);
     expect(saves[0].headers.get("apikey")).toBe("sb_publishable_x");
     expect(saves[0].headers.get("authorization")).toBe(`Bearer ${tokenOf()}`);

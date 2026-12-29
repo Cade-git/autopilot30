@@ -40,7 +40,7 @@ import {
   normalizeFoodTerm,
   parseFoodEntries,
 } from "@/lib/logic/foodPrefs";
-import { FAVORITE_MEAL_WEIGHT, findSwap, generatePlan, getMeal, LIKE_MATCH_BOOST, mealPlanWeight } from "@/lib/plan";
+import { findSwap, generatePlan, getMeal } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import { localStorageAdapter } from "@/lib/storage/localStorageAdapter";
 import { isAppState } from "@/lib/storage/validate";
@@ -50,25 +50,22 @@ import { lbToKg } from "@/lib/units";
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
-const PROFILE = { dietPreference: "standard" as const, mealsPerDay: 3 as const, startDate: "2027-01-01" };
+const PROFILE = { dietPreference: "everything" as const, mealsPerDay: 3 as const, startDate: "2027-01-01" };
 
 describe("food dislikes", () => {
   it("matches category synonyms and custom exclusions", () => {
-    expect(mealMatchesDislike(getMeal("m15"), "fish_seafood")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m08"), "fish_seafood")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m01"), "dairy")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m21"), "dairy")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m02"), "dairy")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m05"), "eggs")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m03"), "eggs")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m30"), "nuts")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m05"), "gluten")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m33"), "avocado")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m07"), "chicken")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m27"), "tofu_soy")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m19"), "pork")).toBe(false);
-    expect(mealMatchesDislike(getMeal("m07"), "cilantro")).toBe(false);
-    expect(mealMatchesDislike({ ...getMeal("m07"), name: "Cilantro chicken bowl" }, "cilantro")).toBe(true);
+    const base = getMeal("el001");
+    const dish = (name: string, ...foods: string[]) => ({ ...base, name, ingredients: foods.map((food) => ({ name: food, qty: 1, unit: "oz", aisle: "produce" as const })) });
+    const cases: [ReturnType<typeof dish>, string][] = [
+      [dish("Salmon plate", "Salmon fillet"), "fish_seafood"], [dish("Tuna wrap", "Canned tuna"), "fish_seafood"], [dish("Bowl", "Plain nonfat Greek yogurt"), "dairy"],
+      [dish("Scramble", "Large eggs"), "eggs"], [dish("Snack", "Almonds"), "nuts"], [dish("Toast", "Whole-wheat bread"), "gluten"],
+      [dish("Toast", "Avocado"), "avocado"], [dish("Bowl", "Chicken breast"), "chicken"], [dish("Stir-fry", "Firm tofu"), "tofu_soy"], [dish("Bowl", "Pork tenderloin"), "pork"],
+    ];
+    for (const [meal, dislike] of cases) expect(mealMatchesDislike(meal, dislike), `${meal.name}: ${dislike}`).toBe(true);
+    const chicken = dish("Chicken bowl", "Chicken breast", "Cooked white rice");
+    expect(mealMatchesDislike(chicken, "pork")).toBe(false);
+    expect(mealMatchesDislike(chicken, "cilantro")).toBe(false);
+    expect(mealMatchesDislike({ ...chicken, name: "Cilantro chicken bowl" }, "cilantro")).toBe(true);
   });
 
   it("never recommends disliked meals in the 30-day plan or swaps", () => {
@@ -78,7 +75,7 @@ describe("food dislikes", () => {
       for (const planned of day.meals) {
         expect(mealAllowedByPrefs(getMeal(planned.mealId), prefs.foodDislikes)).toBe(true);
       }
-      const swap = findSwap(day, "lunch", { dietPreference: "standard" }, MEALS, prefs);
+      const swap = findSwap(day, "lunch", { dietPreference: "everything" }, MEALS, prefs);
       if (swap) expect(mealAllowedByPrefs(swap, prefs.foodDislikes)).toBe(true);
     }
   });
@@ -101,7 +98,7 @@ describe("food likes", () => {
     const lunch = getMeal(day.meals.find((m) => m.slot === "lunch")!.mealId);
     const liked = MEALS.find((m) => m.id !== lunch.id && mealLikeScore(m, likes) > 0 && Math.abs(m.calories - lunch.calories) <= 75 && (m.slot === "lunch" || m.alsoFits?.includes("lunch")));
     if (liked) {
-      const swap = findSwap(day, "lunch", { dietPreference: "standard" }, MEALS, { foodLikes: likes });
+      const swap = findSwap(day, "lunch", { dietPreference: "everything" }, MEALS, { foodLikes: likes });
       expect(swap && mealLikeScore(swap, likes)).toBeGreaterThan(0);
     }
   });
@@ -136,14 +133,15 @@ describe("ConnecTable food term normalizer", () => {
   });
 
   it("matches meals through accents, plurals, and garbanzo synonyms", () => {
-    const salad = getMeal("m10");
+    const salad = { ...getMeal("el001"), name: "Greek salad", ingredients: [{ name: "Canned chickpeas", qty: 1, unit: "cup", aisle: "pantry_frozen" as const }] };
+    const salmon = { ...salad, name: "Baked salmon" };
     expect(mealMatchesNormalizedTerm(salad, "chickpeas")).toBe(true);
     expect(mealMatchesNormalizedTerm(salad, "garbanzos")).toBe(true);
     expect(mealMatchesNormalizedTerm(salad, "chick-pea")).toBe(true);
     expect(mealMatchesLike(salad, "Chickpeas")).toBe(true);
     expect(mealMatchesDislike({ ...salad, name: "Jalapeño chickpea bowl" }, "jalapeno")).toBe(true);
-    expect(mealMatchesLike(getMeal("m15"), "Salmon")).toBe(true);
-    expect(mealMatchesDislike(getMeal("m15"), "salmon")).toBe(true);
+    expect(mealMatchesLike(salmon, "Salmon")).toBe(true);
+    expect(mealMatchesDislike(salmon, "salmon")).toBe(true);
   });
 });
 
@@ -184,14 +182,7 @@ describe("dislike exclusion and like boost", () => {
     }
   });
 
-  it("adds +3 tickets per matched like alongside favorite-meal weighting", () => {
-    expect(LIKE_MATCH_BOOST).toBe(3);
-    const chicken = MEALS.find((meal) => mealLikeScore(meal, ["Chicken"]) > 0)!;
-    expect(mealPlanWeight(chicken, new Set(), ["Chicken"])).toBe(1 + 3 * mealLikeScore(chicken, ["Chicken"]));
-    expect(mealPlanWeight(chicken, new Set([chicken.id]), ["Chicken"])).toBe(
-      FAVORITE_MEAL_WEIGHT + 3 * mealLikeScore(chicken, ["Chicken"]),
-    );
-
+  it("plans liked foods more often, next to favorites", () => {
     const favorites = ["m01"];
     const likes = ["Chicken", "Salmon"];
     const plain = generatePlan(PROFILE);

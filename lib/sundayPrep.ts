@@ -1,7 +1,7 @@
-import { coreProteinLabel, mealProteinFamilies, pickWeekCoreProteins, type CoreProteinFamily } from "./coreProteins";
+import { coreProteinLabel, mealProteinFamilies, type CoreProteinFamily } from "./coreProteins";
 import { weekRange } from "./groceries";
 import { getMeal } from "./plan";
-import type { DailyPlan, DietPreference, Meal } from "./types";
+import type { DailyPlan, Meal } from "./types";
 
 const PREP_BY_FAMILY: Record<CoreProteinFamily, string> = {
   chicken: "Cook or shred the week's chicken once, then portion it into lunch and dinner boxes.",
@@ -25,29 +25,16 @@ export function weekMeals(plan: DailyPlan[], weekIndex: number): Meal[] {
   return [...ids].map((id) => getMeal(id));
 }
 
-export function weekCoreProteinsFromPlan(
-  plan: DailyPlan[],
-  weekIndex: number,
-  diet: DietPreference,
-  likes: readonly string[] = [],
-  dislikes: readonly string[] = [],
-): CoreProteinFamily[] {
-  const meals = weekMeals(plan, weekIndex);
-  const present = pickWeekCoreProteins(meals, diet, weekIndex, likes, dislikes);
-  const used = new Set(meals.flatMap((meal) => mealProteinFamilies(meal)));
-  const matched = present.filter((family) => used.has(family));
-  return (matched.length ? matched : present).slice(0, 4);
+/** The proteins this week's meals really use, the most used first. */
+export function weekCoreProteinsFromPlan(plan: DailyPlan[], weekIndex: number): CoreProteinFamily[] {
+  const uses = new Map<CoreProteinFamily, number>();
+  for (const meal of weekMeals(plan, weekIndex)) for (const family of mealProteinFamilies(meal)) uses.set(family, (uses.get(family) ?? 0) + 1);
+  return [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 4).map(([family]) => family);
 }
 
 /** 3–4 short Sunday batch-prep bullets from that week's core proteins. */
-export function sundayPrepTips(
-  plan: DailyPlan[],
-  weekIndex: number,
-  diet: DietPreference,
-  likes: readonly string[] = [],
-  dislikes: readonly string[] = [],
-): string[] {
-  const cores = weekCoreProteinsFromPlan(plan, weekIndex, diet, likes, dislikes);
+export function sundayPrepTips(plan: DailyPlan[], weekIndex: number): string[] {
+  const cores = weekCoreProteinsFromPlan(plan, weekIndex);
   const tips = cores.map((family) => PREP_BY_FAMILY[family]);
   if (tips.length < 3) {
     tips.push("Wash produce and portion snacks so weekday meals stay one-step.");

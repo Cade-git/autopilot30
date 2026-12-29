@@ -15,7 +15,7 @@ const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.ur
 const TODAY = "2027-01-05";
 const start = (): AppState => {
   const made = applyLocalQuiz(emptyState(), {
-    units: "imperial", sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70, activityLevel: "light", dietPreference: "standard", mealsPerDay: 3,
+    units: "imperial", sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70, activityLevel: "light", dietPreference: "everything", mealsPerDay: 3,
   } as never, "2027-01-01", false, "u");
   if (typeof made === "string") throw new Error(made);
   return made;
