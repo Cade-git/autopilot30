@@ -28,6 +28,7 @@ import {
   type OnboardingDraftAnswers,
 } from "@/lib/onboardingDraft";
 import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
+import { currentPlanRevealQuizId, startNewPlanRevealQuiz } from "@/lib/ui/planRevealSeen";
 import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import type { ActivityLevel, DietPreference, UnitSystem, UserProfile } from "@/lib/types";
@@ -132,6 +133,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY));
   const [resumed, setResumed] = useState(false);
   const restored = useRef(false);
+  const quizIdReady = useRef(false);
   const saveTimer = useRef(0);
   const latest = useRef({ step: 1, answers: existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY });
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
@@ -165,6 +167,15 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
     writeDraft(n, d);
     window.scrollTo(0, 0);
   };
+
+  useEffect(() => {
+    if (quizIdReady.current || existing) return;
+    if (persistDraft && !checked) return;
+    quizIdReady.current = true;
+    const saved = persistDraft ? readOnboardingDraft(resolveOnboardingDraftOwner(accountUser, sessionKnown)) : null;
+    if (saved) currentPlanRevealQuizId();
+    else startNewPlanRevealQuiz();
+  }, [accountUser, checked, existing, persistDraft, sessionKnown]);
 
   useEffect(() => {
     if (!persistDraft) {

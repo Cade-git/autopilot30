@@ -18,12 +18,12 @@ import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions, formatPortion } from "@/lib/portions";
 import { useApp } from "@/lib/store";
 import type { DailyPlan, Targets, UserProfile } from "@/lib/types";
-import { hasSeenPlanReveal, markPlanRevealSeen } from "@/lib/ui/planRevealSeen";
+import { currentPlanRevealQuizId, hasSeenPlanReveal, markPlanRevealSeen } from "@/lib/ui/planRevealSeen";
 import { CountUp } from "./CountUp";
 import { PlanBuilding } from "./PlanBuilding";
 import { ProjectedCurve } from "./ProjectedCurve";
 
-let builtThisSession = false;
+let builtQuizId: string | null = null;
 
 interface Props {
   profile: UserProfile;
@@ -37,23 +37,23 @@ interface Props {
 
 export function PlanReveal({ profile, targets, plan, today, demo = false, preview = false, signedIn = false }: Props) {
   const router = useRouter();
-  const { commitOnboarding, accountUser } = useApp();
+  const { commitOnboarding } = useApp();
   const toast = useToast();
   const reduce = useReducedMotion();
-  const owner = accountUser || "anon";
-  const planKey = profile.startDate || "plan";
+  const quizId = typeof window === "undefined" ? "session" : currentPlanRevealQuizId();
   const [busy, setBusy] = useState(false);
-  const [replay, setReplay] = useState(builtThisSession);
-  const [building, setBuilding] = useState(() => !builtThisSession && !reduce);
+  const [replay, setReplay] = useState(builtQuizId === quizId);
+  const [building, setBuilding] = useState(() => builtQuizId !== quizId && !reduce);
   const [skip, setSkip] = useState(false);
 
   useLayoutEffect(() => {
-    if (builtThisSession || hasSeenPlanReveal(owner, planKey)) {
-      builtThisSession = true;
+    const id = currentPlanRevealQuizId();
+    if (builtQuizId === id || hasSeenPlanReveal(id)) {
+      builtQuizId = id;
       setReplay(true);
       setBuilding(false);
     }
-  }, [owner, planKey]);
+  }, []);
   const dayNumber = preview || demo ? 1 : currentDayNumber(profile.startDate, today);
   const day = plan[dayNumber - 1];
   const portions = dayPortions(day, targets.calorieTarget);
@@ -71,10 +71,11 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           : `Back to Day ${dayNumber}`;
 
   const finishBuild = useCallback(() => {
-    builtThisSession = true;
-    markPlanRevealSeen(owner, planKey);
+    const id = currentPlanRevealQuizId();
+    builtQuizId = id;
+    markPlanRevealSeen(id);
     setBuilding(false);
-  }, [owner, planKey]);
+  }, []);
 
   async function saveAndOpenToday() {
     setBusy(true);
@@ -101,7 +102,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       className="mx-auto max-w-md px-5 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10"
       onClick={() => {
         setSkip(true);
-        markPlanRevealSeen(owner, planKey);
+        markPlanRevealSeen(currentPlanRevealQuizId());
       }}
     >
       <motion.h1

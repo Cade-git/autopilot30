@@ -1,25 +1,38 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { hasSeenPlanReveal, markPlanRevealSeen, planRevealSeenKey } from "@/lib/ui/planRevealSeen";
+import {
+  currentPlanRevealQuizId,
+  hasSeenPlanReveal,
+  markPlanRevealSeen,
+  planRevealSeenKey,
+  startNewPlanRevealQuiz,
+} from "@/lib/ui/planRevealSeen";
 
 const store = new Map<string, string>();
 
 afterEach(() => store.clear());
 
+function memoryStorage() {
+  return {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value); },
+  };
+}
+
 describe("plan reveal seen flag", () => {
-  it("keys the flag by owner and plan, and survives a blocked store", () => {
+  it("keys the flag to a quiz id, not a shared start date", () => {
     const original = globalThis.localStorage;
-    Object.defineProperty(globalThis, "localStorage", {
-      configurable: true,
-      value: {
-        getItem: (key: string) => store.get(key) ?? null,
-        setItem: (key: string, value: string) => { store.set(key, value); },
-      },
-    });
-    expect(planRevealSeenKey("anon", "2027-01-01")).toBe("easylean:plan-reveal-seen:anon:2027-01-01");
-    expect(hasSeenPlanReveal("anon", "2027-01-01")).toBe(false);
-    markPlanRevealSeen("anon", "2027-01-01");
-    expect(hasSeenPlanReveal("anon", "2027-01-01")).toBe(true);
-    expect(hasSeenPlanReveal("user-2", "2027-01-01")).toBe(false);
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: memoryStorage() });
+    const first = startNewPlanRevealQuiz();
+    markPlanRevealSeen(first);
+    expect(planRevealSeenKey(first)).toBe(`easylean:plan-reveal-seen:${first}`);
+    expect(hasSeenPlanReveal(first)).toBe(true);
+    const second = startNewPlanRevealQuiz();
+    expect(second).not.toBe(first);
+    expect(hasSeenPlanReveal(second)).toBe(false);
+    expect(currentPlanRevealQuizId()).toBe(second);
+    markPlanRevealSeen(second);
+    expect(hasSeenPlanReveal(second)).toBe(true);
+    expect(hasSeenPlanReveal(first)).toBe(true);
 
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
@@ -28,8 +41,8 @@ describe("plan reveal seen flag", () => {
         setItem: () => { throw new Error("blocked"); },
       },
     });
-    expect(hasSeenPlanReveal("anon", "2027-01-01")).toBe(false);
-    expect(() => markPlanRevealSeen("anon", "2027-01-01")).not.toThrow();
+    expect(hasSeenPlanReveal(first)).toBe(false);
+    expect(() => markPlanRevealSeen(first)).not.toThrow();
     Object.defineProperty(globalThis, "localStorage", { configurable: true, value: original });
   });
 });

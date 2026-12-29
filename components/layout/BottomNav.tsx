@@ -3,7 +3,7 @@
 import { CalendarCheck, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { getCheckIn } from "@/lib/checkin";
@@ -12,6 +12,7 @@ import { useApp } from "@/lib/store";
 import { useKeyboardOpen } from "@/lib/ui/useKeyboardOpen";
 import { isTabPath, TAB_PATHS } from "@/lib/ui/tabNav";
 import { getTabPreview, setTabPreview, subscribeTabPreview } from "@/lib/ui/tabPreview";
+import { commitTab, warmTab } from "@/lib/ui/tabWarm";
 import { isReady } from "./AppScreen";
 import { bendGlass } from "./bendGlass";
 
@@ -59,7 +60,13 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
   const bar = useSlidingPill<HTMLDivElement>("[aria-current]", pathname);
   const rail = useDesktopRail();
   const hideForKeyboard = keyboardOpen && !rail;
+  const press = useRef<{ href: string; x: number; y: number } | null>(null);
   useEffect(() => bendGlass(bar.current!), [bar]);
+
+  const cancelPress = () => {
+    press.current = null;
+    setTabPreview(null);
+  };
   return (
     <nav
       aria-label="Main"
@@ -98,10 +105,31 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
               href={href}
               draggable={false}
               aria-current={active ? "page" : undefined}
-              onPointerDown={() => {
+              onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                press.current = { href, x: event.clientX, y: event.clientY };
                 setTabPreview(href);
+                router.prefetch(href);
+                warmTab(href);
+              }}
+              onPointerMove={(event) => {
+                const start = press.current;
+                if (!start) return;
+                if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancelPress();
+              }}
+              onPointerUp={(event) => {
+                const start = press.current;
+                press.current = null;
+                const moved = start ? Math.hypot(event.clientX - start.x, event.clientY - start.y) : 99;
+                if (!start || start.href !== href || moved > 10) {
+                  setTabPreview(null);
+                  return;
+                }
+                commitTab(href);
                 if (window.location.pathname !== href) router.push(href);
               }}
+              onPointerCancel={cancelPress}
+              onPointerLeave={cancelPress}
               onClick={(event) => {
                 if (event.detail !== 0) event.preventDefault();
               }}

@@ -18,6 +18,7 @@ import {
   tabIndex,
 } from "@/lib/ui/tabNav";
 import { getTabPreview, setTabPreview, subscribeTabPreview } from "@/lib/ui/tabPreview";
+import { commitTab, getTabCommit, getTabWarm, subscribeTabCommit, subscribeTabWarm } from "@/lib/ui/tabWarm";
 import { TabPaneContext } from "./TabPane";
 import { TopBar } from "./TopBar";
 
@@ -76,7 +77,9 @@ export function TabShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
   const router = useRouter();
   const preview = usePreview();
+  const warm = useSyncExternalStore(subscribeTabWarm, getTabWarm, () => null);
   const [live, setLive] = useState(false);
+  const [mounted, setMounted] = useState<string[]>([]);
   const stage = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -88,12 +91,44 @@ export function TabShell({ children }: { children: ReactNode }) {
     dx: number;
   } | null>(null);
 
-  useEffect(() => setLive(true), []);
+  useEffect(() => {
+    setLive(true);
+  }, []);
+
+  useEffect(() => {
+    if (live && isTabPath(pathname)) showTab(pathname);
+  }, [live, pathname]);
+
+  useEffect(() => subscribeTabCommit(() => {
+    const href = getTabCommit();
+    if (href) showTab(href);
+  }), []);
 
   useEffect(() => subscribeTabPreview(() => {
     const href = getTabPreview();
-    if (href) showTab(href);
-  }), []);
+    if (href && href === pathname) showTab(href);
+  }), [pathname]);
+
+  useEffect(() => {
+    if (!isTabPath(pathname)) return;
+    setMounted((current) => (current.includes(pathname) ? current : [...current, pathname]));
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!warm || !isTabPath(warm)) return;
+    setMounted((current) => (current.includes(warm) ? current : [...current, warm]));
+  }, [warm]);
+
+  useEffect(() => {
+    if (!live || !isTabPath(pathname)) return;
+    const mountRest = () => setMounted([...TAB_PATHS]);
+    const idle = window.requestIdleCallback?.(mountRest, { timeout: 1500 });
+    const fallback = window.setTimeout(mountRest, 1500);
+    return () => {
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
+      window.clearTimeout(fallback);
+    };
+  }, [live, pathname]);
 
   useEffect(() => {
     if (!isTabPath(pathname)) return;
@@ -104,7 +139,7 @@ export function TabShell({ children }: { children: ReactNode }) {
     if (preview && preview === pathname) setTabPreview(null);
   }, [pathname, preview]);
 
-  const activePath = isTabPath(preview) ? preview : pathname;
+  const activePath = pathname;
   const index = Math.max(0, tabIndex(activePath));
   const onTabs = live && isTabPath(pathname);
 
@@ -127,6 +162,12 @@ export function TabShell({ children }: { children: ReactNode }) {
       const touch = event.touches[0];
       if (startsInEdgeZone(touch.clientX) || swipeBlocked(event.target)) return;
       drag.current = { id: touch.identifier, x: touch.clientX, y: touch.clientY, t: performance.now(), lock: "pending", dx: 0 };
+      const next = TAB_PATHS[Math.min(TAB_PATHS.length - 1, index + 1)];
+      const prev = TAB_PATHS[Math.max(0, index - 1)];
+      setMounted((current) => {
+        const add = [next, prev].filter((path) => !current.includes(path));
+        return add.length ? [...current, ...add] : current;
+      });
     };
 
     const onMove = (event: TouchEvent) => {
@@ -163,6 +204,7 @@ export function TabShell({ children }: { children: ReactNode }) {
       if (next !== index && shouldCommitSwipe(dx, width, velocity)) {
         const href = TAB_PATHS[next];
         setTabPreview(href);
+        commitTab(href);
         router.replace(href);
         return;
       }
@@ -189,7 +231,7 @@ export function TabShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />
-      <div ref={stage} className="tab-stage overflow-hidden" data-tab-stage="">
+      <div ref={stage} className="tab-stage overflow-hidden overscroll-x-none" data-tab-stage="">
         <div
           ref={track}
           data-tab-track=""
@@ -205,12 +247,14 @@ export function TabShell({ children }: { children: ReactNode }) {
                 data-tab-pane=""
                 data-active={active ? "true" : "false"}
                 aria-hidden={!active}
-                className="h-full shrink-0 overflow-y-auto overscroll-y-contain"
+                className="h-full shrink-0 overflow-y-auto overscroll-x-none overscroll-y-contain"
                 style={{ width: `${100 / TAB_PATHS.length}%` }}
               >
-                <TabPaneContext.Provider value={PANES[path]}>
-                  <Screen />
-                </TabPaneContext.Provider>
+                {mounted.includes(path) ? (
+                  <TabPaneContext.Provider value={PANES[path]}>
+                    <Screen />
+                  </TabPaneContext.Provider>
+                ) : null}
               </section>
             );
           })}

@@ -88,7 +88,7 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   const body = waiting || !isReady(state) ? <Skeleton pathname={screenPath} /> : children(state);
   if (pane) {
     return (
-      <main className="app-main mx-auto max-w-xl space-y-5 px-5 pb-[calc(112px+env(safe-area-inset-bottom))] pt-5 lg:max-w-6xl lg:px-10 lg:pb-16">
+      <main className="app-main mx-auto max-w-xl space-y-5 px-5 pb-[calc(128px+env(safe-area-inset-bottom))] pt-5 lg:max-w-6xl lg:px-10 lg:pb-16">
         {body}
       </main>
     );

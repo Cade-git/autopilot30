@@ -1,20 +1,51 @@
 const PREFIX = "easylean:plan-reveal-seen:";
+const QUIZ_KEY = "easylean:plan-reveal-quiz";
 
-export function planRevealSeenKey(owner: string, planKey: string): string {
-  return `${PREFIX}${owner || "anon"}:${planKey || "plan"}`;
+function randomId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `quiz-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
 }
 
-export function hasSeenPlanReveal(owner: string, planKey: string): boolean {
+export function currentPlanRevealQuizId(): string {
   try {
-    return localStorage.getItem(planRevealSeenKey(owner, planKey)) === "1";
+    const existing = localStorage.getItem(QUIZ_KEY);
+    if (existing) return existing;
+    const id = randomId();
+    localStorage.setItem(QUIZ_KEY, id);
+    return id;
+  } catch {
+    return "session";
+  }
+}
+
+export function startNewPlanRevealQuiz(): string {
+  const id = randomId();
+  try {
+    localStorage.setItem(QUIZ_KEY, id);
+  } catch {
+    // Private mode can block storage. The in-memory session flag still covers this visit.
+  }
+  return id;
+}
+
+export function planRevealSeenKey(quizId: string): string {
+  return `${PREFIX}${quizId || "session"}`;
+}
+
+export function hasSeenPlanReveal(quizId: string): boolean {
+  try {
+    return localStorage.getItem(planRevealSeenKey(quizId)) === "1";
   } catch {
     return false;
   }
 }
 
-export function markPlanRevealSeen(owner: string, planKey: string): void {
+export function markPlanRevealSeen(quizId: string): void {
   try {
-    localStorage.setItem(planRevealSeenKey(owner, planKey), "1");
+    localStorage.setItem(planRevealSeenKey(quizId), "1");
   } catch {
     // Private mode can block storage. The in-memory session flag still covers this visit.
   }
