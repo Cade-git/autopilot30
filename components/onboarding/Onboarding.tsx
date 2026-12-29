@@ -321,29 +321,29 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
         </div>
       )}
       {step === 3 && (
-        <div className="space-y-3">
-          <p className="text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
-          <div role="radiogroup" aria-label={TITLES[2]} className="space-y-3">
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
+          <div role="radiogroup" aria-label={TITLES[2]} className="space-y-4">
             {ACTIVITIES.map((a) => <OptionCard key={a.id} icon={a.icon} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
           </div>
         </div>
       )}
       {step === 4 && (
-        <div className="space-y-3">
-          <p className="text-sm text-muted">This only changes the optional bonus workouts. Daily steps still come from how active you are.</p>
-          <div role="radiogroup" aria-label={TITLES[3]} className="space-y-3">
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted">This only changes the optional bonus workouts. Daily steps still come from how active you are.</p>
+          <div role="radiogroup" aria-label={TITLES[3]} className="space-y-4">
             <OptionCard icon={House} label="No gym" description="Home circuits, walks, and bodyweight moves" selected={d.gym === false} onSelect={() => set({ gym: false })} />
             <OptionCard icon={Dumbbell} label="Yes, I can use a gym" description="Machine and free-weight sessions" selected={d.gym === true} onSelect={() => set({ gym: true })} />
           </div>
         </div>
       )}
       {step === 5 && (
-        <div role="radiogroup" aria-label={TITLES[4]} className="space-y-3">
+        <div role="radiogroup" aria-label={TITLES[4]} className="space-y-4">
           {DIETS.map((o) => <OptionCard key={o.id} icon={o.icon} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
         </div>
       )}
       {step === 6 && (
-        <div role="radiogroup" aria-label={TITLES[5]} className="space-y-3">
+        <div role="radiogroup" aria-label={TITLES[5]} className="space-y-4">
           <OptionCard icon={Soup} label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
           <OptionCard icon={Salad} label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>

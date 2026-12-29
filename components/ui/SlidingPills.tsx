@@ -17,6 +17,7 @@ interface Props<T extends string> {
   ariaLabel: string;
   role?: "tablist" | "radiogroup" | "group";
   scroll?: boolean;
+  wrap?: boolean;
   className?: string;
   itemClassName?: string;
 }
@@ -32,6 +33,7 @@ export function SlidingPills<T extends string>({
   ariaLabel,
   role = "tablist",
   scroll = false,
+  wrap = false,
   className = "",
   itemClassName = DEFAULT_ITEM,
 }: Props<T>) {
@@ -72,7 +74,7 @@ export function SlidingPills<T extends string>({
       role={role}
       aria-label={ariaLabel}
       data-no-tab-swipe=""
-      className={`pill-track flex min-w-0 p-[5px] ${scroll ? "scroll-fade w-full max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-2 pr-4 touch-pan-x touch-pan-y [scrollbar-width:none]" : ""} ${className}`}
+      className={`pill-track flex min-w-0 p-[5px] ${wrap ? "flex-wrap gap-1" : ""} ${scroll && !wrap ? "scroll-fade w-full max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-2 pr-4 touch-pan-x touch-pan-y [scrollbar-width:none]" : ""} ${className}`}
     >
       <span className="sled nav-sled-pill" aria-hidden />
       {items.map((item) => {
@@ -90,7 +92,7 @@ export function SlidingPills<T extends string>({
             disabled={item.disabled}
             onClick={() => { if (!item.disabled) onChange(item.id); }}
             className={`relative z-10 flex min-h-11 shrink-0 items-center justify-center rounded-full font-semibold transition-colors duration-150 ${
-              scroll ? "" : "flex-1"
+              scroll || wrap ? "" : "flex-1"
             } ${active ? "text-link" : item.disabled ? "text-dot" : "text-[rgb(var(--tab-ink))]"} ${item.disabled ? "opacity-45" : ""} ${itemClassName}`}
           >
             <span className="whitespace-nowrap">{item.label}</span>

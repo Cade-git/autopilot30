@@ -108,7 +108,7 @@ function Today({ state }: { state: ReadyState }) {
             footer={<PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />}
           />
 
-          <section id="meals" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2" aria-label="Meals">
+          <section id="meals" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-4" aria-label="Meals">
             {focus && (
               <MealCard
                 key={`${day.date}-${focus.slot}`}

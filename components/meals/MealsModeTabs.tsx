@@ -19,7 +19,7 @@ export function MealsModeTabs<T extends string>({
       role="tablist"
       aria-label="Meals views"
       data-no-tab-swipe=""
-      className="pill-track relative flex w-full min-w-0 flex-wrap gap-1 p-[5px]"
+      className="pill-track relative flex w-full min-w-0 flex-wrap gap-2 p-2"
     >
       <span className="sled nav-sled-pill" aria-hidden />
       {items.map((item) => {
@@ -32,7 +32,7 @@ export function MealsModeTabs<T extends string>({
             data-active={active ? "true" : undefined}
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`relative z-10 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 text-[13px] font-semibold ${
+            className={`relative z-10 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3.5 text-[14px] font-semibold ${
               active ? "text-link" : "text-[rgb(var(--tab-ink))]"
             }`}
           >

@@ -31,7 +31,7 @@ export function DailyChecklist({ rows, footer }: { rows: ReturnType<typeof check
   const reduce = useReducedMotion();
   return (
     <div className="surface-card rounded-card">
-    <ul className="grid grid-cols-3 py-0.5 sm:py-1">
+    <ul className="grid grid-cols-3 py-2">
       {rows.map((r) => {
         const share = r.done ? 1 : Math.min(r.share, 0.97);
         return (
@@ -40,7 +40,7 @@ export function DailyChecklist({ rows, footer }: { rows: ReturnType<typeof check
               type="button"
               aria-label={`${r.id === "weigh-in" ? "Weigh-in" : r.label}: jump to card`}
               onClick={() => document.getElementById(r.id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })}
-              className="flex min-h-11 min-w-11 w-full flex-col items-center gap-1 px-1 py-2.5 text-center transition-transform duration-150 active:scale-[0.98] sm:py-3"
+              className="flex min-h-11 min-w-11 w-full flex-col items-center gap-1.5 px-2 py-3 text-center transition-transform duration-150 active:scale-[0.98]"
             >
               <span className={`relative grid size-12 place-items-center rounded-full transition-colors ${r.done ? "bg-action text-white" : ""}`}>
                 {r.done ? (

@@ -26,7 +26,7 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
 
   return (
     <section>
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="-ml-3 flex min-w-0 items-center">
           <button type="button" aria-label="Previous day" className={arrow} disabled={day.dayNumber === 1} onClick={() => onChangeDay(day.dayNumber - 1)}>
             <ChevronLeft size={22} aria-hidden />
@@ -52,9 +52,9 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
         layoutId="today-day-switch"
         ariaLabel="Plan day"
         role="group"
-        scroll
+        wrap
         className="mb-3"
-        itemClassName="min-w-11 px-0"
+        itemClassName="min-w-11 px-2"
       />
       <ProgressBar value={finished ? 30 : currentDay} max={30} label="Plan progress" className="h-1.5" />
     </section>

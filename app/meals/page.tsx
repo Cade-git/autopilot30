@@ -120,7 +120,7 @@ function Library({ state }: { state: ReadyState }) {
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-11 accent-accent" />
         </label>
       )}
-      <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {meals.map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} onUse={() => handleUse(m.id)} priority={i < 4} />)}
       </div>
       {!meals.length && (

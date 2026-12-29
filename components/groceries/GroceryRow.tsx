@@ -23,7 +23,7 @@ export function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: ()
           )}
         </span>
       </button>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-12 flex-1 py-3 pl-1 text-left leading-6">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-12 flex-1 py-3.5 pl-1 text-left leading-6">
         <span className={`transition-colors duration-[180ms] ${item.checked ? "text-muted line-through" : ""}`}>
           {item.name} <span className="whitespace-nowrap tabular-nums text-muted">{formatQty(item.qty, item.unit)}</span>
         </span>

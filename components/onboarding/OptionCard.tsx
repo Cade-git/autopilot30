@@ -22,7 +22,7 @@ export function OptionCard({ label, description, selected, onSelect, icon: Icon 
       aria-checked={selected}
       onClick={onSelect}
       whileTap={reduce ? undefined : { scale: 0.985 }}
-      className={`press-card flex min-h-[68px] w-full items-center gap-3 rounded-card px-4 py-3 text-left transition-colors ${
+      className={`press-card flex min-h-[72px] w-full items-center gap-3 rounded-card px-4 py-4 text-left transition-colors ${
         selected ? "border-2 border-accent bg-pale" : "surface-card border-[1.5px] border-line"
       }`}
     >

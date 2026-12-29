@@ -72,10 +72,10 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
             exit={reduce ? undefined : { opacity: 0, y: -6, scale: 0.98 }}
             transition={softSpring}
           >
-            <div className="mt-3 flex items-center gap-4">
+            <div className="mt-4 flex flex-col gap-4 min-[360px]:flex-row min-[360px]:items-center">
               <Dish meal={meal} className="size-[120px] rounded-[20px] sm:size-36" priority />
               <div className="min-w-0">
-                <h3 className="text-balance font-serif text-[24px] font-medium leading-[1.12] tracking-[-0.035em] sm:text-[28px]">{meal.name}</h3>
+                <h3 className="text-balance font-serif text-[24px] font-medium leading-[1.2] tracking-[-0.035em] sm:text-[28px]">{meal.name}</h3>
                 <p className="mt-2 text-sm leading-relaxed tabular-nums text-muted">
                   {meal.prepMinutes} min to make
                   <br />
@@ -125,7 +125,7 @@ export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMe
   const name = order ? order.chain : meal.name;
   return (
     <li className="flex items-center gap-1">
-      <button type="button" onClick={onOpen} className="press-card flex min-h-[72px] min-w-0 flex-1 items-center gap-3.5 text-left">
+      <button type="button" onClick={onOpen} className="press-card flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 text-left">
         {order ? (
           <span className="grid size-14 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted"><Store size={22} strokeWidth={1.75} aria-hidden /></span>
         ) : (

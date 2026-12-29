@@ -176,7 +176,7 @@ function FoodSection({
   };
 
   return (
-    <section className="food-pref-section grid min-w-0 gap-3" aria-label={title} data-keyboard-scope="" data-no-tab-swipe="">
+    <section className="food-pref-section grid min-w-0 gap-3" aria-label={title} data-keyboard-scope="">
       <div>
         <strong className="block text-[15px] font-semibold tracking-[-0.015em]">{title}</strong>
         <p className="mt-1 flex h-[18px] items-center gap-1 text-[13px] font-medium text-muted" aria-live="polite">

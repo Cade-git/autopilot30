@@ -48,7 +48,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <SlidingPills
         items={Array.from({ length: WEEK_COUNT }, (_, i) => ({ id: String(i), label: `Week ${i + 1}` }))}
         value={String(week)}
@@ -56,9 +56,9 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
         layoutId="plan-week-switch"
         ariaLabel="Plan week"
         role="group"
-        scroll
+        wrap
         className="w-full"
-        itemClassName="min-w-0 flex-1 px-1 text-[12px] sm:flex-none sm:px-3.5 sm:text-sm"
+        itemClassName="min-w-[4.75rem] px-3 text-[14px] sm:min-w-11 sm:px-3.5 sm:text-sm"
       />
       <SlidingPills
         items={Array.from({ length: to - from + 1 }, (_, i) => {
@@ -70,9 +70,9 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
         layoutId="plan-day-switch"
         ariaLabel={`Days ${from} to ${to}`}
         role="group"
-        scroll
+        wrap
         className="w-full"
-        itemClassName="min-w-11 px-2 text-[13px] sm:px-3.5 sm:text-sm"
+        itemClassName="min-w-11 px-3 text-[14px] sm:px-3.5 sm:text-sm"
       />
 
       <Card className="space-y-1">

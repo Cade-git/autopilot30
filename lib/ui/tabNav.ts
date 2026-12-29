@@ -47,6 +47,8 @@ const BLOCK_SELECTOR = [
   "dialog",
   "[role='dialog']",
   "[data-no-tab-swipe]",
+  "[data-keyboard-scope]",
+  ".food-pref-section",
   "input",
   "textarea",
   "select",

@@ -98,7 +98,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
 
   return (
     <main
-      className="mx-auto max-w-md px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10"
+      className="mx-auto max-w-md px-5 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10"
       onClick={() => {
         setSkip(true);
         markPlanRevealSeen(owner, planKey);
@@ -112,7 +112,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       >
         {preview || demo ? "Your personalized Day-1 plan" : "Your 30-day EasyLean plan is ready."}
       </motion.h1>
-      <div className="mt-6 grid grid-cols-3 gap-2">
+      <div className="mt-6 grid grid-cols-1 gap-4 min-[360px]:grid-cols-3">
         {[
           { label: "Daily calories", value: targets.calorieTarget, icon: Flame, suffix: "" },
           { label: "Protein floor", value: targets.proteinFloorG, icon: Beef, suffix: " g" },
@@ -141,7 +141,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
         </p>
       )}
       <h2 className="card-title mb-3 mt-8">{preview || demo ? "Day 1 meals" : `Day ${dayNumber} meals`}</h2>
-      <div className="space-y-2">
+      <div className="space-y-4">
         {day.meals.map((pm, i) => {
           const meal = getMeal(pm.mealId);
           return (

@@ -82,9 +82,9 @@ function Groceries({ state }: { state: ReadyState }) {
         layoutId="grocery-week-switch"
         ariaLabel="Grocery week"
         role="group"
-        scroll
+        wrap
         className="w-full"
-        itemClassName="min-w-0 flex-1 px-1 text-[13px] font-semibold sm:flex-none sm:px-3.5 sm:text-sm"
+        itemClassName="min-w-[4.75rem] px-3 text-[14px] font-semibold sm:min-w-11 sm:px-3.5"
       />
 
       {items.length ? (
@@ -93,7 +93,7 @@ function Groceries({ state }: { state: ReadyState }) {
             <p className="mb-1.5 text-[14px] font-semibold tabular-nums">{checked} of {items.length} items</p>
             <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-3">
             <Button variant="outline" size="md" className="min-h-11" onClick={() => void copyList()}>
               <Share2 size={16} aria-hidden /> {copied ? "Copied!" : "Copy / Share list"}
             </Button>
