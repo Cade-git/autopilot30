@@ -192,7 +192,7 @@ describe("grocery and progress empty states", () => {
     expect(read("components/progress/WeightChart.tsx")).toContain("/today#weigh-in");
     expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
     expect(read("components/onboarding/NumberField.tsx")).toContain("text-base");
-    expect(read("components/onboarding/NumberField.tsx")).toContain("scrollIntoView");
+    expect(read("components/onboarding/NumberField.tsx")).not.toContain("scrollIntoView");
     expect(read("lib/calc.ts")).toContain("0.85 * referenceLb");
     expect(read("lib/flags.ts")).toContain('process.env.NEXT_PUBLIC_PAYWALL_ENABLED === "true"');
   });

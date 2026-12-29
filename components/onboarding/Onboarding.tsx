@@ -13,9 +13,19 @@ import { PlanReveal } from "@/components/onboarding/PlanReveal";
 import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
-import { minHealthyKg } from "@/lib/calc";
+import {
+  quizAgeAllowed,
+  quizAgeError,
+  quizGoalContinueEnabled,
+  quizHeightError,
+  quizStatsContinueEnabled,
+  quizWeightAllowed,
+  quizWeightError,
+  quizWeightTooLowError,
+  showCommittedError,
+} from "@/lib/logic/quizFieldErrors";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
-import { ELIGIBILITY_NOTE, MAX_PLAUSIBLE_AGE } from "@/lib/config";
+import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
@@ -37,7 +47,6 @@ import {
   cmToIn,
   fromDisplayWeight,
   inToCm,
-  isPlausibleWeightKg,
   parseNumber,
   toDisplayWeight,
   weightUnit,
@@ -130,6 +139,9 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
+  const [touched, setTouched] = useState({ age: false, height: false, weight: false, goal: false });
+  const [weightFocused, setWeightFocused] = useState(false);
+  const [goalFocused, setGoalFocused] = useState(false);
   const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY));
   const [resumed, setResumed] = useState(false);
   const restored = useRef(false);
@@ -151,16 +163,20 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   const weightKg = readWeightKg(d.weight, d.units);
   const goalKg = readWeightKg(d.goal, d.units);
 
-  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
+  const ageOk = quizAgeAllowed(d.age);
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
-  const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
-  const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);
-  // The server refuses these too (see app/api/plan).
-  const tooLow = (kg: number | null) => heightOk && kg !== null && kg < minHealthyKg(heightCm);
-  const weightTooLow = weightOk && tooLow(weightKg);
-  const goalTooLow = goalOk && tooLow(goalKg);
-  const lowest = heightOk ? `${Math.ceil(toDisplayWeight(minHealthyKg(heightCm), d.units))} ${weightUnit(d.units)}` : "";
-  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, d.gym !== null, !!d.diet, !!d.meals, true][step - 1];
+  const weightOk = quizWeightAllowed(d.weight, d.units);
+  const goalOk = quizWeightAllowed(d.goal, d.units);
+  // The server refuses these too (see app/api/plan). Continue stays blocked even while the field is focused.
+  const valid = [
+    quizStatsContinueEnabled({ sexSelected: !!d.sex, age: d.age, heightOk, heightCm, weight: d.weight, units: d.units }),
+    quizGoalContinueEnabled({ goal: d.goal, units: d.units, heightOk, heightCm }),
+    !!d.activity,
+    d.gym !== null,
+    !!d.diet,
+    !!d.meals,
+    true,
+  ][step - 1];
 
   const goTo = (n: number) => {
     setStep(n);
@@ -216,6 +232,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   async function next() {
     if (step < TITLES.length) return goTo(step + 1);
     if (!d.sex || !d.activity || d.gym === null || !d.diet || !d.meals || !ageOk || !heightOk || !weightOk || !goalOk) return;
+    if (age === null || heightCm === null || weightKg === null || goalKg === null) return;
     setBusy(true);
     const failure = await completeQuiz(
       {
@@ -245,16 +262,13 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
 
   if (step > TITLES.length) return <Reveal />;
 
-  // Errors wait until enough has been typed that they are not just noise.
-  const ageError =
-    d.age.length >= 2 && !ageOk
-      ? age !== null && age > MAX_PLAUSIBLE_AGE
-        ? "Please check your age."
-        : "Enter an age of 18 or older."
-      : null;
-  const weightError = (text: string, ok: boolean) =>
-    text.length >= (d.units === "imperial" ? 3 : 2) && !ok ? "That doesn't look right. Check the number and units." : null;
-  const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm.length >= 3;
+  const ageError = quizAgeError(d.age, showCommittedError(touched.age, false));
+  const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm !== "";
+  const heightError = quizHeightError(heightOk, heightTyped, showCommittedError(touched.height, false));
+  const weightError = quizWeightTooLowError(d.weight, d.units, heightOk ? heightCm : null, showCommittedError(touched.weight, false) && !weightFocused, "current")
+    ?? quizWeightError(d.weight, d.units, showCommittedError(touched.weight, false) && !weightFocused);
+  const goalError = quizWeightTooLowError(d.goal, d.units, heightOk ? heightCm : null, showCommittedError(touched.goal, false) && !goalFocused, "goal")
+    ?? quizWeightError(d.goal, d.units, showCommittedError(touched.goal, false) && !goalFocused);
 
   return (
     <QuizStep
@@ -279,55 +293,47 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
             </div>
             <p className="mt-2 text-sm text-muted">Used only to estimate your calorie needs</p>
           </div>
-          <NumberField label="Age" unit="years" value={d.age} onChange={(v) => set({ age: v })} error={ageError} />
+          <NumberField label="Age" unit="years" value={d.age} onChange={(v) => set({ age: v })} onBlur={() => setTouched((prev) => ({ ...prev, age: true }))} error={ageError} />
           <div>
             {d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" value={d.feet} onChange={(v) => set({ feet: v })} />
-                <NumberField label="Inches" unit="in" value={d.inches} onChange={(v) => set({ inches: v })} />
+                <NumberField label="Height" unit="ft" value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Inches" unit="in" value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
               </div>
             ) : (
-              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} />
+              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
             )}
-            {heightTyped && !heightOk && <p className="mt-1.5 text-sm text-streak-dark">Check your height.</p>}
+            {heightError && <p className="mt-1.5 text-sm text-streak-dark">{heightError}</p>}
           </div>
-          <NumberField label="Current weight" unit={weightUnit(d.units)} value={d.weight} onChange={(v) => set({ weight: v })} error={weightTooLow ? "You're already below the healthy range for your height, so a weight-loss plan isn't right for you. Please talk to a doctor." : weightError(d.weight, weightOk)} />
+          <div
+            onFocus={() => setWeightFocused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setWeightFocused(false);
+                setTouched((prev) => ({ ...prev, weight: true }));
+              }
+            }}
+          >
+            <NumberField label="Current weight" unit={weightUnit(d.units)} value={d.weight} onChange={(v) => set({ weight: v })} error={weightError} />
+          </div>
         </div>
       )}
       {step === 2 && (
-        <div className="mx-auto mt-8 flex max-w-md flex-col items-center text-center">
-          <DoctorCheckNote className="mb-4 w-full text-left" />
-          {weightOk && (
-            <p className="text-[14px] text-muted">
-              Current weight · {d.weight} {weightUnit(d.units)}
-            </p>
-          )}
-          <label htmlFor="goal-weight" className="sr-only">Goal weight</label>
-          <div className="mt-4 flex items-end justify-center gap-2">
-            <input
-              id="goal-weight"
-              inputMode="decimal"
-              enterKeyHint="done"
-              autoComplete="off"
-              value={d.goal}
-              onChange={(e) => set({ goal: e.target.value.replace(/[^\d.,]/g, "") })}
-              aria-invalid={!!(goalTooLow || weightError(d.goal, goalOk))}
-              className="w-[160px] border-0 border-b-2 border-accent bg-transparent text-center font-serif text-[56px] font-medium leading-none tracking-[-0.03em] tabular-nums text-ink outline-none"
-            />
-            <span className="pb-2 text-[20px] text-muted">{weightUnit(d.units)}</span>
+        <div className="space-y-4">
+          <DoctorCheckNote />
+          <div
+            onFocus={() => setGoalFocused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setGoalFocused(false);
+                setTouched((prev) => ({ ...prev, goal: true }));
+              }
+            }}
+          >
+            <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={goalError} />
           </div>
-          {(goalTooLow || weightError(d.goal, goalOk)) && (
-            <p className="mt-3 text-sm text-streak-dark">
-              {goalTooLow ? `That's below the healthy range for your height. Choose ${lowest} or more.` : weightError(d.goal, goalOk)}
-            </p>
-          )}
-          {goalOk && weightOk && goalKg < weightKg && (
-            <p className="mt-5 rounded-full bg-pale px-3 py-1.5 text-[14px] font-semibold tabular-nums text-action">
-              −{Math.abs(Number(d.weight) - Number(d.goal)).toFixed(d.units === "metric" ? 1 : 0).replace(/\.0$/, "")} {weightUnit(d.units)} from today
-            </p>
-          )}
-          {goalOk && weightOk && goalKg >= weightKg && (
-            <p className="mt-5 rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
+          {!goalFocused && goalOk && weightOk && goalKg !== null && weightKg !== null && goalKg >= weightKg && (
+            <p className="rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
           )}
         </div>
       )}

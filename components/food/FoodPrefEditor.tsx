@@ -7,7 +7,7 @@ import { useToast } from "@/components/ui/Toast";
 import { createFoodPrefAutosave, type FoodPrefSnapshot } from "@/lib/logic/foodPrefAutosave";
 import {
   extraSavedFoods,
-  FOOD_PICKER_CATEGORIES,
+  foodPickerFoods,
   foodPickerQueryMatch,
   listHasPickerFood,
   savedMatchesPickerFood,
@@ -147,19 +147,14 @@ function FoodSection({
   const [savedFlash, setSavedFlash] = useState(false);
   const flashTimer = useRef<number>(0);
   const saved = field === "likes" ? likes : dislikes;
-  const title = field === "likes" ? "Foods you love" : "Foods you dislike";
+  const title = field === "likes" ? "Likes" : "Dislikes";
   const placeholder = field === "likes" ? "Add a favorite" : "Add a dislike";
   const extras = useMemo(() => extraSavedFoods(saved), [saved]);
   const typed = query.trim();
-  const visibleCategories = useMemo(() => {
-    return FOOD_PICKER_CATEGORIES.map((category) => ({
-      ...category,
-      foods: category.foods.filter((item) => foodPickerQueryMatch(item, query)),
-    })).filter((category) => category.foods.length > 0);
-  }, [query]);
+  const visibleFoods = useMemo(() => foodPickerFoods().filter((item) => foodPickerQueryMatch(item, query)), [query]);
   const visibleExtras = extras.filter((item) => foodPickerQueryMatch(item, query));
   const exactMatch =
-    FOOD_PICKER_CATEGORIES.some((category) => category.foods.some((item) => sameFoodTerm(item.label, typed) || sameFoodTerm(item.saveAs, typed))) ||
+    foodPickerFoods().some((item) => sameFoodTerm(item.label, typed) || sameFoodTerm(item.saveAs, typed)) ||
     extras.some((item) => sameFoodTerm(item.label, typed) || sameFoodTerm(item.saveAs, typed));
   const showCustom = !!typed && !exactMatch;
 
@@ -176,7 +171,7 @@ function FoodSection({
   };
 
   return (
-    <section className="food-pref-section grid min-w-0 gap-3" aria-label={title} data-keyboard-scope="">
+    <section className="food-pref-section grid min-w-0 gap-4" aria-label={title} data-keyboard-scope="">
       <div>
         <strong className="block text-[15px] font-semibold tracking-[-0.015em]">{title}</strong>
         <p className="mt-1 flex h-[18px] items-center gap-1 text-[13px] font-medium text-muted" aria-live="polite">
@@ -240,57 +235,37 @@ function FoodSection({
         </button>
       </div>
 
-      <div className="min-w-0">
-        {visibleCategories.map((category) => (
-          <div key={category.id} className="food-pref-category">
-            <p className="food-pref-category-title">{category.label}</p>
-            <div className="food-chip-list">
-              {category.foods.map((item) => (
-                <FoodChip
-                  key={item.id}
-                  label={item.label}
-                  selected={listHasPickerFood(saved, item)}
-                  tone={field}
-                  onToggle={() => toggle(item)}
-                />
-              ))}
-            </div>
-          </div>
+      <div className="food-chip-list min-w-0">
+        {visibleFoods.map((item) => (
+          <FoodChip
+            key={item.id}
+            label={item.label}
+            selected={listHasPickerFood(saved, item)}
+            tone={field}
+            onToggle={() => toggle(item)}
+          />
         ))}
-
-        {visibleExtras.length > 0 && (
-          <div className="food-pref-category">
-            <p className="food-pref-category-title">Also saved</p>
-            <div className="food-chip-list">
-              {visibleExtras.map((item) => (
-                <FoodChip
-                  key={item.id}
-                  label={foodPrefLabel(item.label)}
-                  selected
-                  tone={field}
-                  onToggle={() => toggle(item)}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
+        {visibleExtras.map((item) => (
+          <FoodChip
+            key={item.id}
+            label={foodPrefLabel(item.label)}
+            selected
+            tone={field}
+            onToggle={() => toggle(item)}
+          />
+        ))}
         {showCustom && (
-          <div className="food-pref-category">
-            <div className="food-chip-list">
-              <FoodChip
-                key={`custom-${normalizeFoodTerm(typed)}`}
-                label={`Add “${typed}”`}
-                selected={false}
-                tone={field}
-                onToggle={() => {
-                  onAddTyped(field, typed);
-                  setQuery("");
-                  flashSaved();
-                }}
-              />
-            </div>
-          </div>
+          <FoodChip
+            key={`custom-${normalizeFoodTerm(typed)}`}
+            label={`Add “${typed}”`}
+            selected={false}
+            tone={field}
+            onToggle={() => {
+              onAddTyped(field, typed);
+              setQuery("");
+              flashSaved();
+            }}
+          />
         )}
       </div>
     </section>
@@ -434,7 +409,7 @@ export function FoodPrefEditor({
   };
 
   const body = (
-    <div className="food-pref-editor grid min-w-0 gap-7">
+    <div className="food-pref-editor grid min-w-0 gap-8">
       <FoodSection field="likes" likes={likes} dislikes={dislikes} onToggleFood={toggleFood} onAddTyped={addTyped} />
       <FoodSection field="dislikes" likes={likes} dislikes={dislikes} onToggleFood={toggleFood} onAddTyped={addTyped} />
     </div>

@@ -183,7 +183,7 @@ function Today({ state }: { state: ReadyState }) {
             onChange={(steps) => app.setSteps(day.date, steps)}
             onToggleDone={() => app.toggleStepsDone(day.date)}
           />
-          <WeighInCard key={day.date} weightKg={log?.weightKg} units={profile.units} onSave={(kg) => app.setWeight(day.date, kg)} />
+          <WeighInCard key={day.date} weightKg={log?.weightKg} units={profile.units} heightCm={profile.heightCm} onSave={(kg) => app.setWeight(day.date, kg)} />
           <p className="text-center text-[13px] tabular-nums text-muted">
             Target {targets.calorieTarget.toLocaleString("en-US")} kcal · Protein {targets.proteinFloorG} g+ · Steps {targets.stepTarget.toLocaleString("en-US")}
           </p>

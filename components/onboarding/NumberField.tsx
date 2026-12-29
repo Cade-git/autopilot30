@@ -5,11 +5,12 @@ interface Props {
   unit?: string;
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   error?: string | null;
   placeholder?: string;
 }
 
-export function NumberField({ label, unit, value, onChange, error, placeholder }: Props) {
+export function NumberField({ label, unit, value, onChange, onBlur, error, placeholder }: Props) {
   const id = useId();
   return (
     <div className="min-w-0 flex-1">
@@ -20,10 +21,12 @@ export function NumberField({ label, unit, value, onChange, error, placeholder }
           inputMode="decimal"
           enterKeyHint="done"
           autoComplete="off"
-          onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
+          autoCorrect="off"
+          spellCheck={false}
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ""))}
+          onBlur={onBlur}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
           className="h-[52px] w-full rounded-control border border-line bg-surface pl-4 pr-16 text-base tabular-nums outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-detail focus:border-accent focus:shadow-[0_0_0_3px_rgb(var(--accent)/0.22)]"
