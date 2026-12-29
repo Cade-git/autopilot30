@@ -1,10 +1,14 @@
 "use client";
 
 import { Settings, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ShareTodayButton } from "@/components/share/ShareTodayButton";
+
+const ShareTodayButton = dynamic(() => import("@/components/share/ShareTodayButton").then((mod) => mod.ShareTodayButton), {
+  loading: () => <span className="size-11" aria-hidden />,
+});
 import { BrandMark } from "@/components/ui/BrandMark";
 import { isDemo } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";

@@ -2,11 +2,11 @@
 
 import { CircleCheck } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
-import { SharePlanButton } from "@/components/share/SharePlanButton";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
@@ -32,6 +32,8 @@ import { dayPortions } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
 import { useApp } from "@/lib/store";
 import type { MealSlot } from "@/lib/types";
+
+const SharePlanButton = dynamic(() => import("@/components/share/SharePlanButton").then((mod) => mod.SharePlanButton));
 
 export default function TodayPage() {
   return <AppScreen>{(state) => <Today state={state} />}</AppScreen>;

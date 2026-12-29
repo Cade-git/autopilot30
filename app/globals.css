@@ -229,6 +229,11 @@
     mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
     -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
   }
+  .scroll-fade,
+  .pill-track {
+    touch-action: pan-x pan-y;
+    overscroll-behavior-x: contain;
+  }
   .scroll-fade[data-end="true"] {
     mask-image: none;
     -webkit-mask-image: none;

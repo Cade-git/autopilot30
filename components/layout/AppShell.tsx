@@ -1,11 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { ConsentGate } from "@/components/layout/ConsentGate";
 import { TabShell } from "@/components/layout/TabShell";
 import { InstallProvider } from "@/components/pwa/InstallProvider";
-import { ReviewPromptHost } from "@/components/review/ReviewPromptHost";
+
+const ReviewPromptHost = dynamic(() => import("@/components/review/ReviewPromptHost").then((mod) => mod.ReviewPromptHost));
 import { RefCapture } from "@/components/share/RefCapture";
 import { ToastProvider } from "@/components/ui/Toast";
 import { UpdateBanner } from "@/components/UpdateBanner";

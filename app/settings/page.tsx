@@ -174,13 +174,13 @@ function Settings({ state }: { state: ReadyState }) {
     <>
       <h1 className="screen-title">Settings</h1>
 
-      <Card className="flex items-center gap-3 rounded-card">
+      <Card className="flex min-h-[76px] items-center gap-3 rounded-card">
         {identityPending ? (
           <>
             <span className="skeleton-block size-12 shrink-0 rounded-card" aria-hidden />
             <div className="min-w-0 flex-1 space-y-2" role="status" aria-label="Loading account">
-              <div className="skeleton-block h-4 w-40 rounded-control" />
-              <div className="skeleton-block h-3 w-52 rounded-control" />
+              <div className="skeleton-block h-5 w-40 rounded-control" />
+              <div className="skeleton-block h-4 w-52 rounded-control" />
             </div>
           </>
         ) : (
@@ -189,8 +189,8 @@ function Settings({ state }: { state: ReadyState }) {
               {localOnly ? <User size={22} /> : initial}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[16px] font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
-              <p className="text-[14px] text-muted">
+              <p className="h-5 truncate text-[16px] font-semibold leading-5">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
+              <p className="h-4 text-[14px] leading-4 text-muted">
                 {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · <span className="tabular-nums">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
               </p>
             </div>

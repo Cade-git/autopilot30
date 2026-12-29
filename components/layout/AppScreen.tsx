@@ -88,7 +88,7 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   const body = waiting || !isReady(state) ? <Skeleton pathname={screenPath} /> : children(state);
   if (pane) {
     return (
-      <main className="app-main mx-auto max-w-xl space-y-5 px-5 pb-[calc(128px+env(safe-area-inset-bottom))] pt-5 lg:max-w-6xl lg:px-10 lg:pb-16">
+      <main className="app-main mx-auto max-w-xl space-y-5 px-5 pb-[calc(144px+env(safe-area-inset-bottom))] pt-5 lg:max-w-6xl lg:px-10 lg:pb-16">
         {body}
       </main>
     );
@@ -164,17 +164,18 @@ export function Skeleton({ pathname = "" }: { pathname?: string }) {
       )}
       {pathname === "/settings" && (
         <>
-          <div className="surface-card flex items-center gap-3 rounded-card p-4">
-            <Bone className="size-12 rounded-card" />
+          <div className="surface-card flex min-h-[76px] items-center gap-3 rounded-card p-4">
+            <Bone className="size-12 shrink-0 rounded-card" />
             <div className="flex-1 space-y-2">
-              <Bone className="h-4 w-40 rounded-control" />
-              <Bone className="h-3 w-52 rounded-control" />
+              <Bone className="h-5 w-40 rounded-control" />
+              <Bone className="h-4 w-52 rounded-control" />
             </div>
           </div>
-          <Bone className="h-16 rounded-card" />
-          <Bone className="h-16 rounded-card" />
-          <Bone className="h-16 rounded-card" />
-          <Bone className="h-16 rounded-card" />
+          <Bone className="h-[52px] rounded-card" />
+          <Bone className="h-[52px] rounded-card" />
+          <Bone className="h-[52px] rounded-card" />
+          <Bone className="h-[52px] rounded-card" />
+          <Bone className="h-[52px] rounded-card" />
         </>
       )}
       {!SCREEN_TITLE[pathname] && (

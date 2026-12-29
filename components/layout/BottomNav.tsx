@@ -12,6 +12,7 @@ import { useApp } from "@/lib/store";
 import { useKeyboardOpen } from "@/lib/ui/useKeyboardOpen";
 import { isTabPath, TAB_PATHS } from "@/lib/ui/tabNav";
 import { getTabPreview, setTabPreview, subscribeTabPreview } from "@/lib/ui/tabPreview";
+import { activateTab, getActiveTab, subscribeActiveTab } from "@/lib/ui/tabActive";
 import { commitTab, warmTab } from "@/lib/ui/tabWarm";
 import { isReady } from "./AppScreen";
 import { bendGlass } from "./bendGlass";
@@ -42,15 +43,17 @@ export function BottomNav() {
   const router = useRouter();
   const keyboardOpen = useKeyboardOpen();
   const preview = useSyncExternalStore(subscribeTabPreview, getTabPreview, () => null);
+  const localTab = useSyncExternalStore(subscribeActiveTab, getActiveTab, () => null);
   useEffect(() => {
     if (!isTabPath(pathname) && pathname !== "/settings") return;
     for (const href of TAB_PATHS) router.prefetch(href);
   }, [pathname, router]);
-  const onAppChrome = TABS.some((t) => t.href === pathname) || pathname === "/settings";
+  const routeTab = localTab && isTabPath(localTab) ? localTab : pathname;
+  const onAppChrome = TABS.some((t) => t.href === routeTab) || pathname === "/settings";
   if (!onAppChrome) return null;
   if (state?.access === "none") return null;
   const ready = !!state && !!today && isReady(state);
-  const shown = preview && isTabPath(preview) ? preview : pathname;
+  const shown = preview && isTabPath(preview) ? preview : routeTab;
   return <Bar pathname={shown} alertOnToday={ready ? getCheckIn(state, today) !== null : false} keyboardOpen={keyboardOpen} />;
 }
 
@@ -121,17 +124,24 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
                 const start = press.current;
                 press.current = null;
                 const moved = start ? Math.hypot(event.clientX - start.x, event.clientY - start.y) : 99;
-                if (!start || start.href !== href || moved > 10) {
+                const rect = event.currentTarget.getBoundingClientRect();
+                const inside = event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
+                if (!start || start.href !== href || moved > 10 || !inside) {
                   setTabPreview(null);
                   return;
                 }
                 commitTab(href);
+                activateTab(href);
                 if (window.location.pathname !== href) router.push(href);
               }}
               onPointerCancel={cancelPress}
               onPointerLeave={cancelPress}
               onClick={(event) => {
-                if (event.detail !== 0) event.preventDefault();
+                if (event.detail !== 0) {
+                  event.preventDefault();
+                  return;
+                }
+                activateTab(href);
               }}
               className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-[12px] font-semibold lg:min-h-12 lg:flex-none lg:text-[15px] ${active ? "text-action" : "text-ink/75 hover:text-action"}`}
             >

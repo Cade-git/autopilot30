@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
@@ -9,7 +10,6 @@ import { Armchair, Ban, Dumbbell, Flame, Footprints, House, Leaf, Microwave, Per
 import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
-import { PlanReveal } from "@/components/onboarding/PlanReveal";
 import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
@@ -43,6 +43,8 @@ import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import type { ActivityLevel, DietPreference, UnitSystem, UserProfile } from "@/lib/types";
 import type { WorkoutMode } from "@/lib/logic/workouts";
+
+const PlanReveal = dynamic(() => import("@/components/onboarding/PlanReveal").then((mod) => mod.PlanReveal));
 import {
   cmToIn,
   fromDisplayWeight,

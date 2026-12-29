@@ -1,11 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import { memo, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import GroceriesPage from "@/app/groceries/page";
-import MealsPage from "@/app/meals/page";
-import ProgressPage from "@/app/progress/page";
-import TodayPage from "@/app/today/page";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   isTabPath,
   lockDirection,
@@ -17,7 +14,9 @@ import {
   TAB_PATHS,
   tabIndex,
 } from "@/lib/ui/tabNav";
+import { getActiveTab, setActiveTab, subscribeActiveTab } from "@/lib/ui/tabActive";
 import { getTabPreview, setTabPreview, subscribeTabPreview } from "@/lib/ui/tabPreview";
+import { activateTab } from "@/lib/ui/tabActive";
 import { commitTab, getTabCommit, getTabWarm, subscribeTabCommit, subscribeTabWarm } from "@/lib/ui/tabWarm";
 import { TabPaneContext } from "./TabPane";
 import { TopBar } from "./TopBar";
@@ -30,10 +29,10 @@ const PANES = {
 } as const;
 
 const SCREENS = {
-  "/today": memo(TodayPage),
-  "/meals": memo(MealsPage),
-  "/groceries": memo(GroceriesPage),
-  "/progress": memo(ProgressPage),
+  "/today": dynamic(() => import("@/app/today/page")),
+  "/meals": dynamic(() => import("@/app/meals/page")),
+  "/groceries": dynamic(() => import("@/app/groceries/page")),
+  "/progress": dynamic(() => import("@/app/progress/page")),
 } as const;
 
 function showTab(path: string) {
@@ -78,6 +77,7 @@ export function TabShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const preview = usePreview();
   const warm = useSyncExternalStore(subscribeTabWarm, getTabWarm, () => null);
+  const localTab = useSyncExternalStore(subscribeActiveTab, getActiveTab, () => null);
   const [live, setLive] = useState(false);
   const [mounted, setMounted] = useState<string[]>([]);
   const stage = useRef<HTMLDivElement>(null);
@@ -96,8 +96,13 @@ export function TabShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (live && isTabPath(pathname)) showTab(pathname);
-  }, [live, pathname]);
+    if (isTabPath(pathname)) setActiveTab(pathname);
+  }, [pathname]);
+
+  useEffect(() => {
+    const path = localTab && isTabPath(localTab) ? localTab : pathname;
+    if (live && isTabPath(path)) showTab(path);
+  }, [live, localTab, pathname]);
 
   useEffect(() => subscribeTabCommit(() => {
     const href = getTabCommit();
@@ -139,9 +144,9 @@ export function TabShell({ children }: { children: ReactNode }) {
     if (preview && preview === pathname) setTabPreview(null);
   }, [pathname, preview]);
 
-  const activePath = pathname;
+  const activePath = localTab && isTabPath(localTab) ? localTab : pathname;
   const index = Math.max(0, tabIndex(activePath));
-  const onTabs = live && isTabPath(pathname);
+  const onTabs = live && (isTabPath(pathname) || isTabPath(activePath));
 
   useEffect(() => {
     const node = stage.current;
@@ -205,6 +210,7 @@ export function TabShell({ children }: { children: ReactNode }) {
         const href = TAB_PATHS[next];
         setTabPreview(href);
         commitTab(href);
+        activateTab(href);
         router.replace(href);
         return;
       }

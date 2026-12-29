@@ -1,9 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
-import { PlanReveal } from "@/components/onboarding/PlanReveal";
+
+const PlanReveal = dynamic(() => import("@/components/onboarding/PlanReveal").then((mod) => mod.PlanReveal));
 import { hasCompletedQuiz } from "@/lib/onboardingGate";
 import { useApp } from "@/lib/store";
 
