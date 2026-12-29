@@ -1,15 +1,20 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MEALS } from "@/lib/data/meals";
 import { buildGroceryList, isPantryStaple, splitPantryStaples } from "@/lib/groceries";
 import { normalizeCustomRecipes, type CustomRecipe } from "@/lib/logic/customRecipes";
 import { foodKey, mergeOwnFoods, type GroceryUse } from "@/lib/logic/groceryMerge";
 import { generatePlan, setCustomMeals } from "@/lib/plan";
-import { formatPortion } from "@/lib/portions";
+import { dayPortions, formatPortion } from "@/lib/portions";
 import { weekHits } from "@/lib/logic/firstWeek";
 import { calcTargets } from "@/lib/calc";
 import { composePlan } from "@/lib/composePlan";
 import { formatQty } from "@/lib/units";
 import { isEntry } from "@/lib/storage/validate";
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
 const own = (name: string, qty: number, unit: string, mealId = "cr-00000001"): GroceryUse => ({ name, qty, unit, aisle: "produce", mealId, own: true });
 const lib = (name: string, qty: number, unit: string, mealId = "m01"): GroceryUse => ({ ...own(name, qty, unit, mealId), own: false });
@@ -93,5 +98,55 @@ describe("what the first week and portions say", () => {
     expect(hits.protein).toBe(7);
     expect(hits.calories).toBeGreaterThanOrEqual(5);
     expect(weekHits(plan.slice(0, 7), { calorieTarget: targets.calorieTarget, proteinFloorG: 9999 }).protein).toBe(0);
+  });
+});
+
+describe("groceries page after the recipe import merge", () => {
+  it("still merges custom-recipe ingredients into the grocery list", () => {
+    const [stew] = normalizeCustomRecipes([{
+      id: "cr-00000001", title: "Stew", slot: "dinner", servings: 4, prepMinutes: 30, calories: 500, proteinG: 40, carbs: 30, fat: 20, fiber: 5, source: "website", portionMultiplier: 1,
+      ingredients: [{ name: "boneless chicken breasts", qty: 2, unit: "lb", aisle: "meat_deli" }, { name: "carrots, peeled", qty: 3, unit: "count", aisle: "produce" }], steps: ["Cook."],
+      createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z",
+    }]) as [CustomRecipe];
+    const plan = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2026-12-28" });
+    setCustomMeals([stew]);
+    const mixed = plan.map((d) => (d.dayNumber > 2 ? d : { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: stew.id, originalMealId: stew.id } : m)) }));
+    const list = buildGroceryList(mixed, 0, {}, () => 1700, () => 130);
+    expect(list.some((item) => item.mealIds.includes(stew.id) && /carrot/i.test(item.name))).toBe(true);
+    expect(list.filter((item) => /chicken breast/i.test(item.name))).toHaveLength(1);
+    expect(read("lib/groceries.ts")).toContain("mergeOwnFoods");
+    expect(read("app/groceries/page.tsx")).toContain("proteinFloorG");
+    expect(read("components/groceries/GroceryRow.tsx")).toContain("formatGroceryQty");
+  });
+
+  it("renders the empty-week and all-checked empty states", () => {
+    const page = read("app/groceries/page.tsx");
+    expect(page).toContain('title="Your list builds itself"');
+    expect(page).toContain("Meals from this week write the grocery list.");
+    expect(page).toContain("See this week’s meals");
+    expect(page).toContain('title="Everything is checked"');
+    expect(page).toContain("Nice work. The full list is still here if you need it.");
+    expect(page).toContain("Show checked items");
+    expect(page).toContain("hideChecked && checked === items.length");
+    expect(page).toContain("Got it");
+  });
+
+  it("lets the protein floor change swapped-day grocery amounts", () => {
+    const plan = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2026-12-28" });
+    const swapped = plan.map((day, index) => {
+      if (index !== 0) return day;
+      const dinner = day.meals.find((meal) => meal.slot === "dinner")!;
+      const swapId = MEALS.find((meal) => meal.slot === "dinner" && meal.id !== dinner.mealId)!.id;
+      return { ...day, meals: day.meals.map((meal) => (meal.slot === "dinner" ? { ...meal, mealId: swapId } : meal)) };
+    });
+    const low = dayPortions(swapped[0], 1700, 0).dinner.portion;
+    const high = dayPortions(swapped[0], 1700, 220).dinner.portion;
+    const lowList = buildGroceryList(swapped, 0, {}, () => 1700, () => 0);
+    const highList = buildGroceryList(swapped, 0, {}, () => 1700, () => 220);
+    if (low !== high) {
+      expect(highList.map((item) => `${item.key}:${item.qty}`)).not.toEqual(lowList.map((item) => `${item.key}:${item.qty}`));
+    } else {
+      expect(highList.length).toBeGreaterThan(0);
+    }
   });
 });

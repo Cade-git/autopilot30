@@ -1,19 +1,58 @@
+import { Check, ChevronDown } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { useState } from "react";
 import { Card } from "@/components/ui/Card";
-import type { GroceryItem } from "@/lib/types";
-import { GroceryRow } from "./GroceryRow";
+import { softSpring } from "@/components/ui/springs";
+import { GroceryRows, type GroceryListProps } from "./GroceryRow";
 
-export function AisleGroup({ label, items, onToggle }: { label: string; items: GroceryItem[]; onToggle: (key: string) => void }) {
-  if (!items.length) return null;
-  const sorted = [...items.filter((i) => !i.checked), ...items.filter((i) => i.checked)];
+interface Props extends GroceryListProps {
+  label: string;
+  collapsible?: boolean;
+}
+
+export function AisleGroup({ label, items, onToggle, collapsible }: Props) {
+  const [open, setOpen] = useState(false);
+  const reduce = useReducedMotion();
+  const expanded = !collapsible || open;
+  const complete = items.length === 0;
+  const heading = (
+    <>
+      {label}
+      <span className="flex shrink-0 items-center gap-2 text-[13px] font-medium tracking-normal text-muted">
+        {complete ? (
+          <>
+            <Check size={18} strokeWidth={2.75} className="text-action" aria-hidden />
+            <span className="sr-only">All checked</span>
+          </>
+        ) : (
+          <>{items.length} {items.length === 1 ? "item" : "items"}</>
+        )}
+        {collapsible && !complete && (
+          <ChevronDown size={18} strokeWidth={1.75} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+        )}
+      </span>
+    </>
+  );
+
   return (
-    <Card className="!pb-1 mb-3 lg:mb-4 lg:break-inside-avoid">
-      <h2 className="card-title flex justify-between">
-        {label}
-        <span className="text-sm font-normal tabular-nums text-muted">{items.length} {items.length === 1 ? "item" : "items"}</span>
-      </h2>
-      <ul className="mt-1 divide-y divide-line">
-        {sorted.map((i) => <GroceryRow key={i.key} item={i} onToggle={() => onToggle(i.key)} />)}
-      </ul>
-    </Card>
+    <motion.section layout={reduce ? false : "position"} transition={softSpring} aria-label={label}>
+      <Card className={collapsible ? "!py-2" : "has-[li]:!pb-1"}>
+        <h2 className={`font-sans text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] ${collapsible ? "grid min-h-11" : ""}`}>
+          {collapsible && !complete ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+            >
+              {heading}
+            </button>
+          ) : (
+            <span className="flex items-center justify-between gap-3">{heading}</span>
+          )}
+        </h2>
+        {expanded && <GroceryRows items={items} onToggle={onToggle} />}
+      </Card>
+    </motion.section>
   );
 }

@@ -1,18 +1,19 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Share2, ShoppingCart } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Share, ShoppingCart, type LucideIcon } from "lucide-react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button, buttonClass } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { ProgressBar } from "@/components/ui/ProgressBar";
+import { Card } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
+import { gentle, softSpring } from "@/components/ui/springs";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { AISLES, buildGroceryList, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
@@ -32,33 +33,55 @@ function Groceries({ state }: { state: ReadyState }) {
   const [week, setWeek] = useState(() => weekIndexFor(currentDayNumber(state.profile.startDate, app.today)));
   const [confirming, setConfirming] = useState(false);
   const [hideChecked, setHideChecked] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const reduce = useReducedMotion();
+  const listRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLButtonElement>(null);
 
   const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget, (date) => targetsOn(state, date).proteinFloorG);
   const { mains, staples } = splitPantryStaples(items);
-  const checked = items.filter((i) => i.checked).length;
+  const collected = items.filter((i) => i.checked);
+  const checked = collected.length;
   const visibleMains = hideChecked ? mains.filter((i) => !i.checked) : mains;
   const visibleStaples = hideChecked ? staples.filter((i) => !i.checked) : staples;
   const { from, to } = weekRange(week);
   const prepTips = sundayPrepTips(state.plan, week, state.profile.dietPreference, state.foodLikes, state.foodDislikes);
-  const arrow = "grid size-11 place-items-center text-muted disabled:opacity-25";
+  const arrow = "press grid size-11 place-items-center rounded-full text-ink disabled:opacity-25";
+
+  function onToggle(key: string) {
+    // A keyboard user should be able to continue down the list as rows move.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLButtonElement && focused.matches('[role="checkbox"]:focus-visible') && listRef.current) {
+      const rows = Array.from(listRef.current.querySelectorAll<HTMLButtonElement>('li:not([inert]) [role="checkbox"]'));
+      const index = rows.indexOf(focused);
+      const next = rows[index + 1] ?? rows[index - 1] ?? listRef.current.querySelector<HTMLButtonElement>('h2 button[aria-expanded="false"]');
+      (next ?? filterRef.current)?.focus();
+    }
+    app.toggleGrocery(week, key);
+  }
+
+  // Collapsing Got it only changes the presentation. The explicit Hide checked
+  // filter still determines whether the shared list includes collected items.
+  const groups = AISLES.map(({ id, label }) => ({
+    id,
+    label,
+    items: visibleMains.filter((item) => item.aisle === id),
+  }));
+  const aisles = groups.map((group) => group.items.length > 0 && (
+    <AisleGroup key={group.id} label={group.label} items={group.items.filter((item) => !item.checked)} onToggle={onToggle} />
+  ));
 
   async function copyList() {
-    const sourceMains = hideChecked ? visibleMains : mains;
-    const sourceStaples = hideChecked ? visibleStaples : staples;
-    const aisleText = AISLES.map(({ id, label }) => {
-      const lines = sourceMains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`);
+    const aisleText = groups.map(({ label, items }) => {
+      const lines = items.map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`);
       return lines.length ? [label, ...lines].join("\n") : "";
     }).filter(Boolean);
-    const stapleText = sourceStaples.length
-      ? ["Pantry staples", ...sourceStaples.map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`)].join("\n")
+    const stapleText = visibleStaples.length
+      ? ["Pantry staples", ...visibleStaples.map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`)].join("\n")
       : "";
     const text = [...aisleText, stapleText].filter(Boolean).join("\n\n");
     const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);
     if (result === "copied" || result === "shared") {
-      setCopied(true);
       toast(result === "copied" ? "Copied!" : "List shared.");
-      window.setTimeout(() => setCopied(false), 1600);
     } else {
       toast("Couldn't copy on this browser.");
     }
@@ -68,12 +91,12 @@ function Groceries({ state }: { state: ReadyState }) {
     <>
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="screen-title tabular-nums">Week {week + 1} grocery list</h1>
-          <p className="text-sm tabular-nums text-muted">Days {from}–{to}</p>
+          <h1 className="screen-title text-[clamp(1.5rem,7.2vw,1.75rem)] leading-[1.12] lg:text-[34px]">Week {week + 1} grocery list</h1>
+          <p className="mt-1 text-sm font-medium text-muted">Days {from}–{to}</p>
         </div>
-        <div className="-mr-2 flex">
-          <button type="button" aria-label="Previous week" className={arrow} disabled={week === 0} onClick={() => setWeek(week - 1)}><ChevronLeft size={22} aria-hidden /></button>
-          <button type="button" aria-label="Next week" className={arrow} disabled={week === WEEK_COUNT - 1} onClick={() => setWeek(week + 1)}><ChevronRight size={22} aria-hidden /></button>
+        <div className="-mr-2 flex shrink-0">
+          <button type="button" aria-label="Previous week" className={arrow} disabled={week === 0} onClick={() => setWeek(week - 1)}><ChevronLeft size={22} strokeWidth={1.75} aria-hidden /></button>
+          <button type="button" aria-label="Next week" className={arrow} disabled={week === WEEK_COUNT - 1} onClick={() => setWeek(week + 1)}><ChevronRight size={22} strokeWidth={1.75} aria-hidden /></button>
         </div>
       </div>
       <SlidingPills
@@ -85,48 +108,88 @@ function Groceries({ state }: { state: ReadyState }) {
         role="group"
         scroll
         className="w-full"
-        itemClassName="min-w-0 flex-1 px-1 text-[12px] sm:flex-none sm:px-3.5 sm:text-sm"
+        itemClassName="min-w-11 flex-1 px-1 text-[13px] sm:text-sm"
       />
 
       {items.length ? (
         <>
-          <div>
-            <p className="mb-1.5 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
-            <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="md" className="min-h-11" onClick={() => void copyList()}>
-              <Share2 size={16} aria-hidden /> {copied ? "Copied!" : "Copy / Share list"}
-            </Button>
-            <button
-              type="button"
-              aria-pressed={hideChecked}
-              onClick={() => setHideChecked((value) => !value)}
-              className={`min-h-11 min-w-11 rounded-full px-4 text-sm font-semibold ${hideChecked ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <p className="text-sm font-semibold tabular-nums" role="status">{checked} of {items.length} items</p>
+              <div className="flex items-center gap-1 sm:gap-3">
+                <button
+                  ref={filterRef}
+                  type="button"
+                  aria-pressed={hideChecked}
+                  onClick={() => setHideChecked((value) => !value)}
+                  className={`press min-h-11 rounded-full px-1 text-[13px] font-semibold min-[360px]:px-2 min-[360px]:text-sm sm:px-4 ${hideChecked ? "bg-pale text-link underline underline-offset-4" : "text-muted"}`}
+                >
+                  Hide checked
+                </button>
+                <Button
+                  variant="outline"
+                  size="md"
+                  aria-label="Copy / Share list"
+                  disabled={hideChecked && checked === items.length}
+                  className="!px-2 !text-[15px] disabled:opacity-50 min-[360px]:!px-3 sm:!px-4"
+                  onClick={() => void copyList()}
+                >
+                  <Share size={16} strokeWidth={1.75} aria-hidden /> Share
+                </Button>
+              </div>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Items checked"
+              aria-valuemin={0}
+              aria-valuemax={items.length}
+              aria-valuenow={checked}
+              aria-valuetext={`${checked} of ${items.length} items`}
+              className="h-1.5 overflow-hidden rounded-full bg-line"
             >
-              Hide checked
-            </button>
+              <motion.div
+                className="h-full origin-left rounded-full bg-accent"
+                initial={false}
+                animate={{ scaleX: checked / items.length }}
+                transition={reduce ? { duration: 0 } : gentle}
+              />
+            </div>
+          </div>
+          <div ref={listRef} className="space-y-4">
+            <LayoutGroup key={week}>
+              {hideChecked && checked === items.length ? (
+                <ListEmpty
+                  icon={Check}
+                  title="Everything is checked"
+                  body="Nice work. The full list is still here if you need it."
+                >
+                  <Button variant="outline" size="md" className="w-full" onClick={() => setHideChecked(false)}>Show checked items</Button>
+                </ListEmpty>
+              ) : checked === items.length ? (
+                <ListEmpty
+                  icon={Check}
+                  title="Everything is checked"
+                  body="Open Got it to review your list or uncheck an item."
+                />
+              ) : (
+                <>
+                  {visibleMains.length > 0 && (
+                    <div className="grid items-start gap-4 lg:grid-cols-2">
+                      {/* Keep the long Pantry & Frozen aisle in its own column instead of rebalancing on each tap. */}
+                      <div className="grid min-w-0 gap-4 empty:hidden">{aisles.slice(0, -1)}</div>
+                      <div className="grid min-w-0 gap-4 empty:hidden">{aisles.slice(-1)}</div>
+                    </div>
+                  )}
+                  <PantryStaples items={visibleStaples} onToggle={onToggle} />
+                </>
+              )}
+              {!hideChecked && checked > 0 && (
+                <AisleGroup label="Got it" items={collected} onToggle={onToggle} collapsible />
+              )}
+            </LayoutGroup>
           </div>
           <SundayPrepTips tips={prepTips} />
-          {hideChecked && checked === items.length ? (
-            <EmptyState
-              icon={<ShoppingCart size={22} />}
-              title="Everything is checked"
-              body="Nice work. The full list is still here if you need it."
-              action={<Button variant="outline" size="md" className="w-full" onClick={() => setHideChecked(false)}>Show checked items</Button>}
-            />
-          ) : (
-            <>
-          <div className="lg:columns-2 lg:gap-4">
-          {AISLES.map(({ id, label }) => (
-            <AisleGroup key={`${week}-${id}`} label={label} items={visibleMains.filter((i) => i.aisle === id)} onToggle={(key) => app.toggleGrocery(week, key)} />
-          ))}
-          </div>
-          <PantryStaples items={visibleStaples} onToggle={(key) => app.toggleGrocery(week, key)} />
-            </>
-          )}
-          <div className="space-y-4 lg:max-w-md">
-          <div>
+          <div className="lg:max-w-md">
             <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
             <div className="grid grid-cols-2 gap-2">
               <Button variant="neutral" size="md" disabled={!checked} onClick={() => {
@@ -137,15 +200,15 @@ function Groceries({ state }: { state: ReadyState }) {
               <Button variant="neutral" size="md" onClick={() => setConfirming(true)}>Regenerate Week</Button>
             </div>
           </div>
-          </div>
         </>
       ) : (
-        <EmptyState
-          icon={<ShoppingCart size={22} />}
+        <ListEmpty
+          icon={ShoppingCart}
           title="Your list builds itself"
           body="Meals from this week write the grocery list."
-          action={<Link href="/meals" className={`${buttonClass("outline", "md")} w-full`}>See this week’s meals</Link>}
-        />
+        >
+          <Link href="/meals" className={`${buttonClass("outline", "md")} w-full`}>See this week’s meals</Link>
+        </ListEmpty>
       )}
 
       {confirming && (
@@ -163,5 +226,26 @@ function Groceries({ state }: { state: ReadyState }) {
         </Sheet>
       )}
     </>
+  );
+}
+
+function ListEmpty({ icon: Icon, title, body, children }: {
+  icon: LucideIcon;
+  title: string;
+  body: string;
+  children?: ReactNode;
+}) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div initial={reduce ? false : { opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={softSpring}>
+      <Card className="flex flex-col items-center !px-5 !py-8 text-center">
+        <span className="grid size-14 place-items-center rounded-full bg-pale text-action">
+          <Icon size={24} strokeWidth={1.75} aria-hidden />
+        </span>
+        <h2 className="mt-3 text-xl font-medium">{title}</h2>
+        <p className="mt-1.5 max-w-[30ch] text-[15px] leading-[1.45] text-muted">{body}</p>
+        {children && <div className="mt-4 w-full max-w-[280px]">{children}</div>}
+      </Card>
+    </motion.div>
   );
 }
