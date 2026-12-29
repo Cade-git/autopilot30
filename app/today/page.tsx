@@ -23,7 +23,7 @@ import { failureText, useToast } from "@/components/ui/Toast";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { cycleStartDateOf } from "@/lib/cycle";
-import { afterIdle } from "@/lib/idle";
+import { afterLoadIdle } from "@/lib/idle";
 import { computeEatenMacros } from "@/lib/logic";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
@@ -80,7 +80,7 @@ function Today({ state }: { state: ReadyState }) {
     if (readInstallDismissed(window.localStorage) || state.settings.installBannerDismissed) setInstallDismissed(true);
   }, [state.settings.installBannerDismissed]);
 
-  useEffect(() => afterIdle(() => {
+  useEffect(() => afterLoadIdle(() => {
     loadShareToday.prefetch();
     loadSharePlan.prefetch();
     loadSwapMeal.prefetch();

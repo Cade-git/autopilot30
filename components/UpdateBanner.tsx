@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
+import { CHUNK_UPDATE_EVENT } from "@/lib/chunkLoad";
 import { afterIdle } from "@/lib/idle";
 import { useApp } from "@/lib/store";
 import {
@@ -226,6 +227,14 @@ export function UpdateBanner() {
     }
     window.setTimeout(reloadOnce, reduce ? 0 : 180);
   }, [app, deployId, leaving, reduce, reloadOnce]);
+
+  useEffect(() => {
+    const onChunkUpdate = () => {
+      void applyUpdate();
+    };
+    window.addEventListener(CHUNK_UPDATE_EVENT, onChunkUpdate);
+    return () => window.removeEventListener(CHUNK_UPDATE_EVENT, onChunkUpdate);
+  }, [applyUpdate]);
 
   const dismiss = useCallback(() => {
     writeSeenBuildId(window.localStorage, deployId);

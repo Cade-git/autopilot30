@@ -6,6 +6,8 @@ export function BrandMark({ className = "size-7" }: { className?: string }) {
       alt=""
       width={28}
       height={28}
+      decoding="async"
+      fetchPriority="low"
       className={`shrink-0 rounded-[7px] ${className}`}
       aria-hidden
     />

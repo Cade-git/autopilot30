@@ -14,12 +14,13 @@ import {
   type ShareCardResult,
   type TodayShareData,
 } from "@/lib/shareCard";
+import { isBrowserOffline, SHARE_OFFLINE_COPY } from "@/lib/chunkLoad";
 import { useTodayShareData } from "@/lib/useTodayShareData";
 import "./share-today.css";
 
 function statusCopy(result: ShareCardResult | null): string | null {
   if (result === "downloaded") return "Image saved.";
-  if (result === "failed") return "Could not share the image.";
+  if (result === "failed") return isBrowserOffline() ? SHARE_OFFLINE_COPY : "Could not share the image.";
   return null;
 }
 

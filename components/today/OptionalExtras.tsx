@@ -3,7 +3,7 @@
 import { Check, Dumbbell } from "lucide-react";
 import { useEffect, useState } from "react";
 import { lazyClient, retryableImport } from "@/components/ui/LazyChunk";
-import { afterIdle } from "@/lib/idle";
+import { afterLoadIdle } from "@/lib/idle";
 import { useApp } from "@/lib/store";
 import { WaterCard } from "./WaterCard";
 import { useDayExtras } from "./useDayExtras";
@@ -22,7 +22,7 @@ export function OptionalExtras({ date, dayNumber }: { date: string; dayNumber: n
   const [workoutOpen, setWorkoutOpen] = useState(false);
   const mode = app.state?.workoutMode ?? "home";
 
-  useEffect(() => afterIdle(() => loadBonusWorkout.prefetch()), []);
+  useEffect(() => afterLoadIdle(() => loadBonusWorkout.prefetch()), []);
 
   return (
     <section aria-label="Optional extras" className="scroll-mb-28 space-y-3">

@@ -192,6 +192,8 @@ describe("update plumbing", () => {
     expect(read("components/layout/LandingAppChrome.tsx")).toContain("<UpdateBanner />");
     expect(read("components/UpdateBanner.tsx")).toContain("shouldReloadOnControllerChange");
     expect(read("components/UpdateBanner.tsx")).toContain("hadController");
+    expect(read("components/UpdateBanner.tsx")).toContain("CHUNK_UPDATE_EVENT");
+    expect(read("public/sw.js")).toContain("/_next/static/");
     const swNav = sw.slice(sw.indexOf('request.mode === "navigate"'));
     expect(swNav).toContain("fetch(request)");
     expect(swNav.indexOf("fetch(request)")).toBeLessThan(swNav.indexOf("caches.match"));
