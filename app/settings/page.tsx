@@ -316,9 +316,10 @@ function Settings({ state }: { state: ReadyState }) {
                 app.writeFoodPrefs(nextDislikes, nextLikes);
               }}
               onAutoSave={savePrefs}
-              onFlushPlan={(opts) => {
-                void app.flushFoodPrefPlan(opts);
+              onFlushPlan={() => {
+                void app.flushFoodPrefPlan();
               }}
+              onPausePlan={() => app.pauseFoodPrefPlan()}
               onResumePlan={() => app.resumeFoodPrefPlan()}
               onFlushSync={() => app.flushSync({ keepalive: true })}
               onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {

@@ -12,6 +12,7 @@ import { createFoodPrefNetworkQueue } from "@/lib/logic/foodPrefNetwork";
 import {
   clearFoodPrefPlanPending,
   createFoodPrefPlanRegen,
+  createFoodPrefPlanResume,
   FOOD_PREF_PLAN_PENDING_KEY,
   FOOD_PREF_PLAN_REGEN_MS,
   foodPrefPlanFailureToast,
@@ -20,7 +21,6 @@ import {
   shouldClearFoodPrefPlanMarker,
   shouldRetryFoodPrefPlan,
 } from "@/lib/logic/foodPrefPlan";
-import { planBodyFitsKeepalive, planRequestBody, PLAN_KEEPALIVE_MAX_BYTES } from "@/lib/api";
 import { parseRetryAfterMs, rateLimitRetryMs } from "@/lib/syncRetry";
 import {
   foodPickerFoods,
@@ -496,18 +496,25 @@ describe("settings food preference autosave", () => {
     expect(rebuildPlan).toHaveBeenCalledTimes(2);
   });
 
-  it("flushes a pending plan regen on pagehide", async () => {
+  it("does not fetch a pref plan regen on hide, and still flushes on in-app leave", async () => {
     vi.useFakeTimers();
     const rebuildPlan = vi.fn(async () => null);
     const plan = createFoodPrefPlanRegen(rebuildPlan);
     plan.schedule({ likes: ["Salmon"], dislikes: ["Tofu"] });
     expect(rebuildPlan).not.toHaveBeenCalled();
-    const flushed = plan.flush();
-    await flushed;
+    plan.pause();
+    await vi.advanceTimersByTimeAsync(FOOD_PREF_PLAN_REGEN_MS);
+    await Promise.resolve();
+    expect(rebuildPlan).not.toHaveBeenCalled();
+    expect(plan.pending).toBe(true);
+    await plan.flush();
     expect(rebuildPlan).toHaveBeenCalledTimes(1);
     expect(rebuildPlan).toHaveBeenCalledWith({ likes: ["Salmon"], dislikes: ["Tofu"] });
-    expect(read("components/food/FoodPrefEditor.tsx")).toContain("onFlushPlanRef.current?.(opts)");
-    expect(read("lib/store.tsx")).toContain("foodPrefPlanRef.current?.flush()");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("onPausePlanRef.current?.()");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("flushForLeave");
+    expect(read("lib/store.tsx")).toContain("foodPrefPlanRef.current?.pause()");
+    expect(read("lib/store.tsx")).toContain("syncNow(true, { keepalive: true })");
+    expect(read("lib/store.tsx")).not.toContain("foodPrefPlanKeepalive");
   });
 
   it("keeps picks across a reload 150ms after a tap", () => {
@@ -613,32 +620,53 @@ describe("settings food preference autosave", () => {
     vi.unstubAllGlobals();
   });
 
-  it("keeps the keepalive plan body under 64KB and flushes hide with keepalive", () => {
-    const body = planRequestBody(
-      {
-        sex: "female",
-        age: 32,
-        heightCm: 168,
-        startWeightKg: 72,
-        goalWeightKg: 66,
-        activityLevel: "light",
-        dietPreference: "standard",
-        mealsPerDay: 3,
-        startDate: "2027-01-01",
-      },
-      [],
-      ["Tofu"],
-      ["Chicken"],
-      [],
-    );
-    expect(planBodyFitsKeepalive(body)).toBe(true);
-    expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(PLAN_KEEPALIVE_MAX_BYTES);
-    expect(read("lib/api.ts")).toContain("keepalive,");
-    expect(read("lib/store.tsx")).toContain("foodPrefPlanKeepalive.current = true");
-    expect(read("lib/store.tsx")).toContain("{ keepalive }");
-    expect(read("components/food/FoodPrefEditor.tsx")).toContain("flush({ keepalive: true })");
+  it("resumes a pending pref regen once when load and visible race", async () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => { memory.set(key, value); },
+      removeItem: (key: string) => { memory.delete(key); },
+    });
+    let release: (() => void) | undefined;
+    const rebuildPlan = vi.fn(() => new Promise<null>((resolve) => {
+      release = () => resolve(null);
+    }));
+    const plan = createFoodPrefPlanRegen(rebuildPlan);
+    const resume = createFoodPrefPlanResume(plan);
+    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: [] });
+    const loadResume = resume();
+    const visibleResume = resume();
+    await Promise.resolve();
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    release?.();
+    await Promise.all([loadResume, visibleResume]);
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    expect(readFoodPrefPlanPending()).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("clears the pending marker after 200 and keeps it after 429/offline", async () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => { memory.set(key, value); },
+      removeItem: (key: string) => { memory.delete(key); },
+    });
+    const okPlan = createFoodPrefPlanRegen(async () => null);
+    okPlan.schedule({ likes: ["Rice"], dislikes: [] });
+    await okPlan.flush();
+    expect(readFoodPrefPlanPending()).toBeNull();
+
+    const offlinePlan = createFoodPrefPlanRegen(async () => "offline");
+    offlinePlan.schedule({ likes: ["Tofu"], dislikes: ["Dairy"] });
+    await offlinePlan.flush();
+    expect(readFoodPrefPlanPending()).toEqual({ likes: ["Tofu"], dislikes: ["Dairy"] });
+    clearFoodPrefPlanPending();
+    const planFetch = read("lib/api.ts").slice(read("lib/api.ts").indexOf("export async function fetchPlan"));
+    expect(planFetch).not.toContain("keepalive");
     expect(read("lib/store.tsx")).toContain("resumeFoodPrefPlan");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("onResumePlanRef.current?.()");
+    vi.unstubAllGlobals();
   });
 });
 

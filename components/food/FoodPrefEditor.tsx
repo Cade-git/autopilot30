@@ -38,9 +38,11 @@ interface Props {
   onLocalWrite?: (next: FoodPrefSnapshot) => void;
   onAutoSave?: (next: FoodPrefSnapshot) => void | Promise<void>;
   onFlushSync?: () => void | Promise<void>;
-  /** Run a pending plan regen now when leaving the editor or hiding the page. */
-  onFlushPlan?: (opts?: { keepalive?: boolean }) => void | Promise<void>;
-  /** Resume a cancelled pref regen after reload. */
+  /** Run a pending plan regen now when leaving the editor in-app. */
+  onFlushPlan?: () => void | Promise<void>;
+  /** Pause a pending pref regen on hide without sending /api/plan. */
+  onPausePlan?: () => void;
+  /** Resume a cancelled pref regen after reload or becoming visible. */
   onResumePlan?: () => void;
 }
 
@@ -307,6 +309,7 @@ export function FoodPrefEditor({
   onAutoSave,
   onFlushSync,
   onFlushPlan,
+  onPausePlan,
   onResumePlan,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen);
@@ -325,6 +328,8 @@ export function FoodPrefEditor({
   onFlushSyncRef.current = onFlushSync;
   const onFlushPlanRef = useRef(onFlushPlan);
   onFlushPlanRef.current = onFlushPlan;
+  const onPausePlanRef = useRef(onPausePlan);
+  onPausePlanRef.current = onPausePlan;
   const onResumePlanRef = useRef(onResumePlan);
   onResumePlanRef.current = onResumePlan;
   const autosave = useRef(
@@ -336,20 +341,27 @@ export function FoodPrefEditor({
 
   useEffect(() => {
     if (!autoSave) return;
-    const flush = (opts?: { keepalive?: boolean }) => {
+    const pauseForHide = () => {
+      autosave.current.cancel();
+      onPausePlanRef.current?.();
+      void onFlushSyncRef.current?.();
+    };
+    const flushForLeave = () => {
       autosave.current.flush();
-      void onFlushPlanRef.current?.(opts);
+      void onFlushPlanRef.current?.();
       void onFlushSyncRef.current?.();
     };
     const onHide = () => {
-      if (document.visibilityState === "hidden") flush({ keepalive: true });
+      if (document.visibilityState === "hidden") pauseForHide();
+      else onResumePlanRef.current?.();
     };
-    const onPageHide = () => flush({ keepalive: true });
+    const onPageHide = () => pauseForHide();
     window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onHide);
     onResumePlanRef.current?.();
     return () => {
-      flush();
+      if (document.visibilityState === "hidden") pauseForHide();
+      else flushForLeave();
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onHide);
     };

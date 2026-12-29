@@ -59,6 +59,8 @@ export interface FoodPrefPlanRegen {
   schedule: (next: FoodPrefSnapshot) => void;
   flush: () => Promise<Failure | null>;
   wait: () => Promise<Failure | null>;
+  /** Stop the debounce timer without dropping the pending snapshot or marker. */
+  pause: () => void;
   cancel: () => void;
   readonly pending: boolean;
   readonly busy: boolean;
@@ -152,6 +154,9 @@ export function createFoodPrefPlanRegen(
         waiters.push(resolve);
       });
     },
+    pause() {
+      clearTimer();
+    },
     cancel() {
       pending = null;
       trailing = false;
@@ -163,6 +168,29 @@ export function createFoodPrefPlanRegen(
     get busy() {
       return inflight !== null;
     },
+  };
+}
+
+/**
+ * Single resume entry for app load and visibilitychange->visible.
+ * A started flag stays set until the run finishes so two callers cannot both fetch.
+ */
+export function createFoodPrefPlanResume(
+  controller: FoodPrefPlanRegen,
+  readMarker: () => FoodPrefSnapshot | null = readFoodPrefPlanPending,
+) {
+  let started = false;
+  return async (): Promise<Failure | null> => {
+    if (started || controller.busy) return null;
+    const marker = readMarker();
+    if (!marker && !controller.pending) return null;
+    started = true;
+    try {
+      if (!controller.pending && marker) controller.schedule(marker);
+      return await controller.flush();
+    } finally {
+      started = false;
+    }
   };
 }
 
