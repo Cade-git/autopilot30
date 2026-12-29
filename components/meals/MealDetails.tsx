@@ -2,6 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
+import { Dish } from "@/components/meals/Dish";
 import { formatMealMacroLine } from "@/components/meals/macroFormat";
 import { Collapse } from "@/components/ui/Collapse";
 import { SlidingPills } from "@/components/ui/SlidingPills";
@@ -63,6 +64,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
 
   return (
     <div className="animate-fade space-y-4 border-t border-line pt-3 text-[15px]">
+      <Dish meal={meal} size="full" className="size-40" />
       {(servings > 1 || cook) && (
         <SlidingPills
           items={modes}

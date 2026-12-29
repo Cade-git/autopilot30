@@ -1,25 +1,55 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { formatEatenSummary, formatMacroPair, formatMealMacroLine, roundMacro } from "@/components/meals/macroFormat";
+import { libraryMeal, setLibrary } from "@/lib/data/library";
+import { MEAL_PHOTO_IDS } from "@/lib/data/mealPhotoIds";
 import { MEALS, mealPhotoSrc } from "@/lib/data/meals";
 import { createFilmingState } from "@/lib/demoSeed";
 import { isFavoriteMeal, toggleFavoriteMealIds } from "@/lib/logic/favorites";
 import { computeDayMacros, computeEatenMacros, scaleMealMacros } from "@/lib/logic";
 import { generatePlan, getMeal } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
+import { bundledLibrary } from "@/lib/server/library";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
 describe("meal photos", () => {
+  afterEach(() => setLibrary(bundledLibrary()));
+
   it("shows our photo when there is one and the meal's emoji when there isn't", () => {
+    expect(MEAL_PHOTO_IDS.size).toBe(224);
+    for (const id of MEAL_PHOTO_IDS) {
+      expect(existsSync(path.join(root, "public/meals", `${id}.webp`)), id).toBe(true);
+      expect(existsSync(path.join(root, "public/meals/thumbs", `${id}.webp`)), id).toBe(true);
+    }
     for (const meal of MEALS) {
       const photo = mealPhotoSrc(meal.id);
       expect(photo === null || existsSync(path.join(root, "public", photo)), meal.id).toBe(true);
       expect(meal.emoji, meal.id).toBeTruthy();
+      if (MEAL_PHOTO_IDS.has(meal.id)) {
+        expect(mealPhotoSrc(meal.id), meal.id).toBe(`/meals/thumbs/${meal.id}.webp`);
+        expect(mealPhotoSrc(meal.id, "thumb"), meal.id).toBe(`/meals/thumbs/${meal.id}.webp`);
+        expect(mealPhotoSrc(meal.id, "full"), meal.id).toBe(`/meals/${meal.id}.webp`);
+      } else {
+        expect(photo, meal.id).toBeNull();
+      }
     }
+    expect(mealPhotoSrc("custom-recipe")).toBeNull();
+    expect(mealPhotoSrc("imported-recipe", "full")).toBeNull();
     expect(read("components/meals/Dish.tsx")).toContain("emoji");
+  });
+
+  it("keeps a database photo as an override", () => {
+    const meal = libraryMeal("el001")!;
+    const library = bundledLibrary();
+    setLibrary({
+      ...library,
+      meals: library.meals.map((row) => (row.id === meal.id ? { ...row, photo: "/meals/override.webp" } : row)),
+    });
+    expect(mealPhotoSrc("el001")).toBe("/meals/override.webp");
+    expect(mealPhotoSrc("el001", "full")).toBe("/meals/override.webp");
   });
 
   it("renders photos from this origin in Dish", () => {
@@ -27,14 +57,29 @@ describe("meal photos", () => {
     expect(dish).toContain("object-cover");
     expect(dish).toContain("rounded-2xl");
     expect(dish).toContain("mealPhotoSrc");
+    expect(dish).toContain("alt={meal.name}");
+    expect(dish).toContain('loading={priority ? "eager" : "lazy"}');
+    expect(dish).toContain('decoding="async"');
+    expect(dish).toContain("width={px}");
+    expect(dish).toContain("height={px}");
+    expect(dish).toContain("aspect-square");
     expect(dish).not.toMatch(/https?:\/\//);
+    expect(read("components/today/MealCard.tsx")).toContain('<Dish meal={meal} className="size-28 sm:size-36" priority />');
+    expect(read("components/today/MealCard.tsx")).not.toContain('<Dish meal={meal} className="size-14" priority />');
+    expect(read("components/meals/MealDetails.tsx")).toContain('size="full"');
   });
 });
 
 describe("service worker cache", () => {
-  it("bumps the cache name to autopilot30-v7", () => {
-    expect(read("public/sw.js")).toContain('const CACHE = "autopilot30-v7"');
-    expect(read("public/sw.js")).not.toContain("autopilot30-v6");
+  it("bumps the cache name to autopilot30-v8 and caps meal photos at runtime", () => {
+    const sw = read("public/sw.js");
+    expect(sw).toContain('const CACHE = "autopilot30-v8"');
+    expect(sw).not.toContain("autopilot30-v7");
+    expect(sw).toContain('const MEALS = "autopilot30-meals-v1"');
+    expect(sw).toContain("const MEAL_LIMIT = 80");
+    expect(sw).toContain("SHELL = [");
+    expect(sw).not.toMatch(/SHELL = \[[^\]]*\/meals\/el/);
+    expect(sw).toContain("\\/meals\\/(?:thumbs\\/)?");
   });
 });
 

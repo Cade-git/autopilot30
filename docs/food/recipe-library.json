@@ -28979,7 +28979,7 @@
    }
   },
   {
-   "name": "Turkey and Cheese Roll-Ups",
+   "name": "Chicken and Cheese Roll-Ups",
    "slot": "snack",
    "main_protein": "chicken",
    "servings": 1,
@@ -29036,7 +29036,7 @@
     "fiber": 0.3
    },
    "steps": [
-    "Lay turkey slices flat.",
+    "Lay chicken slices flat.",
     "Add cheese and roll.",
     "Serve with cucumber."
    ],
