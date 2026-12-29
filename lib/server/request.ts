@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import { VISIT_HEADER, VISIT_ID } from "../visitId";
 import { clientIpHeader } from "./env";
 
 export const fail = (status: number, error: string) =>
@@ -86,6 +88,18 @@ export const flooded = (req: Request, name: string, perPerson: number, windowMs 
 /** The per-person limit of a signed-in route. Strangers have no ID, so `flooded` is what holds them back. */
 export const tooFast = (name: string, userId: string | null | undefined, max: number, windowMs = 60_000) =>
   !!userId && overLimit(`${name}|${userId}`, max, windowMs);
+
+/**
+ * For signed-out visitors: counted per device, so people who share an address don't use up each other's turns.
+ * Anyone can send a new device name, so `flooded` still holds the whole address back.
+ */
+export function tooFastDevice(req: Request, name: string, max: number, windowMs = 60_000): boolean {
+  const ip = visitorIp(req);
+  if (!ip) return false;
+  const visit = req.headers.get(VISIT_HEADER) ?? "";
+  const device = createHash("sha256").update(`${network(ip)}|${req.headers.get("user-agent") ?? ""}|${VISIT_ID.test(visit) ? visit : ""}`).digest("hex");
+  return overLimit(`${name}|device|${device}`, max, windowMs);
+}
 
 /** One home or phone holds a whole /64 of IPv6 addresses, so count those as one visitor. */
 export function network(ip: string): string {

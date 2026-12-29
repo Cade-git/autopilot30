@@ -43,7 +43,34 @@ export function formatQty(qty: number, unit: string): string {
   if (INVARIANT.has(unit) || qty <= 1) return `${n} ${unit}`;
   if (unit.startsWith("pack of ")) return `${n} ${unit.replace("pack", "packs")}`;
   if (unit === "loaf") return `${n} loaves`;
-  return `${n} ${unit}${/(?:ch|sh)$/.test(unit) ? "es" : "s"}`;
+  return `${n} ${unit}${/(?:ch|sh|x)$/.test(unit) ? "es" : "s"}`;
+}
+
+/**
+ * What a shop calls one of a food that nobody counts: "2 bread" is a loaf, "1 cheese" is a block. `per` is how many of
+ * the recipe's own count one of them covers.
+ */
+const NATURAL: [RegExp, string, number][] = [
+  [/\b(?:flat|crisp|pita |naan )bread$|\bnaans?$/, "pack", 6],
+  [/\bbreads?$|\bsourdough$|\bbaguettes?$/, "loaf", 20],
+  [/\b(?:shredded|grated|crumbled)\b.*\bcheeses?$/, "bag", 8],
+  [/\bcheeses?$/, "block", 8],
+  [/\byogh?urts?(?: cups?)?$/, "cup", 1],
+  [/\b(?:tofu|tempeh)$/, "block", 1],
+  [/\b(?:milk|juice|broth|stock|kefir|cream)$/, "carton", 4],
+  [/\b(?:lettuce|cabbage|cauliflower|broccoli)$/, "head", 1],
+  [/\b(?:celery|parsley|cilantro|basil|mint|dill|thyme|rosemary|asparagus)$/, "bunch", 1],
+  [/\b(?:spinach|arugula|kale|greens|rice|oats|oatmeal|flour|sugar|quinoa|couscous|lentils?|granola|cereal|noodles?)$/, "bag", 4],
+  [/\b(?:pasta|spaghetti|penne|macaroni|linguine|fettuccine)$/, "box", 4],
+  [/^(?!.*\bgreen\b).*\b(?:beans|chickpeas)$/, "can", 1],
+  [/\b(?:sauce|salsa|mayo|mayonnaise|mustard|ketchup|jam|honey|syrup|dressing|vinegar|hummus|pesto)$/, "jar", 4],
+  [/\b(?:powder|collagen|cocoa)$/, "container", 8],
+  [/\b(?:beef|chicken|turkey|pork|lamb|ham|bacon|salmon|shrimp|tuna|fish)$/, "pack", 4],
+];
+export function naturalUnit(name: string): { unit: string; per: number } | null {
+  const plain = name.toLowerCase().replace(/\([^)]*\)|,.*$/g, " ").replace(/\s+/g, " ").trim();
+  const found = NATURAL.find(([food]) => food.test(plain));
+  return found ? { unit: found[1], per: found[2] } : null;
 }
 
 const IRREGULAR_PLURAL: Record<string, string> = {
@@ -67,8 +94,9 @@ function pluralizeNoun(noun: string, qty: number): string {
 }
 
 function groceryCountNoun(name: string): string | null {
-  const trimmed = name.trim();
-  if (!trimmed || /\([^)]*\)/.test(trimmed)) return null;
+  // The size in brackets is not what is counted.
+  const trimmed = name.replace(/\([^)]*\)/g, " ").trim();
+  if (!trimmed) return null;
   const words = trimmed.split(/\s+/);
   const last = words.at(-1) ?? trimmed;
   const prev = words.at(-2) ?? "";
@@ -88,6 +116,8 @@ function singularizeNoun(noun: string): string {
 /** Grocery list amounts always carry a unit or count noun, e.g. "7 links", "2 bananas". */
 export function formatGroceryQty(qty: number, unit: string, name: string): string {
   if (unit !== "count") return formatQty(qty, unit);
+  const natural = naturalUnit(name);
+  if (natural) return formatQty(Math.max(1, Math.ceil(qty / natural.per)), natural.unit);
   const noun = groceryCountNoun(name);
   const amount = formatQty(qty, "count");
   if (!noun) return amount;

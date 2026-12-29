@@ -20,7 +20,7 @@ function canKeepUnchanged(prev: PlannedMeal, slot: PlannedMeal["slot"], rebuilt:
  */
 export function keepLivedDays(previous: readonly DailyPlan[], rebuilt: DailyPlan[], today: string): DailyPlan[] {
   const byDate = new Map(previous.map((day) => [day.date, day]));
-  return capWeeklyRecipes(rebuilt.map((day) => {
+  return capWeeklyRecipes(keepRecipesInWeek(rebuilt.map((day) => {
     const old = byDate.get(day.date);
     if (!old) return day;
     if (day.date < today) return old;
@@ -59,10 +59,33 @@ export function keepLivedDays(previous: readonly DailyPlan[], rebuilt: DailyPlan
     }
 
     return { ...day, meals: rows.map((row) => row.meal) };
-  }), today);
+  }), rebuilt, today), today);
 }
 
 const weekOf = (dayNumber: number) => Math.floor((dayNumber - 1) / 7);
+
+/**
+ * Today keeps the meal it had, so a person's recipe the new plan put there would be missing from the week. It moves to a
+ * later day of the same week, or takes today's place when no other day is left.
+ */
+function keepRecipesInWeek(plan: DailyPlan[], rebuilt: readonly DailyPlan[], today: string): DailyPlan[] {
+  const at = plan.findIndex((day) => day.date === today);
+  if (at < 0) return plan;
+  const next = [...plan];
+  const has = (day: DailyPlan | undefined, id: string) => !!day?.meals.some((meal) => meal.mealId === id);
+  for (const { slot, mealId: id } of rebuilt[at].meals) {
+    const week = next.filter((day) => weekOf(day.dayNumber) === weekOf(next[at].dayNumber));
+    if (!isCustomRecipeId(id) || week.some((day) => has(day, id))) continue;
+    const mealOn = (day: DailyPlan) => day.meals.find((meal) => meal.slot === slot);
+    const later = week.filter((day) => day.date > today && mealOn(day) && !isCustomRecipeId(mealOn(day)!.mealId));
+    const now = mealOn(next[at]);
+    const day = later.find((d) => !has(next[d.dayNumber], id)) ?? later[0]
+      ?? (now && !now.eaten && !now.swapCount && !now.fastFoodOrderId && !isCustomRecipeId(now.mealId) ? next[at] : undefined);
+    if (!day) continue;
+    next[next.indexOf(day)] = { ...day, meals: day.meals.map((meal) => (meal.slot === slot ? { ...meal, mealId: id, originalMealId: id } : meal)) };
+  }
+  return next;
+}
 
 /** After today's kept meals are restored, a recipe still appears at most twice in its week. */
 function capWeeklyRecipes(plan: DailyPlan[], today: string): DailyPlan[] {

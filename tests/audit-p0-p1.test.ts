@@ -205,7 +205,7 @@ describe("P1-F9 grocery count nouns", () => {
     expect(formatGroceryQty(qty, "count", name)).toBe(expected);
   });
 
-  it("still formats package yogurt counts without inventing a unit", () => {
+  it("never shows a bare number for yogurt", () => {
     const cups: GroceryItem = {
       key: "greek yogurt cup (5.3 oz)|count",
       food: { key: "greek yogurt cup", name: "Greek yogurt cup", aisle: "dairy_eggs", qty: 2, unit: "count" },
@@ -216,7 +216,7 @@ describe("P1-F9 grocery count nouns", () => {
       checked: false,
       mealIds: [],
     };
-    expect(formatGroceryQty(cups.qty, cups.unit, cups.name)).toBe("2");
+    expect(formatGroceryQty(cups.qty, cups.unit, cups.name)).toBe("2 cups");
   });
 });
 

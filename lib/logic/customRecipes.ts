@@ -1,5 +1,6 @@
 import { readCreatorHandle, readSiteName, readSourceUrl } from "../recipeLink";
-import { canonicalRecipeUnit, guessAisle, toIngredient } from "./ingredientLine";
+import { formatQty } from "../units";
+import { canonicalRecipeUnit, guessAisle, isVagueFood, toIngredient } from "./ingredientLine";
 import type { Aisle, Ingredient, Meal, MealSlot } from "../types";
 
 export const CUSTOM_RECIPE_ID = /^cr-[A-Za-z0-9-]{8,60}$/;
@@ -358,6 +359,16 @@ function detectSlot(textBlock: string): MealSlot {
   return "dinner";
 }
 
+/** "Check recipe: it doesn't say which liquid (2 cups)." Null when every ingredient has a real name. */
+function checkRecipeNote(vague: readonly { name: string; amount?: string; note?: string }[]): string | null {
+  if (!vague.length) return null;
+  const parts = vague.map(({ name, amount, note }) => {
+    const more = [amount, note].filter(Boolean).join(", ");
+    return `${name.toLowerCase()}${more ? ` (${more})` : ""}`;
+  });
+  return `Check recipe: it doesn't say which ${parts.join(" or ")}.`.slice(0, 240);
+}
+
 /** Fast deterministic parser for pasted recipe text. Always returns an editable draft. */
 export function parseRecipeText(raw: string): ParsedRecipeDraft {
   const textBlock = raw.replace(/\r/g, "").trim();
@@ -379,6 +390,7 @@ export function parseRecipeText(raw: string): ParsedRecipeDraft {
   if (prepHit) prepMinutes = Number(prepHit[1]);
   if (cookHit) cookMinutes = Number(cookHit[1]);
   const ingredients: Ingredient[] = [];
+  const vague: { name: string; amount?: string }[] = [];
   const steps: string[] = [];
   let mode: "unknown" | "ingredients" | "steps" = "unknown";
   for (const line of lines.slice(1)) {
@@ -406,6 +418,10 @@ export function parseRecipeText(raw: string): ParsedRecipeDraft {
       continue;
     }
     const ingredient = parseIngredientLine(line);
+    if (ingredient && isVagueFood(ingredient.name)) {
+      vague.push({ name: ingredient.name, ...(ingredient.unit === "count" ? {} : { amount: formatQty(ingredient.qty, ingredient.unit) }) });
+      continue;
+    }
     if (ingredient && (mode === "ingredients" || mode === "unknown")) ingredients.push(ingredient);
     else if (!ingredient && looksLikeRecipeInstruction(line)) {
       steps.push(...splitInstructionLine(line));
@@ -427,6 +443,9 @@ export function parseRecipeText(raw: string): ParsedRecipeDraft {
   const estimated = labeledCalories === null ? estimateRecipeMacros(parsedIngredients, servings) : null;
   if (labeledCalories === null) reviewNotes.push(ESTIMATED_MACROS_NOTE);
   if (!steps.length) reviewNotes.push("No cooking steps were found — add them before saving.");
+  // Kept as the first step too, so it stays with the recipe after it is saved.
+  const check = checkRecipeNote(vague);
+  if (check) reviewNotes.push(check);
   const totalPrep = (prepMinutes ?? 0) + (cookMinutes ?? 0);
   return {
     ...normalizeDraft({
@@ -440,7 +459,7 @@ export function parseRecipeText(raw: string): ParsedRecipeDraft {
       fat: extractMacro(textBlock, ["fat"]) ?? estimated?.fat ?? draft.fat,
       fiber: extractMacro(textBlock, ["fiber", "fibre"]) ?? estimated?.fiber ?? draft.fiber,
       ingredients: parsedIngredients,
-      steps: steps.length ? steps : draft.steps,
+      steps: [...(check ? [check] : []), ...(steps.length ? steps : draft.steps)],
     }),
     servingsEstimated,
     reviewNotes,
@@ -503,16 +522,25 @@ const strings = (v: unknown, max: number, count: number) =>
 
 /** The same clean-up for an AI answer, keeping what the review screen shows. */
 export function normalizeRecipeDraft(input: unknown, from: Pick<RecipeDraft, "sourceType" | "sourceUrl" | "creatorHandle" | "siteName">): RecipeDraft {
-  const src = isRecord(input) ? input : {};
+  const raw = isRecord(input) ? input : {};
+  const allRows = Array.isArray(raw.ingredients) ? raw.ingredients.filter(isRecord) : [];
+  const rows = allRows.filter((row) => !isVagueFood(text(row.name, 60)));
+  // "Liquid, 2 cups" can't be bought. It becomes a note, and the first step, so it stays with the saved recipe.
+  const check = checkRecipeNote(allRows.filter((row) => !rows.includes(row)).map((row) => ({
+    name: text(row.name, 60),
+    ...(typeof row.quantity === "number" && row.quantity > 0 ? { amount: formatQty(row.quantity, canonicalRecipeUnit(text(row.unit, 12))) } : {}),
+    note: text(row.note, 60),
+  })));
+  const src = check ? { ...raw, ingredients: rows, steps: [check, ...(Array.isArray(raw.steps) ? raw.steps : [])] } : raw;
   const base = normalizeDraft(src);
-  const rows = Array.isArray(src.ingredients) ? src.ingredients.filter(isRecord) : [];
   const missingInfo = strings(src.missingInfo, 120, 12);
+  if (check) missingInfo.unshift(check);
   for (const row of rows) {
     const name = text(row.name, 60);
     if (!name || row.quantity !== null || missingInfo.some((m) => m.toLowerCase().includes(name.toLowerCase()))) continue;
     if (missingInfo.length < 24) missingInfo.push(`amount of ${name} not stated`);
   }
-  if (!strings(src.steps, 240, 1).length) missingInfo.push("steps not stated");
+  if (!strings(raw.steps, 240, 1).length) missingInfo.push("steps not stated");
   // No usable estimate from the model: use the same table as pasted recipes.
   const macros = isRecord(src.macrosPerServing) ? src.macrosPerServing : {};
   const estimate = num(macros.calories, 0, 0, 2500) > 0 ? null : estimateRecipeMacros(base.ingredients, base.servings);
@@ -526,7 +554,7 @@ export function normalizeRecipeDraft(input: unknown, from: Pick<RecipeDraft, "so
     ...(from.siteName ? { siteName: from.siteName } : {}),
     confidence: num(src.confidence, 0.5, 0, 1),
     missingInfo,
-    isRecipe: src.isRecipe === true && rows.some((row) => text(row.name, 60)),
+    isRecipe: src.isRecipe === true && allRows.some((row) => text(row.name, 60)),
   };
 }
 

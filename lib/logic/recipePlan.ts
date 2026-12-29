@@ -11,7 +11,7 @@ export const isRecipePlanMode = (v: unknown): v is RecipePlanMode => RECIPE_PLAN
 export const MIX_FROM = 5;
 const MAX_A_WEEK = 2;
 /** Of the seven days, how many a mixed week takes from the person's recipes. */
-const MIX_DAYS = 4;
+export const MIX_DAYS = 4;
 /** Four recipes at two times each cover the seven days of one meal. */
 export const RECIPES_FOR_A_FULL_WEEK = Math.ceil(7 / MAX_A_WEEK);
 

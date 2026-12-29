@@ -76,6 +76,10 @@ export function toNumber(raw: string): number {
   return Number(raw.replace(",", "."));
 }
 
+const VAGUE = /^(?:(?:the|your|any|some|other|main|extra|additional|remaining|wet|dry|cooking|warm|hot|cold) )*(?:liquids?|ingredients?|toppings?|garnish(?:es)?|fillings?|mixtures?|powders?|add[- ]?ins?|mix[- ]?ins?|unknown(?: \w+)?)(?: (?:of|to) (?:your )?(?:choice|taste|liking|choosing))?$/i;
+/** "Liquid" and "toppings" say nothing a person could buy. */
+export const isVagueFood = (name: string) => VAGUE.test(name.replace(/\([^)]*\)|,.*$/g, " ").replace(/\s+/g, " ").trim());
+
 export interface IngredientLine {
   name: string;
   /** Null when the line gives no amount, such as "salt to taste". */

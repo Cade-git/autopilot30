@@ -17,7 +17,7 @@ import { gentle, softSpring } from "@/components/ui/springs";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { DATES_NOTE } from "@/lib/freshness";
-import { AISLES, buildGroceryList, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { AISLES, buildGroceryList, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { freezeTip } from "@/lib/kitchen";
 import { currentDayNumber } from "@/lib/plan";
 import { shareOrCopy } from "@/lib/sharePlan";
@@ -47,6 +47,7 @@ function Groceries({ state }: { state: ReadyState }) {
   const visibleStaples = hideChecked ? staples.filter((i) => !i.checked) : staples;
   const { from, to } = weekRange(week);
   const prepTips = sundayPrepTips(state.plan, week);
+  const toCheck = recipesToCheck(state.plan, week);
   const arrow = "press grid size-11 place-items-center rounded-full text-ink disabled:opacity-25";
 
   function onToggle(key: string) {
@@ -203,6 +204,9 @@ function Groceries({ state }: { state: ReadyState }) {
               )}
             </LayoutGroup>
           </div>
+          {toCheck.map((recipe) => (
+            <p key={recipe.id} className="text-sm text-muted">Check recipe: {recipe.title} doesn&apos;t say which {recipe.foods.join(" or ")} to buy.</p>
+          ))}
           {checked > 0 && <Button variant="outline" onClick={finishShopping}>Done shopping</Button>}
           <SundayPrepTips tips={prepTips} />
           <div className="lg:max-w-md">
