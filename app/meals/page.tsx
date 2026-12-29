@@ -117,7 +117,7 @@ function Library({ state }: { state: ReadyState }) {
         </label>
       )}
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
-        {meals.map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} onUse={() => handleUse(m.id)} priority={i < 4} />)}
+        {meals.map((m) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} onUse={() => handleUse(m.id)} />)}
       </div>
       {!meals.length && (
         filter.favorites && state.favoriteMealIds.length === 0 ? (

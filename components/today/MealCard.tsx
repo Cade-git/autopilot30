@@ -125,7 +125,7 @@ export function MealRow({ planned, onOpen, onToggleEaten, note }: { planned: Pla
         {order ? (
           <span className="grid size-14 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted"><Store size={22} aria-hidden /></span>
         ) : (
-          <Dish meal={meal} className="size-14" priority />
+          <Dish meal={meal} className="size-14" />
         )}
         <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
           <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}{!order && isCustomRecipeId(meal.id) && <> · <span className="font-medium text-link">Your recipe</span></>}</span>
