@@ -91,7 +91,7 @@ export function PriceCtas({ className = "" }: { className?: string }) {
           Create Free Account
         </Link>
         <p className="text-sm leading-snug text-muted">
-          {FREE_ACCOUNT_NOTE}. {ELIGIBILITY_NOTE} Take the quiz, then create a free account with Google or email so your plan saves across devices.
+          {FREE_ACCOUNT_NOTE}. {ELIGIBILITY_NOTE}. Take the quiz, then create a free account with Google or email so your plan saves across devices.
         </p>
         <p className="text-sm">
           <Link href="/signin" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
@@ -103,7 +103,7 @@ export function PriceCtas({ className = "" }: { className?: string }) {
   }
   return (
     <div className={`flex flex-col gap-3 ${className}`}>
-      <p className="text-sm leading-snug text-muted">{ELIGIBILITY_NOTE}</p>
+      <p className="text-sm leading-snug text-muted">{ELIGIBILITY_NOTE}.</p>
       <Clickwrap checked={agreed} onChange={setAgreed} />
       {closed && (
         <p role="status" className="rounded-2xl border border-line bg-pale px-4 py-3 text-sm leading-snug text-ink">

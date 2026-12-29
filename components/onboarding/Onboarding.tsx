@@ -243,7 +243,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       {resumed && <p className="-mt-2 mb-4 text-sm text-muted">Picked up where you left off</p>}
       {step === 1 && (
         <div className="space-y-5">
-          <p className="text-sm text-muted">{ELIGIBILITY_NOTE} We can&apos;t make a plan for anyone under 18.</p>
+          <p className="text-sm text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone under 18.</p>
           <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft((prev) => convertUnits(prev, u))} />
           <div>
             <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-3">

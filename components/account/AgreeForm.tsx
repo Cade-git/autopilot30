@@ -50,7 +50,7 @@ export function AgreeForm({ next }: { next: string | null }) {
       <h1 className="text-[32px] font-extrabold leading-tight">Agree to continue</h1>
       <p className="mb-6 mt-2 text-muted">Please confirm the Terms and Privacy Policy before EasyLean opens.</p>
       <div className="mb-4">
-        <p className="mb-3 text-sm font-semibold">{ELIGIBILITY_NOTE}</p>
+        <p className="mb-3 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
         <Clickwrap checked={agreed} onChange={setAgreed} />
       </div>
       {error && <p role="alert" className="mb-3 text-sm text-streak-dark">{error}</p>}

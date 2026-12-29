@@ -19,7 +19,7 @@ describe("clickwrap", () => {
       "I am at least 18 years old and agree to the Terms of Service and Privacy Policy, and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.",
     );
     expect(REFUND_PROMISE).toBe("Cancel anytime online · Easy refunds (support@easylean.app)");
-    expect(ELIGIBILITY_NOTE).toBe("For adults 18 and older.");
+    expect(ELIGIBILITY_NOTE).toBe("For adults 18 and older");
   });
 
   it("blocks continue, sign-up, and checkout until the box is checked", () => {
