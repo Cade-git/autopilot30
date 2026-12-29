@@ -60,6 +60,10 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
   const googleNext = next ?? returnTo;
   const needsAgreement = mode === "signup";
   const ready = !needsAgreement || clickwrapReady(agreed);
+  const googleParams = new URLSearchParams();
+  if (googleNext) googleParams.set("next", googleNext);
+  if (mode === "signup") googleParams.set("consent", "1");
+  const googleHref = googleParams.size ? `/api/auth/google?${googleParams}` : "/api/auth/google";
 
   const change = (m: Mode) => { setMode(m); setError(null); setSent(false); };
 
@@ -106,21 +110,23 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
       {google && mode !== "forgot" && (
         <>
           {ready ? (
-            <GoogleButton href={`/api/auth/google${googleNext ? `?next=${encodeURIComponent(googleNext)}` : ""}`}>
+            <GoogleButton href={googleHref}>
               Continue with Google
             </GoogleButton>
           ) : (
             <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
           {needsAgreement && (
-            <p
-              className={`mt-1.5 min-h-5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`}
+            <div
+              className={`grid overflow-hidden transition-[grid-template-rows,margin] duration-150 ${ready ? "my-0 grid-rows-[0fr]" : "mt-1.5 mb-1.5 grid-rows-[1fr]"}`}
               aria-hidden={ready}
             >
-              Tick the box above to continue
-            </p>
+              <p className="overflow-hidden text-center text-sm leading-5 text-muted">
+                Tick the box above to continue
+              </p>
+            </div>
           )}
-          <div className="my-3 flex items-center gap-3" role="separator" aria-label="or">
+          <div className={`${needsAgreement && !ready ? "mb-3" : "my-3"} flex items-center gap-3`} role="separator" aria-label="or">
             <span className="h-px flex-1 bg-line" aria-hidden />
             <span className="text-sm text-muted">or</span>
             <span className="h-px flex-1 bg-line" aria-hidden />
@@ -128,12 +134,14 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
         </>
       )}
       {needsAgreement && !google && (
-        <p
-          className={`mb-3 min-h-5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`}
+        <div
+          className={`grid transition-[grid-template-rows,margin] duration-150 ${ready ? "mb-0 grid-rows-[0fr]" : "mb-3 grid-rows-[1fr]"}`}
           aria-hidden={ready}
         >
-          Tick the box above to continue
-        </p>
+          <p className="overflow-hidden text-center text-sm leading-5 text-muted">
+            Tick the box above to continue
+          </p>
+        </div>
       )}
       {sent ? (
         <p role="status" className="rounded-control bg-brand-tint p-3 text-sm">If {email} has an account, a link is on its way. Check your spam folder too.</p>

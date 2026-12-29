@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { WorkoutSafetyNote } from "@/components/legal/WorkoutSafetyNote";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import {
@@ -60,6 +61,7 @@ export function BonusWorkoutSheet({
 
   return (
       <Sheet title="Bonus workout" onClose={onClose}>
+        <WorkoutSafetyNote className="mb-3" />
         <p className="mb-3 text-sm tabular-nums text-muted">Day {dayNumber} of 30 · optional extras</p>
         <div className="mb-3 grid grid-cols-2 gap-2">
           {labels.map(([id, label]) => (

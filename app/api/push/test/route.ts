@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
+import { consentDenied } from "@/lib/server/consent";
 import { fail, fromOurSite, limited } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 import { prunePushEndpoint, sendWebPush, vapidReady } from "@/lib/server/webpush";
@@ -12,6 +13,8 @@ export async function POST(req: Request) {
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
+  const denied = await consentDenied(access.account.user_id);
+  if (denied) return denied;
   if (!vapidReady()) {
     return NextResponse.json(
       { ok: false, message: "Push keys are not configured yet. Add VAPID keys, then try again." },

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
+import { AllergenNote } from "@/components/legal/AllergenNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
@@ -211,8 +212,9 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       return router.push("/today");
     }
     if (signedIn) {
-      await commitOnboarding();
-      clearOnboardingDraft();
+      const synced = await commitOnboarding();
+      if (synced === "consent") return router.replace("/agree?next=/onboarding");
+      if (synced !== "ok") return toast(failureText("offline"));
       return router.push("/today");
     }
     clearOnboardingDraft();
@@ -303,6 +305,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       {step === 7 && (
         <div className="space-y-3">
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
+          <AllergenNote />
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
@@ -325,6 +328,7 @@ function Reveal() {
 
 export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edit?: boolean }) {
   const { state, accountUser, accountEmail, commitOnboarding } = useApp();
+  const toast = useToast();
   const router = useRouter();
   const editing = edit || useSearchParams().get("edit") === "1";
   const signedIn = !!accountUser || !!accountEmail;
@@ -341,15 +345,22 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
     }
     if (!previewReady) return;
     if (signedIn) {
-      void commitOnboarding().finally(() => {
-        clearOnboardingDraft();
+      void commitOnboarding().then((synced) => {
+        if (synced === "consent") {
+          router.replace("/agree?next=/onboarding");
+          return;
+        }
+        if (synced !== "ok") {
+          toast(failureText("offline"));
+          return;
+        }
         router.replace("/today");
       });
       return;
     }
     clearOnboardingDraft();
     router.replace("/onboarding/plan");
-  }, [commitOnboarding, demo, editing, incompletePlan, previewReady, router, signedIn, state]);
+  }, [commitOnboarding, demo, editing, incompletePlan, previewReady, router, signedIn, state, toast]);
 
   if (!state) return <Skeleton />;
   if (!editing && (previewReady || incompletePlan) && !demo) return <Skeleton />;

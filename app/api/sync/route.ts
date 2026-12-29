@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
+import { consentDenied } from "@/lib/server/consent";
 import { fail, limited, overLimit, readFields } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 import { isEntry } from "@/lib/storage/validate";
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
   if (access === "unreachable") return fail(503, "try_again");
   const { account, paid, token } = access;
   if (!account || !token) return fail(401, "signed_out");
+  const denied = await consentDenied(account.user_id);
+  if (denied) return denied;
   // Another tab may have switched accounts. One person's log must never land in another's.
   if (body.user !== account.user_id) return fail(409, "other_account");
   if (overLimit(`sync|${account.user_id}`, 120)) return fail(429, "slow_down");

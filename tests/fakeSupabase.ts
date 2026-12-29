@@ -52,6 +52,11 @@ export class FakeSupabase {
   }
   async clear() {
     await this.pg.exec("delete from auth.users; delete from public.attempts");
+    try {
+      await this.pg.exec("delete from public.consent_events");
+    } catch {
+      // Older fixtures or a test that dropped the table.
+    }
     this.users.clear();
     this.sent = [];
     this.down = false;
@@ -89,7 +94,8 @@ export class FakeSupabase {
     const method = init.method ?? "GET";
     await this.before?.(method, url.pathname);
     const headers = new Headers(init.headers);
-    const body = init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : {};
+    const parsed = init.body ? JSON.parse(init.body as string) as unknown : {};
+    const body = (parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}) as Record<string, unknown>;
     this.sent.push({ method, path: url.pathname, headers, body });
     if (this.down) throw new TypeError("connection refused");
     const key = headers.get("apikey");
@@ -98,7 +104,52 @@ export class FakeSupabase {
     const bearer = headers.get("authorization")?.replace("Bearer ", "");
     const token = bearer === key ? null : bearer;
     const no = (status: number, error_code: string) => Response.json({ code: status, error_code, msg: error_code }, { status });
-    const show = (u: FakeUser) => ({ id: u.id, aud: "authenticated", email: u.email, app_metadata: u.app_metadata, user_metadata: {}, created_at: "2027-01-01T00:00:00Z" });
+    const show = (u: FakeUser) => ({
+      id: u.id,
+      aud: "authenticated",
+      email: u.email,
+      app_metadata: { ...u.app_metadata, provider: u.google ? "google" : "email", providers: [u.google ? "google" : "email"] },
+      identities: [{ provider: u.google ? "google" : "email" }],
+      user_metadata: {},
+      created_at: "2027-01-01T00:00:00Z",
+    });
+
+    const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
+    if (table) {
+      const run = async (sql: string, values: unknown[] = []) => {
+        if (secret && !token) {
+          return this.pg.transaction(async (tx) => {
+            await tx.exec("set local role service_role");
+            return (await tx.query(sql, values)).rows;
+          });
+        }
+        return this.as(token ?? null, sql, values);
+      };
+      try {
+        if (method === "POST") {
+          const rows = (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[];
+          for (const row of rows) {
+            const names = Object.keys(row);
+            await run(
+              `insert into public.${table} (${names.join(", ")}) values (${names.map((_, i) => `$${i + 1}`).join(", ")})`,
+              names.map((name) => row[name]),
+            );
+          }
+          return new Response(null, { status: 201 });
+        }
+        if (method === "GET") {
+          const filters = [...url.searchParams.entries()].filter(([key]) => key !== "select" && key !== "limit" && key !== "order");
+          const where = filters.map(([key], i) => `${key} = $${i + 1}`).join(" and ");
+          const values = filters.map(([, value]) => value.replace(/^eq\./, ""));
+          const limit = url.searchParams.get("limit");
+          const sql = `select * from public.${table}${where ? ` where ${where}` : ""}${limit ? ` limit ${Number(limit)}` : ""}`;
+          return Response.json(await run(sql, values));
+        }
+        return Response.json({ message: "unsupported" }, { status: 405 });
+      } catch (error) {
+        return Response.json({ message: String(error), code: "PGRST205" }, { status: 404 });
+      }
+    }
 
     const fn = /^\/rest\/v1\/rpc\/(\w+)$/.exec(url.pathname)?.[1];
     if (fn) {
