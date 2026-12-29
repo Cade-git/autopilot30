@@ -719,6 +719,35 @@ describe("settings food preference autosave", () => {
     expect(readFoodPrefPlanMarker()).toBeNull();
     expect(read("lib/store.tsx")).toContain("foodPrefPlanRef.current?.cancel()");
     expect(read("lib/storage/localStorageAdapter.ts")).toContain("clearFoodPrefPlanPending()");
+    const watch = read("lib/store.tsx");
+    const watchBranch = watch.slice(watch.indexOf("other?.sync?.user !== mark.current.user"), watch.indexOf("window.location.reload()"));
+    expect(watchBranch).toContain("foodPrefPlanRef.current?.cancel()");
+    expect(watchBranch).not.toContain("storage.clear()");
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the pending marker when the account is not known yet, then fetches once the owner matches", async () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => { memory.set(key, value); },
+      removeItem: (key: string) => { memory.delete(key); },
+    });
+    let owner: string | null = null;
+    const rebuildPlan = vi.fn(async () => null);
+    const plan = createFoodPrefPlanRegen(rebuildPlan, FOOD_PREF_PLAN_REGEN_MS, () => owner);
+    const resume = createFoodPrefPlanResume(plan, () => owner);
+    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: [] }, "user-a");
+    await resume();
+    expect(rebuildPlan).not.toHaveBeenCalled();
+    expect(readFoodPrefPlanMarker()).toEqual({ owner: "user-a", likes: ["Chicken"], dislikes: [] });
+    expect(plan.pending).toBe(false);
+
+    owner = "user-a";
+    await resume();
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    expect(rebuildPlan).toHaveBeenCalledWith({ likes: ["Chicken"], dislikes: [] });
+    expect(readFoodPrefPlanMarker()).toBeNull();
     vi.unstubAllGlobals();
   });
 });

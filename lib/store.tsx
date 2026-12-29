@@ -52,9 +52,11 @@ import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import {
+  clearFoodPrefPlanPending,
   createFoodPrefPlanRegen,
   createFoodPrefPlanResume,
   FOOD_PREF_PLAN_REGEN_MS,
+  readFoodPrefPlanMarker,
   shouldRetryFoodPrefPlan,
   type FoodPrefPlanRegen,
 } from "./logic/foodPrefPlan";
@@ -461,7 +463,9 @@ function useAppStore() {
         left.current = true;
         mark.current = null;
         foodPrefPlanRef.current?.cancel();
-        storage.clear();
+        const marker = readFoodPrefPlanMarker();
+        const nextUser = other?.sync?.user;
+        if (marker && nextUser && marker.owner !== nextUser) clearFoodPrefPlanPending();
         return window.location.reload();
       }
       if (!other || isDemo(other.state) || isDemo(ref.current)) return;

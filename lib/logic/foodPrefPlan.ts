@@ -209,7 +209,8 @@ export function createFoodPrefPlanResume(
     if (started || controller.busy) return null;
     const marker = readMarker();
     const owner = getOwner();
-    if (marker && (!owner || marker.owner !== owner)) {
+    if (!owner) return null;
+    if (marker && marker.owner !== owner) {
       clearFoodPrefPlanPending();
       controller.cancel();
       return null;
