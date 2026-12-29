@@ -6,18 +6,28 @@ import { dayPortions, SWAP_DAY_KCAL_TOLERANCE } from "./portions";
 import type { DailyPlan, Meal, MealSlot, PlannedMeal } from "./types";
 
 /**
- * Somebody ate something else. The meals still to come today are resized, and made lighter when that isn't enough, so
- * the day stays within its calories. Protein is a goal: it decides between two choices, never adds food. A day that is
- * already over stays over: nothing is taken off tomorrow, and no meal is ever left out.
+ * Somebody ate something else. The rest of the day changes as little as it can: one meal still to come gets another size,
+ * or a lighter dish when that isn't enough, and a second meal is touched only when one can't do it. Protein is a goal: it
+ * decides between two choices, never adds food. A day that is already over stays over: nothing is taken off tomorrow, and
+ * no meal is ever left out.
  */
 
 const STEP = 0.25;
 /** Less than this of a cooked meal is a scrap. A lighter meal reads better. */
 const SMALLEST = 0.75;
 
+/** How far the day may land from its target before a meal is touched. */
+const NEAR = SWAP_DAY_KCAL_TOLERANCE;
+/** On a day that can't fit anymore, another meal has to take off at least this much to be worth changing. */
+const WORTH_KCAL = 75;
+
 export interface RebalanceContext {
   calorieTarget: number;
   proteinFloorG: number;
+  /** The day is never planned below this. */
+  calorieFloor?: number;
+  /** A meal that stays as planned, whatever happens. */
+  keep?: MealSlot;
   /** Eaten besides the plan. */
   extraKcal?: number;
   profile: PoolProfile;
@@ -26,27 +36,103 @@ export interface RebalanceContext {
 }
 
 const plateKcal = (m: PlannedMeal, portion: number) => (m.fastFoodOrderId ? getFastFood(m.fastFoodOrderId)?.calories : undefined) ?? getMeal(m.mealId).calories * portion;
+const plateProtein = (m: PlannedMeal, portion: number) => (m.fastFoodOrderId ? getFastFood(m.fastFoodOrderId)?.proteinG : undefined) ?? getMeal(m.mealId).proteinG * portion;
 
-/** Portions for the open meals: as close under `remaining` as quarter servings allow. */
-function sizeMeals(meals: Meal[], shares: number[], remaining: number, most: number[]): number[] {
-  const options = meals.map((meal, i) => {
-    const ideal = (remaining * shares[i]) / meal.calories;
-    const near = Math.floor(ideal / STEP) * STEP;
-    return [near - STEP, near, near + STEP, near + 2 * STEP].map((x) => Math.min(most[i], Math.max(SMALLEST, x))).filter((x, n, all) => all.indexOf(x) === n);
-  });
-  let best = options.map((o) => Math.min(...o));
-  let bestScore = -Infinity;
-  const walk = (chosen: number[]) => {
-    if (chosen.length < meals.length) return options[chosen.length].forEach((x) => walk([...chosen, x]));
-    const kcal = meals.reduce((sum, meal, i) => sum + meal.calories * chosen[i], 0);
-    if (kcal > remaining) return;
-    const uneven = meals.reduce((sum, meal, i) => sum + Math.abs(meal.calories * chosen[i] - remaining * shares[i]), 0);
-    const score = kcal - 0.2 * uneven;
-    if (score > bestScore) [best, bestScore] = [chosen, score];
-  };
-  walk([]);
-  return best;
+interface Plate {
+  meal: Meal;
+  portion: number;
+  kcal: number;
+  proteinG: number;
+  /** Another dish than the planned one. */
+  swapped: boolean;
+  liked: number;
 }
+
+const plate = (meal: Meal, portion: number, swapped = false, liked = 0): Plate => ({ meal, portion, kcal: meal.calories * portion, proteinG: meal.proteinG * portion, swapped, liked });
+
+/** Every size of the planned dish, and for each amount of calories the best other dish. */
+function platesFor(planned: Plate, pool: readonly Meal[], likes: readonly string[] | undefined): { sizes: Plate[]; swaps: Plate[] } {
+  const largest = planned.kcal * 1.4;
+  const sizesOf = (meal: Meal, swapped: boolean, liked: number) => {
+    const out: Plate[] = [];
+    for (let portion = SMALLEST; portion === SMALLEST || (portion * meal.calories <= largest && !(swapped && portion > 2)); portion += STEP) out.push(plate(meal, portion, swapped, liked));
+    return out;
+  };
+  const byKcal = new Map<number, Plate>();
+  const value = (p: Plate) => p.proteinG + 8 * p.liked - 4 * Math.abs(p.portion - 1);
+  for (const meal of pool) {
+    for (const p of sizesOf(meal, true, mealLikeScore(meal, likes))) {
+      const bucket = Math.floor(p.kcal / 25);
+      const best = byKcal.get(bucket);
+      if (!best || value(p) > value(best) || (value(p) === value(best) && p.meal.id < best.meal.id)) byKcal.set(bucket, p);
+    }
+  }
+  return { sizes: sizesOf(planned.meal, false, 0).filter((p) => p.portion !== planned.portion), swaps: [...byKcal.values()] };
+}
+
+interface Choice {
+  plates: Plate[];
+  touched: number;
+  /** Calories outside what the day allows. */
+  gap: number;
+  proteinShortG: number;
+  score: number;
+}
+
+/** The plates for the meals still to come, with as few of them changed as the calories and then the protein allow. */
+function choosePlates(planned: Plate[], pools: (readonly Meal[])[], spent: { kcal: number; proteinG: number }, ctx: RebalanceContext): Choice {
+  const highest = ctx.calorieTarget + NEAR;
+  const lowest = Math.max(ctx.calorieTarget - NEAR, Math.min(ctx.calorieTarget, ctx.calorieFloor ?? 0));
+  const options = planned.map((p, i) => platesFor(p, pools[i], ctx.foodLikes));
+
+  const judge = (plates: Plate[], touched: number): Choice => {
+    const kcal = plates.reduce((sum, p) => sum + p.kcal, spent.kcal);
+    const proteinG = plates.reduce((sum, p) => sum + p.proteinG, spent.proteinG);
+    const moved = plates.reduce((sum, p, i) => sum + Math.abs(p.kcal - planned[i].kcal), 0);
+    return {
+      plates, touched,
+      gap: Math.max(0, kcal - highest, lowest - kcal),
+      proteinShortG: Math.max(0, ctx.proteinFloorG - proteinG),
+      score: Math.abs(kcal - ctx.calorieTarget) + 0.2 * moved - 10 * plates.reduce((sum, p) => sum + (p.swapped ? p.liked : 0), 0),
+    };
+  };
+  const better = (a: Choice, b: Choice | null) => !b || a.gap < b.gap - 1e-6 || (a.gap < b.gap + 1e-6 && (a.proteinShortG < b.proteinShortG - 0.5 || (a.proteinShortG < b.proteinShortG + 0.5 && a.score < b.score)));
+
+  /** The best day with exactly `touched` meals changed, `swaps` of them to another dish. */
+  const best = (touched: number, swaps: number): Choice | null => {
+    let found: Choice | null = null;
+    const walk = (i: number, plates: Plate[], toTouch: number, toSwap: number) => {
+      if (toTouch > planned.length - i || toSwap > toTouch) return;
+      if (i === planned.length) {
+        const choice = judge(plates, touched);
+        if (better(choice, found)) found = choice;
+        return;
+      }
+      walk(i + 1, [...plates, planned[i]], toTouch, toSwap);
+      if (!toTouch) return;
+      if (toTouch > toSwap) for (const p of options[i].sizes) walk(i + 1, [...plates, p], toTouch - 1, toSwap);
+      if (toSwap) for (const p of options[i].swaps) if (!plates.some((other) => other.meal.id === p.meal.id)) walk(i + 1, [...plates, p], toTouch - 1, toSwap - 1);
+    };
+    walk(0, [], touched, swaps);
+    return found;
+  };
+
+  let fallback = judge(planned, 0);
+  for (let touched = 0; touched <= planned.length; touched++) {
+    for (let swaps = 0; swaps <= touched; swaps++) {
+      const choice = best(touched, swaps);
+      if (!choice) continue;
+      if (choice.gap === 0 && choice.proteinShortG < 0.5) return choice;
+      // Nothing is perfect so far: change more only for calories that make a difference.
+      const step = Math.max(1, choice.touched - fallback.touched) * WORTH_KCAL;
+      if (fallback.gap > 0 && (choice.gap === 0 || choice.gap <= fallback.gap - step)) fallback = choice;
+    }
+  }
+  return fallback;
+}
+
+/** Snacks have no fixed time. */
+const isBefore = (a: MealSlot, b: MealSlot) => (a === "breakfast" && b !== "breakfast") || (a === "lunch" && b === "dinner");
 
 /** The day with `slot` replaced by what was eaten and every meal given a fixed portion. */
 export function rebalanceDay(day: DailyPlan, slot: MealSlot, patch: Partial<PlannedMeal>, ctx: RebalanceContext): DailyPlan {
@@ -57,38 +143,38 @@ export function rebalanceDay(day: DailyPlan, slot: MealSlot, patch: Partial<Plan
     // One serving of a recipe that wasn't planned.
     return { ...next, portion: next.mealId === m.mealId ? before[m.slot].portion : 1 };
   });
-  const isOpen = (m: PlannedMeal) => !m.eaten && !m.fastFoodOrderId && m.slot !== slot;
+  const isOpen = (m: PlannedMeal) => !m.eaten && !m.fastFoodOrderId && m.slot !== slot && m.slot !== ctx.keep;
   const spent = meals.filter((m) => !isOpen(m)).reduce((sum, m) => sum + plateKcal(m, m.portion!), ctx.extraKcal ?? 0);
   const open = meals.filter(isOpen);
   if (!open.length) return { ...day, meals };
-  const remaining = Math.max(0, ctx.calorieTarget - spent);
-  const planned = open.map((m) => getMeal(m.mealId).calories * m.portion!);
-  const total = planned.reduce((sum, kcal) => sum + kcal, 0);
-  const shares = planned.map((kcal) => kcal / total);
-
   const taken = new Set(meals.map((m) => m.mealId));
-  const plates = open.map((m, i) => {
-    const current = getMeal(m.mealId);
-    const budget = remaining * shares[i];
-    if (current.calories * SMALLEST <= budget) return current;
-    // Too big even as a small plate: a lighter meal they like, with the most protein.
-    const pool = mealsForSlot(m.slot, ctx.profile, ctx.foodDislikes).filter((meal) => !taken.has(meal.id));
-    const fits = pool.filter((meal) => meal.calories * SMALLEST <= budget);
-    const score = (meal: Meal) => Math.min(budget, meal.calories) / Math.max(1, budget) + (2 * meal.proteinG) / meal.calories + 0.2 * mealLikeScore(meal, ctx.foodLikes);
-    const pick = fits.length
-      ? fits.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0]
-      : [current, ...pool].sort((a, b) => a.calories - b.calories || a.id.localeCompare(b.id))[0];
-    taken.add(pick.id);
-    return pick;
-  });
-  const sizes = sizeMeals(plates, shares, remaining, open.map((m, i) => Math.max(SMALLEST, Math.round((planned[i] * 1.4) / plates[i].calories / STEP) * STEP)));
+  const spentProtein = meals.filter((m) => !isOpen(m)).reduce((sum, m) => sum + plateProtein(m, m.portion!), 0);
+  /** Changes only `these`; the other open meals stay as planned. */
+  const choose = (these: PlannedMeal[]) => {
+    const rest = open.filter((m) => !these.includes(m));
+    return choosePlates(
+      these.map((m) => plate(getMeal(m.mealId), m.portion!)),
+      these.map((m) => mealsForSlot(m.slot, ctx.profile, ctx.foodDislikes).filter((meal) => !taken.has(meal.id))),
+      { kcal: rest.reduce((sum, m) => sum + plateKcal(m, m.portion!), spent), proteinG: rest.reduce((sum, m) => sum + plateProtein(m, m.portion!), spentProtein) },
+      ctx,
+    );
+  };
+  // A breakfast nobody ticked off isn't what pays for lunch, unless the meals after it can't.
+  const later = open.filter((m) => !isBefore(m.slot, slot));
+  let changing = later;
+  let choice = choose(later);
+  if (later.length < open.length && choice.gap > 0) {
+    const all = choose(open);
+    if (all.gap === 0 || all.gap <= choice.gap - WORTH_KCAL) [changing, choice] = [open, all];
+  }
+  const plates = choice.plates;
   return {
     ...day,
     meals: meals.map((m) => {
-      const i = open.indexOf(m);
+      const i = changing.indexOf(m);
       if (i < 0) return m;
-      const mealId = plates[i].id;
-      return { ...m, mealId, portion: sizes[i], swapCount: m.swapCount + (mealId === m.mealId ? 0 : 1) };
+      const { meal, portion, swapped } = plates[i];
+      return { ...m, mealId: meal.id, portion, swapCount: m.swapCount + (swapped ? 1 : 0) };
     }),
   };
 }
@@ -104,5 +190,5 @@ export function offPlanNote(day: DailyPlan, calorieTarget: number, extraKcal = 0
   if (!day.meals.some((m) => m.portion !== undefined)) return null;
   const over = dayKcal(day, calorieTarget, extraKcal) - calorieTarget;
   if (over > SWAP_DAY_KCAL_TOLERANCE) return "Today will land a bit over, and that's fine. Eat your next meal as planned. Tomorrow is back to normal.";
-  return "We resized the rest of today to fit what you ate.";
+  return "We adjusted today to fit what you ate.";
 }

@@ -1,6 +1,6 @@
 import { readCreatorHandle, readSiteName, readSourceUrl } from "../recipeLink";
 import { formatQty } from "../units";
-import { canonicalRecipeUnit, guessAisle, isVagueFood, toIngredient } from "./ingredientLine";
+import { canonicalRecipeUnit, guessAisle, isVagueFood, splitIngredientList, toIngredient } from "./ingredientLine";
 import type { Aisle, Ingredient, Meal, MealSlot } from "../types";
 
 export const CUSTOM_RECIPE_ID = /^cr-[A-Za-z0-9-]{8,60}$/;
@@ -142,11 +142,14 @@ export function parseRecipeMetadataLine(line: string): RecipeMetadata | null {
   if (servings) return { servings: Number(servings[1]) };
   const prep = textLine.match(/^(?:prep(?:\s*time)?|cook(?:\s*time)?|total(?:\s*time)?)\s*[:\-]?\s*(\d+)/i);
   if (prep) return { prepMinutes: Number(prep[1]) };
-  if (/^(?:servings?|serves|makes|yield|prep(?:\s*time)?|cook(?:\s*time)?)\b/i.test(textLine)) return {};
+  // "Cook the rice for 20 minutes" is a step, not a cooking time.
+  if (/^(?:servings?|serves|makes|yield|(?:prep|cook)\s*time)\b|^(?:prep|cook)\s*(?:[:\-]|$)/i.test(textLine)) return {};
   return null;
 }
 
 const COOK_VERB = /^(?:brown|add|stir|cook|bake|simmer|saute|sauté|mix|heat|pour|combine|season|serve|preheat|roast|grill|boil|whisk|chop|dice|slice|place|put|reduce|cover|let|remove|transfer|drain|rinse|set|melt|spread|toss|fold|knead|marinate|assemble|layer|top|garnish|bring|return|continue|cook)\b/i;
+/** Foods that open with a cooking word: "brown rice vinegar", "top round steak", "roast beef slices". */
+const FOOD_OPENING = /^(?:brown (?:rice|sugar|mustard|lentils?|gravy|bread|eggs?)|top (?:round|sirloin|loin|blade)|roast (?:beef|chicken|pork|turkey|potatoes)|grill (?:seasoning|spice)|season salt|stir[- ]fry (?:vegetables|veg|sauce|mix|seasoning|noodles|beef|strips))\b/i;
 const STEP_HEADING = /^(?:instructions?|steps?|directions?|method)\b/i;
 
 /** Sentence-like cooking lines belong in Steps, not the ingredient list. */
@@ -155,10 +158,12 @@ export function looksLikeRecipeInstruction(line: string): boolean {
   if (!cleaned) return false;
   if (STEP_HEADING.test(cleaned)) return true;
   const words = cleaned.split(/\s+/).filter(Boolean);
+  if (FOOD_OPENING.test(cleaned) && words.length <= 6 && !/[.!?]/.test(cleaned)) return false;
   // Short food names such as "Brown rice" start with a cook verb but are still ingredients.
   if (COOK_VERB.test(cleaned) && (words.length >= 3 || /[.!?]/.test(cleaned) || /\d/.test(cleaned))) return true;
   if (/[.!?]$/.test(cleaned) && words.length >= 5) return true;
-  if (cleaned.length >= 48 && words.length >= 6) return true;
+  // A long line that opens with an amount is a long ingredient: "1 can low sodium fire roasted diced tomatoes with chiles".
+  if (cleaned.length >= 48 && words.length >= (/^[\d¼½¾⅓⅔⅛]/.test(cleaned) ? 14 : 11)) return true;
   if ((cleaned.match(/[.!?](?:\s|$)/g) ?? []).length >= 2) return true;
   return false;
 }
@@ -369,11 +374,32 @@ function checkRecipeNote(vague: readonly { name: string; amount?: string; note?:
   return `Check recipe: it doesn't say which ${parts.join(" or ")}.`.slice(0, 240);
 }
 
+/** Puts a recipe written on one line, or a list after "Ingredients:", on lines of its own. */
+function unfoldLines(lines: string[]): string[] {
+  const isList = (text: string) => splitIngredientList(text).length > 1;
+  const open = (line: string): string[] => {
+    // "…, 4 cups broth. Simmer for 30 minutes."
+    const end = line.search(/(?<!\b(?:tsp|tbsp|oz|lb|lbs|approx|pkg))\.\s+(?=\p{Lu})/u);
+    const [list, rest] = end > 0 ? [line.slice(0, end), line.slice(end + 1).trim()] : [line, ""];
+    return isList(list) ? [...splitIngredientList(list), ...(rest ? [rest] : [])] : [line];
+  };
+  return lines.flatMap((line, i) => {
+    const heading = /^(#*\s*(?:ingredients?|instructions?|steps?|directions?|method))\s*:\s*(\S.*)$/i.exec(line);
+    if (heading) return [heading[1], ...(/ingredient/i.test(heading[1]) ? open(heading[2]).flatMap((part) => (isList(part) ? splitIngredientList(part) : splitPlainList(part))) : [heading[2]])];
+    if (i > 0) return open(line);
+    const titled = /^([^:]{2,80}):\s*(\S.*)$/.exec(line);
+    return titled && open(titled[2]).length > 1 ? [titled[1], ...open(titled[2])] : [line];
+  });
+}
+
+/** "chicken, rice, cumin" after "Ingredients:", without amounts. */
+const splitPlainList = (text: string) => (/^[^\d.]+(?:,[^\d.]+)+$/.test(text) ? text.split(/\s*,\s*(?:and )?/).filter(Boolean) : [text]);
+
 /** Fast deterministic parser for pasted recipe text. Always returns an editable draft. */
 export function parseRecipeText(raw: string): ParsedRecipeDraft {
   const textBlock = raw.replace(/\r/g, "").trim();
   if (!textBlock) return emptyRecipeDraft();
-  const lines = textBlock.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = unfoldLines(textBlock.split("\n").map((l) => l.trim()).filter(Boolean));
   const title = (lines[0] ?? "Custom recipe").replace(/^#+\s*/, "").slice(0, 80) || "Custom recipe";
   let servings = 1;
   let servingsDetected = false;
@@ -481,8 +507,7 @@ export function normalizeDraft(input: unknown): ParsedRecipeDraft {
   const ingredients = Array.isArray(src.ingredients)
     ? src.ingredients.flatMap((row) => {
         if (typeof row === "string") {
-          const parsed = parseIngredientLine(row);
-          return parsed ? [parsed] : [];
+          return splitIngredientList(row).flatMap((line) => parseIngredientLine(line) ?? []);
         }
         if (!isRecord(row)) return [];
         const name = text(row.name, 60);

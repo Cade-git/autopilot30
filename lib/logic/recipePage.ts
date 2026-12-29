@@ -1,6 +1,6 @@
 import type { MealSlot } from "../types";
 import { emptyRecipeDraft, estimateRecipeMacros, normalizeRecipeDraft, type RecipeDraft } from "./customRecipes";
-import { guessAisle, readIngredientLine } from "./ingredientLine";
+import { guessAisle, readIngredientLine, splitIngredientList } from "./ingredientLine";
 import { readSiteName } from "../recipeLink";
 
 /** Reads the recipe a web page describes for search engines (schema.org/Recipe). No AI, no cost, no pictures. */
@@ -141,7 +141,7 @@ const names = (v: unknown) => list(v).map((x) => plain(isNode(x) ? x.name : x)).
 function fromNode(node: Node, from: { url: string; siteName: string }): RecipeDraft | null {
   const lines = [...new Set(list(node.recipeIngredient ?? node.ingredients).flatMap((v) => (typeof v === "string" ? linesOf(v) : [])))].slice(0, 200);
   const missingInfo: string[] = [];
-  const ingredients = lines.flatMap((line) => {
+  const ingredients = lines.flatMap(splitIngredientList).flatMap((line) => {
     const read = readIngredientLine(line);
     if (!read) return [];
     // An empty amount for salt or a garnish is normal, so only foods that matter are pointed out.

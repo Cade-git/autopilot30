@@ -44,7 +44,7 @@ export function QuizStep({ step, total, title, valid, continueLabel = "Continue"
           animate={{ opacity: 1, x: 0 }}
           exit={reduce ? undefined : { opacity: 0, x: -14 }}
           transition={spring}
-          className="flex-1 py-8"
+          className="flex-1 py-8 [@media(max-height:600px)]:py-5"
         >
           <h1 className="screen-title mb-5">{title}</h1>
           {children}

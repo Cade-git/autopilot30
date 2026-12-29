@@ -8,10 +8,12 @@ import { GroceryRows, type GroceryListProps } from "./GroceryRow";
 interface Props extends GroceryListProps {
   label: string;
   collapsible?: boolean;
+  /** Opened from the start. */
+  startOpen?: boolean;
 }
 
-export function AisleGroup({ label, items, onToggle, collapsible }: Props) {
-  const [open, setOpen] = useState(false);
+export function AisleGroup({ label, items, onToggle, collapsible, startOpen = false }: Props) {
+  const [open, setOpen] = useState(startOpen);
   const reduce = useReducedMotion();
   const expanded = !collapsible || open;
   const complete = items.length === 0;

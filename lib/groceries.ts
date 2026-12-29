@@ -30,7 +30,7 @@ export const isPantryStaple = (item: Pick<GroceryItem, "name">): boolean => isSt
 /** Drop instruction lines and other non-food rows that leaked into saved recipes. */
 export function isShopableGroceryName(name: string): boolean {
   const trimmed = name.trim();
-  if (!trimmed || trimmed.length > 48) return false;
+  if (!trimmed) return false;
   if (looksLikeRecipeInstruction(trimmed) || isVagueFood(trimmed)) return false;
   if (/[.!?](?:\s|$)/.test(trimmed) && trimmed.split(/\s+/).length >= 5) return false;
   return true;
