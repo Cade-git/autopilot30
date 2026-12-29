@@ -1,5 +1,8 @@
 // Small app-shell cache. Bump CACHE to drop everything stored by older versions.
-const CACHE = "autopilot30-v6";
+const CACHE = "autopilot30-v7";
+// A photo or video sent from the phone's share menu waits here until the import screen picks it up and deletes it.
+// The name and paths are also in lib/recipeImport.ts.
+const SHARED = "easylean-shared";
 const SHELL = ["/", "/today", "/meals", "/groceries", "/progress", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -15,7 +18,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SHARED).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -26,13 +29,32 @@ async function store(request, response) {
   return response;
 }
 
+async function keepShared(request) {
+  await caches.delete(SHARED); // only the latest share is kept
+  try {
+    const form = await request.formData();
+    const files = form.getAll("files").filter((f) => typeof f === "object" && f.size > 0).slice(0, 4);
+    const cache = await caches.open(SHARED);
+    const words = ["title", "text", "url"].map((k) => [k, String(form.get(k) || "").slice(0, 8000)]);
+    await Promise.all(files.map((file, i) => cache.put(`/shared-recipe/${i}`, new Response(file, { headers: { "Content-Type": file.type || "application/octet-stream" } }))));
+    await cache.put("/shared-recipe/info", Response.json({ ...Object.fromEntries(words), files: files.length }));
+    return Response.redirect("/meals/import?shared=1", 303);
+  } catch {
+    return Response.redirect("/meals/import?shared=missed", 303);
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  if (request.method === "POST" && url.origin === location.origin && url.pathname === "/meals/import/share") {
+    event.respondWith(keepShared(request));
+    return;
+  }
   if (request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname === "/version") return;
 
   // Hashed build files never change: cache first.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/meals/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || /^\/meals\/[^/]+\.\w+$/.test(url.pathname)) {
     event.respondWith(caches.match(request).then((hit) => hit || fetch(request).then((r) => store(request, r))));
     return;
   }

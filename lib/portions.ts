@@ -215,14 +215,17 @@ export function scaleIngredient({ qty, unit }: Ingredient, portion: number): num
   if (portion === 1) return qty;
   const scaled = qty * portion;
   if (unit === "count" && scaled >= 10) return Math.round(scaled);
-  const step = unit === "oz" ? 0.5 : 0.25;
+  const step = unit === "oz" ? 0.5 : unit === "g" || unit === "ml" ? 1 : 0.25;
   return Math.max(step, Math.round(scaled / step) * step);
 }
 
-export function formatPortion(portion: number): string {
-  if (Math.abs(portion - 2) < 1e-6) return "2×";
-  const whole = Math.floor(portion + 1e-6);
-  const frac = { 0: "", 0.25: "¼", 0.5: "½", 0.75: "¾" }[Math.round((portion - whole) * 100) / 100] ?? "";
-  const label = `${whole || ""}${frac}` || "0";
-  return `${label} ${portion <= 1 ? "serving" : "servings"}`;
+/** `scale` is how many servings of a person's own recipe one planned portion holds. */
+export function formatPortion(planned: number, scale = 1): string {
+  const exact = planned * scale;
+  if (scale === 1 && Math.abs(planned - 2) < 1e-6) return "2×";
+  const portion = Math.max(0.25, Math.round(exact * 4) / 4);
+  const about = Math.abs(portion - exact) > 0.01 ? "about " : "";
+  const whole = Math.floor(portion);
+  const frac = { 0: "", 0.25: "¼", 0.5: "½", 0.75: "¾" }[portion - whole] ?? "";
+  return `${about}${whole || ""}${frac} ${portion <= 1 ? "serving" : "servings"}`;
 }

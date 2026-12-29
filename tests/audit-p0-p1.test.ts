@@ -227,6 +227,6 @@ describe("P1-F7 offline tab navigation", () => {
     expect(offlineTabHref("/groceries", true)).toEqual({ mode: "client", href: "/groceries" });
     expect(read("components/layout/BottomNav.tsx")).toContain("navigator.onLine === false");
     expect(read("components/layout/BottomNav.tsx")).toContain("window.location.assign");
-    expect(read("public/sw.js")).toContain("autopilot30-v6");
+    expect(read("public/sw.js")).toContain("autopilot30-v7");
   });
 });

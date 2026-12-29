@@ -114,6 +114,10 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
       ? normalizeFoodPrefList(device.foodLikes)
       : normalizeFoodPrefList(entries.foodLikes),
     customRecipes: normalizeCustomRecipes(device.customRecipes),
+    recipePlanMode: device.recipePlanMode ?? null,
+    pastRecipes: normalizeCustomRecipes(device.pastRecipes),
+    recipePlanUnsent: device.recipePlanUnsent,
+    recipesChanged: device.recipesChanged,
     cycleNumber: entries.cycleNumber === undefined
       ? normalizeCycleNumber(device.cycleNumber)
       : normalizeCycleNumber(entries.cycleNumber),

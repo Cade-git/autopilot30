@@ -1,8 +1,9 @@
 import { CALORIE_FLOOR } from "./calc";
 import { mealFitsWeekCores, pickWeekCoreProteins, weekIndexForDay } from "./coreProteins";
-import type { CustomRecipe } from "./logic/customRecipes";
+import { MEALS } from "./data/meals";
+import { isCustomRecipeId } from "./logic/customRecipes";
 import { mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
-import { fitsSlot, getMeal, mealsForPlan, passesDietFilter, slotsFor } from "./plan";
+import { fitsSlot, getMeal, passesDietFilter, slotsFor } from "./plan";
 import { dayPortions } from "./portions";
 import type { DailyPlan, Meal, Targets, UserProfile } from "./types";
 
@@ -25,9 +26,8 @@ export function raiseProtein(
   favoriteMealIds: readonly string[] = [],
   foodDislikes: readonly string[] = [],
   foodLikes: readonly string[] = [],
-  customRecipes: readonly CustomRecipe[] = [],
 ): DailyPlan[] {
-  const dietMeals = mealsForPlan(customRecipes).filter((m) => passesDietFilter(m, dietPreference));
+  const dietMeals = MEALS.filter((m) => passesDietFilter(m, dietPreference));
   const allowed = dietMeals.filter((m) => mealAllowedByPrefs(m, foodDislikes));
   // Keep disliked meals out whenever any diet-matched alternative remains.
   const pool = allowed.length ? allowed : dietMeals;
@@ -56,7 +56,8 @@ export function raiseProtein(
       const fromPool = (source: Meal[]) =>
         best.meals.flatMap((planned, i) =>
           source
-            .filter((m) => fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id))
+            // The person's own recipes stay where they were put.
+            .filter((m) => !isCustomRecipeId(planned.mealId) && fitsSlot(m, planned.slot) && !best.meals.some((p) => p.mealId === m.id))
             .map((m) => {
               const meals = best.meals.map((p, j) => (j === i ? { ...p, mealId: m.id, originalMealId: m.id } : p));
               const next = { ...best, meals };

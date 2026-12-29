@@ -1,4 +1,5 @@
 import type { CustomRecipe } from "./logic/customRecipes";
+import type { RecipePlanMode } from "./logic/recipePlan";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
 import type { WaterUnit } from "./logic/water";
@@ -61,6 +62,8 @@ export interface Meal {
   ingredients: Ingredient[];
   steps: string[];
   emoji?: string;
+  /** For a person's own recipe: how many of its servings one planned portion holds. */
+  servingScale?: number;
   /** Wraps, bowls, shakes, and other plated single units. Swap scaling may only use 1×, or 2× for snacks. */
   singleUnit?: boolean;
 }
@@ -138,6 +141,10 @@ export interface AppState {
   foodDislikes: string[]; // saved dislike terms and legacy category ids; default []
   foodLikes: string[]; // saved like terms and legacy preference ids; default []
   customRecipes: CustomRecipe[]; // user recipes; default []
+  recipePlanMode: RecipePlanMode | null; // null = not chosen yet, see recipePlanMode()
+  pastRecipes?: CustomRecipe[]; // deleted, but still on days already lived
+  recipePlanUnsent?: boolean; // chosen on this device, not on the account yet
+  recipesChanged?: boolean; // recipes were added, edited, or pinned since the plan was made
   cycleNumber: number; // 1 for the first 30 days; default 1
   cycleStartDate: string; // local YYYY-MM-DD, day 1 of the active cycle
   waterTargetOz: number | null; // null = auto-suggest from weight

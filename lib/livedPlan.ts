@@ -1,3 +1,5 @@
+import { isCustomRecipeId } from "./logic/customRecipes";
+import { MEALS } from "./data/meals";
 import { fitsSlot, getMeal, mealExists } from "./plan";
 import type { DailyPlan, PlannedMeal } from "./types";
 
@@ -18,7 +20,7 @@ function canKeepUnchanged(prev: PlannedMeal, slot: PlannedMeal["slot"], rebuilt:
  */
 export function keepLivedDays(previous: readonly DailyPlan[], rebuilt: DailyPlan[], today: string): DailyPlan[] {
   const byDate = new Map(previous.map((day) => [day.date, day]));
-  return rebuilt.map((day) => {
+  return capWeeklyRecipes(rebuilt.map((day) => {
     const old = byDate.get(day.date);
     if (!old) return day;
     if (day.date < today) return old;
@@ -57,5 +59,37 @@ export function keepLivedDays(previous: readonly DailyPlan[], rebuilt: DailyPlan
     }
 
     return { ...day, meals: rows.map((row) => row.meal) };
-  });
+  }), today);
+}
+
+const weekOf = (dayNumber: number) => Math.floor((dayNumber - 1) / 7);
+
+/** After today's kept meals are restored, a recipe still appears at most twice in its week. */
+function capWeeklyRecipes(plan: DailyPlan[], today: string): DailyPlan[] {
+  const next = plan.map((day) => ({ ...day, meals: day.meals.map((meal) => ({ ...meal })) }));
+  for (let week = 0; week <= weekOf(next.length || 1); week++) {
+    const counts = new Map<string, number>();
+    for (const day of next) {
+      if (weekOf(day.dayNumber) !== week) continue;
+      for (const meal of day.meals) {
+        if (isCustomRecipeId(meal.mealId)) counts.set(meal.mealId, (counts.get(meal.mealId) ?? 0) + 1);
+      }
+    }
+    for (const [id, count] of counts) {
+      let extra = count - 2;
+      for (let i = next.length - 1; i >= 0 && extra > 0; i--) {
+        const day = next[i];
+        if (day.date < today || weekOf(day.dayNumber) !== week) continue;
+        day.meals = day.meals.map((meal) => {
+          if (extra <= 0 || meal.mealId !== id || meal.eaten) return meal;
+          const taken = new Set(day.meals.map((item) => item.mealId));
+          const swap = MEALS.find((item) => fitsSlot(item, meal.slot) && !taken.has(item.id));
+          if (!swap) return meal;
+          extra -= 1;
+          return { ...meal, mealId: swap.id, originalMealId: swap.id, swapCount: 0 };
+        });
+      }
+    }
+  }
+  return next;
 }

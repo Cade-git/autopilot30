@@ -17,6 +17,7 @@ export function emptyState(): AppState {
     foodDislikes: [],
     foodLikes: [],
     customRecipes: [],
+    recipePlanMode: null,
     cycleNumber: 1,
     cycleStartDate: "",
     waterTargetOz: null,

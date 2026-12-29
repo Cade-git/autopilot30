@@ -110,6 +110,22 @@ describe("consent gate APIs", () => {
     expect(await json<{ error: string }>(cross)).toEqual({ error: "wrong_site" });
   });
 
+  it("inserts a new row when the stored versions are older, then stays idempotent", async () => {
+    await googleSignInWithoutConsent("reagree@example.com");
+    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    await supabase.pg.exec("update public.consent_events set terms_version = '2026-12-28.3', privacy_version = '2026-12-28.3'");
+    const { forgetConsent } = await import("@/lib/server/consent");
+    const user = (await json<{ user: string }>(await access(get("/api/access")))).user;
+    forgetConsent(user);
+    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    expect((await rows()).rows).toEqual([
+      { terms_version: "2026-12-28.3", privacy_version: "2026-12-28.3", method: "google" },
+      { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, method: "google" },
+    ]);
+    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    expect((await rows()).rows).toHaveLength(2);
+  });
+
   it("writes one Google consent row with server versions and stays idempotent", async () => {
     await googleSignInWithoutConsent("google-gate@example.com");
     expect((await json<{ consented: boolean }>(await access(get("/api/access")))).consented).toBe(false);
