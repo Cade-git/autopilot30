@@ -38,6 +38,8 @@ interface Props {
   onLocalWrite?: (next: FoodPrefSnapshot) => void;
   onAutoSave?: (next: FoodPrefSnapshot) => void | Promise<void>;
   onFlushSync?: () => void | Promise<void>;
+  /** Run a pending plan regen now when leaving the editor or hiding the page. */
+  onFlushPlan?: () => void | Promise<void>;
 }
 
 const CHIP_SPRING = { type: "spring" as const, stiffness: 500, damping: 30 };
@@ -302,6 +304,7 @@ export function FoodPrefEditor({
   onLocalWrite,
   onAutoSave,
   onFlushSync,
+  onFlushPlan,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const toast = useToast();
@@ -317,6 +320,8 @@ export function FoodPrefEditor({
   onLocalWriteRef.current = onLocalWrite;
   const onFlushSyncRef = useRef(onFlushSync);
   onFlushSyncRef.current = onFlushSync;
+  const onFlushPlanRef = useRef(onFlushPlan);
+  onFlushPlanRef.current = onFlushPlan;
   const autosave = useRef(
     createFoodPrefAutosave((next) => {
       void onAutoSaveRef.current?.(next);
@@ -328,6 +333,7 @@ export function FoodPrefEditor({
     if (!autoSave) return;
     const flush = () => {
       autosave.current.flush();
+      void onFlushPlanRef.current?.();
       void onFlushSyncRef.current?.();
     };
     const onHide = () => {

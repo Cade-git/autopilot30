@@ -144,7 +144,8 @@ function Settings({ state }: { state: ReadyState }) {
     setBusy(true);
     const failure = await app.saveFoodPrefs(next.dislikes, next.likes);
     setBusy(false);
-    if (failure) return toast(failureText(failure));
+    // Pref regen failures stay silent: picks are already saved, and the current plan stays intact.
+    if (failure) return;
     toast("Saved · Plan updated");
   }, [app, toast]);
 
@@ -315,6 +316,9 @@ function Settings({ state }: { state: ReadyState }) {
                 app.writeFoodPrefs(nextDislikes, nextLikes);
               }}
               onAutoSave={savePrefs}
+              onFlushPlan={() => {
+                void app.flushFoodPrefPlan();
+              }}
               onFlushSync={() => app.flushSync({ keepalive: true })}
               onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
                 setDislikes(nextDislikes);

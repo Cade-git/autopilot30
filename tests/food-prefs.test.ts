@@ -9,6 +9,12 @@ import { createDemoState } from "@/lib/demoSeed";
 import { prepareFoodChipTap } from "@/components/food/foodPrefChipTap";
 import { createFoodPrefAutosave, FOOD_PREF_AUTOSAVE_MS } from "@/lib/logic/foodPrefAutosave";
 import { createFoodPrefNetworkQueue } from "@/lib/logic/foodPrefNetwork";
+import {
+  createFoodPrefPlanRegen,
+  FOOD_PREF_PLAN_REGEN_MS,
+  foodPrefPlanFailureToast,
+  shouldRetryFoodPrefPlan,
+} from "@/lib/logic/foodPrefPlan";
 import { parseRetryAfterMs, rateLimitRetryMs } from "@/lib/syncRetry";
 import {
   foodPickerFoods,
@@ -224,6 +230,9 @@ describe("ConnecTable food preference UI", () => {
     expect(read("app/settings/page.tsx")).toContain("onAutoSave={savePrefs}");
     expect(read("app/settings/page.tsx")).toContain("writeFoodPrefs");
     expect(read("app/settings/page.tsx")).toContain("flushSync({ keepalive: true })");
+    expect(read("app/settings/page.tsx")).toContain("flushFoodPrefPlan");
+    expect(read("app/settings/page.tsx")).toContain("data-keyboard-action");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain('data-keyboard-action=""');
     expect(read("app/settings/page.tsx")).not.toContain("Save food preferences");
     expect(read("app/settings/page.tsx")).not.toContain("setPrefsOpen");
     expect(read("components/onboarding/Onboarding.tsx")).not.toContain("autoSave");
@@ -388,10 +397,13 @@ describe("settings food preference autosave", () => {
     const store = read("lib/store.tsx");
     const editor = read("components/food/FoodPrefEditor.tsx");
     const saveFoodPrefs = store.slice(store.indexOf("saveFoodPrefs:"), store.indexOf("updatePlanSettings:"));
+    const planRun = store.slice(store.indexOf("runFoodPrefPlanRef.current = async"), store.indexOf("return useMemo"));
     expect(editor).toContain("onLocalWriteRef.current?.(next)");
     expect(editor.indexOf("onLocalWriteRef.current?.(next)")).toBeLessThan(editor.indexOf("autosave.current.schedule(next)"));
-    expect(saveFoodPrefs.indexOf("foodLikes: nextLikes")).toBeLessThan(saveFoodPrefs.indexOf("fetchPlan"));
+    expect(saveFoodPrefs.indexOf("foodLikes: nextLikes")).toBeGreaterThan(-1);
+    expect(planRun.indexOf("foodLikes: nextLikes")).toBeLessThan(planRun.indexOf("fetchPlan"));
     expect(store).toContain("writeFoodPrefs:");
+    expect(store).toContain("FOOD_PREF_PLAN_REGEN_MS");
     expect(store).toContain('window.addEventListener("pagehide", onPageHide)');
     expect(store).toContain("syncNow(true, { keepalive: true })");
     expect(read("lib/api.ts")).toContain("keepalive: !!opts?.keepalive");
@@ -428,6 +440,137 @@ describe("settings food preference autosave", () => {
     expect(read("lib/store.tsx")).toContain("syncAgain.current = true");
     expect(read("lib/store.tsx")).toContain("rateLimitRetryMs");
     expect(read("lib/api.ts")).toContain('res.headers.get("Retry-After")');
+  });
+
+  it("debounces 14 rapid taps into 1 plan request", async () => {
+    vi.useFakeTimers();
+    const rebuildPlan = vi.fn(async () => null);
+    const plan = createFoodPrefPlanRegen(rebuildPlan);
+    for (let i = 0; i < 14; i++) {
+      plan.schedule({ likes: [`Food ${i}`], dislikes: [] });
+      await vi.advanceTimersByTimeAsync(40);
+    }
+    expect(rebuildPlan).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(FOOD_PREF_PLAN_REGEN_MS);
+    await Promise.resolve();
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    expect(rebuildPlan).toHaveBeenCalledWith({ likes: ["Food 13"], dislikes: [] });
+  });
+
+  it("allows a second plan request when a tap lands mid-flight", async () => {
+    vi.useFakeTimers();
+    let release: (() => void) | undefined;
+    const rebuildPlan = vi.fn(() => new Promise<null>((resolve) => {
+      release = () => resolve(null);
+    }));
+    const plan = createFoodPrefPlanRegen(rebuildPlan);
+    plan.schedule({ likes: ["Chicken"], dislikes: [] });
+    await vi.advanceTimersByTimeAsync(FOOD_PREF_PLAN_REGEN_MS);
+    await Promise.resolve();
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    plan.schedule({ likes: ["Chicken", "Rice"], dislikes: [] });
+    plan.schedule({ likes: ["Chicken", "Rice", "Tofu"], dislikes: [] });
+    release?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(rebuildPlan).toHaveBeenCalledTimes(2);
+    expect(rebuildPlan).toHaveBeenLastCalledWith({ likes: ["Chicken", "Rice", "Tofu"], dislikes: [] });
+  });
+
+  it("makes one plan request per tap when taps are 2s apart", async () => {
+    vi.useFakeTimers();
+    const rebuildPlan = vi.fn(async () => null);
+    const plan = createFoodPrefPlanRegen(rebuildPlan);
+    plan.schedule({ likes: ["Chicken"], dislikes: [] });
+    await vi.advanceTimersByTimeAsync(2000);
+    await Promise.resolve();
+    plan.schedule({ likes: ["Chicken", "Rice"], dislikes: [] });
+    await vi.advanceTimersByTimeAsync(2000);
+    await Promise.resolve();
+    expect(rebuildPlan).toHaveBeenCalledTimes(2);
+  });
+
+  it("flushes a pending plan regen on pagehide", async () => {
+    vi.useFakeTimers();
+    const rebuildPlan = vi.fn(async () => null);
+    const plan = createFoodPrefPlanRegen(rebuildPlan);
+    plan.schedule({ likes: ["Salmon"], dislikes: ["Tofu"] });
+    expect(rebuildPlan).not.toHaveBeenCalled();
+    const flushed = plan.flush();
+    await flushed;
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    expect(rebuildPlan).toHaveBeenCalledWith({ likes: ["Salmon"], dislikes: ["Tofu"] });
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("onFlushPlanRef.current?.()");
+    expect(read("lib/store.tsx")).toContain("foodPrefPlanRef.current?.flush()");
+  });
+
+  it("keeps picks across a reload 150ms after a tap", () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => memory.get(key) ?? null,
+        setItem: (key: string, value: string) => { memory.set(key, value); },
+        removeItem: (key: string) => { memory.delete(key); },
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+    vi.useFakeTimers();
+    const beforeTap = { ...emptyState(), access: "paid" as const, foodLikes: [] as string[], foodDislikes: [] as string[] };
+    localStorageAdapter.save({ state: beforeTap, sync: { user: "user-1", rev: 3, saved: { foodLikes: [], foodDislikes: [] } } });
+    const afterTap = { ...beforeTap, foodLikes: ["Chicken"], foodDislikes: [] as string[] };
+    localStorageAdapter.save({ state: afterTap, sync: { user: "user-1", rev: 3, saved: { foodLikes: [], foodDislikes: [] } } });
+    vi.advanceTimersByTime(150);
+    const reloaded = localStorageAdapter.load();
+    expect(reloaded?.state.foodLikes).toEqual(["Chicken"]);
+    expect(FOOD_PREF_PLAN_REGEN_MS).toBeGreaterThan(150);
+  });
+
+  it("keeps picks and shows no toast when pref plan regen hits the monthly limit", async () => {
+    const toast = vi.fn();
+    const picks = { likes: ["Chicken"], dislikes: ["Tofu"] };
+    const plan = createFoodPrefPlanRegen(async () => "limit");
+    plan.schedule(picks);
+    const failure = await plan.flush();
+    const message = foodPrefPlanFailureToast(failure);
+    if (message) toast(message);
+    expect(failure).toBe("limit");
+    expect(shouldRetryFoodPrefPlan(failure)).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
+    expect(picks).toEqual({ likes: ["Chicken"], dislikes: ["Tofu"] });
+    expect(read("app/settings/page.tsx")).toContain("if (failure) return;");
+    expect(read("app/settings/page.tsx")).not.toMatch(/savePrefs[\s\S]*failureText\(failure\)/);
+    expect(read("app/settings/page.tsx")).toContain("if (failure) return toast(failureText(failure));");
+  });
+
+  it("retries a 429 pref regen once with backoff and shows no toast", async () => {
+    vi.useFakeTimers();
+    const toast = vi.fn();
+    const rebuildPlan = vi.fn()
+      .mockResolvedValueOnce("offline")
+      .mockResolvedValueOnce(null);
+    const plan = createFoodPrefPlanRegen(async (next) => {
+      const failure = await rebuildPlan(next);
+      const message = foodPrefPlanFailureToast(failure);
+      if (message) toast(message);
+      if (shouldRetryFoodPrefPlan(failure)) {
+        setTimeout(() => {
+          plan.schedule(next);
+          void plan.flush();
+        }, rateLimitRetryMs(0));
+      }
+      return failure;
+    });
+    plan.schedule({ likes: ["Rice"], dislikes: [] });
+    await plan.flush();
+    expect(rebuildPlan).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(rateLimitRetryMs(0));
+    await plan.wait();
+    expect(rebuildPlan).toHaveBeenCalledTimes(2);
+    expect(toast).not.toHaveBeenCalled();
+    expect(read("lib/store.tsx")).toContain("shouldRetryFoodPrefPlan(made)");
+    expect(read("lib/store.tsx")).toContain("rateLimitRetryMs(rateLimitRetries.current)");
   });
 });
 

@@ -51,6 +51,12 @@ import { isTransientSyncFailure, rateLimitRetryMs, SYNC_RETRY_MS } from "./syncR
 import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
+import {
+  createFoodPrefPlanRegen,
+  FOOD_PREF_PLAN_REGEN_MS,
+  shouldRetryFoodPrefPlan,
+  type FoodPrefPlanRegen,
+} from "./logic/foodPrefPlan";
 import { clipReviewComment, parseReviewSubmission } from "./review/comment";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
@@ -114,8 +120,6 @@ function useAppStore() {
   const mark = useRef<SyncMark | null>(null);
   const syncing = useRef<Promise<boolean> | null>(null);
   const syncAgain = useRef(false);
-  const planSaving = useRef<Promise<Failure | null> | null>(null);
-  const planAgain = useRef(false);
   const pendingFoodPrefs = useRef<{ foodDislikes: string[]; foodLikes: string[] } | null>(null);
   /** True only after the latest `/api/sync` call returned 200. */
   const lastSyncOk = useRef(false);
@@ -135,8 +139,12 @@ function useAppStore() {
   /** The server refused a sync, so what we believe about who is signed in or paying is out of date. */
   const refused = useRef(false);
   const startAgain = useRef<() => Promise<void>>(async () => {});
-  const saveFoodPrefsRef = useRef<(foodDislikes: string[], foodLikes: string[]) => Promise<Failure | null>>(async () => null);
   const planRetryTimer = useRef(0);
+  const runFoodPrefPlanRef = useRef<(next: { likes: string[]; dislikes: string[] }) => Promise<Failure | null>>(async () => null);
+  const foodPrefPlanRef = useRef<FoodPrefPlanRegen | null>(null);
+  if (!foodPrefPlanRef.current) {
+    foodPrefPlanRef.current = createFoodPrefPlanRegen((next) => runFoodPrefPlanRef.current(next), FOOD_PREF_PLAN_REGEN_MS);
+  }
   /** Signed out: this page is about to go away and must not write the old account's data back. */
   const left = useRef(false);
   /** Hidden filming session: local-only, never mixed with the real account copy. */
@@ -422,6 +430,7 @@ function useAppStore() {
     const flushForHide = () => {
       window.clearTimeout(timer.current);
       store();
+      void foodPrefPlanRef.current?.flush();
       void syncNow(true, { keepalive: true }); // survive reload / the phone putting the app to sleep
     };
     const refresh = () => {
@@ -836,13 +845,22 @@ function useAppStore() {
         await syncNow(true, opts);
       },
 
-      /** Write likes/dislikes to the device immediately. Plan rebuild and server sync stay on the debounced save path. */
+      /** Write likes/dislikes to the device immediately. Plan regen waits for a quiet period. */
       writeFoodPrefs: (foodDislikes: string[], foodLikes: string[]) => {
+        const nextDislikes = normalizeFoodPrefList(foodDislikes);
+        const nextLikes = normalizeFoodPrefList(foodLikes);
+        pendingFoodPrefs.current = { foodDislikes: nextDislikes, foodLikes: nextLikes };
         show({
           ...ref.current,
-          foodDislikes: normalizeFoodPrefList(foodDislikes),
-          foodLikes: normalizeFoodPrefList(foodLikes),
+          foodDislikes: nextDislikes,
+          foodLikes: nextLikes,
         });
+        foodPrefPlanRef.current?.schedule({ likes: nextLikes, dislikes: nextDislikes });
+      },
+
+      /** Run a pending food-pref plan regen now. Used when leaving Settings or hiding the page. */
+      flushFoodPrefPlan: async (): Promise<Failure | null> => {
+        return (await foodPrefPlanRef.current?.flush()) ?? null;
       },
 
       /** Sends what is still unsaved, then removes everything from this device. Stops when something can't be saved, unless forced. */
@@ -905,64 +923,14 @@ function useAppStore() {
         const nextDislikes = normalizeFoodPrefList(foodDislikes);
         const nextLikes = normalizeFoodPrefList(foodLikes);
         pendingFoodPrefs.current = { foodDislikes: nextDislikes, foodLikes: nextLikes };
+        // Persist the picks before the plan request so a reload during /api/plan cannot lose them.
+        update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
         show({ ...ref.current, foodDislikes: nextDislikes, foodLikes: nextLikes });
-        if (planSaving.current) {
-          planAgain.current = true;
-          return planSaving.current;
+        await syncNow(true);
+        if (!foodPrefPlanRef.current?.pending && !foodPrefPlanRef.current?.busy) {
+          foodPrefPlanRef.current?.schedule({ likes: nextLikes, dislikes: nextDislikes });
         }
-        const run = async (): Promise<Failure | null> => {
-          let failure: Failure | null = null;
-          do {
-            planAgain.current = false;
-            const pending = pendingFoodPrefs.current;
-            if (!pending) break;
-            const s = ref.current;
-            if (!s.profile || !s.targets) break;
-            if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
-              const made = rebuildUpcomingPlan(s, todayKey(), s.profile, pending);
-              if (made === "unhealthy") {
-                failure = "unhealthy";
-                break;
-              }
-              offered.current.clear();
-              show(made);
-              await syncNow(true);
-              continue;
-            }
-            // Persist the picks before the plan request so a reload during /api/plan cannot lose them.
-            update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
-            show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
-            const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes);
-            if (typeof made === "string") {
-              failure = made;
-              if (made === "offline" && pendingFoodPrefs.current) {
-                const retry = pendingFoodPrefs.current;
-                window.clearTimeout(planRetryTimer.current);
-                planRetryTimer.current = window.setTimeout(() => {
-                  void saveFoodPrefsRef.current(retry.foodDislikes, retry.foodLikes);
-                }, rateLimitRetryMs(rateLimitRetries.current));
-                rateLimitRetries.current += 1;
-              }
-              break;
-            }
-            offered.current.clear();
-            const now = todayKey();
-            show({
-              ...ref.current,
-              foodDislikes: pending.foodDislikes,
-              foodLikes: pending.foodLikes,
-              targets: made.targets,
-              plan: keepLivedDays(ref.current.plan, made.plan, now),
-              groceryChecks: {},
-            });
-            await syncNow(true);
-          } while (planAgain.current);
-          return failure;
-        };
-        planSaving.current = run().finally(() => {
-          planSaving.current = null;
-        });
-        return planSaving.current;
+        return foodPrefPlanRef.current?.wait() ?? null;
       },
 
       updatePlanSettings: async (patch: Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg" | "pace" | "mealsPerDay" | "dietPreference" | "dailyStepTarget" | "activityLevel">>): Promise<Failure | null> => {
@@ -1147,7 +1115,54 @@ function useAppStore() {
     }),
     [show, syncNow, update],
   );
-  saveFoodPrefsRef.current = actions.saveFoodPrefs;
+  runFoodPrefPlanRef.current = async (next) => {
+    const pending = {
+      foodDislikes: normalizeFoodPrefList(next.dislikes),
+      foodLikes: normalizeFoodPrefList(next.likes),
+    };
+    pendingFoodPrefs.current = pending;
+    const s = ref.current;
+    if (!s.profile || !s.targets) return null;
+    if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
+      const made = rebuildUpcomingPlan(s, todayKey(), s.profile, pending);
+      if (made === "unhealthy") return "unhealthy";
+      offered.current.clear();
+      show(made);
+      await syncNow(true);
+      return null;
+    }
+    const nextDislikes = pending.foodDislikes;
+    const nextLikes = pending.foodLikes;
+    // Persist the picks before the plan request so a reload during /api/plan cannot lose them.
+    update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
+    show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
+    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes);
+    if (typeof made === "string") {
+      if (shouldRetryFoodPrefPlan(made) && pendingFoodPrefs.current) {
+        const retry = pendingFoodPrefs.current;
+        window.clearTimeout(planRetryTimer.current);
+        planRetryTimer.current = window.setTimeout(() => {
+          foodPrefPlanRef.current?.schedule({ likes: retry.foodLikes, dislikes: retry.foodDislikes });
+          void foodPrefPlanRef.current?.flush();
+        }, rateLimitRetryMs(rateLimitRetries.current));
+        rateLimitRetries.current += 1;
+      }
+      return made;
+    }
+    rateLimitRetries.current = 0;
+    offered.current.clear();
+    const now = todayKey();
+    show({
+      ...ref.current,
+      foodDislikes: pending.foodDislikes,
+      foodLikes: pending.foodLikes,
+      targets: made.targets,
+      plan: keepLivedDays(ref.current.plan, made.plan, now),
+      groceryChecks: {},
+    });
+    await syncNow(true);
+    return null;
+  };
 
   return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, actions]);
 }
