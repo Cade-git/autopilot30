@@ -152,6 +152,29 @@ describe("P1 Day 1 plan determinism", () => {
     const kept = keepLivedDays(first.plan, second.plan, PROFILE.startDate);
     expect(ids(kept)).toEqual(ids(first.plan));
   });
+
+  it("does not keep a previous meal that would duplicate another slot today", () => {
+    const meal = (slot: DailyPlan["meals"][number]["slot"], mealId: string) => ({
+      slot,
+      mealId,
+      originalMealId: mealId,
+      swapCount: 0,
+      eaten: false,
+    });
+    const previous: DailyPlan[] = [{
+      dayNumber: 1,
+      date: "2027-01-01",
+      meals: [meal("lunch", "m11"), meal("dinner", "m19")],
+    }];
+    const rebuilt: DailyPlan[] = [{
+      dayNumber: 1,
+      date: "2027-01-01",
+      meals: [meal("lunch", "m07"), meal("dinner", "m11")],
+    }];
+    const kept = keepLivedDays(previous, rebuilt, "2027-01-01");
+    expect(kept[0].meals.map((row) => row.mealId)).toEqual(["m07", "m11"]);
+    expect(new Set(kept[0].meals.map((row) => row.mealId)).size).toBe(2);
+  });
 });
 
 describe("P1-F8 single weigh-in chart", () => {
