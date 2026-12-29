@@ -11,7 +11,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px;
+  gap: 12px;
   overflow: visible;
   overflow-anchor: none;
   contain: layout;
@@ -21,14 +21,14 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 10px 16px;
+  min-height: 48px;
+  padding: 12px 18px;
   border-radius: 999px;
   border: 1px solid rgb(var(--line));
   background: rgb(var(--inset));
   color: rgb(var(--ink));
   font-family: var(--font-dm), Arial, sans-serif;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.2;
   touch-action: manipulation;
@@ -55,17 +55,4 @@
   height: 16px;
   flex: 0 0 16px;
   place-items: center;
-}
-
-.food-pref-category + .food-pref-category {
-  margin-top: 28px;
-}
-
-.food-pref-category-title {
-  margin: 0 0 12px;
-  color: rgb(var(--muted));
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }

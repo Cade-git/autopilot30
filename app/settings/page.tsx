@@ -30,6 +30,7 @@ import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
 import { formatSyncAge } from "@/lib/syncLabel";
 import type { DietPreference, Pace } from "@/lib/types";
+import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
 import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
 
 const DIETS: { id: DietPreference; label: string }[] = [
@@ -91,6 +92,10 @@ function Settings({ state }: { state: ReadyState }) {
 
   const [weight, setWeight] = useState(String(Number(toDisplayWeight(profile.startWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
   const [goal, setGoal] = useState(String(Number(toDisplayWeight(profile.goalWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
+  const [weightFocused, setWeightFocused] = useState(false);
+  const [goalFocused, setGoalFocused] = useState(false);
+  const [weightTouched, setWeightTouched] = useState(false);
+  const [goalTouched, setGoalTouched] = useState(false);
   const [pace, setPace] = useState<Pace>(profile.pace ?? "steady");
   const [meals, setMeals] = useState<"2" | "3">(profile.mealsPerDay === 2 ? "2" : "3");
   const [diet, setDiet] = useState<DietPreference>(profile.dietPreference);
@@ -120,10 +125,21 @@ function Settings({ state }: { state: ReadyState }) {
     });
   }, [diet, goal, meals, pace, profile, state.targets.stepTarget, steps, units, weight]);
 
+  const weightLiveError =
+    quizWeightTooLowError(weight, units, profile.heightCm, true, "current") ?? quizWeightError(weight, units, true);
+  const goalLiveError =
+    quizWeightTooLowError(goal, units, profile.heightCm, true, "goal") ?? quizWeightError(goal, units, true);
+  const weightError = !weightFocused && weightTouched ? weightLiveError : null;
+  const goalError = !goalFocused && goalTouched ? goalLiveError : null;
+  const planWeightsOk = !weightLiveError && !goalLiveError && parseNumber(weight) !== null && parseNumber(goal) !== null;
+
   async function savePlan() {
     const start = parseNumber(weight);
     const nextGoal = parseNumber(goal);
     const stepTarget = parseNumber(steps);
+    setWeightTouched(true);
+    setGoalTouched(true);
+    if (!planWeightsOk) return;
     if (start === null || nextGoal === null || stepTarget === null) return toast("Check the numbers and try again.");
     setBusy(true);
     const failure = await app.updatePlanSettings({
@@ -430,8 +446,28 @@ function Settings({ state }: { state: ReadyState }) {
         <Sheet title="Edit your plan" onClose={() => setPlanOpen(false)}>
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} />
-              <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} />
+              <div
+                onFocus={() => setWeightFocused(true)}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setWeightFocused(false);
+                    setWeightTouched(true);
+                  }
+                }}
+              >
+                <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} error={weightError} />
+              </div>
+              <div
+                onFocus={() => setGoalFocused(true)}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setGoalFocused(false);
+                    setGoalTouched(true);
+                  }
+                }}
+              >
+                <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} error={goalError} />
+              </div>
             </div>
             <Segmented label="Pace" options={[["gentle", "Gentle"], ["steady", "Steady"], ["faster", "Faster"]]} value={pace} onChange={setPace} />
             <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
@@ -459,7 +495,7 @@ function Settings({ state }: { state: ReadyState }) {
               </p>
               <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of start and goal, clamped 90–210 g.</p>
             </div>
-            <Button data-keyboard-action="" disabled={busy} onClick={savePlan}>Save plan</Button>
+            <Button data-keyboard-action="" disabled={busy || !planWeightsOk} onClick={savePlan}>Save plan</Button>
           </div>
         </Sheet>
       )}
