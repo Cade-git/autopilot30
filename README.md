@@ -29,7 +29,7 @@ To test locally, copy `.env.example` to `.env.local`, fill in the three Supabase
 
 ## Accounts and syncing
 
-Supabase Auth keeps the accounts and Postgres the data, through `@supabase/ssr` and `@supabase/supabase-js`. Both run on our server only. The sign-in is in HttpOnly cookies that page scripts cannot read, so the browser never talks to Supabase and the content policy in `proxy.ts` needs no exception for it. `proxy.ts` also renews the sign-in, which lasts an hour at a time.
+Supabase Auth keeps the accounts and Postgres the data, through `@supabase/ssr` and `@supabase/supabase-js`. Both run on our server only. The sign-in is in HttpOnly cookies that page scripts cannot read, so the browser never signs in to Supabase itself. The one thing it sends there is a recipe video, to a one-time upload address our server makes, and the content policy in `proxy.ts` allows that address. `proxy.ts` also renews the sign-in, which lasts an hour at a time.
 
 | Table | What | Who may write |
 | --- | --- | --- |
@@ -65,6 +65,7 @@ Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× 
 | `/app` | Opens `/today` |
 | `components/site/` | The sales site |
 | `lib/store.tsx` | `AppProvider` / `useApp()`: all state changes |
+| `lib/server/recipeAi/`, `lib/server/recipeAiConfig.ts` | Recipe import from photos and videos: providers, daily caps, switches |
 | `lib/server/`, `app/api/` | Accounts, subscriptions, Stripe, Supabase, request checks |
 | `lib/sync.ts`, `supabase/migrations/` | What is saved to the account, and the database |
 | `proxy.ts`, `next.config.ts` | Script policy and security headers |
@@ -88,6 +89,15 @@ Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× 
 | At or below the goal weight | Up to maintenance calories, to hold steady |
 
 An approved change starts the next day, resizes portions and groceries from then on, and pauses check-ins for two weeks. "Not now" asks again after a week. The check-in shows when the app is opened; there are no push notifications.
+
+## Recipe import from photos and videos
+
+On by default, with daily caps per person and for everyone. Every setting is in `.env.example`. To stop it at once, set `RECIPE_AI_KILL_SWITCH=true` and redeploy. It needs `supabase/migrations/094_recipe_ai_import.sql`, which also makes the private `recipe-imports` bucket, and at least one of `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`. Videos need the Gemini key. What each import cost is in the `recipe_ai_usage` table:
+
+```sql
+select day, kind, model, status, count(*), round(avg(est_cost_usd), 5) as average_usd, sum(est_cost_usd) as total_usd
+from recipe_ai_usage group by 1, 2, 3, 4 order by 1 desc;
+```
 
 ## Setting up Supabase
 

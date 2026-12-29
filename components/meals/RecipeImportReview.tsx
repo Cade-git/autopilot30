@@ -1,0 +1,226 @@
+"use client";
+
+import { AlertTriangle, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { ReadyState } from "@/components/layout/AppScreen";
+import { AllergenNote } from "@/components/legal/AllergenNote";
+import { Button } from "@/components/ui/Button";
+import { Sheet } from "@/components/ui/Sheet";
+import {
+  ESTIMATED_MACROS_NOTE,
+  guessAisle,
+  MAX_CUSTOM_RECIPES,
+  newCustomRecipeId,
+  normalizeDraft,
+  portionFitText,
+  recommendPortionMultiplier,
+  RECIPE_SLOTS,
+  type CustomRecipe,
+  type ParsedRecipeDraft,
+  type RecipeDraft,
+  type RecipeSource,
+} from "@/lib/logic/customRecipes";
+import { recipeWarnings } from "@/lib/logic/recipeFit";
+import { SLOT_LABEL } from "@/lib/plan";
+import type { Aisle, MealSlot } from "@/lib/types";
+
+const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-[16px] text-ink";
+const MAX_INGREDIENTS = 24;
+
+/** Where an imported recipe came from. The link has already been checked against the video sites we accept. */
+export function RecipeCredit({ sourceUrl, creatorHandle }: { sourceUrl?: string; creatorHandle?: string }) {
+  if (!sourceUrl && !creatorHandle) return null;
+  const text = creatorHandle ? `Recipe from ${creatorHandle}` : "Recipe from this video";
+  if (!sourceUrl) return <p className="text-sm text-muted">{text}</p>;
+  return (
+    <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 max-w-full items-center gap-1.5 text-sm font-semibold text-link">
+      <span className="truncate">{text}</span>
+      <ExternalLink size={14} className="shrink-0" aria-hidden />
+    </a>
+  );
+}
+
+interface Row { key: number; name: string; qty: string; unit: string; aisle: Aisle }
+
+/** Text fields keep what was typed. Turning it into numbers waits until it is used, so "1." and an empty box are fine. */
+function toForm(draft: ParsedRecipeDraft) {
+  const d = normalizeDraft(draft);
+  return {
+    title: d.title, slot: d.slot, steps: d.steps.join("\n"),
+    servings: String(d.servings), prepMinutes: String(d.prepMinutes),
+    calories: String(d.calories), proteinG: String(d.proteinG), carbs: String(d.carbs), fat: String(d.fat), fiber: String(d.fiber),
+    rows: d.ingredients.map((i, key): Row => ({ key, name: i.name, qty: String(i.qty), unit: i.unit, aisle: i.aisle })),
+  };
+}
+type Form = ReturnType<typeof toForm>;
+
+/** "1/2", "1 1/2" and "0,5" as numbers. Undefined for anything else. */
+function amount(raw: string): number | undefined {
+  const text = raw.trim().replace(",", ".");
+  const mixed = /^(?:(\d+)\s+)?(\d+)\/(\d+)$/.exec(text);
+  const value = mixed ? Number(mixed[1] ?? 0) + Number(mixed[2]) / Number(mixed[3]) : Number(text || Number.NaN);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+const fromForm = (form: Form): ParsedRecipeDraft => normalizeDraft({
+  title: form.title, slot: form.slot,
+  servings: amount(form.servings), prepMinutes: amount(form.prepMinutes),
+  calories: amount(form.calories), proteinG: amount(form.proteinG), carbs: amount(form.carbs), fat: amount(form.fat), fiber: amount(form.fiber),
+  ingredients: form.rows.map((row) => ({ name: row.name, qty: amount(row.qty) ?? 1, unit: row.unit.trim(), aisle: row.aisle })),
+  steps: form.steps.split("\n").map((s) => s.trim()).filter(Boolean),
+});
+
+export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
+  state: ReadyState;
+  draft: ParsedRecipeDraft | RecipeDraft | CustomRecipe;
+  note: string;
+  source: RecipeSource;
+  onClose: () => void;
+  onSave: (recipe: CustomRecipe) => Promise<void>;
+}) {
+  const [form, setForm] = useState(() => toForm(draft));
+  const [busy, setBusy] = useState(false);
+  const saved = "id" in draft && draft.id.startsWith("cr-") ? draft : null;
+  const imported = "missingInfo" in draft ? draft : null;
+  const credit = "sourceUrl" in draft || "creatorHandle" in draft ? { sourceUrl: draft.sourceUrl, creatorHandle: draft.creatorHandle } : {};
+  const estimated = source !== "manual" || note === ESTIMATED_MACROS_NOTE;
+
+  const recipe = useMemo(() => fromForm(form), [form]);
+  const multiplier = recommendPortionMultiplier(recipe, state.targets.calorieTarget, state.targets.proteinFloorG);
+  const warnings = recipeWarnings(recipe, state.foodDislikes, state.profile.dietPreference);
+  const recipes = state.customRecipes ?? [];
+  const full = recipes.length >= MAX_CUSTOM_RECIPES && !recipes.some((r) => r.id === saved?.id);
+  const hasFood = form.rows.some((row) => row.name.trim());
+
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((cur) => ({ ...cur, [key]: value }));
+  const setRow = (key: number, change: Partial<Row>) =>
+    setForm((cur) => ({ ...cur, rows: cur.rows.map((row) => (row.key === key ? { ...row, ...change } : row)) }));
+  // Keys follow the order the rows were made in, so an imported row keeps its "check this" mark while it is edited.
+  const unclear = useMemo(() => {
+    const notes = (imported?.missingInfo ?? []).filter((m) => /amount|quantit|how much/i.test(m)).map((m) => m.toLowerCase());
+    return new Set((imported?.ingredients ?? []).flatMap((i, key) => (notes.some((n) => n.includes(i.name.toLowerCase())) ? [key] : [])));
+  }, [imported]);
+
+  async function save() {
+    setBusy(true);
+    const now = new Date().toISOString();
+    try {
+      await onSave({
+        id: saved?.id ?? newCustomRecipeId(),
+        ...recipe,
+        source,
+        portionMultiplier: multiplier,
+        ...(credit.sourceUrl ? { sourceUrl: credit.sourceUrl } : {}),
+        ...(credit.creatorHandle ? { creatorHandle: credit.creatorHandle } : {}),
+        createdAt: saved?.createdAt ?? now,
+        updatedAt: now,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title="Review recipe" onClose={onClose}>
+      <div className="space-y-3">
+        {estimated && <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{ESTIMATED_MACROS_NOTE}</p>}
+        {note && note !== ESTIMATED_MACROS_NOTE && <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{note}</p>}
+        <RecipeCredit {...credit} />
+
+        {imported && (imported.missingInfo.length > 0 || imported.confidence < 0.5) && (
+          <div className="rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+            <p className="flex items-center gap-2 font-semibold"><AlertTriangle size={16} className="shrink-0 text-streak-dark" aria-hidden />Check these before you cook</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {imported.confidence < 0.5 && <li>Parts of this were hard to make out</li>}
+              {imported.missingInfo.map((m) => <li key={m} className="first-letter:uppercase">{m}</li>)}
+            </ul>
+          </div>
+        )}
+
+        <label className="block text-sm font-medium">Title
+          <input className={`${field} mt-1`} maxLength={80} value={form.title} onChange={(e) => set("title", e.target.value)} />
+        </label>
+        <label className="block text-sm font-medium">Meal slot
+          <select className={`${field} mt-1`} value={form.slot} onChange={(e) => set("slot", e.target.value as MealSlot)}>
+            {RECIPE_SLOTS.map((slot) => <option key={slot} value={slot}>{SLOT_LABEL[slot]}</option>)}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block text-sm font-medium">Servings it makes
+            <input className={`${field} mt-1`} inputMode="decimal" value={form.servings} onChange={(e) => set("servings", e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium">Total minutes
+            <input className={`${field} mt-1`} inputMode="numeric" value={form.prepMinutes} onChange={(e) => set("prepMinutes", e.target.value)} />
+          </label>
+        </div>
+
+        <fieldset>
+          <legend className="text-sm font-medium">Ingredients for the whole recipe</legend>
+          <ul className="mt-1 space-y-2">
+            {form.rows.map((row, i) => (
+              <li key={row.key}>
+                <div className="flex gap-1.5">
+                  <input aria-label={`Amount of ingredient ${i + 1}`} className={`${field} !w-14 shrink-0 !px-2 text-center ${unclear.has(row.key) ? "!border-streak !bg-streak-tint" : ""}`} inputMode="decimal" value={row.qty} onChange={(e) => setRow(row.key, { qty: e.target.value })} />
+                  <input aria-label={`Unit of ingredient ${i + 1}`} className={`${field} !w-[68px] shrink-0 !px-2`} maxLength={12} autoCapitalize="none" value={row.unit} onChange={(e) => setRow(row.key, { unit: e.target.value })} />
+                  <input aria-label={`Ingredient ${i + 1}`} className={`${field} min-w-0 flex-1`} maxLength={60} value={row.name} onChange={(e) => setRow(row.key, { name: e.target.value, aisle: guessAisle(e.target.value) })} />
+                  <button type="button" aria-label={`Remove ${row.name || "ingredient"}`} onClick={() => set("rows", form.rows.filter((r) => r.key !== row.key))} className="grid size-11 shrink-0 place-items-center rounded-full text-muted">
+                    <Trash2 size={18} aria-hidden />
+                  </button>
+                </div>
+                {unclear.has(row.key) && <p className="mt-0.5 text-[13px] text-streak-dark">Amount not stated. Check this one.</p>}
+              </li>
+            ))}
+          </ul>
+          {form.rows.length < MAX_INGREDIENTS && (
+            <Button size="md" variant="neutral" className="mt-2" onClick={() => set("rows", [...form.rows, { key: Math.max(-1, ...form.rows.map((r) => r.key), (imported?.ingredients.length ?? 0) - 1) + 1, name: "", qty: "1", unit: "count", aisle: "pantry_frozen" }])}>
+              <Plus size={16} aria-hidden />
+              Add ingredient
+            </Button>
+          )}
+        </fieldset>
+
+        <label className="block text-sm font-medium">Steps, one per line
+          <textarea
+            className="mt-1 min-h-[150px] w-full rounded-[18px] border border-line bg-surface px-3 py-3 text-[16px]"
+            value={form.steps}
+            onChange={(e) => set("steps", e.target.value)}
+          />
+        </label>
+
+        <fieldset>
+          <legend className="text-sm font-medium">Nutrition per serving{estimated && <span className="ml-2 rounded-full bg-pale px-2 py-0.5 text-xs font-semibold text-link">Estimated</span>}</legend>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {([["calories", "Calories"], ["proteinG", "Protein g"], ["carbs", "Carbs g"], ["fat", "Fat g"], ["fiber", "Fiber g"]] as const).map(([key, label]) => (
+              <label key={key} className="block text-sm font-medium">{label}
+                <input className={`${field} mt-1`} inputMode="numeric" value={form[key]} onChange={(e) => set(key, e.target.value)} />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="rounded-[18px] bg-pale px-4 py-3">
+          <p className="text-sm font-semibold text-link">{portionFitText(multiplier, recipe.slot)}</p>
+          <p className="mt-1 text-xs text-muted">
+            About {Math.round(recipe.calories * multiplier)} kcal and {Math.round(recipe.proteinG * multiplier)} g protein. We picked the portion closest to your daily calories and protein.
+          </p>
+        </div>
+        {warnings.length > 0 && (
+          <ul className="space-y-1.5 rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+            {warnings.map((w) => (
+              <li key={w.text}>{w.text}.{w.swap && <span className="text-muted"> {w.swap}</span>}</li>
+            ))}
+          </ul>
+        )}
+        <AllergenNote />
+        {full && (
+          <p role="alert" className="rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+            You have {MAX_CUSTOM_RECIPES} saved recipes, which is the limit. Delete one in My Recipes to save this one.
+          </p>
+        )}
+        <Button data-keyboard-action="" disabled={busy || full || !form.title.trim() || !hasFood} onClick={() => void save()}>
+          Save recipe
+        </Button>
+      </div>
+    </Sheet>
+  );
+}

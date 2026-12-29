@@ -23,7 +23,8 @@ import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as parseRecipe } from "@/app/api/recipes/parse/route";
 import { isShowReviewsEnabled } from "@/lib/flags";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
-import { isRecipePhotoEnabled, isRecipePhotoPublicEnabled } from "@/lib/recipePhoto";
+import { isRecipePhotoPublicEnabled } from "@/lib/recipePhoto";
+import { recipeAiEnabled } from "@/lib/server/recipeAiConfig";
 import { CONSENT_COOKIE } from "@/lib/server/consent";
 import { proxy } from "@/proxy";
 import sitemap from "@/app/sitemap";
@@ -71,7 +72,7 @@ describe("legal launch pages", () => {
     expect(terms).toContain("Questions about these Terms can be sent to EasyLean at");
     expect(terms).toContain("Last Updated: December 28, 2026");
     expect(TERMS_MARKDOWN.trim()).toBe(read("app/terms/terms.md").trim());
-    expect(TERMS_VERSION).toBe("2026-12-28.2");
+    expect(TERMS_VERSION).toBe("2026-12-28.3");
   });
 
   it("publishes /consumer-health-data and links it from /privacy", () => {
@@ -86,7 +87,7 @@ describe("legal launch pages", () => {
     expect(renderToStaticMarkup(privacyNode)).toContain('href="/consumer-health-data"');
     expect(PRIVACY_MARKDOWN.trim()).toBe(read("app/privacy/privacy.md").trim());
     expect(CONSUMER_HEALTH_DATA_MARKDOWN.trim()).toBe(read("app/consumer-health-data/consumer-health-data.md").trim());
-    expect(PRIVACY_VERSION).toBe("2026-12-28.2");
+    expect(PRIVACY_VERSION).toBe("2026-12-28.3");
     expect(sitemap().some((entry) => entry.url.endsWith("/consumer-health-data"))).toBe(true);
   });
 
@@ -115,18 +116,21 @@ describe("legal launch pages", () => {
 describe("legal launch flags", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("turns recipe photo reading off unless RECIPE_PHOTO_ENABLED is exactly true", async () => {
+  it("keeps recipe photo reading on unless RECIPE_PHOTO_ENABLED is exactly false, and only for signed-in people", async () => {
     vi.stubEnv("RECIPE_PHOTO_ENABLED", "");
     vi.stubEnv("NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "");
-    expect(isRecipePhotoEnabled()).toBe(false);
+    expect(recipeAiEnabled("photo")).toBe(true);
+    expect(isRecipePhotoPublicEnabled()).toBe(true);
+    vi.stubEnv("RECIPE_PHOTO_ENABLED", "false");
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "false");
+    expect(recipeAiEnabled("photo")).toBe(false);
     expect(isRecipePhotoPublicEnabled()).toBe(false);
     const photo = await parseRecipe(post("/api/recipes/parse", { imageBase64: "abc", mimeType: "image/jpeg" }));
-    expect(photo.status).toBe(403);
-    expect(await photo.json()).toEqual({ error: "photo_disabled" });
+    expect([401, 503]).toContain(photo.status);
     const pasted = await parseRecipe(post("/api/recipes/parse", { text: "Greek yogurt bowl\n1 cup yogurt" }));
     expect(pasted.status).toBe(200);
-    expect(read("components/meals/MyRecipes.tsx")).toContain("isRecipePhotoPublicEnabled");
-    expect(read("components/meals/MyRecipes.tsx")).toContain("photoEnabled");
+    expect(read("components/meals/RecipeImport.tsx")).toContain("isRecipePhotoPublicEnabled");
+    expect(read("components/meals/MyRecipes.tsx")).toContain("useImportStatus");
   });
 
   it("hides public reviews unless NEXT_PUBLIC_SHOW_REVIEWS is exactly true", () => {

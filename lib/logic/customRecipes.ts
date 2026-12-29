@@ -1,9 +1,11 @@
+import { readCreatorHandle, readRecipeLink } from "../recipeLink";
 import type { Aisle, Ingredient, Meal, MealSlot } from "../types";
 
 export const CUSTOM_RECIPE_ID = /^cr-[A-Za-z0-9-]{8,60}$/;
 export const PORTION_MULTIPLIERS = [0.75, 1, 1.25, 1.5] as const;
 export type PortionMultiplier = (typeof PORTION_MULTIPLIERS)[number];
-export type RecipeSource = "photo" | "paste" | "manual";
+export const RECIPE_SOURCES = ["photo", "paste", "manual", "video", "link"] as const;
+export type RecipeSource = (typeof RECIPE_SOURCES)[number];
 
 export const RECIPE_SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
 export const MAX_CUSTOM_RECIPES = 40;
@@ -26,6 +28,9 @@ export interface CustomRecipe {
   steps: string[];
   source: RecipeSource;
   portionMultiplier: PortionMultiplier;
+  /** Set for recipes read from a video link. */
+  sourceUrl?: string;
+  creatorHandle?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -44,9 +49,22 @@ export interface ParsedRecipeDraft {
   steps: string[];
 }
 
+/** What a photo, video, or caption was read into. The extra fields are for the review screen. */
+export interface RecipeDraft extends ParsedRecipeDraft {
+  tags: string[];
+  sourceType: "photo" | "video" | "link";
+  sourceUrl?: string;
+  creatorHandle?: string;
+  /** 0 to 1. */
+  confidence: number;
+  /** For example "amount of olive oil not stated". */
+  missingInfo: string[];
+  isRecipe: boolean;
+}
+
 export interface ParseRecipeResult {
-  recipe: ParsedRecipeDraft;
-  source: "gemini" | "text" | "template";
+  recipe: ParsedRecipeDraft | RecipeDraft;
+  source: "claude" | "gemini" | "text" | "template";
   note?: string;
 }
 
@@ -343,9 +361,13 @@ export function normalizeDraft(input: unknown): ParsedRecipeDraft {
         const name = text(row.name, 60);
         if (!name) return [];
         const aisle = AISLES.includes(row.aisle as Aisle) ? (row.aisle as Aisle) : guessAisle(name);
-        return [{ name, qty: num(row.qty, 1, 0.05, 100), unit: text(row.unit, 12) || "count", aisle }];
+        // "quantity" is what the AI schema calls it; 1,000 leaves room for grams.
+        return [{ name, qty: num(row.qty ?? row.quantity, 1, 0.05, 1000), unit: text(row.unit, 12) || "count", aisle }];
       }).slice(0, 24)
     : fallback.ingredients;
+  // The AI schema nests macros and splits prep from cook time. Older drafts are flat.
+  const macros = isRecord(src.macrosPerServing) ? src.macrosPerServing : src;
+  const cook = num(src.cookMinutes, 0, 0, 180);
   const steps = Array.isArray(src.steps)
     ? src.steps.map((s) => text(s, 240)).filter(Boolean).slice(0, 16)
     : fallback.steps;
@@ -353,16 +375,54 @@ export function normalizeDraft(input: unknown): ParsedRecipeDraft {
     title: text(src.title ?? src.name, 80) || fallback.title,
     slot,
     servings: num(src.servings, 1, 0.25, 12),
-    prepMinutes: int(src.prepMinutes ?? src.prep_minutes, 20, 1, 180),
-    calories: int(src.calories, fallback.calories, 20, 2500),
-    proteinG: int(src.proteinG ?? src.protein_g ?? src.protein, fallback.proteinG, 0, 250),
-    carbs: int(src.carbs, fallback.carbs, 0, 400),
-    fat: int(src.fat, fallback.fat, 0, 200),
-    fiber: int(src.fiber, fallback.fiber, 0, 80),
+    prepMinutes: int(num(src.prepMinutes ?? src.prep_minutes, cook ? 0 : 20, 0, 180) + cook, 20, 1, 180),
+    calories: int(macros.calories, fallback.calories, 20, 2500),
+    proteinG: int(macros.proteinG ?? macros.protein_g ?? macros.protein, fallback.proteinG, 0, 250),
+    carbs: int(macros.carbs ?? macros.carbs_g, fallback.carbs, 0, 400),
+    fat: int(macros.fat ?? macros.fat_g, fallback.fat, 0, 200),
+    fiber: int(macros.fiber ?? macros.fiber_g, fallback.fiber, 0, 80),
     ingredients: ingredients.length ? ingredients : fallback.ingredients,
     steps: steps.length ? steps : fallback.steps,
   };
 }
+
+const strings = (v: unknown, max: number, count: number) =>
+  Array.isArray(v) ? v.map((s) => text(s, max)).filter(Boolean).slice(0, count) : [];
+
+/** The same clean-up for an AI answer, keeping what the review screen shows. */
+export function normalizeRecipeDraft(input: unknown, from: Pick<RecipeDraft, "sourceType" | "sourceUrl" | "creatorHandle">): RecipeDraft {
+  const src = isRecord(input) ? input : {};
+  const base = normalizeDraft(src);
+  const rows = Array.isArray(src.ingredients) ? src.ingredients.filter(isRecord) : [];
+  const missingInfo = strings(src.missingInfo, 120, 12);
+  for (const row of rows) {
+    const name = text(row.name, 60);
+    if (!name || row.quantity !== null || missingInfo.some((m) => m.toLowerCase().includes(name.toLowerCase()))) continue;
+    if (missingInfo.length < 24) missingInfo.push(`amount of ${name} not stated`);
+  }
+  if (!strings(src.steps, 240, 1).length) missingInfo.push("steps not stated");
+  // No usable estimate from the model: use the same table as pasted recipes.
+  const macros = isRecord(src.macrosPerServing) ? src.macrosPerServing : {};
+  const estimate = num(macros.calories, 0, 0, 2500) > 0 ? null : estimateRecipeMacros(base.ingredients, base.servings);
+  return {
+    ...base,
+    ...(estimate ?? {}),
+    tags: strings(src.tags, 24, 8),
+    sourceType: from.sourceType,
+    ...(from.sourceUrl ? { sourceUrl: from.sourceUrl } : {}),
+    ...recipeCredit(from.creatorHandle ?? src.creatorHandle),
+    confidence: num(src.confidence, 0.5, 0, 1),
+    missingInfo,
+    isRecipe: src.isRecipe === true && rows.some((row) => text(row.name, 60)),
+  };
+}
+
+const recipeCredit = (raw: unknown): { creatorHandle?: string } => {
+  const creatorHandle = readCreatorHandle(raw);
+  return creatorHandle ? { creatorHandle } : {};
+};
+
+const isRecipeSource = (v: unknown): v is RecipeSource => RECIPE_SOURCES.includes(v as RecipeSource);
 
 export function isCustomRecipe(v: unknown): v is CustomRecipe {
   if (!isRecord(v) || !isCustomRecipeId(v.id)) return false;
@@ -370,7 +430,7 @@ export function isCustomRecipe(v: unknown): v is CustomRecipe {
   return (
     draft.title.length > 0 &&
     RECIPE_SLOTS.includes(v.slot as MealSlot) &&
-    (v.source === "photo" || v.source === "paste" || v.source === "manual") &&
+    isRecipeSource(v.source) &&
     PORTION_MULTIPLIERS.includes(v.portionMultiplier as PortionMultiplier) &&
     typeof v.createdAt === "string" &&
     typeof v.updatedAt === "string"
@@ -384,14 +444,20 @@ export function normalizeCustomRecipes(v: unknown): CustomRecipe[] {
   for (const row of v) {
     if (!isRecord(row) || !isCustomRecipeId(row.id) || seen.has(row.id)) continue;
     const draft = normalizeDraft(row);
-    const source: RecipeSource = row.source === "photo" || row.source === "paste" || row.source === "manual" ? row.source : "manual";
+    const source: RecipeSource = isRecipeSource(row.source) ? row.source : "manual";
+    // Only links we accept for import are kept, so a saved recipe can never carry a harmful address.
+    const sourceUrl = readRecipeLink(row.sourceUrl)?.url;
     const portionMultiplier = PORTION_MULTIPLIERS.includes(row.portionMultiplier as PortionMultiplier)
       ? (row.portionMultiplier as PortionMultiplier)
       : 1;
     const createdAt = typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString();
     const updatedAt = typeof row.updatedAt === "string" ? row.updatedAt : createdAt;
     seen.add(row.id);
-    out.push({ id: row.id, ...draft, source, portionMultiplier, createdAt, updatedAt });
+    out.push({
+      id: row.id, ...draft, source, portionMultiplier,
+      ...(sourceUrl ? { sourceUrl } : {}), ...recipeCredit(row.creatorHandle),
+      createdAt, updatedAt,
+    });
     if (out.length >= MAX_CUSTOM_RECIPES) break;
   }
   return out;
@@ -406,6 +472,8 @@ export function isCustomRecipeList(v: unknown): boolean {
 /** Scale a saved recipe into a first-class plan meal using its recommended portion. */
 export function customRecipeToMeal(recipe: CustomRecipe): Meal {
   const scale = recipe.portionMultiplier || 1;
+  // A recipe lists what the whole dish needs; a plan meal lists one person's share of it.
+  const share = scale / (recipe.servings > 0 ? recipe.servings : 1);
   return {
     id: recipe.id,
     name: recipe.title,
@@ -417,7 +485,7 @@ export function customRecipeToMeal(recipe: CustomRecipe): Meal {
     fat: Math.max(0, Math.round(recipe.fat * scale)),
     fiber: Math.max(0, Math.round(recipe.fiber * scale)),
     tags: [],
-    ingredients: recipe.ingredients.map((ing) => ({ ...ing, qty: Math.round(ing.qty * scale * 100) / 100 })),
+    ingredients: recipe.ingredients.map((ing) => ({ ...ing, qty: Math.max(0.01, Math.round(ing.qty * share * 100) / 100) })),
     steps: recipe.steps,
     emoji: "📝",
   };
@@ -449,38 +517,64 @@ export function recommendPortionMultiplier(
   return scored[0]?.multiplier ?? 1;
 }
 
+/** "1.25 servings fits your lunch". */
+export function portionFitText(multiplier: PortionMultiplier, slot: MealSlot): string {
+  return `${multiplier} serving${multiplier === 1 ? "" : "s"} fits your ${slot}`;
+}
+
 export function formatMultiplier(multiplier: number): string {
   return `${multiplier.toFixed(2).replace(/0$/, "").replace(/\.0$/, "")}x`;
 }
 
+/**
+ * What we ask every AI provider for. Each field is required and "unknown" is null, because a provider may skip an
+ * optional field. No minimum or maximum: not every provider accepts them, and the clean-up above sets the bounds.
+ */
 export const RECIPE_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "slot", "servings", "prepMinutes", "calories", "proteinG", "carbs", "fat", "fiber", "ingredients", "steps"],
+  required: [
+    "isRecipe", "title", "slot", "servings", "ingredients", "steps", "prepMinutes", "cookMinutes",
+    "macrosPerServing", "tags", "creatorHandle", "confidence", "missingInfo",
+  ],
   properties: {
+    isRecipe: { type: "boolean", description: "False when the content does not show or describe how to make a dish." },
     title: { type: "string" },
     slot: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] },
-    servings: { type: "number" },
-    prepMinutes: { type: "number" },
-    calories: { type: "number" },
-    proteinG: { type: "number" },
-    carbs: { type: "number" },
-    fat: { type: "number" },
-    fiber: { type: "number" },
+    servings: { type: "number", description: "How many servings the full ingredient list makes." },
     ingredients: {
       type: "array",
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "qty", "unit"],
+        required: ["name", "quantity", "unit", "note", "aisle"],
         properties: {
           name: { type: "string" },
-          qty: { type: "number" },
-          unit: { type: "string" },
+          quantity: { type: ["number", "null"], description: "Amount for the whole recipe. Null when it is not stated." },
+          unit: { type: "string", description: "g, kg, oz, lb, ml, cup, tbsp, tsp, clove, slice, can, scoop, or count" },
+          note: { type: ["string", "null"], description: "For example: diced, or to taste." },
           aisle: { type: "string", enum: ["meat_deli", "dairy_eggs", "produce", "pantry_frozen"] },
         },
       },
     },
     steps: { type: "array", items: { type: "string" } },
+    prepMinutes: { type: ["number", "null"] },
+    cookMinutes: { type: ["number", "null"] },
+    macrosPerServing: {
+      type: "object",
+      additionalProperties: false,
+      required: ["calories", "protein_g", "carbs_g", "fat_g", "fiber_g"],
+      properties: {
+        calories: { type: "number" },
+        protein_g: { type: "number" },
+        carbs_g: { type: "number" },
+        fat_g: { type: "number" },
+        fiber_g: { type: "number" },
+      },
+    },
+    tags: { type: "array", items: { type: "string" } },
+    creatorHandle: { type: ["string", "null"], description: "The creator's @handle, only when it is shown, spoken, or written." },
+    confidence: { type: "number", description: "0 to 1: how sure you are that the recipe is right and complete." },
+    missingInfo: { type: "array", items: { type: "string" }, description: "What was not stated, such as: amount of olive oil not stated." },
   },
 } as const;

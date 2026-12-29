@@ -26,7 +26,7 @@ EasyLean shares consumer health data only with service providers that process it
 
 - Supabase, which provides the database and sign-in system;
 - Vercel, which hosts the website and app;
-- Google, only if you add a recipe from a photo or pasted text, in which case that photo or text is sent to Google Gemini to prepare a recipe draft.
+- Google and Anthropic, only if you import a recipe from a photo, video, link, caption, or pasted text, in which case that content is sent to the Google Gemini API or the Anthropic Claude API to prepare a recipe draft. Videos, including their sound, go to Google.
 
 EasyLean does not sell consumer health data. EasyLean does not share consumer health data for advertising. A third party does not collect consumer health data over time and across different websites through EasyLean.
 
