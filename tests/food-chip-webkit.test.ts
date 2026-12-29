@@ -64,7 +64,7 @@ describe("food chip WebKit touch taps", () => {
       await page.getByText("How many meals a day?").waitFor();
       await page.locator("button", { hasText: "3 meals + snack" }).first().tap();
       await page.locator("button", { hasText: "Continue" }).first().tap();
-      await page.getByText("Foods you love").waitFor();
+      await page.getByText("Likes").waitFor();
 
       const chip = page.locator("button.food-chip").filter({ hasText: /^Chicken$/ }).first();
       await chip.tap();

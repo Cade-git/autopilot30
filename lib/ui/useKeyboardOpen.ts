@@ -279,9 +279,15 @@ export function useKeyboardOpen(): boolean {
       });
     };
 
+    let revealing = false;
     const onViewport = () => {
       const field = sync();
-      if (field) revealFocusedField(field);
+      if (!field || revealing) return;
+      revealing = true;
+      revealFocusedField(field);
+      requestAnimationFrame(() => {
+        revealing = false;
+      });
     };
 
     document.addEventListener("focusin", onFocusIn);

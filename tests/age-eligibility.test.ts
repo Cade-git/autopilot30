@@ -7,7 +7,7 @@ import { buildPersonalizedPlan } from "@/lib/demoPlan";
 import { readPlanInput } from "@/lib/planRequest";
 import { missingRequiredQuizFields } from "@/lib/profile/required";
 import type { UserProfile } from "@/lib/types";
-import { parseNumber } from "@/lib/units";
+import { quizAgeError } from "@/lib/logic/quizFieldErrors";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -37,12 +37,9 @@ function profileAt(age: number, extra: Partial<UserProfile> = {}): UserProfile {
   };
 }
 
-/** Mirrors Onboarding.tsx ageOk / error-branch so 121 and 999 take the typo path. */
+/** Committed (blurred) onboarding age error so 121 and 999 take the typo path. */
 function onboardingAgeError(typed: string): string | null {
-  const age = parseNumber(typed);
-  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
-  if (typed.length < 2 || ageOk) return null;
-  return age !== null && age > MAX_PLAUSIBLE_AGE ? "Please check your age." : "Enter an age of 18 or older.";
+  return quizAgeError(typed, true);
 }
 
 describe("age eligibility is 18+", () => {
@@ -84,9 +81,11 @@ describe("age eligibility is 18+", () => {
       expect(onboardingAgeError(String(age))).toBe("Please check your age.");
     }
     const quiz = read("components/onboarding/Onboarding.tsx");
-    expect(quiz).toContain('age > MAX_PLAUSIBLE_AGE');
-    expect(quiz).toContain('"Please check your age."');
-    expect(quiz).toContain('"Enter an age of 18 or older."');
+    const errors = read("lib/logic/quizFieldErrors.ts");
+    expect(quiz).toContain("quizAgeError");
+    expect(errors).toContain("age > MAX_PLAUSIBLE_AGE");
+    expect(errors).toContain('"Please check your age."');
+    expect(errors).toContain('"Enter an age of 18 or older."');
   });
 
   it("rejects non-integer ages", () => {

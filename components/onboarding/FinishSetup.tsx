@@ -10,8 +10,14 @@ import { OptionCard } from "@/components/onboarding/OptionCard";
 import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
-import { minHealthyKg } from "@/lib/calc";
 import { MAX_PLAUSIBLE_AGE } from "@/lib/config";
+import {
+  quizAgeError,
+  quizHeightError,
+  quizWeightError,
+  quizWeightTooLowError,
+  showCommittedError,
+} from "@/lib/logic/quizFieldErrors";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { missingRequiredQuizFields, type RequiredQuizField } from "@/lib/profile/required";
@@ -126,6 +132,9 @@ export function FinishSetup() {
   const { state, checked, accountUser, accountEmail } = app;
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
+  const [touched, setTouched] = useState({ age: false, height: false, weight: false, goal: false });
+  const [weightFocused, setWeightFocused] = useState(false);
+  const [goalFocused, setGoalFocused] = useState(false);
   const missing = useMemo(() => missingRequiredQuizFields(state?.profile), [state?.profile]);
   const steps = useMemo(() => stepsFor(missing), [missing]);
   const seeded = useRef(false);
@@ -177,9 +186,17 @@ export function FinishSetup() {
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
   const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
   const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);
-  const tooLow = (kg: number | null) => heightOk && kg !== null && kg < minHealthyKg(heightCm);
-  const weightTooLow = weightOk && tooLow(weightKg);
-  const goalTooLow = goalOk && tooLow(goalKg);
+  const weightTooLow = !!quizWeightTooLowError(d.weight, d.units, heightOk ? heightCm : null, true, "current");
+  const goalTooLow = !!quizWeightTooLowError(d.goal, d.units, heightOk ? heightCm : null, true, "goal");
+  const showWeightError = showCommittedError(touched.weight, false) && !weightFocused;
+  const showGoalError = showCommittedError(touched.goal, false) && !goalFocused;
+  const weightError = quizWeightTooLowError(d.weight, d.units, heightOk ? heightCm : null, showWeightError, "current")
+    ?? quizWeightError(d.weight, d.units, showWeightError);
+  const goalError = quizWeightTooLowError(d.goal, d.units, heightOk ? heightCm : null, showGoalError, "goal")
+    ?? quizWeightError(d.goal, d.units, showGoalError);
+  const ageError = quizAgeError(d.age, showCommittedError(touched.age, false));
+  const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm !== "";
+  const heightError = quizHeightError(heightOk, heightTyped, showCommittedError(touched.height, false));
   const statsOk =
     (!missing.includes("sex") || !!d.sex) &&
     (!missing.includes("age") || ageOk) &&
@@ -258,36 +275,57 @@ export function FinishSetup() {
               <OptionCard label="Male" selected={d.sex === "male"} onSelect={() => set({ sex: "male" })} />
             </div>
           )}
-          {missing.includes("age") && <NumberField label="Age" unit="years" value={d.age} onChange={(v) => set({ age: v })} />}
+          {missing.includes("age") && <NumberField label="Age" unit="years" value={d.age} onChange={(v) => set({ age: v })} onBlur={() => setTouched((prev) => ({ ...prev, age: true }))} error={ageError} />}
           {missing.includes("heightCm") && (
             d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" value={d.feet} onChange={(v) => set({ feet: v })} />
-                <NumberField label="Inches" unit="in" value={d.inches} onChange={(v) => set({ inches: v })} />
+                <NumberField label="Height" unit="ft" value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Inches" unit="in" value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
               </div>
             ) : (
-              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} />
+              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
             )
           )}
+          {missing.includes("heightCm") && heightError && <p className="mt-1.5 text-sm text-streak-dark">{heightError}</p>}
           {missing.includes("startWeightKg") && (
-            <NumberField
-              label="Current weight"
-              unit={weightUnit(d.units)}
-              value={d.weight}
-              onChange={(v) => set({ weight: v })}
-              error={weightTooLow ? "You're already below the healthy range for your height, so a weight-loss plan isn't right for you. Please talk to a doctor." : null}
-            />
+            <div
+              onFocus={() => setWeightFocused(true)}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setWeightFocused(false);
+                  setTouched((prev) => ({ ...prev, weight: true }));
+                }
+              }}
+            >
+              <NumberField
+                label="Current weight"
+                unit={weightUnit(d.units)}
+                value={d.weight}
+                onChange={(v) => set({ weight: v })}
+                error={weightError}
+              />
+            </div>
           )}
         </div>
       )}
       {current === "goal" && (
-        <NumberField
-          label="Goal weight"
-          unit={weightUnit(d.units)}
-          value={d.goal}
-          onChange={(v) => set({ goal: v })}
-          error={goalTooLow ? "That's below the healthy range for your height." : null}
-        />
+        <div
+          onFocus={() => setGoalFocused(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setGoalFocused(false);
+              setTouched((prev) => ({ ...prev, goal: true }));
+            }
+          }}
+        >
+          <NumberField
+            label="Goal weight"
+            unit={weightUnit(d.units)}
+            value={d.goal}
+            onChange={(v) => set({ goal: v })}
+            error={goalError}
+          />
+        </div>
       )}
       {current === "activity" && (
         <div role="radiogroup" aria-label={STEP_TITLE.activity} className="space-y-3">

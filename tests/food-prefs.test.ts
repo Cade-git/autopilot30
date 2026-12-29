@@ -225,8 +225,15 @@ describe("ConnecTable food preference UI", () => {
   it("uses the collapsible onboarding card and an expanded settings editor", () => {
     expect(read("components/onboarding/Onboarding.tsx")).toContain("collapsible");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("Favorites and dislikes");
-    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Foods you love");
-    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Foods you dislike");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain('"Likes"');
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain('"Dislikes"');
+    expect(read("components/food/FoodPrefEditor.tsx")).not.toContain("food-pref-category");
+    expect(read("components/food/FoodPrefEditor.tsx")).not.toContain("FOOD_PICKER_CATEGORIES");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("food-pref-section");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain('data-keyboard-scope=""');
+    expect(read("components/food/food-pref.css")).toContain("min-height: 48px");
+    expect(read("components/food/food-pref.css")).toContain("gap: 12px");
+    expect(read("components/food/food-pref.css")).not.toContain("food-pref-category-title");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("Add a favorite");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("Add a dislike");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("maxLength={64}");
