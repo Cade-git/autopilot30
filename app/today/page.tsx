@@ -33,7 +33,8 @@ import { cycleStartDateOf } from "@/lib/cycle";
 import { DATES_NOTE } from "@/lib/freshness";
 import { toThaw, bestSoon } from "@/lib/kitchen";
 import { offPlanNote } from "@/lib/rebalance";
-import { currentDayNumber, isPlanFinished } from "@/lib/plan";
+import { offPlanSlots } from "@/lib/undoOffPlan";
+import { currentDayNumber, isPlanFinished, SLOT_LABEL } from "@/lib/plan";
 import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
 import { dayPortions, swapDayNote } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
@@ -79,6 +80,7 @@ function Today({ state }: { state: ReadyState }) {
   const thaw = viewed === null ? toThaw(state, app.today) : null;
   const extraKcal = (log?.extraFoods ?? []).reduce((sum, food) => sum + food.calories, 0);
   const dayNote = offPlanNote(day, targets.calorieTarget, extraKcal) ?? swapDayNote(day, targets.calorieTarget, targets.proteinFloorG);
+  const offPlan = offPlanSlots(state, day);
   const focus = day.meals.find((m) => (opened ? m.slot === opened : !m.eaten));
   const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const checklist = dayChecklist(day, log);
@@ -93,6 +95,12 @@ function Today({ state }: { state: ReadyState }) {
   function answerCheckIn(approved: boolean) {
     app.answerCheckIn(approved);
     if (checkIn && isProposal(checkIn)) toast(approved ? "Done. Your new plan starts tomorrow." : "No problem. Nothing changes.");
+  }
+
+  function undoOffPlan(slot: MealSlot) {
+    app.undoOffPlan(day.date, slot);
+    setOpened(null);
+    toast(`Your planned ${SLOT_LABEL[slot].toLowerCase()} is back.`);
   }
 
   function toggleEaten(slot: MealSlot) {
@@ -129,6 +137,12 @@ function Today({ state }: { state: ReadyState }) {
 
           <section id="meals" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2" aria-label="Meals">
             {dayNote && <p className="px-1 text-sm text-muted">{dayNote}</p>}
+            {offPlan.map((slot) => (
+              <div key={slot} className="flex min-h-11 items-center justify-between gap-3 rounded-[18px] border border-line bg-surface py-1 pl-4 pr-1">
+                <p className="text-sm">You ate something else for {SLOT_LABEL[slot].toLowerCase()}.</p>
+                <button type="button" onClick={() => undoOffPlan(slot)} aria-label={`Undo: put your planned ${SLOT_LABEL[slot].toLowerCase()} back`} className="min-h-11 shrink-0 rounded-full px-4 text-[15px] font-semibold text-action">Undo</button>
+              </div>
+            ))}
             {thaw && <p className="px-1 text-sm text-muted">Move the {listNames(thaw.foods)} from the freezer to the fridge today, for tomorrow&apos;s {thaw.meal}.</p>}
             {focus && (
               <MealCard

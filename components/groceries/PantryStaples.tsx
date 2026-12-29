@@ -9,6 +9,7 @@ export function PantryStaples({ items, onToggle }: GroceryListProps) {
       items={items.filter((item) => !item.checked)}
       onToggle={onToggle}
       collapsible
+      startOpen
     />
   );
 }

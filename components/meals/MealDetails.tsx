@@ -1,3 +1,4 @@
+import { Dish } from "@/components/meals/Dish";
 import { formatMealMacroLine } from "@/components/meals/macroFormat";
 import { scaleMealMacros } from "@/lib/logic";
 import { formatPortion, scaleIngredient } from "@/lib/portions";
@@ -8,6 +9,7 @@ import { formatQty } from "@/lib/units";
 export function MealDetails({ meal, portion = 1 }: { meal: Meal; portion?: number }) {
   return (
     <div className="animate-fade space-y-4 border-t border-line pt-3 text-[15px]">
+      <Dish meal={meal} size="full" className="size-40" />
       <p className="text-[13px] tabular-nums text-muted">{formatMealMacroLine(scaleMealMacros(meal, portion))}</p>
       <div>
         <h4 className="mb-1 text-sm font-semibold">Ingredients ({formatPortion(portion, meal.servingScale)})</h4>

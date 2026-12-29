@@ -17,6 +17,14 @@ const SAME: [RegExp, string][] = [
   [/^(?:ground )?(?:black )?pepper$/, "black pepper"],
   [/^coriander leaf$/, "cilantro"],
   [/^chicken breast (?:fillet|half|tender)$/, "chicken breast"],
+  [/^(?:ground cumin|cumin powder)$/, "cumin"],
+  [/^mayo$/, "mayonnaise"],
+  [/^evoo$/, "olive oil"],
+  [/^chicken (?:stock|bone broth)$/, "chicken broth"],
+  [/^beef (?:stock|bone broth)$/, "beef broth"],
+  [/^vegetable stock$|^veggie (?:stock|broth)$/, "vegetable broth"],
+  [/^(?:low-fat|0%|2%|non-fat) greek yogurt$/, "greek yogurt"],
+  [/^canned tuna(?: in water)?$/, "canned light tuna"],
 ];
 
 /** One name for one food: "Large yellow onions" and "onion" are both "onion". */

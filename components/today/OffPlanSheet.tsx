@@ -22,10 +22,9 @@ export function OffPlanSheet({ state, date, slot, onClose }: { state: ReadyState
   const recipes = state.customRecipes ?? [];
 
   function done(what: { orderId: string } | { mealId: string }) {
-    const undo = app.rememberDay(date);
     app.ateSomethingElse(date, slot, what);
     onClose();
-    toast("Got it. The rest of today is resized to fit.", { actionLabel: "Undo", onAction: undo });
+    toast("Got it. The rest of today is adjusted to fit.", { actionLabel: "Undo", onAction: () => app.undoOffPlan(date, slot) });
   }
 
   const row = "btn-sheen flex min-h-[60px] w-full items-center justify-between gap-3 rounded-[18px] border border-line px-4 py-2 text-left";

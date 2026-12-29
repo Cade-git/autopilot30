@@ -50,8 +50,8 @@ describe("eating something else", () => {
         const day = next.plan[0];
         const lunch = day.meals.find((m) => m.slot === "lunch")!;
         expect(lunch).toMatchObject({ eaten: true, fastFoodOrderId: order.id });
-        // Never over: the smallest plates of a full day are far below the target.
-        expect(dayKcal(day, s.targets!.calorieTarget), `${style} ${order.id}`).toBeLessThanOrEqual(Math.max(s.targets!.calorieTarget, 0) + 20);
+        // Within the 75 kcal every day may be off by, so a meal isn't changed for less.
+        expect(dayKcal(day, s.targets!.calorieTarget), `${style} ${order.id}`).toBeLessThanOrEqual(s.targets!.calorieTarget + 75);
         expect(day.meals).toHaveLength(s.plan[0].meals.length);
         expect(next.plan.slice(1)).toEqual(s.plan.slice(1)); // tomorrow pays for nothing
       }

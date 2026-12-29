@@ -37,7 +37,7 @@ import {
   stopFilmingSession,
   stripFilmingQuery,
 } from "./filming";
-import { addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem } from "./kitchen";
+import { addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem, undoOffPlan } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
@@ -86,6 +86,7 @@ import {
 } from "./logic/workouts";
 import type { AppState, DailyLog, Meal, MealSlot, UserProfile } from "./types";
 import { swapOutDisliked } from "./dislikedPlan";
+import { swapOutSlow } from "./quickPlan";
 import { mustWipe, wipeDevice } from "./wipeDevice";
 
 /** Swap this one line to change where data is stored. */
@@ -133,6 +134,8 @@ function useAppStore() {
   /** True only after the latest `/api/sync` call returned 200. */
   const lastSyncOk = useRef(false);
   /** Why the latest sync did not succeed. */
+  /** The account still has to agree to the consent page. The server refuses its data until then, so nothing is sent. */
+  const awaitingConsent = useRef(false);
   const lastSyncBlock = useRef<"consent" | "offline" | null>(null);
   const timer = useRef(0);
   const retryTimer = useRef(0);
@@ -224,6 +227,10 @@ function useAppStore() {
     }
     lastSyncOk.current = false;
     lastSyncBlock.current = null;
+    if (awaitingConsent.current) {
+      lastSyncBlock.current = "consent";
+      return false;
+    }
     const retryLater = (retryAfter?: string | null, rateLimited = false) => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (!rateLimited && syncRetries.current >= 3) return;
@@ -262,6 +269,7 @@ function useAppStore() {
             continue;
           }
           if (answer === "consent") {
+            awaitingConsent.current = true;
             lastSyncBlock.current = "consent";
             return;
           }
@@ -439,10 +447,15 @@ function useAppStore() {
         setSessionKnown(true);
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
+        awaitingConsent.current = !!user && access.consented === false;
         setConsented(user ? access.consented === true : null);
         setCurrentConsent(user ? access.currentConsent === true : null);
         // A leftover quiz draft must never greet the next person on a shared phone.
         if (!filming.current && !demoSession.current) reconcileOnboardingDraftOwner(user ?? null);
+        if (awaitingConsent.current) {
+          setChecked(true);
+          return;
+        }
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -833,14 +846,17 @@ function useAppStore() {
 
       /** Call before a change to a day. What it returns puts the day back, with the food that belonged to it. */
       rememberDay: (date: string): (() => void) => {
-        const { plan, stock } = ref.current;
+        const { plan, stock, offPlan } = ref.current;
         const day = plan.find((d) => d.date === date);
-        return () => { if (day) update((s) => restoreDay(s, day, stock)); };
+        return () => { if (day) update((s) => restoreDay(s, day, stock, offPlan)); };
       },
 
       /** "I ate something else": an order, a quick estimate or one of their recipes. The rest of the day is resized. */
       ateSomethingElse: (date: string, slot: MealSlot, what: { orderId: string } | { mealId: string }) =>
         update((s) => ateSomethingElse(s, date, slot, what)),
+
+      /** Puts the planned meal back, with the rest of that day as it was. */
+      undoOffPlan: (date: string, slot: MealSlot) => update((s) => undoOffPlan(s, date, slot)),
 
       /** Hides the "Your new targets" card. */
       seenNewTargets: () => update((s) => ({ ...s, settings: { ...s.settings, newTargets: null } })),
@@ -998,10 +1014,14 @@ function useAppStore() {
       },
 
       /** Marks consent locally so ConsentGate cannot bounce back to /agree during refresh. */
-      markConsented: () => setConsented(true),
+      markConsented: () => {
+        awaitingConsent.current = false;
+        setConsented(true);
+      },
 
       /** Marks the current Terms and Privacy versions locally after import re-consent. */
       markCurrentConsented: () => {
+        awaitingConsent.current = false;
         setConsented(true);
         setCurrentConsent(true);
       },
@@ -1112,11 +1132,12 @@ function useAppStore() {
         const s = ref.current;
         if (!s.profile) return "offline";
         const profile = { ...s.profile, ...patch };
+        const quickTurnedOn = !!patch.quickMeals && !s.profile.quickMeals;
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), profile);
           if (typeof made === "string") return made;
           offered.current.clear();
-          update(() => made);
+          update(() => (quickTurnedOn ? swapOutSlow(made, todayKey()) : made));
           await syncNow(true);
           return null;
         }
@@ -1124,14 +1145,17 @@ function useAppStore() {
         if (typeof made === "string") return made;
         offered.current.clear();
         const now = todayKey();
-        update((cur) => ({
-          ...cur,
-          profile,
-          targets: made.targets,
-          plan: keepLivedDays(cur.plan, made.plan, now),
-          groceryChecks: {},
-          adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
-        }));
+        update((cur) => {
+          const next = {
+            ...cur,
+            profile,
+            targets: made.targets,
+            plan: keepLivedDays(cur.plan, made.plan, now),
+            groceryChecks: {},
+            adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
+          };
+          return quickTurnedOn ? swapOutSlow(next, now) : next;
+        });
         await syncNow(true);
         return null;
       },

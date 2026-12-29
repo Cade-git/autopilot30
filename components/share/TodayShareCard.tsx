@@ -136,9 +136,10 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
             {meal.imageSrc ? (
               <img
                 src={meal.imageSrc}
-                alt=""
+                alt={meal.name}
                 width={photo}
                 height={photo}
+                decoding="async"
                 style={{
                   width: photo,
                   height: photo,

@@ -1,3 +1,4 @@
+import { CALORIE_FLOOR } from "./calc";
 import { targetsOn } from "./checkin";
 import { addDays, daysBetween } from "./dates";
 import { getFastFood } from "./data/library";
@@ -9,8 +10,9 @@ import { isStapleName, type FoodAmount } from "./logic/storeFoods";
 import { getMeal, listSwapOptions, mealsForPlan, recentMealIds, targetSlot } from "./plan";
 import { dayPortions, portionFor, slotBudget } from "./portions";
 import { rebalanceDay, type RebalanceContext } from "./rebalance";
+import { dayBefore, forgetOffPlan, offPlanDay, rememberOffPlan } from "./undoOffPlan";
 import { MIX_DAYS, recipePlanMode, recipesForPlan } from "./logic/recipePlan";
-import type { AppState, DailyPlan, GroceryItem, Meal, MealSlot, PlannedMeal, Targets, UserProfile } from "./types";
+import type { AppState, DailyPlan, GroceryItem, Meal, MealSlot, OffPlanEat, PlannedMeal, Targets, UserProfile } from "./types";
 
 /**
  * What happens to food at home when somebody shops, eats, swaps or eats out. Every function takes the app's state and
@@ -46,11 +48,13 @@ export function setEaten(s: AppState, date: string, slot: MealSlot, eaten: boole
 
 export const rebalanceContext = (s: Ready, date: string): RebalanceContext => {
   const { calorieTarget, proteinFloorG } = targetsOn(s, date);
-  return { calorieTarget, proteinFloorG, extraKcal: extraKcal(s, date), profile: s.profile, foodDislikes: s.foodDislikes, foodLikes: s.foodLikes };
+  return { calorieTarget, proteinFloorG, extraKcal: extraKcal(s, date), profile: s.profile, foodDislikes: s.foodDislikes, foodLikes: s.foodLikes, calorieFloor: CALORIE_FLOOR[s.profile.sex] };
 };
 
 /** One tap for eating off plan: an order, a quick estimate or one of their recipes, in place of a planned meal. */
-export function ateSomethingElse(s: AppState, date: string, slot: MealSlot, what: { orderId: string } | { mealId: string }): AppState {
+export function ateSomethingElse(s: AppState, date: string, slot: MealSlot, what: OffPlanEat["what"], keep?: MealSlot): AppState {
+  const planned = dayOn(s, date);
+  const saved = planned && offPlanDay(s, planned);
   const clean = setEaten(s, date, slot, false);
   const day = dayOn(clean, date);
   if (!day || !ready(clean)) return s;
@@ -58,8 +62,33 @@ export function ateSomethingElse(s: AppState, date: string, slot: MealSlot, what
   const patch: Partial<PlannedMeal> = "orderId" in what
     ? { fastFoodOrderId: what.orderId, eaten: true }
     : { mealId: what.mealId, swapCount: count, fastFoodOrderId: undefined, eaten: false };
-  const next = withDay(clean, rebalanceDay(day, slot, patch, rebalanceContext(clean, date)));
-  return "orderId" in what ? next : setEaten(next, date, slot, true);
+  const next = withDay(clean, rebalanceDay(day, slot, patch, { ...rebalanceContext(clean, date), keep }));
+  const eaten = "orderId" in what ? next : setEaten(next, date, slot, true);
+  return rememberOffPlan(eaten, {
+    before: saved ? dayBefore(saved, planned) : planned!,
+    after: dayOn(eaten, date)!,
+    eats: [...(saved?.eats ?? []).filter((eat) => eat.slot !== slot), { slot, what }],
+  });
+}
+
+/** Takes "I ate something else" back: the planned meal returns, and so do the meals that were changed to make it fit. */
+export function undoOffPlan(s: AppState, date: string, slot: MealSlot): AppState {
+  const day = dayOn(s, date);
+  if (!day) return s;
+  const saved = offPlanDay(s, day);
+  if (!saved?.eats.some((eat) => eat.slot === slot)) {
+    // Eaten on another device: only this meal is known.
+    return day.meals.some((m) => m.slot === slot && m.fastFoodOrderId) ? planEatingOut(setEaten(s, date, slot, false), date, slot, undefined) : s;
+  }
+  const before = dayBefore(saved, day);
+  // Food goes back to the kitchen at the sizes it was eaten in, and comes out again at the planned ones.
+  let next = day.meals.reduce((state, m) => setEaten(state, date, m.slot, false), s);
+  next = forgetOffPlan(withDay(next, { ...before, meals: before.meals.map((m) => ({ ...m, eaten: false })) }), date);
+  next = before.meals.filter((m) => m.eaten).reduce((state, m) => setEaten(state, date, m.slot, true), next);
+  const others = saved.eats.filter((eat) => eat.slot !== slot);
+  if (others.length) return others.reduce((state, eat) => ateSomethingElse(state, date, eat.slot, eat.what, slot), next);
+  const out = before.meals.find((m) => m.fastFoodOrderId && !m.eaten);
+  return out && saved.after.meals.find((m) => m.slot === out.slot)?.fastFoodOrderId !== out.fastFoodOrderId ? planEatingOut(next, date, out.slot, out.fastFoodOrderId) : next;
 }
 
 /** Eating out for a meal that is still to come, or back to the planned one. The rest of that day is resized either way. */
@@ -160,8 +189,8 @@ export function planNewRecipe(s: AppState, id: string, today: string): { state: 
 }
 
 /** Puts a day back exactly as it was, with the food that belonged to it. */
-export function restoreDay(s: AppState, day: DailyPlan, stock: AppState["stock"]): AppState {
-  return { ...withDay(s, day), stock };
+export function restoreDay(s: AppState, day: DailyPlan, stock: AppState["stock"], offPlan = s.offPlan): AppState {
+  return { ...withDay(s, day), stock, offPlan };
 }
 
 /* Groceries */
