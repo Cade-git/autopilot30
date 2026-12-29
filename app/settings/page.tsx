@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
+import { DownloadData } from "@/components/account/DownloadData";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -17,7 +18,7 @@ import { Collapse } from "@/components/ui/Collapse";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
-import { failureText, useToast } from "@/components/ui/Toast";
+import { failureText, NEEDS_LIKES, useToast } from "@/components/ui/Toast";
 import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { latestWeightKg, resolveWaterTargetOz, roundWaterTargetOz, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "@/lib/logic/water";
 import { WORKOUT_MODE_LABELS, WORKOUT_MODES } from "@/lib/logic/workouts";
@@ -317,7 +318,9 @@ function Settings({ state }: { state: ReadyState }) {
               }}
               onAutoSave={savePrefs}
               onFlushPlan={() => {
-                void app.flushFoodPrefPlan();
+                void app.flushFoodPrefPlan().then((failure) => {
+                  if (failure === "needs_likes") toast(NEEDS_LIKES);
+                });
               }}
               onPausePlan={() => app.pauseFoodPrefPlan()}
               onResumePlan={() => app.resumeFoodPrefPlan()}
@@ -359,6 +362,7 @@ function Settings({ state }: { state: ReadyState }) {
               {app.syncPending ? "Not yet" : app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
             </span>
           </div>
+          {!localOnly && app.accountEmail && <DownloadData className={`${row} w-full font-semibold text-action`} />}
           {!localOnly && (
             <Link href="/account" className={`${row} font-semibold text-action`}>
               Sign out & account

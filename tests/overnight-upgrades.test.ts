@@ -166,7 +166,7 @@ describe("share text and referral capture", () => {
     expect(read("components/layout/IdleSiteChrome.tsx")).not.toContain("RefCapture");
     expect(read("components/layout/IdleSiteChrome.tsx")).toContain("LandingAppChrome");
     expect(read("app/api/auth/signup/route.ts")).toContain("body.ref");
-    expect(read("lib/server/account.ts")).toContain("user_metadata");
+    expect(read("lib/server/account.ts")).toContain("recordSignupAttribution");
     expect(read("components/account/SignInForm.tsx")).toContain("readStoredRef");
   });
 

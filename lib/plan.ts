@@ -2,9 +2,10 @@ import { clamp } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { mealFitsWeekCores, pickWeekCoreProteins, weekIndexForDay, type CoreProteinFamily } from "./coreProteins";
 import { MEALS } from "./data/meals";
+import { STAPLES } from "./data/staples";
 import { addDays, daysBetween } from "./dates";
 import { customRecipesToMeals, isCustomRecipeId, type CustomRecipe } from "./logic/customRecipes";
-import { filterMealsForSlot, mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
+import { filterMealsForSlot, mealIsPlannable, mealLikeScore } from "./logic/foodPrefs";
 
 /** Favorited meals occupy this many tickets in each slot's deterministic candidate pool. */
 export const FAVORITE_MEAL_WEIGHT = 4;
@@ -24,7 +25,7 @@ import type {
   UserProfile,
 } from "./types";
 
-const MEALS_BY_ID = new Map(MEALS.map((m) => [m.id, m]));
+const MEALS_BY_ID = new Map([...MEALS, ...STAPLES].map((m) => [m.id, m]));
 const CUSTOM_MEALS = new Map<string, Meal>();
 
 /** Keep custom recipes resolvable by getMeal on the client and during plan rebuilds. */
@@ -87,6 +88,7 @@ export interface PlanPrefs {
   foodLikes?: readonly string[];
 }
 
+/** 30 days of meals, or none when the dislikes leave nothing to plan with. A disliked food is never used. */
 export function generatePlan(
   profile: Pick<UserProfile, "dietPreference" | "mealsPerDay" | "startDate">,
   allMeals: Meal[] = MEALS,
@@ -100,7 +102,9 @@ export function generatePlan(
     .filter((m) => passesDietFilter(m, profile.dietPreference))
     .sort((a, b) => a.id.localeCompare(b.id));
   const slots = slotsFor(profile.mealsPerDay);
-  const candidates = slots.map((slot) => filterMealsForSlot(allowed, (m) => fitsSlot(m, slot), dislikes));
+  const candidates = slots.map((slot) => filterMealsForSlot(allowed, (m) => fitsSlot(m, slot), dislikes, slot, STAPLES));
+  // Everything is disliked. The caller asks for more likes instead (NEEDS_LIKES in Toast).
+  if (candidates.some((pool) => !pool.length)) return [];
 
   const weekCores = Array.from({ length: Math.ceil(PLAN_DAYS / 7) }, (_, week) =>
     pickWeekCoreProteins(allowed, profile.dietPreference, week, likes, dislikes, slots),
@@ -273,7 +277,7 @@ function swapCandidates(
       !day.meals.some((pm) => pm.mealId === m.id),
   );
   const within75 = (meals: Meal[]) => meals.filter((m) => Math.abs(m.calories - current.calories) <= 75);
-  const dislikeFree = (meals: Meal[]) => meals.filter((m) => mealAllowedByPrefs(m, foodDislikes));
+  const dislikeFree = (meals: Meal[]) => meals.filter((m) => mealIsPlannable(m, foodDislikes));
   const preferred = dislikeFree(within75(dietSlot));
   if (preferred.length) return { current, pool: preferred };
   // Dislikes stay excluded even when the ±75 kcal window is empty, as long as any diet match remains.
@@ -284,8 +288,8 @@ function swapCandidates(
       return { current, pool: anyAllowed.filter((m) => Math.abs(m.calories - current.calories) === closest) };
     }
   }
-  // Last resort: stay inside ±75 kcal. Disliked meals appear only when nothing else fits.
-  return { current, pool: within75(dietSlot) };
+  // Nothing is left that they like. No swap is better than a food they asked us to leave out.
+  return { current, pool: [] };
 }
 
 function rankSwapOptions(

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { readNext, readReturnPath, signInWithGoogle } from "@/lib/server/account";
 import { applySignupAttribution, clearAttributionCookie, readAttributionCookie } from "@/lib/server/attribution";
-import { CONSENT_COOKIE, consentCookieValid, recordConsentEvent } from "@/lib/server/consent";
+import { CONSENT_COOKIE, consentCookieValid, consentProof, recordConsentEventRequired } from "@/lib/server/consent";
 import { redirectTo, visitorIp } from "@/lib/server/request";
 import { cookieOptions } from "@/lib/server/supabase";
 import { NEXT_COOKIE } from "../oauth";
@@ -19,7 +19,14 @@ export async function GET(req: Request) {
   if (!code || code.length > 500) return redirectTo("/login?problem=google");
   try {
     const userId = await signInWithGoogle(code, visitorIp(req));
-    if (consentCookieValid(consent)) await recordConsentEvent(userId, "google", { skipIfPresent: true });
+    if (consentCookieValid(consent)) {
+      try {
+        await recordConsentEventRequired(userId, "google", consentProof(req), { skipIfPresent: true });
+      } catch (error) {
+        // Not agreed as far as we can prove, so every app page and route sends this account to /agree.
+        console.error(error instanceof Error ? error.message : "Could not record consent");
+      }
+    }
     try {
       await applySignupAttribution(userId, attribution);
     } catch (error) {

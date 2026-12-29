@@ -1,18 +1,20 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
-import { fail, fromOurSite, limited } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
-import { prunePushEndpoint, sendWebPush, vapidReady } from "@/lib/server/webpush";
+import { prunePushEndpoint, pushTestAllowed, sendWebPush, vapidReady } from "@/lib/server/webpush";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  if (!pushTestAllowed()) return fail(404, "not_found");
   if (!fromOurSite(req)) return fail(403, "wrong_site");
-  if (limited(req, "push-test", 10)) return fail(429, "slow_down");
+  if (flooded(req, "push-test", 10)) return fail(429, "slow_down");
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
+  if (tooFast("push-test", access.account.user_id, 10)) return fail(429, "slow_down");
   const denied = await consentDenied(access.account.user_id);
   if (denied) return denied;
   if (!vapidReady()) {

@@ -7,10 +7,12 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
+import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { agreeDestination } from "@/lib/consentGate";
 import { hasCompletedQuiz, hasPendingQuiz } from "@/lib/onboardingGate";
 import { useApp } from "@/lib/store";
+import { problemText } from "./SignInForm";
 
 export function AgreeForm({ next }: { next: string | null }) {
   const router = useRouter();
@@ -25,10 +27,10 @@ export function AgreeForm({ next }: { next: string | null }) {
     if (!ready || busy || navigated.current) return;
     setBusy(true);
     setError(null);
-    const { status } = await postJson("/api/auth/agree", { agreed: true });
+    const { status, data } = await postJson("/api/auth/agree", { agreed, consentVersion: CONSENT_VERSION });
     if (status !== 200) {
       setBusy(false);
-      setError("That didn't work just now. Check your connection and try again.");
+      setError(problemText(data.error));
       return;
     }
     markConsented();

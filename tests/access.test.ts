@@ -38,6 +38,7 @@ import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
 import { FakeStripe, nowSeconds } from "./fakeStripe";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const ANSWERS = {
   sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70,
@@ -55,7 +56,7 @@ const plan = async (change: object = {}) => (await makePlan(post("/api/plan", { 
 const urlOf = async (res: Response) => (await json<{ url: string }>(res)).url;
 const buy = async (body: unknown = {}) => urlOf(await checkout(post("/api/checkout", body)));
 const back = async () => (await comeBack(get("/api/checkout/return"))).headers.get("location");
-const join = async (email = "a@example.com", password: unknown = PASSWORD) => (await signup(post("/api/auth/signup", { email, password }))).status;
+const join = async (email = "a@example.com", password: unknown = PASSWORD) => (await signup(post("/api/auth/signup", { ...AGREED, email, password }))).status;
 const enter = async (email = "a@example.com", password: unknown = PASSWORD) => (await signin(post("/api/auth/signin", { email, password }))).status;
 const row = async (id: string) => (await supabase.pg.query<Record<string, unknown>>("select * from public.subscriptions s join public.profiles p using (user_id) where user_id = $1", [id])).rows[0];
 /** The token inside this device's cookies: what somebody could take out of their own browser. */

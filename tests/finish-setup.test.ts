@@ -24,7 +24,7 @@ const ANSWERS = {
 
 function completeState(): AppState {
   const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, "user-complete", { foodDislikes: ["chicken"] });
-  if (planned === "unhealthy") throw new Error("unhealthy");
+  if (typeof planned === "string") throw new Error("unhealthy");
   return {
     ...planned,
     access: "paid",
@@ -108,7 +108,7 @@ describe("finish-setup gate", () => {
     };
     const after = applyFinishSetup(before, profile, TODAY, { foodDislikes: ["chicken"], foodLikes: ["salmon"] });
     expect(after).not.toBe("unhealthy");
-    if (after === "unhealthy") return;
+    if (typeof after === "string") return;
     expect(missingRequiredQuizFields(after.profile)).toEqual([]);
     expect(shouldShowFinishSetup(after, signedIn)).toBe(false);
     expect(hasCompletedQuiz(after)).toBe(true);

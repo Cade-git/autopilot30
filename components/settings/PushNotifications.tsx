@@ -47,6 +47,7 @@ export function PushNotifications() {
   const [iosHint, setIosHint] = useState(false);
   const [busy, setBusy] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
+  const [canTest, setCanTest] = useState(false);
 
   useEffect(() => {
     setIosHint(isIosSafariNotStandalone());
@@ -59,13 +60,16 @@ export function PushNotifications() {
     if (localOnly) return;
     void fetch("/api/push/preferences", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { preferences?: unknown } | null) => {
+      .then((json: { preferences?: unknown; canTest?: boolean } | null) => {
+        setCanTest(json?.canTest === true);
         if (!json?.preferences) return;
         const local = readLocalPushPreferences();
         const next = mergePushPreferences(local, { ...((json.preferences as object) ?? {}), timezone: deviceTimeZone() });
         writeLocalPushPreferences(next);
         setPrefs(next);
         setSubscribed(next.enabled);
+        // After a trip, the server must learn the new time zone or every reminder comes at the old one's time.
+        if (next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone) void persist(next);
       })
       .catch(() => {});
   }, [localOnly]);
@@ -109,11 +113,12 @@ export function PushNotifications() {
       const reg = await navigator.serviceWorker.register("/sw.js");
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
       const json = sub.toJSON();
-      await fetch("/api/push/subscribe", {
+      const kept = await fetch("/api/push/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, userAgent: navigator.userAgent }),
       });
+      if (!kept.ok) throw new Error("The device was not saved");
       setSubscribed(true);
       await persist({ ...prefs, enabled: true, timezone: deviceTimeZone() });
       toast("Push notifications are on.");
@@ -176,7 +181,7 @@ export function PushNotifications() {
       </Card>
       <p className="px-1 text-xs text-muted">Times use {prefs.timezone}.</p>
       {!iosHint && !subscribed && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
-      <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send Test Notification</Button>
+      {canTest && <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send test reminder</Button>}
     </div>
   );
 }

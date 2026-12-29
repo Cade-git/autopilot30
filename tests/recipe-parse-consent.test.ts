@@ -20,6 +20,7 @@ import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as parseRecipe } from "@/app/api/recipes/parse/route";
 import { emptyRecipeDraft } from "@/lib/logic/customRecipes";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const PASSWORD = "long enough";
 const PASTE = "Greek yogurt bowl\n1 cup Greek yogurt\nTop with berries.";
@@ -58,7 +59,7 @@ describe("recipe parse consent gate", () => {
   });
 
   it("calls Gemini for a signed-in account that has a consent row", async () => {
-    expect((await signup(post("/api/auth/signup", { email: "parse-ok@example.com", password: PASSWORD }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email: "parse-ok@example.com", password: PASSWORD }))).status).toBe(200);
     const res = await parseRecipe(post("/api/recipes/parse", { text: PASTE }));
     expect(res.status).toBe(200);
     expect(parseRecipeWithGemini).toHaveBeenCalledTimes(1);

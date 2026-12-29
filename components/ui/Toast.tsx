@@ -17,7 +17,8 @@ const ToastContext = createContext<ShowToast>(() => {});
 export const NO_CONNECTION = "That needs a connection. Check yours and try again.";
 const UNHEALTHY_GOAL = "That weight or goal is below the healthy range for your height. Change it in Edit my stats.";
 const PLAN_LIMIT = "You have reached this month's limit of 30 new plans.";
-export const failureText = (f: Failure) => (f === "limit" ? PLAN_LIMIT : f === "unhealthy" ? UNHEALTHY_GOAL : NO_CONNECTION);
+export const NEEDS_LIKES = "Add a few more likes so we can build better meals.";
+export const failureText = (f: Failure) => (f === "limit" ? PLAN_LIMIT : f === "unhealthy" ? UNHEALTHY_GOAL : f === "needs_likes" ? NEEDS_LIKES : NO_CONNECTION);
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {

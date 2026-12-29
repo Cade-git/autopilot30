@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
 import { supabaseKey } from "./env";
-import { fail } from "./request";
+import { fail, visitorIp } from "./request";
 import { asServer, cookieOptions } from "./supabase";
 
 /** Short-lived proof that the sign-up agreement box was checked before Google redirect. */
@@ -15,10 +16,10 @@ function consentSecret(): string | null {
 }
 
 function sign(issuedAt: string, secret: string): string {
-  return createHmac("sha256", secret).update(`consent|${issuedAt}`).digest("base64url");
+  return createHmac("sha256", secret).update(`consent|${CONSENT_VERSION}|${issuedAt}`).digest("base64url");
 }
 
-/** Signed value only. Versions are never taken from the browser. */
+/** Signed together with the current versions, so it can't stand for an older text. */
 export function makeConsentCookieValue(now = Date.now()): string | null {
   const secret = consentSecret();
   if (!secret) return null;
@@ -81,36 +82,42 @@ export async function consentDenied(userId: string): Promise<Response | null> {
   return (await hasConsent(userId)) ? null : fail(403, "consent_required");
 }
 
-async function writeConsent(userId: string, method: ConsentMethod, skipIfPresent: boolean): Promise<void> {
+/** Which browser agreed, and from where. The address is only kept as a keyed hash. */
+export interface ConsentProof {
+  user_agent: string | null;
+  ip_hash: string | null;
+}
+export function hashIp(ip: string | null): string | null {
+  const secret = consentSecret();
+  return ip && secret ? createHmac("sha256", secret).update(`consent-ip|${ip}`).digest("hex") : null;
+}
+export const consentProof = (req: Request): ConsentProof => ({
+  user_agent: req.headers.get("user-agent")?.slice(0, 400) || null,
+  ip_hash: hashIp(visitorIp(req)),
+});
+
+/** What the database says when migration 096 has not been applied yet. */
+const missingColumn = (error: { code?: string; message?: string }) =>
+  error.code === "PGRST204" || error.code === "42703" || /column .* does not exist/i.test(error.message ?? "");
+
+async function writeConsent(userId: string, method: ConsentMethod, proof: ConsentProof, skipIfPresent: boolean): Promise<void> {
   if (skipIfPresent && (await alreadyRecorded(userId))) {
     rememberConsent(userId);
     return;
   }
-  const { error } = await asServer().from("consent_events").insert({
-    user_id: userId,
-    terms_version: TERMS_VERSION,
-    privacy_version: PRIVACY_VERSION,
-    method,
-  });
-  if (error) throw error;
+  const row = { user_id: userId, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, method };
+  let { error } = await asServer().from("consent_events").insert({ ...row, ...proof });
+  if (error && missingColumn(error)) {
+    console.error("Migration 096_consent_proof is missing: consent saved without browser and address");
+    ({ error } = await asServer().from("consent_events").insert(row));
+  }
+  if (error) throw new Error(`Could not record consent: ${error.message}`);
   rememberConsent(userId);
 }
 
-/**
- * Stores the server Terms and Privacy versions. Never throws: a missing table or write error is logged
- * and sign-up continues.
- */
-export async function recordConsentEvent(userId: string, method: ConsentMethod, options?: { skipIfPresent?: boolean }): Promise<void> {
-  try {
-    await writeConsent(userId, method, options?.skipIfPresent === true);
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : "Could not record consent");
-  }
-}
-
-/** Same write as recordConsentEvent, but the caller must not continue if it fails. */
-export async function recordConsentEventRequired(userId: string, method: ConsentMethod, options?: { skipIfPresent?: boolean }): Promise<void> {
-  await writeConsent(userId, method, options?.skipIfPresent === true);
+/** Stores the agreement with the server's Terms and Privacy versions. Throws when it can't: the caller must not go on. */
+export async function recordConsentEventRequired(userId: string, method: ConsentMethod, proof: ConsentProof, options?: { skipIfPresent?: boolean }): Promise<void> {
+  await writeConsent(userId, method, proof, options?.skipIfPresent === true);
 }
 
 export async function consentMethodFor(userId: string): Promise<ConsentMethod> {

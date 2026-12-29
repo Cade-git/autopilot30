@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { currentAccount } from "@/lib/server/account";
 import { siteUrl } from "@/lib/server/env";
-import { fail, limited, readFields } from "@/lib/server/request";
+import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { customerId, portalUrl, subscriptionId } from "@/lib/server/stripe";
 
 /**
@@ -9,7 +9,7 @@ import { customerId, portalUrl, subscriptionId } from "@/lib/server/stripe";
  * opens right on the cancel step. Works for lapsed subscriptions too, so a failed card can be fixed.
  */
 export async function POST(req: Request) {
-  if (limited(req, "portal", 10)) return fail(429, "slow_down");
+  if (flooded(req, "portal", 10)) return fail(429, "slow_down");
   const body = await readFields(req, 200);
   if (body instanceof Response) return body;
   const site = siteUrl();
@@ -17,6 +17,7 @@ export async function POST(req: Request) {
   const account = await currentAccount();
   if (account === "unreachable") return fail(503, "try_again");
   if (!account) return fail(401, "signed_out");
+  if (tooFast("portal", account.user_id, 10)) return fail(429, "slow_down");
   const customer = customerId(account);
   const subscription = subscriptionId(account);
   if (!customer || !subscription) return fail(404, "no_subscription");

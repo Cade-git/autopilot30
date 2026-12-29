@@ -42,7 +42,7 @@ function quizPlan(): AppState {
     foodLikes: ["chicken"],
     foodDislikes: ["cilantro"],
   });
-  if (planned === "unhealthy") throw new Error("quiz");
+  if (typeof planned === "string") throw new Error("quiz");
   return { ...planned, access: "paid" };
 }
 

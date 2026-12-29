@@ -22,6 +22,7 @@ import { emptyState } from "@/lib/state";
 import { ONBOARDING_DRAFT_KEY, readOnboardingDraft, saveOnboardingDraft, type OnboardingDraftAnswers } from "@/lib/onboardingDraft";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const PASSWORD = "long enough";
 const post = (path: string, body: unknown = {}, headers: Record<string, string> = {}) =>
@@ -101,7 +102,7 @@ describe("consent gate APIs", () => {
   }
 
   it("rejects agree without a session, without agreed:true, and from another origin", async () => {
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(401);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(401);
     await googleSignInWithoutConsent("gate@example.com");
     expect((await agree(post("/api/auth/agree", { agreed: false }))).status).toBe(400);
     expect((await agree(post("/api/auth/agree", {}))).status).toBe(400);
@@ -113,9 +114,9 @@ describe("consent gate APIs", () => {
   it("writes one Google consent row with server versions and stays idempotent", async () => {
     await googleSignInWithoutConsent("google-gate@example.com");
     expect((await json<{ consented: boolean }>(await access(get("/api/access")))).consented).toBe(false);
-    const first = await agree(post("/api/auth/agree", { agreed: true, terms_version: "forged", privacy_version: "forged" }));
+    const first = await agree(post("/api/auth/agree", { ...AGREED, terms_version: "forged", privacy_version: "forged" }));
     expect(first.status).toBe(200);
-    const second = await agree(post("/api/auth/agree", { agreed: true }));
+    const second = await agree(post("/api/auth/agree", AGREED));
     expect(second.status).toBe(200);
     const stored = (await rows()).rows;
     expect(stored).toEqual([{ terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, method: "google" }]);
@@ -123,12 +124,12 @@ describe("consent gate APIs", () => {
   });
 
   it("records email method for an email account that has no consent row", async () => {
-    expect((await signup(post("/api/auth/signup", { email: "email-gate@example.com", password: PASSWORD }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email: "email-gate@example.com", password: PASSWORD }))).status).toBe(200);
     await supabase.pg.exec("delete from public.consent_events");
     const { forgetConsent } = await import("@/lib/server/consent");
     const user = (await json<{ user: string }>(await access(get("/api/access")))).user;
     forgetConsent(user);
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);
     expect((await rows()).rows).toEqual([{ terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, method: "email" }]);
   });
 
@@ -138,14 +139,14 @@ describe("consent gate APIs", () => {
     const blocked = await sync(post("/api/sync", { user, since: 0, changes: {} }));
     expect(blocked.status).toBe(403);
     expect(await json<{ error: string }>(blocked)).toEqual({ error: "consent_required" });
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);
     expect((await sync(post("/api/sync", { user, since: 0, changes: {} }))).status).toBe(200);
   });
 
   it("returns an error from agree when the consent write fails", async () => {
     await googleSignInWithoutConsent("fail-gate@example.com");
     await supabase.pg.exec("drop table public.consent_events");
-    const res = await agree(post("/api/auth/agree", { agreed: true }));
+    const res = await agree(post("/api/auth/agree", AGREED));
     expect(res.status).toBe(503);
     await supabase.pg.exec(`
       create table if not exists public.consent_events (

@@ -32,6 +32,7 @@ import { changesForSync, fromEntries, toEntries } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
 import { inToCm, lbToKg } from "@/lib/units";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -54,7 +55,7 @@ const post = (pathName: string, body: unknown = {}, headers: Record<string, stri
 const get = (pathName: string) => new Request(`http://site.test${pathName}`);
 const json = async <T,>(res: Response) => (await res.json()) as T;
 const who = async () => json<{ paid: boolean; user: string | null }>(await access(get("/api/access")));
-const join = async (email = "review@example.com") => (await signup(post("/api/auth/signup", { email, password: PASSWORD }))).status;
+const join = async (email = "review@example.com") => (await signup(post("/api/auth/signup", { ...AGREED, email, password: PASSWORD }))).status;
 const tokenOf = () => {
   const text = [...jar].filter(([k]) => k === SESSION_COOKIE || /\.\d+$/.test(k)).sort().map(([, v]) => v).join("").replace("base64-", "");
   return (JSON.parse(Buffer.from(text, "base64url").toString()) as { access_token: string }).access_token;
@@ -79,7 +80,7 @@ function ready(overrides: Partial<ReviewPromptContext> = {}): ReviewPromptContex
 
 function quizState(): AppState {
   const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false);
-  if (planned === "unhealthy") throw new Error("quiz");
+  if (typeof planned === "string") throw new Error("quiz");
   return planned;
 }
 

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { consentProblem } from "@/lib/consentVersion";
 import { googleUrl, readNext, readReturnPath } from "@/lib/server/account";
 import { setAttributionCookie } from "@/lib/server/attribution";
 import { CONSENT_COOKIE, CONSENT_COOKIE_OPTIONS, makeConsentCookieValue } from "@/lib/server/consent";
@@ -11,16 +12,19 @@ import { NEXT_COOKIE } from "../oauth";
 export async function GET(req: Request) {
   const site = siteUrl();
   if (!accountsReady() || !site) return redirectTo("/login?problem=google");
+  const params = new URL(req.url).searchParams;
+  // Sign-up ticks the agreement box before this redirect and says which text was on the screen.
+  const signingUp = params.get("consent") === "1";
+  if (signingUp && consentProblem({ agreed: true, consentVersion: params.get("consentVersion") })) return redirectTo("/login?mode=signup&problem=google");
   try {
     const url = await googleUrl(`${site}/api/auth/callback`);
-    const params = new URL(req.url).searchParams;
     const raw = params.get("next");
     const next = readNext(raw) ?? readReturnPath(raw);
     const jar = await cookies();
     jar.set(NEXT_COOKIE, next ?? "", { ...cookieOptions, maxAge: next ? 900 : 0 });
     setAttributionCookie(jar, { ref: params.get("ref"), utm_source: params.get("utm_source") });
-    // Sign-up ticks the agreement box before this redirect. The cookie only records that consent was given.
-    if (params.get("consent") === "1") {
+    // The signed cookie carries the agreement across the round trip. Without it, a new account can't get past /agree.
+    if (signingUp) {
       const value = makeConsentCookieValue();
       if (value) jar.set(CONSENT_COOKIE, value, CONSENT_COOKIE_OPTIONS);
     } else {

@@ -31,6 +31,7 @@ import { hasCompletedQuiz } from "@/lib/onboardingGate";
 import { emptyState } from "@/lib/state";
 import { toEntries } from "@/lib/sync";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -119,7 +120,7 @@ describe("onboarding draft and consent", () => {
     expect(readOnboardingDraft(user, storage)?.step).toBe(6);
     expect(storage.data[ONBOARDING_DRAFT_KEY]).toBeTruthy();
 
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);
 
     let syncs = 0;
     const realFetch = globalThis.fetch;
@@ -144,20 +145,20 @@ describe("onboarding draft and consent", () => {
   });
 
   it("sends a finished-plan account to /today after one agree, and pulls the saved plan", async () => {
-    expect((await signup(post("/api/auth/signup", { email: "plan-gate@example.com", password: "long enough" }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email: "plan-gate@example.com", password: "long enough" }))).status).toBe(200);
     const { user } = await json<{ user: string }>(await access(get("/api/access")));
     const planned = applyLocalQuiz(emptyState(), {
       units: "imperial", sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70,
       activityLevel: "light", dietPreference: "standard", mealsPerDay: 3,
     }, "2027-01-12", false);
-    if (planned === "unhealthy") throw new Error("quiz");
+    if (typeof planned === "string") throw new Error("quiz");
     expect((await sync(post("/api/sync", { user, since: 0, changes: toEntries({ ...planned, access: "paid" }) }))).status).toBe(200);
     await supabase.pg.exec("delete from public.consent_events");
     const { forgetConsent } = await import("@/lib/server/consent");
     forgetConsent(user);
 
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);
     const consentRows = await supabase.pg.query("select id from public.consent_events");
     expect(consentRows.rows).toHaveLength(1);
     expect((await json<{ consented: boolean }>(await access(get("/api/access")))).consented).toBe(true);
@@ -179,14 +180,14 @@ describe("onboarding draft and consent", () => {
     const { user } = await json<{ user: string }>(await access(get("/api/access")));
     saveOnboardingDraft({ owner: user, step: 5, answers: ANSWERS }, storage);
     expect(agreeDestination({ hasPlan: false, next: "/today" })).toBe("/onboarding");
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);
     expect(readOnboardingDraft(user, storage)?.step).toBe(5);
 
     const planned = applyLocalQuiz(emptyState(), {
       units: "imperial", sex: "female", age: 35, heightCm: 165, startWeightKg: 81.6, goalWeightKg: 70.3,
       activityLevel: "light", dietPreference: "standard", mealsPerDay: 3,
     }, "2027-01-12", false);
-    if (planned === "unhealthy") throw new Error("quiz");
+    if (typeof planned === "string") throw new Error("quiz");
     expect(hasCompletedQuiz({ ...planned, access: "paid" })).toBe(true);
 
     let syncs = 0;

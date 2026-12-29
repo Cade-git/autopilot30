@@ -9,7 +9,7 @@ import { readPlanInput } from "@/lib/planRequest";
 import { raiseProtein } from "@/lib/protein";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
-import { fail, fromOurSite, limited, overLimit, readBody } from "@/lib/server/request";
+import { fail, fromOurSite, flooded, readBody, tooFast } from "@/lib/server/request";
 import { db } from "@/lib/server/supabase";
 
 /** New plans one account can make each month. Far more than one person needs. */
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
   if (!account || !paid) return fail(402, "not_paid");
   const denied = await consentDenied(account.user_id);
   if (denied) return denied;
-  if (limited(req, "plan", 30)) return fail(429, "slow_down");
+  if (flooded(req, "plan", 10)) return fail(429, "slow_down");
 
   const body = await readBody(req, 80_000);
   if (body === null) return fail(413, "too_large");
@@ -62,17 +62,20 @@ export async function POST(req: Request) {
   const customRecipes = normalizeCustomRecipes((json as { customRecipes?: unknown }).customRecipes);
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
-  if (overLimit(`plan|${account.user_id}`, 10)) return fail(429, "slow_down");
+  if (tooFast("plan", account.user_id, 10)) return fail(429, "slow_down");
+  setCustomMeals(customRecipes);
+  const meals = generatePlan(input, mealsForPlan(customRecipes), favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes });
+  // Checked first, so a list of dislikes that leaves nothing does not use up one of the month's plans.
+  if (!meals.length) return fail(422, "needs_likes");
   try {
     if (!(await db<boolean>("count_plan", { p_user: account.user_id, p_month: new Date().toISOString().slice(0, 7), p_max: MAX_PLANS }))) return fail(403, "plan_limit");
   } catch {
     return fail(503, "try_again");
   }
   const targets = calcTargets(input);
-  setCustomMeals(customRecipes);
-  const meals = mealsForPlan(customRecipes);
+  setCustomMeals(customRecipes); // another request may have run in between
   return NextResponse.json(
-    { targets, plan: raiseProtein(generatePlan(input, meals, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }), input, targets, favoriteMealIds, foodDislikes, foodLikes, customRecipes) },
+    { targets, plan: raiseProtein(meals, input, targets, favoriteMealIds, foodDislikes, foodLikes, customRecipes) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

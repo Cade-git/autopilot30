@@ -14,6 +14,7 @@ import { POST as signup } from "@/app/api/auth/signup/route";
 import { DEMO_ACCESS_COOKIE, FILM_ACCESS_COOKIE } from "@/lib/server/gates";
 import { SESSION_COOKIE } from "@/lib/server/supabase";
 import { proxy } from "@/proxy";
+import { AGREED } from "./agreed";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 
 const PASSWORD = "long enough";
@@ -71,7 +72,7 @@ describe("signed-out app routes", () => {
   it("lets a real Supabase session open /today", async () => {
     const joined = await signup(new Request("http://site.test/api/auth/signup", {
       method: "POST",
-      body: JSON.stringify({ email: "gate@example.com", password: PASSWORD }),
+      body: JSON.stringify({ ...AGREED, email: "gate@example.com", password: PASSWORD }),
       headers: { host: "site.test" },
     }));
     expect(joined.status).toBe(200);

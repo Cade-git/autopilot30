@@ -8,6 +8,7 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
+import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { APP_NAME, ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
@@ -20,6 +21,8 @@ const PROBLEMS: Record<string, string> = {
   bad_password: "That password is too short or too easy to guess. Use at least 8 characters.",
   email_taken: "This email already has an account. Sign in instead.",
   wrong_login: "That email and password don't match. If you've used Google with this email, continue with Google.",
+  not_agreed: "Tick the box to agree before you create an account.",
+  consent_outdated: "Our terms were updated. Refresh this page, then try again.",
   slow_down: "Too many tries. Wait a while and try again.",
   not_open: "Accounts aren't open yet. Please try again in a little while.",
 };
@@ -63,7 +66,10 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
   const ready = !needsAgreement || clickwrapReady(agreed);
   const googleParams = new URLSearchParams();
   if (googleNext) googleParams.set("next", googleNext);
-  if (mode === "signup") googleParams.set("consent", "1");
+  if (mode === "signup") {
+    googleParams.set("consent", "1");
+    googleParams.set("consentVersion", CONSENT_VERSION);
+  }
   const [storedAttr, setStoredAttr] = useState({ ref: null as string | null, utm: null as string | null });
   useEffect(() => {
     setStoredAttr({ ref: readStoredRef(), utm: readStoredUtmSource() });
@@ -82,7 +88,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
     const utm = mode === "signup" ? readStoredUtmSource() : null;
     const { status, data } = await postJson(
       `/api/auth/${mode}`,
-      mode === "forgot" ? { email } : { email, password, ...(ref ? { ref } : {}), ...(utm ? { utm_source: utm } : {}) },
+      mode === "forgot" ? { email } : { email, password, ...(needsAgreement ? { agreed, consentVersion: CONSENT_VERSION } : {}), ...(ref ? { ref } : {}), ...(utm ? { utm_source: utm } : {}) },
     );
     if (status === 200 && mode !== "forgot") {
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.

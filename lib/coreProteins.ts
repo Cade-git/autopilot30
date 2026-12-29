@@ -1,4 +1,4 @@
-import { mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
+import { mealIsPlannable, mealLikeScore } from "./logic/foodPrefs";
 import type { DietPreference, Meal, MealSlot } from "./types";
 
 /** Shopping proteins a week can cluster around. Eggs, dairy, and plants stay available as supports. */
@@ -113,7 +113,7 @@ export function pickWeekCoreProteins(
   dislikes: readonly string[] = [],
   slots: readonly MealSlot[] = ["breakfast", "lunch", "dinner", "snack"],
 ): CoreProteinFamily[] {
-  const allowedMeals = meals.filter((meal) => mealAllowedByPrefs(meal, dislikes));
+  const allowedMeals = meals.filter((meal) => mealIsPlannable(meal, dislikes));
   const present = CORE_PROTEIN_FAMILIES.filter((family) =>
     allowedMeals.some((meal) => mealProteinFamilies(meal).includes(family)) && !familyBlocked(family, diet, dislikes),
   );
