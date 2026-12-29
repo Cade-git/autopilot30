@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { FavoriteMealButton } from "./FavoriteMealButton";
+import { ImportConsentPrompt } from "./ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
 import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
 import { RecipePlanControl } from "./RecipePlanControl";
@@ -39,11 +40,16 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   const [note, setNote] = useState("");
   const [draft, setDraft] = useState<ParsedRecipeDraft | RecipeDraft | CustomRecipe | null>(null);
   const [source, setSource] = useState<RecipeSource>("manual");
+  const [consentPrompt, setConsentPrompt] = useState<"import" | "paste" | null>(null);
   const recipes = state.customRecipes ?? [];
   const fits = new Set(recipesForPlan(recipes, state.profile.dietPreference, state.foodDislikes).map((r) => r.id));
   const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
 
   async function parsePaste(text: string) {
+    if (app.accountUser && app.currentConsent === false) {
+      setConsentPrompt("paste");
+      return;
+    }
     setBusy(true);
     setNote("");
     try {
@@ -52,6 +58,13 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });
+      if (res.status === 403) {
+        const body = await res.json().catch(() => null) as { error?: string } | null;
+        if (body?.error === "consent_required") {
+          setConsentPrompt("paste");
+          return;
+        }
+      }
       const json = res.ok ? await res.json() as { recipe?: unknown; note?: string } : null;
       setDraft(json?.recipe ? (json.recipe as RecipeDraft) : parseRecipeText(text));
       setSource("paste");
@@ -66,7 +79,15 @@ export function MyRecipes({ state }: { state: ReadyState }) {
     }
   }
 
-  const openImport = () => { refresh(); setJustSaved(false); setImporting(true); };
+  const openImport = () => {
+    if (app.accountUser && app.currentConsent === false) {
+      setConsentPrompt("import");
+      return;
+    }
+    refresh();
+    setJustSaved(false);
+    setImporting(true);
+  };
   const startBlank = () => { setDraft(emptyRecipeDraft()); setSource("manual"); setNote(""); };
 
   return (
@@ -107,6 +128,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               <ClipboardPaste size={18} aria-hidden />
               Read recipe text
             </Button>
+            <p className="text-[13px] leading-5 text-muted">If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude) to read it, or to Google (Gemini) if Anthropic is not set up or Gemini is selected instead. If your text goes to Google, Google currently receives it through its unpaid Gemini API service and may use it to improve its products, and human reviewers may read it. <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-link underline underline-offset-2">Privacy Policy</a></p>
           </div>
         )}
 
@@ -178,6 +200,23 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           </li>
         ))}
       </ul>
+
+      {consentPrompt && (
+        <ImportConsentPrompt
+          onNotNow={() => setConsentPrompt(null)}
+          onAgreed={() => {
+            const next = consentPrompt;
+            setConsentPrompt(null);
+            if (next === "import") {
+              refresh();
+              setJustSaved(false);
+              setImporting(true);
+            } else {
+              void parsePaste(paste);
+            }
+          }}
+        />
+      )}
 
       {importing && status && (
         <Sheet title="Import recipe" onClose={() => setImporting(false)}>

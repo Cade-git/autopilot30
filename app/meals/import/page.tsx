@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
+import { ImportConsentPrompt } from "@/components/meals/ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "@/components/meals/RecipeImport";
 import { RecipeReview } from "@/components/meals/RecipeImportReview";
 import { buttonClass } from "@/components/ui/Button";
@@ -26,6 +27,7 @@ function Import({ state }: { state: ReadyState }) {
   const { status, checked, refresh } = useImportStatus();
   const [shared, setShared] = useState<SharedRecipe | null | "loading">("loading");
   const [found, setFound] = useState<{ recipe: RecipeDraft; source: RecipeSource } | null>(null);
+  const [consentDismissed, setConsentDismissed] = useState(false);
   const taken = useRef(false);
 
   useEffect(() => {
@@ -40,6 +42,8 @@ function Import({ state }: { state: ReadyState }) {
 
   const ready = checked && shared !== "loading";
   const open = canImportRecipes(status);
+  const needsConsent = !!app.accountUser && app.currentConsent === false;
+  const consentPrompt = needsConsent && !consentDismissed;
   const [saves, setSaves] = useState(0);
   return (
     <>
@@ -49,6 +53,8 @@ function Import({ state }: { state: ReadyState }) {
           <div role="status" aria-label="Loading" className="animate-pulse space-y-2">
             {[0, 1, 2].map((i) => <div key={i} className="h-16 rounded-[22px] bg-line" />)}
           </div>
+        ) : needsConsent ? (
+          <p className="text-sm text-muted">You can still paste or type a recipe in My Recipes.</p>
         ) : open ? (
           <RecipeImportPanel
             key={saves}
@@ -64,6 +70,15 @@ function Import({ state }: { state: ReadyState }) {
           <p className="text-sm text-muted">Recipe import isn&apos;t available right now. You can still paste or type a recipe in My Recipes.</p>
         )}
       </Card>
+      {consentPrompt && (
+        <ImportConsentPrompt
+          onNotNow={() => {
+            setConsentDismissed(true);
+            router.push("/meals?tab=recipes");
+          }}
+          onAgreed={() => setConsentDismissed(true)}
+        />
+      )}
       <Link href="/meals?tab=recipes" className={buttonClass("neutral")}>Go to My Recipes</Link>
       {found && (
         <RecipeReview

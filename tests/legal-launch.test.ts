@@ -82,7 +82,7 @@ describe("legal launch pages", () => {
     const page = text(ConsumerHealthDataPage());
     expect(page).toContain("Consumer Health Data Privacy Policy");
     expect(page).toContain("EasyLean does not sell consumer health data.");
-    expect(page).toContain("Effective Date: December 28, 2026");
+    expect(page).toContain("Effective Date: December 29, 2026");
     const privacyNode = PrivacyPage();
     const privacy = text(privacyNode);
     expect(privacy).toContain("If you are a Washington or Nevada consumer, also read the Consumer Health Data Privacy Policy at");
@@ -93,8 +93,8 @@ describe("legal launch pages", () => {
     expect(privacy).toContain("We do not knowingly collect personal information from anyone under 18.");
     expect(privacy).not.toContain("18 to 80");
     expect(CONSUMER_HEALTH_DATA_MARKDOWN.trim()).toBe(read("app/consumer-health-data/consumer-health-data.md").trim());
-    expect(PRIVACY_VERSION).toBe("2026-12-28.3");
-    expect(read("app/privacy/privacy.md")).toContain("Last Updated: December 28, 2026");
+    expect(PRIVACY_VERSION).toBe("2026-12-29");
+    expect(read("app/privacy/privacy.md")).toContain("Last Updated: December 29, 2026");
     expect(sitemap().some((entry) => entry.url.endsWith("/consumer-health-data"))).toBe(true);
   });
 

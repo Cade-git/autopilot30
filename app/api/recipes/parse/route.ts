@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ESTIMATED_MACROS_NOTE, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
 import type { Access } from "@/lib/server/access";
-import { consentDenied } from "@/lib/server/consent";
+import { currentConsentDenied } from "@/lib/server/consent";
 import { PHOTO_TIMEOUT_MS, recipeAiKilled, recipeProvider } from "@/lib/server/recipeAiConfig";
 import { importGate, readAccess } from "@/lib/server/recipeAi/gate";
 import { extractWithinQuota, NOT_A_RECIPE, refuse, refuseExtract } from "@/lib/server/recipeAi/quota";
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   const text = typeof body.text === "string" ? body.text.trim().slice(0, 12_000) : "";
   if (!text) return fail(400, "bad_request");
   if (signedIn) {
-    const denied = await consentDenied(access.account!.user_id);
+    const denied = await currentConsentDenied(access.account!.user_id);
     if (denied) return denied;
     const read = await readPastedText(access, text);
     if (read) return answer(read);

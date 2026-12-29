@@ -43,9 +43,22 @@ export function consentCookieValid(value: string | undefined, now = Date.now()):
 
 const CONSENT_CACHE_MS = 15_000;
 const consentedUntil = new Map<string, number>();
+const currentConsentedUntil = new Map<string, number>();
 
 async function alreadyRecorded(userId: string): Promise<boolean> {
   const { data, error } = await asServer().from("consent_events").select("id").eq("user_id", userId).limit(1);
+  if (error) throw error;
+  return Array.isArray(data) && data.length > 0;
+}
+
+async function currentRecorded(userId: string): Promise<boolean> {
+  const { data, error } = await asServer()
+    .from("consent_events")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("terms_version", TERMS_VERSION)
+    .eq("privacy_version", PRIVACY_VERSION)
+    .limit(1);
   if (error) throw error;
   return Array.isArray(data) && data.length > 0;
 }
@@ -54,8 +67,14 @@ function rememberConsent(userId: string) {
   consentedUntil.set(userId, Date.now() + CONSENT_CACHE_MS);
 }
 
+function rememberCurrentConsent(userId: string) {
+  rememberConsent(userId);
+  currentConsentedUntil.set(userId, Date.now() + CONSENT_CACHE_MS);
+}
+
 export function forgetConsent(userId: string) {
   consentedUntil.delete(userId);
+  currentConsentedUntil.delete(userId);
 }
 
 /**
@@ -81,8 +100,39 @@ export async function consentDenied(userId: string): Promise<Response | null> {
   return (await hasConsent(userId)) ? null : fail(403, "consent_required");
 }
 
-async function writeConsent(userId: string, method: ConsentMethod, skipIfPresent: boolean): Promise<void> {
-  if (skipIfPresent && (await alreadyRecorded(userId))) {
+/**
+ * True when a consent row stores the current server Terms and Privacy versions.
+ * Older rows still count as consented for the rest of the app.
+ */
+export async function hasCurrentConsent(userId: string): Promise<boolean> {
+  const until = currentConsentedUntil.get(userId);
+  if (until && until > Date.now()) return true;
+  try {
+    const recorded = await currentRecorded(userId);
+    if (recorded) rememberCurrentConsent(userId);
+    else currentConsentedUntil.delete(userId);
+    return recorded;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Could not read consent");
+    return false;
+  }
+}
+
+/** 403 consent_required when this signed-in user has no row for the current Terms and Privacy versions. */
+export async function currentConsentDenied(userId: string): Promise<Response | null> {
+  return (await hasCurrentConsent(userId)) ? null : fail(403, "consent_required");
+}
+
+async function writeConsent(
+  userId: string,
+  method: ConsentMethod,
+  options?: { skipIfPresent?: boolean; skipIfCurrent?: boolean },
+): Promise<void> {
+  if (options?.skipIfCurrent && (await currentRecorded(userId))) {
+    rememberCurrentConsent(userId);
+    return;
+  }
+  if (options?.skipIfPresent && (await alreadyRecorded(userId))) {
     rememberConsent(userId);
     return;
   }
@@ -93,24 +143,24 @@ async function writeConsent(userId: string, method: ConsentMethod, skipIfPresent
     method,
   });
   if (error) throw error;
-  rememberConsent(userId);
+  rememberCurrentConsent(userId);
 }
 
 /**
  * Stores the server Terms and Privacy versions. Never throws: a missing table or write error is logged
  * and sign-up continues.
  */
-export async function recordConsentEvent(userId: string, method: ConsentMethod, options?: { skipIfPresent?: boolean }): Promise<void> {
+export async function recordConsentEvent(userId: string, method: ConsentMethod, options?: { skipIfPresent?: boolean; skipIfCurrent?: boolean }): Promise<void> {
   try {
-    await writeConsent(userId, method, options?.skipIfPresent === true);
+    await writeConsent(userId, method, options);
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Could not record consent");
   }
 }
 
 /** Same write as recordConsentEvent, but the caller must not continue if it fails. */
-export async function recordConsentEventRequired(userId: string, method: ConsentMethod, options?: { skipIfPresent?: boolean }): Promise<void> {
-  await writeConsent(userId, method, options?.skipIfPresent === true);
+export async function recordConsentEventRequired(userId: string, method: ConsentMethod, options?: { skipIfPresent?: boolean; skipIfCurrent?: boolean }): Promise<void> {
+  await writeConsent(userId, method, options);
 }
 
 export async function consentMethodFor(userId: string): Promise<ConsentMethod> {

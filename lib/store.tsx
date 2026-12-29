@@ -115,6 +115,8 @@ function useAppStore() {
   const [accountUser, setAccountUser] = useState<string | null>(null);
   /** null until `/api/access` answers. false means this signed-in account has no consent row. */
   const [consented, setConsented] = useState<boolean | null>(null);
+  /** false when the stored consent row is for older Terms or Privacy versions. Import asks again. */
+  const [currentConsent, setCurrentConsent] = useState<boolean | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncPending, setSyncPending] = useState(false);
   const ref = useRef<AppState>(emptyState());
@@ -379,6 +381,7 @@ function useAppStore() {
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
         setConsented(user ? access.consented === true : null);
+        setCurrentConsent(user ? access.currentConsent === true : null);
         // A leftover quiz draft must never greet the next person on a shared phone.
         if (!filming.current && !demoSession.current) reconcileOnboardingDraftOwner(user ?? null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
@@ -910,6 +913,12 @@ function useAppStore() {
       /** Marks consent locally so ConsentGate cannot bounce back to /agree during refresh. */
       markConsented: () => setConsented(true),
 
+      /** Marks the current Terms and Privacy versions locally after import re-consent. */
+      markCurrentConsented: () => {
+        setConsented(true);
+        setCurrentConsent(true);
+      },
+
       /** Push pending local changes now, used after Settings saves. */
       flushSync: async (opts?: { keepalive?: boolean }): Promise<void> => {
         store();
@@ -1235,7 +1244,7 @@ function useAppStore() {
     return (await resumeFoodPrefPlanRunRef.current?.()) ?? null;
   };
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

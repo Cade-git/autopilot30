@@ -23,10 +23,10 @@ async function consentRequired(res: Response): Promise<boolean> {
 }
 
 /** Who is signed in (null: nobody) and whether they subscribe. null when the server cannot be reached. */
-export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null; consented?: boolean } | null> {
+export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null; consented?: boolean; currentConsent?: boolean } | null> {
   try {
     const res = await fetch("/api/access", { cache: "no-store" });
-    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null; email?: string | null; consented?: boolean }) : null;
+    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null; email?: string | null; consented?: boolean; currentConsent?: boolean }) : null;
   } catch {
     return null;
   }

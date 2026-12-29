@@ -278,9 +278,11 @@ export function RecipeImportPanel({
       <div className="space-y-1.5 border-t border-line pt-3 text-[13px] leading-5 text-muted">
         <p>Only import recipes you&apos;re allowed to use. We save the recipe, not the video.</p>
         <p>
-          We send your photo, or your video with its sound, and any caption or video link to Google or Anthropic to read the recipe.
-          For a website, our server opens the page, and sends its text to them only when the page has no recipe details we can read.
-          Uploaded files are deleted from our storage right after.
+          We send your photos and any caption you add to them to Anthropic (Claude). Only Google (Gemini) receives your videos, including their sound, your YouTube links, TikTok captions, and any caption you add to a video. For TikTok, our server asks TikTok for the public caption.
+          For a website, our server opens the page, and sends its text to Anthropic (Claude) only when the page has no recipe details we can read.
+          If Anthropic is not set up, or Gemini is selected instead, photos, captions added to them, and website text go to Google (Gemini).
+          We do not store your photos. Uploaded videos are deleted from our storage right after they are read, or normally within 24 hours if that is interrupted.
+          We currently use Google&apos;s unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.
         </p>
         <a href="/privacy" target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">Privacy Policy</a>
       </div>

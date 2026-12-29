@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
+import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
@@ -50,6 +51,7 @@ export function RecipePlanControl({ state, children }: { state: ReadyState; chil
     <Card className="space-y-3 rounded-[22px]">
       <h2 className="card-title">Use My Recipes in my plan</h2>
       <Segmented label="Use My Recipes in my plan" options={MODES} value={mode} onChange={(next) => { if (next !== mode || !state.recipePlanMode) void run("mode", () => app.setRecipePlanMode(next)); }} />
+      <AllergenNote />
       <div className="space-y-1.5 text-sm text-muted" aria-live="polite">
         <p>{WHAT[mode]}</p>
         {gap && <p className="font-semibold text-link">{gap}</p>}

@@ -1,7 +1,7 @@
 import { checkAccess } from "../access";
 import type { Access } from "../access";
 import type { Account } from "../account";
-import { consentDenied } from "../consent";
+import { currentConsentDenied } from "../consent";
 import { recipeAiAllowed, recipeAiEnabled, recipeLinkEnabled, recipeProvider, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
 import { fail, overLimit } from "../request";
 import { refuse } from "./quota";
@@ -20,7 +20,7 @@ export async function readAccess(): Promise<Access | "unreachable"> {
 export async function linkGate(access: Access | "unreachable"): Promise<Response | Account> {
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account) return fail(401, "signed_out");
-  const denied = await consentDenied(access.account.user_id);
+  const denied = await currentConsentDenied(access.account.user_id);
   if (denied) return denied;
   if (!access.paid) return fail(402, "not_paid");
   if (!recipeLinkEnabled()) return fail(403, "link_disabled");
@@ -33,7 +33,7 @@ export async function linkGate(access: Access | "unreachable"): Promise<Response
 export async function importGate(access: Access | "unreachable", kind: RecipeAiKind, burstName: string = kind): Promise<Response | { account: Account; provider: RecipeProviderName }> {
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account) return fail(401, "signed_out");
-  const denied = await consentDenied(access.account.user_id);
+  const denied = await currentConsentDenied(access.account.user_id);
   if (denied) return denied;
   if (!access.paid) return fail(402, "not_paid");
   if (!recipeAiEnabled(kind)) return fail(403, `${kind}_disabled`);
