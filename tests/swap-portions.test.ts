@@ -61,10 +61,13 @@ function assertSwapRules(day: DailyPlan, calorieTarget: number, proteinFloorG: n
   const proteinOk = proteinG + 1e-6 >= proteinFloorG;
   if (swapScaleFeasible(day, calorieTarget, proteinFloorG)) {
     expect(inBand).toBe(true);
-    expect(proteinOk).toBe(true);
-    expect(note).toBeNull();
+    if (proteinOk) expect(note).toBeNull();
+    else {
+      expect(note).toMatch(/protein goal/);
+      expect(note).not.toMatch(/calories/);
+    }
   } else {
-    expect(note).toBeTruthy();
+    expect(note).toMatch(/calories/);
     expect(note).not.toMatch(/error/i);
   }
   return { kcal, proteinG, portions, note };
@@ -80,12 +83,15 @@ describe("vegetarian sequential swaps", () => {
     day = applySwap(day, "lunch", "m62");
     const afterLunch = assertSwapRules(day, 1560, 135);
     expect(afterLunch.portions.lunch.portion).toBe(1);
+    expect(Math.abs(afterLunch.kcal - 1560)).toBeLessThanOrEqual(75);
+    expect(afterLunch.portions.snack.portion).not.toBe(2);
 
     for (const slot of ["breakfast", "dinner", "snack"] as MealSlot[]) {
       const next = findSwap(day, slot, VEG_PROFILE, undefined, { foodDislikes: ["Chicken"] });
       expect(next).not.toBeNull();
       day = applySwap(day, slot, next!.id);
-      assertSwapRules(day, 1560, 135);
+      const step = assertSwapRules(day, 1560, 135);
+      expect(Math.abs(step.kcal - 1560)).toBeLessThanOrEqual(75);
     }
   });
 });
@@ -97,6 +103,15 @@ describe("QA swap cases", () => {
     const result = assertSwapRules(day, built.targets.calorieTarget, built.targets.proteinFloorG);
     expect(result.portions.dinner.portion).toBe(1);
     expect(Object.values(result.portions).every((row) => row.portion !== 0.25 && row.portion !== 3)).toBe(true);
+  });
+
+  it("keeps the black bean bowl dinner swap inside the calorie band", () => {
+    const built = buildPersonalizedPlan(VEG_PROFILE, { foodDislikes: ["Chicken"] });
+    const day = applySwap(built.plan[0], "dinner", "m65");
+    const result = assertSwapRules(day, built.targets.calorieTarget, built.targets.proteinFloorG);
+    expect(Math.abs(result.kcal - built.targets.calorieTarget)).toBeLessThanOrEqual(75);
+    expect(result.portions.dinner.portion).toBe(1);
+    expect(result.portions.snack.portion).not.toBe(2);
   });
 
   it("does not cut omnivore breakfast or snack to ¼ after quesadilla or shrimp taco swaps", () => {
@@ -136,7 +151,11 @@ describe("swap portion property", () => {
           const pool = MEALS.filter((meal) => fitsSlot(meal, planned.slot) && passesDietFilter(meal, profile.dietPreference as DietPreference) && meal.id !== planned.mealId);
           const pick = pool[Math.floor(rand() * pool.length)];
           if (!pick) continue;
-          assertSwapRules(applySwap(day, planned.slot, pick.id), targets.calorieTarget, targets.proteinFloorG);
+          const swapped = applySwap(day, planned.slot, pick.id);
+          const result = assertSwapRules(swapped, targets.calorieTarget, targets.proteinFloorG);
+          if (swapScaleFeasible(swapped, targets.calorieTarget, targets.proteinFloorG)) {
+            expect(Math.abs(result.kcal - targets.calorieTarget)).toBeLessThanOrEqual(SWAP_DAY_KCAL_TOLERANCE);
+          }
         }
       }
     }
