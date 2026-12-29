@@ -73,6 +73,8 @@ describe("bottom nav keyboard hide", () => {
     expect(hook).toContain("getBoundingClientRect");
     expect(hook).not.toContain("scrollIntoView");
     expect(hook).toContain("data-keyboard-action");
+    expect(hook).toContain('field.closest("[data-keyboard-scope], dialog, [role=\'dialog\'], form, .surface-card")');
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain('data-keyboard-scope=""');
 
     expect(css).toContain('html[data-keyboard-open="true"]');
     expect(css).toContain("scroll-margin-bottom");

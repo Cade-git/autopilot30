@@ -11,7 +11,7 @@ export interface ToastAction {
   onAction: () => void;
 }
 
-type ShowToast = (message: string, action?: ToastAction) => void;
+type ShowToast = (message: string, action?: ToastAction, options?: { durationMs?: number }) => void;
 
 const ToastContext = createContext<ShowToast>(() => {});
 export const NO_CONNECTION = "That needs a connection. Check yours and try again.";
@@ -21,13 +21,20 @@ export const failureText = (f: Failure) => (f === "limit" ? PLAN_LIMIT : f === "
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<{ id: number; message: string; action?: ToastAction } | null>(null);
-  const show = useCallback<ShowToast>((message, action) => setToast({ id: Date.now(), message, action }), []);
+  const [toast, setToast] = useState<{ id: number; message: string; action?: ToastAction; durationMs: number } | null>(null);
+  const show = useCallback<ShowToast>((message, action, options) => {
+    setToast({
+      id: Date.now(),
+      message,
+      action,
+      durationMs: options?.durationMs ?? (action ? 6000 : 4000),
+    });
+  }, []);
   const reduce = useReducedMotion();
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), toast.action ? 6000 : 4000);
+    const timer = window.setTimeout(() => setToast(null), toast.durationMs);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
