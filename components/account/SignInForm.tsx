@@ -21,8 +21,8 @@ const PROBLEMS: Record<string, string> = {
   bad_password: "That password is too short or too easy to guess. Use at least 8 characters.",
   email_taken: "This email already has an account. Sign in instead.",
   wrong_login: "That email and password don't match. If you've used Google with this email, continue with Google.",
-  not_agreed: "Tick the box to agree before you create an account.",
-  consent_outdated: "Our terms were updated. Refresh this page, then try again.",
+  not_agreed: "Check the box to agree before you create an account.",
+  consent_outdated: "The Terms of Service or Privacy Policy changed since this page loaded. Refresh this page, then try again.",
   slow_down: "Too many tries. Wait a while and try again.",
   not_open: "Accounts aren't open yet. Please try again in a little while.",
 };
@@ -48,18 +48,19 @@ interface Props {
   returnTo?: string | null;
   google: boolean;
   googleFailed: boolean;
+  problem?: string | null;
   legal: boolean;
   start?: Mode;
 }
 
-export function SignInForm({ next, returnTo = null, google, googleFailed, legal, start }: Props) {
+export function SignInForm({ next, returnTo = null, google, googleFailed, problem = null, legal, start }: Props) {
   const [mode, setMode] = useState<Mode>(start ?? (next ? "signup" : "signin"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [error, setError] = useState<string | null>(googleFailed ? "Google sign-in didn't finish. Please try again." : null);
+  const [error, setError] = useState<string | null>(googleFailed ? "Google sign-in didn't finish. Please try again." : problem && PROBLEMS[problem] ? PROBLEMS[problem] : null);
   const here = next ? `/signin?next=${next}` : returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin";
   const googleNext = next ?? returnTo;
   const needsAgreement = mode === "signup";

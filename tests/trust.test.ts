@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 let jar = new Map<string, string>();
@@ -18,6 +20,7 @@ import { POST as exportData } from "@/app/api/account/export/route";
 import { POST as agree } from "@/app/api/auth/agree/route";
 import { GET as callback } from "@/app/api/auth/callback/route";
 import { GET as google } from "@/app/api/auth/google/route";
+import { SignInForm } from "@/components/account/SignInForm";
 import { POST as signin } from "@/app/api/auth/signin/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { GET as cron } from "@/app/api/cron/notifications/route";
@@ -159,13 +162,25 @@ describe("proof of consent", () => {
   });
 
   it("asks the same of Google", async () => {
-    for (const query of ["?consent=1", "?consent=1&consentVersion=old"]) {
-      expect((await google(get(`/api/auth/google${query}`))).headers.get("location")).toBe("/login?mode=signup&problem=google");
-      expect(jar.has(CONSENT_COOKIE)).toBe(false);
-    }
+    expect((await google(get("/api/auth/google?consent=1"))).headers.get("location")).toBe("/login?mode=signup&problem=google");
+    expect(jar.has(CONSENT_COOKIE)).toBe(false);
+    expect((await google(get("/api/auth/google?consent=1&consentVersion=old"))).headers.get("location")).toBe("/login?mode=signup&problem=consent_outdated");
+    expect(jar.has(CONSENT_COOKIE)).toBe(false);
     await google(get(`/api/auth/google?consent=1&consentVersion=${encodeURIComponent(CONSENT_VERSION)}`));
     await callback(get(`/api/auth/callback?code=${await supabase.google("g@example.com")}`));
     expect(await rows("select method, terms_version, user_agent from public.consent_events")).toEqual([{ method: "google", terms_version: TERMS_VERSION, user_agent: "Test Browser 1" }]);
+  });
+
+  it("sends Google sign-up with an outdated consent version back to sign-up with the refresh message", async () => {
+    expect((await google(get("/api/auth/google?consent=1&consentVersion=old"))).headers.get("location")).toBe("/login?mode=signup&problem=consent_outdated");
+    expect(jar.has(CONSENT_COOKIE)).toBe(false);
+    const html = renderToStaticMarkup(createElement(SignInForm, {
+      next: null, google: true, googleFailed: false, problem: "consent_outdated", legal: false, start: "signup",
+    })).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    expect(html).toContain("The Terms of Service or Privacy Policy changed since this page loaded. Refresh this page, then try again.");
+    expect(html).not.toContain("Google sign-in didn't finish. Please try again.");
+    expect(readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8")).toContain("redirect(search ? `/signin?${search}` : \"/signin\")");
+    expect(readFileSync(new URL("../app/signin/page.tsx", import.meta.url), "utf8")).toContain('problem={typeof params.problem === "string" ? params.problem : null}');
   });
 
   it("keeps a Google account without consent out until it agrees to the current text", async () => {

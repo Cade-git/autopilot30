@@ -15,7 +15,11 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   // Sign-up ticks the agreement box before this redirect and says which text was on the screen.
   const signingUp = params.get("consent") === "1";
-  if (signingUp && consentProblem({ agreed: true, consentVersion: params.get("consentVersion") })) return redirectTo("/login?mode=signup&problem=google");
+  if (signingUp) {
+    const problem = consentProblem({ agreed: true, consentVersion: params.get("consentVersion") });
+    if (problem === "consent_outdated") return redirectTo("/login?mode=signup&problem=consent_outdated");
+    if (problem) return redirectTo("/login?mode=signup&problem=google");
+  }
   try {
     const url = await googleUrl(`${site}/api/auth/callback`);
     const raw = params.get("next");

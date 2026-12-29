@@ -2,7 +2,7 @@
 export const PRIVACY_MARKDOWN = `# Privacy Policy
 
 Effective Date: December 28, 2026
-Last Updated: December 28, 2026
+Last Updated: December 29, 2026
 
 This Privacy Policy explains how EasyLean, the operator of the EasyLean website and app available at https://easylean.app (together, the "Service"), collects, uses, shares, and protects information. It also explains the choices you have. Questions about this Privacy Policy can be sent to support@easylean.app.
 
@@ -29,7 +29,9 @@ If you are a Washington or Nevada consumer, also read the Consumer Health Data P
 **Information collected automatically**
 
 - **Push subscription details.** If you turn on push notifications, the push subscription endpoint and keys provided by your browser, and your browser type.
-- **Referral information.** If the link you followed includes a referral code or source, your browser stores it. If you sign up with an email address and password, the referral code is saved with your account.
+- **Referral information.** If the link you followed includes a referral code or source, your browser stores it. If you then create an account, whether with an email address and password or with Google, the referral code, the source, or both are saved with your account on our server, along with how you signed up and the date and time. The first referral saved for an account is kept and is not replaced later. It is deleted when you delete your account.
+- **Agreement records.** When you agree to the Terms of Service and Privacy Policy, we record your account, the date and time, the versions of the Terms and Privacy Policy you agreed to, and whether you agreed while signing up with email, while signing up with Google, or on the agreement page. We also record your browser's user agent (which identifies the browser and device type) and a keyed scrambled (hashed) value derived from your network (IP) address. We do not store the IP address itself in this record. We use this record to show that the agreement was given. It is deleted when you delete your account.
+- **Download records.** If you use "Download my data," we log the date and time of each download, your browser's user agent, and a keyed scrambled (hashed) value derived from your network (IP) address, so that a download made by someone who took over an account leaves a record. These records are deleted when you delete your account.
 - **Security information.** To limit password guessing and other abuse, we count sign-in, sign-up, and password-reset attempts using a scrambled (hashed) value derived from the visitor's network address or email address.
 - **Technical information.** Like most websites, our hosting provider may log technical information such as IP address, browser type, pages requested, and the date and time of requests.
 
@@ -46,8 +48,9 @@ We use the information described above to:
 - send the reminders you choose to turn on;
 - respond to support requests, including refund requests;
 - protect the Service and its users against fraud, abuse, and unauthorized access;
-- understand how people find the Service, using referral codes and sources; and
-- comply with law and enforce our Terms of Service.
+- understand how people find the Service, using referral codes and sources;
+- comply with law and enforce our Terms of Service; and
+- keep a record of your agreement to the Terms of Service and Privacy Policy.
 
 We do not sell your personal information, and we do not use it for third-party advertising.
 
@@ -86,7 +89,8 @@ Records used to limit sign-in and other attempts are kept in scrambled form, nor
 ## 7. Your Choices and Account Deletion
 
 - **Access and correction.** You can review and change most of the information in your account, such as your profile, plan, logs, and recipes, from within the Service. You can also write to support@easylean.app to ask what information we hold about you or to ask us to correct it.
-- **Account deletion.** You can delete your account at any time in Settings or on your Account page. Deletion takes effect immediately and cannot be undone. It ends any paid subscription and removes your account and the information stored with it from our database, including your profile and plan, logs, custom recipes, favorites, reviews, push subscriptions, and reminder settings. The copy stored in the browser you use to delete the account is also removed. Copies in other browsers or devices remain there until you sign out or clear site data on those devices.
+- **Download my data.** If you are signed in, you can download a copy of your information from Settings, under "Account & Sync," by tapping "Download my data." The file is in JSON format. It includes your account details (such as your email address, when the account was created, your last sign-in, and your sign-in methods), the profile details stored with your account, and the records stored for your account, such as your profile and plan, logs, custom recipes, favorites, food preferences, reviews, reminder settings and devices, agreement records, referral information, and download records. The keys that let our servers send notifications to your devices are left out. You can download your data up to five times an hour. You can also ask us for a copy by writing to support@easylean.app.
+- **Account deletion.** You can delete your account at any time in Settings or on your Account page. Deletion takes effect immediately and cannot be undone. It ends any paid subscription and removes your account and the information stored with it from our database, including your profile and plan, logs, custom recipes, favorites, reviews, push subscriptions, and reminder settings. The browser you use to delete the account also removes the copy of your plan and records stored in it, its other stored app data and cached app files, and its push notification subscription. Your other devices are signed out. The next time one of them opens the app, returns to it, or reconnects and can reach our servers, it removes the copy stored on it, its other stored app data and cached app files, and its push notification subscription, and shows that your account was deleted. Until then, or while it is offline, that copy stays on that device. If a device was signed out for another reason, such as a password change, and your account still exists, it keeps its copy so that anything not yet synced is not lost.
 - **Push notifications.** You can turn reminders off in Settings at any time, or block notifications in your browser or device settings.
 - **Recipe photos.** You can choose not to use the photo or pasted-text feature and type recipes in yourself.
 - **Browser storage.** You can clear cookies and site data in your browser settings. Doing so will sign you out and remove the offline copy stored in that browser.

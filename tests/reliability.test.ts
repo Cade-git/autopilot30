@@ -237,7 +237,7 @@ describe("disliked foods are never planned", () => {
     expect(rebuildUpcomingPlan(before, "2027-01-03", before.profile!, { foodDislikes })).toBe("needs_likes");
     expect(rebuildFuturePlan(before, "2027-01-03", { foodDislikes }).plan).toBe(before.plan);
     expect(failureText("needs_likes")).toBe(NEEDS_LIKES);
-    expect(NEEDS_LIKES).toContain("Add a few more likes so we can build better meals");
+    expect(NEEDS_LIKES).toBe("Your disliked foods and diet rule out every meal we can plan. Remove a few disliked foods, or change your diet preference, and try again.");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "needs_likes" }, { status: 422 })));
     expect(await fetchPlan(answers as never)).toBe("needs_likes");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "below_healthy_weight" }, { status: 422 })));
