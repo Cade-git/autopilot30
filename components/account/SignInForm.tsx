@@ -26,7 +26,15 @@ const PROBLEMS: Record<string, string> = {
   slow_down: "Too many tries. Wait a while and try again.",
   not_open: "Accounts aren't open yet. Please try again in a little while.",
 };
-export const problemText = (error: unknown) => PROBLEMS[String(error)] ?? "That didn't work just now. Check your connection and try again.";
+export const problemText = (error: unknown) =>
+  Object.hasOwn(PROBLEMS, String(error)) ? PROBLEMS[String(error)] : "That didn't work just now. Check your connection and try again.";
+
+/** What `?problem=` may say. Only our own redirects set it, but anyone can write a link, so nothing else gets through. */
+export function linkProblemText(problem: string | null | undefined): string | null {
+  if (!problem) return null;
+  if (problem === "google") return "Google sign-in didn't finish. Please try again.";
+  return problemText(problem === "consent_outdated" ? problem : null);
+}
 
 type Mode = "signup" | "signin" | "forgot";
 const TEXT: Record<Mode, { title: string; button: string }> = {
@@ -60,7 +68,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [error, setError] = useState<string | null>(googleFailed ? "Google sign-in didn't finish. Please try again." : problem && PROBLEMS[problem] ? PROBLEMS[problem] : null);
+  const [error, setError] = useState<string | null>(() => linkProblemText(googleFailed ? "google" : problem));
   const here = next ? `/signin?next=${next}` : returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin";
   const googleNext = next ?? returnTo;
   const needsAgreement = mode === "signup";
@@ -137,7 +145,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
               aria-hidden={ready}
             >
               <p className="overflow-hidden text-center text-sm leading-5 text-muted">
-                Tick the box above to continue
+                Check the box above to continue.
               </p>
             </div>
           )}
@@ -154,7 +162,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           aria-hidden={ready}
         >
           <p className="overflow-hidden text-center text-sm leading-5 text-muted">
-            Tick the box above to continue
+            Check the box above to continue.
           </p>
         </div>
       )}

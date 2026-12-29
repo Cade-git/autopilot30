@@ -185,6 +185,18 @@ describe("proof of consent", () => {
     expect(readFileSync(new URL("../app/signin/page.tsx", import.meta.url), "utf8")).toContain('problem={typeof params.problem === "string" ? params.problem : null}');
   });
 
+  it("never shows what a link put in ?problem=, only our own messages", () => {
+    const shown = (problem: string | null) => {
+      const html = renderToStaticMarkup(createElement(SignInForm, { next: null, google: true, googleFailed: false, problem, legal: false, start: "signin" }));
+      return /<p role="alert"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/&#x27;/g, "'") ?? null;
+    };
+    const generic = "That didn't work just now. Check your connection and try again.";
+    expect(shown(null)).toBeNull();
+    expect(shown("google")).toBe("Google sign-in didn't finish. Please try again.");
+    // The last ones are words every JavaScript object knows, and messages that only the form itself may show.
+    for (const problem of ["Call 555-0100 to unlock your account", "<b>hi</b>", "constructor", "toString", "__proto__", "email_taken"]) expect(shown(problem), problem).toBe(generic);
+  });
+
   it("keeps a Google account without consent out until it agrees to the current text", async () => {
     await google(get("/api/auth/google"));
     await callback(get(`/api/auth/callback?code=${await supabase.google("late@example.com")}`));

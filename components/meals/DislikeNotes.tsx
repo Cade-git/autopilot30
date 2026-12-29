@@ -23,7 +23,7 @@ export function DislikedMealNote({ planned, state, action = true }: { planned: P
     <div className="mt-3 space-y-2 rounded-control bg-inset p-3 text-sm">
       <p className="font-semibold">{text}</p>
       {canSwap ? (
-        <Button size="md" variant="neutral" onClick={() => toast(app.swapOutDisliked() ? "Swapped. Nothing on your dislikes is left in your plan." : NEEDS_LIKES)}>Swap it out</Button>
+        <Button size="md" variant="neutral" onClick={() => toast(app.swapOutDisliked() ? "Swapped your upcoming meals that contained foods on your dislikes." : NEEDS_LIKES)}>Swap it out</Button>
       ) : (
         <>
           <p className="text-muted">{NEEDS_LIKES}</p>

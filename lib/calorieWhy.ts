@@ -13,7 +13,7 @@ export function whyThisTarget(targets: Pick<Targets, "tdee" | "calorieTarget">, 
     return `${uses} Your target is ${kcal(targets.calorieTarget)}, the lowest we set for ${profile.sex === "female" ? "women" : "men"}. Slower is fine.`;
   }
   if (Math.abs(gap) < 20) return `${uses} Your target matches that, to hold your weight steady.`;
-  if (gap < 0) return `${uses} Your target is a little above that.`;
+  if (gap < 0) return `${uses} Your target is about ${kcal(-gap)} above that.`;
   const kg = (gap * 7) / KCAL_PER_KG;
   const pace = profile.units === "metric" ? `${kg.toFixed(1)} kg` : `${kgToLb(kg).toFixed(1)} lb`;
   return `${uses} Your target is about ${kcal(gap)} below that, a moderate cut. On paper that is around ${pace} a week. Real weeks vary.`;

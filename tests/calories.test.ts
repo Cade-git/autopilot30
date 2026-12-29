@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CALORIE_FLOOR, calcTargets, KCAL_PER_KG } from "@/lib/calc";
+import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { whyThisTarget } from "@/lib/calorieWhy";
 import type { ActivityLevel, Pace, Sex } from "@/lib/types";
 
@@ -61,7 +64,14 @@ describe("why this number", () => {
   it("explains the floor, a steady target and a raised one", () => {
     expect(why({ startWeightKg: 55, goalWeightKg: 51, activityLevel: "sedentary" })).toContain("1,350, the lowest we set for women");
     expect(why({ goalWeightKg: 82 })).toContain("hold your weight steady");
-    expect(whyThisTarget({ tdee: 1800, calorieTarget: 1900 }, person())).toContain("a little above");
+    expect(whyThisTarget({ tdee: 1800, calorieTarget: 1900 }, person())).toContain("Your target is about 100 above that.");
+    // Holding a low weight: the floor can sit well above what the body uses, and the text says by how much.
+    expect(whyThisTarget({ tdee: 1050, calorieTarget: 1350 }, person({ startWeightKg: 45, goalWeightKg: 45 }))).toContain("Your target is about 300 above that.");
+  });
+  it("says where the number comes from, and that it is not medical advice", () => {
+    const p = person();
+    const html = renderToStaticMarkup(createElement(WhyThisNumber, { targets: calcTargets(p), profile: p }));
+    expect(html).toContain("Estimated with the Mifflin-St Jeor formula, your activity level, and safe calorie floors. This is an estimate, not medical advice.");
   });
   it("follows an approved check-in", () => {
     const p = person();
