@@ -4,14 +4,17 @@
 .press {
   transition:
     transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1),
-    box-shadow 0.28s,
-    background-color 0.22s,
-    border-color 0.22s,
-    color 0.22s,
-    filter 0.25s;
+    background-color 0.18s,
+    border-color 0.18s,
+    color 0.18s,
+    opacity 0.18s;
 }
 .press:active:not(:disabled) {
-  transform: scale(0.972);
+  transform: scale(0.97);
+  transition-duration: 80ms;
+}
+.press-card:active:not(:disabled) {
+  transform: scale(0.985);
   transition-duration: 80ms;
 }
 .glass {

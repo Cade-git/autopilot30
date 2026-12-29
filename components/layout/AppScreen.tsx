@@ -86,11 +86,12 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
 
 export function Skeleton() {
   return (
-    <div className="mx-auto max-w-xl animate-pulse space-y-3 px-4 pt-16" role="status" aria-label="Loading">
-      <div className="h-8 w-40 rounded-control bg-line" />
-      <div className="h-40 rounded-card bg-line" />
-      <div className="h-28 rounded-card bg-line" />
-      <div className="h-28 rounded-card bg-line" />
+    <div className="mx-auto max-w-xl space-y-4 px-4 pt-16" role="status" aria-label="Loading">
+      <div className="skeleton-block h-8 w-44 rounded-control" />
+      <div className="skeleton-block h-12 rounded-full" />
+      <div className="skeleton-block h-36 rounded-card" />
+      <div className="skeleton-block h-52 rounded-card" />
+      <div className="skeleton-block h-24 rounded-card" />
     </div>
   );
 }

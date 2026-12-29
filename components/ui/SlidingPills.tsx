@@ -47,12 +47,31 @@ export function SlidingPills<T extends string>({
     box.scrollTo({ left: Math.max(0, left) });
   }, [scroll, track, value]);
 
+  useEffect(() => {
+    if (!scroll) return;
+    const box = track.current;
+    if (!box) return;
+    const sync = () => {
+      const atEnd = box.scrollLeft + box.clientWidth >= box.scrollWidth - 2;
+      const overflow = box.scrollWidth > box.clientWidth + 2;
+      box.dataset.end = !overflow || atEnd ? "true" : "false";
+    };
+    sync();
+    box.addEventListener("scroll", sync, { passive: true });
+    const observer = new ResizeObserver(sync);
+    observer.observe(box);
+    return () => {
+      box.removeEventListener("scroll", sync);
+      observer.disconnect();
+    };
+  }, [scroll, track, items.length]);
+
   return (
     <div
       ref={track}
       role={role}
       aria-label={ariaLabel}
-      className={`pill-track flex min-w-0 p-[5px] ${scroll ? "w-full max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-2 pr-2 touch-pan-x touch-pan-y [scrollbar-width:none]" : ""} ${className}`}
+      className={`pill-track flex min-w-0 p-[5px] ${scroll ? "scroll-fade w-full max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-2 pr-4 touch-pan-x touch-pan-y [scrollbar-width:none]" : ""} ${className}`}
     >
       <span className="sled nav-sled-pill" aria-hidden />
       {items.map((item) => {
