@@ -255,7 +255,17 @@ export function applyFoodPrefAdd(
   return { likes: nextLikes, dislikes: nextDislikes };
 }
 
+/** Planning a month asks the same question thousands of times. A meal object never changes, so neither does the answer. */
+const DISLIKE_ANSWERS = new WeakMap<Meal, Map<string, boolean>>();
 export function mealMatchesDislike(meal: Meal, dislike: string): boolean {
+  let answers = DISLIKE_ANSWERS.get(meal);
+  if (!answers) DISLIKE_ANSWERS.set(meal, (answers = new Map()));
+  let answer = answers.get(dislike);
+  if (answer === undefined) answers.set(dislike, (answer = readDislike(meal, dislike)));
+  return answer;
+}
+
+function readDislike(meal: Meal, dislike: string): boolean {
   const key = dislike.trim().toLowerCase();
   if (!key) return false;
   if (avoids(key, normalizeFoodTerm(key), [meal.name, ...meal.ingredients.map((i) => i.name)])) return true;
