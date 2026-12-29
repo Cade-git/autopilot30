@@ -349,8 +349,6 @@ describe("landing page new-user CTAs", () => {
     expect(SIGN_IN_PATH).toBe("/signin");
     expect(SIGN_UP_PATH).toBe("/signin?mode=signup");
     expect(read("components/site/Ctas.tsx")).toContain("Get Started");
-    expect(read("components/site/Ctas.tsx")).toContain("Start Free");
-    expect(read("components/site/Ctas.tsx")).toContain("Create Free Account");
     expect(read("components/site/Ctas.tsx")).toContain("href={GET_STARTED_PATH}");
     expect(read("components/site/Ctas.tsx")).not.toContain("SIGN_UP_PATH");
     expect(read("components/site/Ctas.tsx")).not.toContain('href="/signin?mode=signup"');

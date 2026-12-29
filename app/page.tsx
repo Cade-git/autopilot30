@@ -1,16 +1,22 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Close } from "@/components/site/Close";
-import { DriveThru } from "@/components/site/DriveThru";
 import { FilmingExit } from "@/components/site/FilmingExit";
 import { Hero } from "@/components/site/Hero";
 import { PlanProvider } from "@/components/site/PlanChoice";
 import { Problem } from "@/components/site/Problem";
 import { SiteNav } from "@/components/site/SiteNav";
-import { StallDemo } from "@/components/site/StallDemo";
-import { SwapDemo } from "@/components/site/SwapDemo";
-import { WholeJob } from "@/components/site/WholeJob";
+import { Solution } from "@/components/site/Solution";
+import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/config";
 import { business } from "@/lib/server/business";
 import "@/components/site/site.css";
+
+const DESCRIPTION = "Tracking food burns people out. EasyLean plans meals for your goal, and you just follow along. No gym required.";
+
+export const metadata: Metadata = {
+  description: DESCRIPTION,
+  openGraph: { title: `${APP_NAME}: ${APP_TAGLINE}`, description: DESCRIPTION, url: SITE_URL, siteName: APP_NAME, type: "website" },
+};
 
 export default async function LandingPage({
   searchParams,
@@ -28,10 +34,7 @@ export default async function LandingPage({
         <main>
           <Hero />
           <Problem />
-          <WholeJob />
-          <SwapDemo />
-          <DriveThru />
-          <StallDemo />
+          <Solution />
           <Close legal={business() !== null} />
         </main>
         <SiteNav />

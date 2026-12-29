@@ -95,7 +95,7 @@ describe("public launch routes", () => {
     expect(read("components/site/Ctas.tsx")).not.toContain("SIGN_UP_PATH");
     expect(read("components/site/Ctas.tsx")).not.toContain("/signin?mode=signup");
     expect(GET_STARTED_PATH).toBe("/onboarding");
-    expect(read("components/site/Hero.tsx")).toContain("No macro counting. No");
+    expect(read("components/site/Hero.tsx")).toContain("Skip the food tracking. Your meals are planned.");
     expect(read("components/site/Hero.tsx")).not.toMatch(/Founding 100/);
     expect(read("app/page.tsx")).toContain('params.film === "1"');
     expect(read("app/page.tsx")).toContain('redirect("/today?film=1")');

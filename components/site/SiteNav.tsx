@@ -1,6 +1,5 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -8,21 +7,14 @@ import { useToast } from "@/components/ui/Toast";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { GET_STARTED_PATH, SIGN_IN_PATH } from "@/lib/clickwrap";
 import { APP_NAME } from "@/lib/config";
-import { isPaywallEnabled } from "@/lib/flags";
-import { FREE_ACCOUNT_NOTE, scrollToPrice } from "./Ctas";
-import { pressSpring, tap } from "./springs";
 
 const LINKS = [
   { id: "how", href: "#how", label: "How it works" },
-  { id: "try", href: "#try", label: "Try it" },
+  { id: "features", href: "#features", label: "What you get" },
   { id: "price", href: "#price", label: "Price" },
 ] as const;
 
-const DEMO_IDS = ["try", "swap", "drive", "stall"];
-
 export function SiteNav() {
-  const reduce = useReducedMotion();
-  const [showBuy, setShowBuy] = useState(false);
   const [active, setActive] = useState<(typeof LINKS)[number]["id"] | "top">("top");
   const toast = useToast();
   const nav = useSlidingPill<HTMLDivElement>("[data-nav-active='true']", active);
@@ -31,15 +23,7 @@ export function SiteNav() {
     let frame = 0;
     const measure = () => {
       frame = 0;
-      const price = document.getElementById("price")?.getBoundingClientRect().top;
-      if (price === undefined) return;
-      const demoInThumbZone = DEMO_IDS.some((id) => {
-        const rect = document.getElementById(id)?.getBoundingClientRect();
-        return !!rect && rect.bottom > window.innerHeight - 150 && rect.top < window.innerHeight;
-      });
       const scrollY = window.scrollY || document.documentElement.scrollTop;
-      const nextShow = scrollY > window.innerHeight * 0.9 && price > window.innerHeight * 0.7 && !demoInThumbZone;
-      setShowBuy((current) => (current === nextShow ? current : nextShow));
       const marks = LINKS.map((link) => {
         const el = document.getElementById(link.id);
         return { id: link.id, top: el ? Math.abs(el.getBoundingClientRect().top - 120) : Infinity };
@@ -106,38 +90,14 @@ export function SiteNav() {
           >
             Log in
           </Link>
-          <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring}>
-            <Link
-              href={GET_STARTED_PATH}
-              className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold sm:px-5 sm:text-[15px]"
-            >
-              Get Started
-            </Link>
-          </motion.div>
+          <Link
+            href={GET_STARTED_PATH}
+            className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold transition-transform duration-150 active:scale-[0.97] sm:px-5 sm:text-[15px]"
+          >
+            Get Started
+          </Link>
         </nav>
       </header>
-      <motion.div
-        inert={!showBuy}
-        initial={false}
-        animate={showBuy ? { y: 0, opacity: 1 } : { y: 28, opacity: 0 }}
-        transition={reduce ? { duration: 0.15 } : { type: "spring", stiffness: 380, damping: 36, mass: 0.9 }}
-        className={`fixed inset-x-0 bottom-0 z-40 lg:hidden ${showBuy ? "" : "pointer-events-none"}`}
-      >
-        <div className="px-3 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2">
-          <div className="glass-nav landing-nav mx-auto max-w-[448px] p-[5px]">
-            <button
-              type="button"
-              onClick={scrollToPrice}
-              className="btn-action flex min-h-14 w-full items-center justify-center rounded-full text-[17px] font-bold"
-            >
-              {isPaywallEnabled() ? "Start Your Plan" : "Start Free"}
-            </button>
-            {!isPaywallEnabled() && (
-              <p className="px-3 pb-1.5 pt-1 text-center text-[13px] font-semibold text-muted">{FREE_ACCOUNT_NOTE}</p>
-            )}
-          </div>
-        </div>
-      </motion.div>
     </>
   );
 }

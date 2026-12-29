@@ -1,6 +1,5 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { Clickwrap } from "@/components/legal/Clickwrap";
@@ -8,9 +7,9 @@ import { useToast } from "@/components/ui/Toast";
 import { clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE } from "@/lib/clickwrap";
 import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
+import { FinePrint } from "./FinePrint";
 import { usePlanChoice } from "./PlanChoice";
 import { PLANS } from "./plans";
-import { pressSpring, tap } from "./springs";
 
 export function useCheckout() {
   const toast = useToast();
@@ -43,31 +42,24 @@ export function useCheckout() {
   return { checkout, busy, interval, closed };
 }
 
-export function scrollToPrice() {
-  document.getElementById("price")?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-const base = "inline-flex min-h-14 items-center justify-center rounded-full px-7 text-[17px] font-bold tracking-[-0.01em]";
+const base = "inline-flex min-h-14 items-center justify-center rounded-full px-7 text-[17px] font-bold tracking-[-0.01em] transition-transform duration-150 active:scale-[0.97]";
 
 /** One free-mode phrase on every landing CTA. Paid-mode copy stays behind the paywall flag. */
 export const FREE_ACCOUNT_NOTE = "Free account · No credit card";
 
-/** Hero action: one primary start into the quiz. */
+/** Hero action: one primary start into the quiz, with Legal's line directly under it. */
 export function HeroCtas({ className = "" }: { className?: string }) {
-  const reduce = useReducedMotion();
   return (
     <div className={className}>
-      <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring} className="inline-flex">
-        <Link href={GET_STARTED_PATH} className={`${base} btn-action`}>
-          Get Started
-        </Link>
-      </motion.div>
-      <p className="mt-3 text-sm text-muted">
+      <Link href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
+        Get Started
+      </Link>
+      <FinePrint className="mt-3 text-muted" />
+      <p className="mt-1.5 text-[15px] font-semibold">
         {isPaywallEnabled()
           ? <>Paid subscription: {PLANS.yearly.price} or {PLANS.monthly.price}. Renews automatically until you cancel.</>
           : FREE_ACCOUNT_NOTE}
       </p>
-      <p className="mt-1 text-sm text-muted">{ELIGIBILITY_NOTE}.</p>
     </div>
   );
 }
@@ -75,23 +67,18 @@ export function HeroCtas({ className = "" }: { className?: string }) {
 /** Price-section checkout, with the selected plan's renewal terms beside the button. */
 export function PriceCtas({ className = "" }: { className?: string }) {
   const { checkout, busy, interval, closed } = useCheckout();
-  const reduce = useReducedMotion();
   const plan = PLANS[interval];
   const [agreed, setAgreed] = useState(false);
   const ready = clickwrapReady(agreed);
   if (!isPaywallEnabled()) {
     return (
       <div className={`flex flex-col gap-3 ${className}`}>
-        <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring}>
-          <Link href={GET_STARTED_PATH} className={`${base} btn-action mt-1 w-full`}>
-            Start Free
-          </Link>
-        </motion.div>
-        <Link href={GET_STARTED_PATH} className="inline-flex min-h-11 w-full items-center justify-center text-[15px] font-semibold text-link underline underline-offset-2">
-          Create Free Account
+        <Link href={GET_STARTED_PATH} className={`${base} btn-action mt-1 w-full`}>
+          Get Started
         </Link>
+        <FinePrint />
         <p className="text-sm leading-snug text-muted">
-          {FREE_ACCOUNT_NOTE}. {ELIGIBILITY_NOTE}. Take the quiz, then create a free account with Google or email so your plan saves across devices.
+          {FREE_ACCOUNT_NOTE}. Take the quiz, then create a free account with Google or email so your plan saves across devices.
         </p>
         <p className="text-sm">
           <Link href="/signin" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
@@ -110,17 +97,16 @@ export function PriceCtas({ className = "" }: { className?: string }) {
           Checkout isn't open yet. Please try again in a little while.
         </p>
       )}
-      <motion.button
+      <button
         type="button"
         onClick={checkout}
         disabled={busy || !ready}
         aria-disabled={busy || !ready}
-        whileTap={reduce || !ready ? undefined : tap}
-        transition={pressSpring}
         className={`${base} btn-action mt-1 w-full disabled:cursor-not-allowed disabled:bg-disabled disabled:shadow-none`}
       >
         {busy ? "Opening…" : ready ? "Start Your Plan" : "Agree to continue"}
-      </motion.button>
+      </button>
+      <FinePrint />
       <p className="text-sm leading-snug text-muted">
         {plan.renew} {REFUND_PROMISE}
       </p>
@@ -135,18 +121,13 @@ export function PriceCtas({ className = "" }: { className?: string }) {
 
 /** Final closer: same quiz-first Get Started path as the hero. */
 export function CloseCtas({ className = "" }: { className?: string }) {
-  const reduce = useReducedMotion();
   return (
     <div className={className}>
-      <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring} className="w-full sm:w-auto">
-        <Link href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto`}>
-          Get Started
-        </Link>
-      </motion.div>
-      {!isPaywallEnabled() && (
-        <p className="mt-3 text-center text-sm text-white/70">{FREE_ACCOUNT_NOTE}</p>
-      )}
-      <p className="mt-1 text-center text-sm text-white/70">{ELIGIBILITY_NOTE}.</p>
+      <Link href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
+        Get Started
+      </Link>
+      <FinePrint className="mt-3 text-white/80" />
+      {!isPaywallEnabled() && <p className="mt-1.5 text-[15px] font-semibold">{FREE_ACCOUNT_NOTE}</p>}
     </div>
   );
 }
