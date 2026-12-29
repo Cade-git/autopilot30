@@ -10,6 +10,7 @@ import {
   ESTIMATED_MACROS_NOTE,
   guessAisle,
   MAX_CUSTOM_RECIPES,
+  MAX_INGREDIENTS,
   newCustomRecipeId,
   normalizeDraft,
   portionFitText,
@@ -20,17 +21,18 @@ import {
   type RecipeDraft,
   type RecipeSource,
 } from "@/lib/logic/customRecipes";
+import { toNumber } from "@/lib/logic/ingredientLine";
 import { recipeWarnings } from "@/lib/logic/recipeFit";
 import { SLOT_LABEL } from "@/lib/plan";
 import type { Aisle, MealSlot } from "@/lib/types";
 
 const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-[16px] text-ink";
-const MAX_INGREDIENTS = 24;
 
-/** Where an imported recipe came from. The link has already been checked against the video sites we accept. */
-export function RecipeCredit({ sourceUrl, creatorHandle }: { sourceUrl?: string; creatorHandle?: string }) {
-  if (!sourceUrl && !creatorHandle) return null;
-  const text = creatorHandle ? `Recipe from ${creatorHandle}` : "Recipe from this video";
+/** Where an imported recipe came from. The link has already been checked: https only, and nothing hidden in it. */
+export function RecipeCredit({ sourceUrl, creatorHandle, siteName }: { sourceUrl?: string; creatorHandle?: string; siteName?: string }) {
+  const from = creatorHandle || siteName;
+  if (!sourceUrl && !from) return null;
+  const text = `Recipe from ${from ?? "this video"}`;
   if (!sourceUrl) return <p className="text-sm text-muted">{text}</p>;
   return (
     <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 max-w-full items-center gap-1.5 text-sm font-semibold text-link">
@@ -56,9 +58,8 @@ type Form = ReturnType<typeof toForm>;
 
 /** "1/2", "1 1/2" and "0,5" as numbers. Undefined for anything else. */
 function amount(raw: string): number | undefined {
-  const text = raw.trim().replace(",", ".");
-  const mixed = /^(?:(\d+)\s+)?(\d+)\/(\d+)$/.exec(text);
-  const value = mixed ? Number(mixed[1] ?? 0) + Number(mixed[2]) / Number(mixed[3]) : Number(text || Number.NaN);
+  const text = raw.trim();
+  const value = text ? toNumber(text) : Number.NaN;
   return Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
@@ -82,7 +83,9 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   const [busy, setBusy] = useState(false);
   const saved = "id" in draft && draft.id.startsWith("cr-") ? draft : null;
   const imported = "missingInfo" in draft ? draft : null;
-  const credit = "sourceUrl" in draft || "creatorHandle" in draft ? { sourceUrl: draft.sourceUrl, creatorHandle: draft.creatorHandle } : {};
+  const credit: { sourceUrl?: string; creatorHandle?: string; siteName?: string } = "slot" in draft && ("sourceUrl" in draft || "creatorHandle" in draft || "siteName" in draft)
+    ? { sourceUrl: draft.sourceUrl, creatorHandle: draft.creatorHandle, siteName: draft.siteName }
+    : {};
   const estimated = source !== "manual" || note === ESTIMATED_MACROS_NOTE;
 
   const recipe = useMemo(() => fromForm(form), [form]);
@@ -112,6 +115,8 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
         portionMultiplier: multiplier,
         ...(credit.sourceUrl ? { sourceUrl: credit.sourceUrl } : {}),
         ...(credit.creatorHandle ? { creatorHandle: credit.creatorHandle } : {}),
+        ...(credit.siteName ? { siteName: credit.siteName } : {}),
+        ...(saved?.pinned ? { pinned: true } : {}),
         createdAt: saved?.createdAt ?? now,
         updatedAt: now,
       });
@@ -209,6 +214,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
             {warnings.map((w) => (
               <li key={w.text}>{w.text}.{w.swap && <span className="text-muted"> {w.swap}</span>}</li>
             ))}
+            <li className="text-muted">You can still save it. We won&apos;t put it on your plan unless you add it yourself.</li>
           </ul>
         )}
         <AllergenNote />

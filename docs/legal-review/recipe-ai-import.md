@@ -1,4 +1,4 @@
-# Recipe import from photos and videos: copy for legal review
+# Recipe import from websites, photos, and videos: copy for legal review
 
 Status: drafted by engineering and **not yet reviewed**. The text below is live in the app as soon as this branch is merged and deployed.
 
@@ -6,25 +6,30 @@ Status: drafted by engineering and **not yet reviewed**. The text below is live 
 
 ## Please decide
 
-1. **People who already agreed.** They agreed to version `.2`, which did not mention videos, sound, links, TikTok, or Anthropic. The app only checks that somebody agreed once, so nobody is asked again. Should existing people agree to `.3` before their first import? If yes, that is a code change.
+1. **People who already agreed.** They agreed to version `.2`, which did not mention websites, videos, sound, links, TikTok, or Anthropic. The app only checks that somebody agreed once, so nobody is asked again. Should existing people agree to `.3` before their first import? If yes, that is a code change.
 2. **Google's use of the data.** On Gemini's **free** tier Google may use what we send to improve its products, and people may read it. On the **paid** tier Google says it does not. We should use a paid key. If that is confirmed, the sentence about Google improving its products can be removed. Until then it has to stay.
 3. **"We do not use them to train AI models"** is true of EasyLean. It does not speak for Google or Anthropic, and the policy says so.
 4. **"Deleted right after it is read."** We delete the video from our storage and tell Google to delete its copy, whether or not the import worked. If that call fails, Google removes the file by itself after 48 hours. Both companies may keep request logs under their own terms.
 5. **"Normally within 24 hours"** describes leftovers from an interrupted upload. A daily job removes them, and the host may start it up to an hour late.
 6. **Rights to videos.** The app tells people to import only videos they are allowed to use, and the Terms now say the same. We store the link and the creator's name with the recipe and show both. Is that enough for recipes read from other people's videos? Do YouTube's terms allow sending its public links to Gemini, a feature Google itself offers?
-7. **Consumer health data.** Is the new Anthropic line needed here, given that recipes are not tied to health details when they are sent?
+7. **Recipes from websites.** Our server opens the one page a person pastes, as `EasyLeanRecipeImport`, and never follows other links on it. We save the title, ingredients, steps, and nutrition to that person's own account, never the photo, and show "Recipe from" the site with a link back. Steps can be the site's own wording. Is saving them for private use acceptable, or should steps be left out or reworded? We do not check a site's terms or robots.txt.
+8. **Consumer health data.** Is the new Anthropic line needed here, given that recipes are not tied to health details when they are sent?
 
 ## In the app
 
 Under the import choices:
 
-> Only import videos you're allowed to use. We save the recipe, not the video.
+> Only import recipes you're allowed to use. We save the recipe, not the video.
 >
-> We send your photo, or your video with its sound, and any caption or link to Google or Anthropic to read the recipe. Uploaded files are deleted from our storage right after. Privacy Policy
+> We send your photo, or your video with its sound, and any caption or video link to Google or Anthropic to read the recipe. For a website, our server opens the page, and sends its text to them only when the page has no recipe details we can read. Uploaded files are deleted from our storage right after. Privacy Policy
 
 On every imported recipe:
 
 > Estimated macros — confirm or adjust before saving
+
+On a recipe from a website, with a link back:
+
+> Recipe from Allrecipes
 
 Other messages:
 
@@ -32,7 +37,7 @@ Other messages:
 
 > For the most accurate recipe, save the TikTok and upload the video.
 
-> We couldn't find a recipe in that. Try another video or photo.
+> We couldn't find a recipe in that. Try another link, video, or photo.
 
 > Contains mushrooms (on your dislikes). Try zucchini instead.
 
@@ -49,6 +54,8 @@ The last kind is shown next to the existing reminder that foods to avoid are pre
 | TikTok link | TikTok, for the public caption | The link and creator, if the recipe is saved |
 | TikTok caption | Google | Never stored |
 | Instagram link | Nobody | Never stored |
+| Website link | That website, which sees our server and not the person | The link and site name, if the recipe is saved |
+| Text of a web page, only when it has no recipe details we can read | Anthropic, or Google | Never stored |
 
 For each import we keep the account, type, time, provider, model, result, size, cost, and duration. Never the content.
 
@@ -62,7 +69,7 @@ For each import we keep the account, type, time, provider, model, result, size, 
 
 **After**
 
-> - **Recipe photos, videos, links, and text.** If you import a recipe, you provide a photo, a video including its sound, a link to a video, a caption, or pasted text so it can be read and turned into a recipe draft. We also record that an import happened, such as its type, time, the AI provider used, and how much it cost us, so we can apply daily limits. That record does not include the photo, video, link, or text.
+> - **Recipe photos, videos, links, and text.** If you import a recipe, you provide a photo, a video including its sound, a link to a video or to a recipe on a website, a caption, or pasted text so it can be read and turned into a recipe draft. We also record that an import happened, such as its type, time, the AI provider used, and how much it cost us, so we can apply daily limits. That record does not include the photo, video, link, web page, or text.
 
 ### Privacy Policy
 
@@ -83,7 +90,8 @@ For each import we keep the account, type, time, provider, model, result, size, 
 **After**
 
 > - **Google Gemini and Anthropic Claude** (the Gemini API and the Claude API) are used when you import a recipe. Our server sends the photo, the video including its sound, the video link, and any caption or pasted text to one of them so it can fill in the recipe title, ingredients, steps, and estimated nutrition. Photos, captions, and pasted text may go to either company. Videos and links to videos go to Google.
-> - **What happens to imported files.** Photos and text pass through our server and are not stored by us. An uploaded video is placed in private storage, sent to Google, and then deleted from our storage and from Google's file storage right after it is read, whether or not a recipe was found. If that is interrupted, a daily clean-up removes the video, normally within 24 hours. We save only the recipe you choose to save, along with the link and creator name if you imported from a link. We do not use your photos, videos, links, or text to train AI models. Google and Anthropic may keep information they receive for a period of time under their own terms, and depending on the type of Gemini service used, Google may use it to improve its products and human reviewers may read it. Please do not upload medical records, photos of people, or other private information, and import only videos you are allowed to use. You can type a recipe in yourself instead, in which case nothing is sent to Google or Anthropic for this feature. Nutrition amounts filled in this way are estimates and are not medical advice.
+- **Links to recipe websites.** When you import a link to a website, our server opens that page. The website can see that our server asked for it. We do not send the website your name, email address, or account information. If the page includes recipe details in a form our server can read, nothing is sent to an AI provider. If it does not, our server sends the text of the page to Google Gemini or Anthropic Claude to find the recipe. We do not store the page.
+> - **What happens to imported files.** Photos and text pass through our server and are not stored by us. An uploaded video is placed in private storage, sent to Google, and then deleted from our storage and from Google's file storage right after it is read, whether or not a recipe was found. If that is interrupted, a daily clean-up removes the video, normally within 24 hours. We save only the recipe you choose to save, along with the link and the creator or website name if you imported from a link. We do not use your photos, videos, links, or text to train AI models. Google and Anthropic may keep information they receive for a period of time under their own terms, and depending on the type of Gemini service used, Google may use it to improve its products and human reviewers may read it. Please do not upload medical records, photos of people, or other private information, and import only recipes you are allowed to use. You can type a recipe in yourself instead, in which case nothing is sent to Google or Anthropic for this feature. Nutrition amounts filled in this way are estimates and are not medical advice.
 > - **TikTok** receives the link when you import from a TikTok link. Our server asks TikTok for the public caption of that video. We do not send TikTok your name, email address, or account information.
 
 ### Privacy Policy
@@ -125,7 +133,7 @@ For each import we keep the account, type, time, provider, model, result, size, 
 **After**
 
 > or photos or videos of people who have not agreed to it, including when using the recipe import feature;
-> - import a video, photo, or text that you do not have the right to use;
+> - import a recipe, video, photo, web page, or text that you do not have the right to use;
 
 ### Terms of Service
 
@@ -145,7 +153,7 @@ For each import we keep the account, type, time, provider, model, result, size, 
 
 **After**
 
-> and for the Gemini AI service used to read recipe photos, videos, links, and text, Anthropic for the Claude AI service used to read recipe photos and text, YouTube, TikTok, and Instagram for videos you link to, Stripe
+> and for the Gemini AI service used to read recipe photos, videos, links, and text, Anthropic for the Claude AI service used to read recipe photos and text, recipe websites you link to, YouTube, TikTok, and Instagram for videos you link to, Stripe
 
 ### Terms of Service
 

@@ -3,6 +3,8 @@ import { linkInText } from "./recipeLink";
 
 /** The browser's side of recipe import: asks the server what is open, sends the photo, video, or link, and can be cancelled. */
 export interface ImportStatus {
+  /** Recipes from websites. Free, so there is no daily count. */
+  link: { enabled: boolean };
   photo: { enabled: boolean; remainingToday: number; dailyLimit: number };
   video: { enabled: boolean; remainingToday: number; dailyLimit: number; maxSeconds: number; maxMb: number };
 }
@@ -21,8 +23,9 @@ const WORDS: Record<string, string> = {
   not_paid: "Recipe import is part of the EasyLean plan.",
   photo_disabled: "Photo import is off right now. You can still paste or type a recipe.",
   video_disabled: "Video import is off right now. You can still paste or type a recipe.",
+  link_disabled: "Importing from websites is off right now. You can still paste or type a recipe.",
   not_allowed: "Recipe import isn't open for your account yet.",
-  bad_request: "We couldn't use that. Try another video or photo.",
+  bad_request: "We couldn't use that. Try another link, video, or photo.",
 };
 const FALLBACK = "Something went wrong. Check your connection and try again.";
 
@@ -59,6 +62,10 @@ export async function importPhotos(files: readonly File[], signal: AbortSignal):
   }
   signal.throwIfAborted();
   return (await send("/api/recipes/parse", { images }, signal)).recipe;
+}
+
+export async function importPage(url: string, signal: AbortSignal): Promise<unknown> {
+  return (await send("/api/recipes/link", { url }, signal)).recipe;
 }
 
 export async function importLink(url: string, caption: string, signal: AbortSignal): Promise<unknown> {

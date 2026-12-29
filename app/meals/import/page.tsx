@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
-import { RecipeImportPanel, useImportStatus } from "@/components/meals/RecipeImport";
+import { canImportRecipes, RecipeImportPanel, useImportStatus } from "@/components/meals/RecipeImport";
 import { RecipeReview } from "@/components/meals/RecipeImportReview";
 import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -39,7 +39,8 @@ function Import({ state }: { state: ReadyState }) {
   }, [toast]);
 
   const ready = checked && shared !== "loading";
-  const open = !!status && (status.photo.enabled || status.video.enabled);
+  const open = canImportRecipes(status);
+  const [saves, setSaves] = useState(0);
   return (
     <>
       <h1 className="screen-title">Import recipe</h1>
@@ -50,9 +51,12 @@ function Import({ state }: { state: ReadyState }) {
           </div>
         ) : open ? (
           <RecipeImportPanel
-            status={status}
+            key={saves}
+            status={status!}
             savedCount={state.customRecipes?.length ?? 0}
-            shared={shared}
+            shared={saves ? null : shared}
+            justSaved={saves > 0}
+            onDone={() => router.push("/meals?tab=recipes")}
             onChecked={refresh}
             onDraft={(recipe, source) => setFound({ recipe, source })}
           />
@@ -70,8 +74,9 @@ function Import({ state }: { state: ReadyState }) {
           onClose={() => setFound(null)}
           onSave={async (recipe) => {
             const failure = await app.saveCustomRecipe(recipe);
-            toast(failure ? "Saved on this device. Sign in to keep it on every device." : "Recipe saved and added to your plan options.");
-            router.push("/meals?tab=recipes");
+            if (failure) toast("Saved on this device. Sign in to keep it on every device.");
+            setFound(null);
+            setSaves((n) => n + 1);
           }}
         />
       )}

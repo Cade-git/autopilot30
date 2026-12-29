@@ -30,6 +30,9 @@ export function recipeAiEnabled(kind: RecipeAiKind): boolean {
   return onByDefault(kind === "photo" ? "RECIPE_PHOTO_ENABLED" : "RECIPE_VIDEO_ENABLED");
 }
 
+/** Recipes from web pages. The kill switch leaves this on, because reading a page's own recipe data uses no AI. */
+export const recipeLinkEnabled = () => onByDefault("RECIPE_LINK_ENABLED");
+
 /** An empty list lets everyone in. */
 export function recipeAiAllowed(email: string | null | undefined): boolean {
   const list = (text("RECIPE_AI_ALLOWLIST") ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);

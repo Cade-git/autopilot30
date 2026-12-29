@@ -23,11 +23,11 @@ interface Input {
   signal: AbortSignal;
   usage: AiUsage;
   caption?: string;
-  credit?: { sourceUrl?: string; creatorHandle?: string };
+  credit?: { sourceUrl?: string; creatorHandle?: string; siteName?: string };
 }
 export interface ImageInput extends Input { images: RecipeImage[] }
 export interface VideoInput extends Input { video: RecipeVideo; maxSeconds: number }
-export interface TextInput extends Input { text: string; sourceType: "photo" | "link" }
+export interface TextInput extends Input { text: string; sourceType: "photo" | "link" | "website" }
 
 export interface RecipeExtractor {
   fromImage(input: ImageInput): Promise<RecipeDraft>;

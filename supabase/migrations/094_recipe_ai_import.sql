@@ -1,4 +1,4 @@
--- Recipe import from photos and videos: usage log, daily caps, and the private upload bucket.
+-- Recipe import from websites, photos, and videos, and planning from saved recipes: new recipe columns, plan setting, usage log, daily caps, and the private upload bucket.
 -- Apply after 093_consent_events.sql, before the app version that uses it. Safe to run twice.
 
 -- 1. Where a recipe came from.
@@ -6,13 +6,36 @@ alter table public.custom_recipes add column if not exists source_url text;
 alter table public.custom_recipes add column if not exists creator_handle text;
 alter table public.custom_recipes drop constraint if exists custom_recipes_source_check;
 alter table public.custom_recipes add constraint custom_recipes_source_check
-  check (source in ('photo', 'paste', 'manual', 'video', 'link'));
+  check (source in ('photo', 'paste', 'manual', 'video', 'link', 'website'));
 alter table public.custom_recipes drop constraint if exists custom_recipes_source_url_check;
 alter table public.custom_recipes add constraint custom_recipes_source_url_check
   check (source_url is null or (length(source_url) <= 500 and source_url like 'https://%'));
 alter table public.custom_recipes drop constraint if exists custom_recipes_creator_handle_check;
 alter table public.custom_recipes add constraint custom_recipes_creator_handle_check
   check (creator_handle is null or length(creator_handle) <= 41);
+
+alter table public.custom_recipes add column if not exists site_name text;
+alter table public.custom_recipes drop constraint if exists custom_recipes_site_name_check;
+alter table public.custom_recipes add constraint custom_recipes_site_name_check
+  check (site_name is null or length(site_name) <= 60);
+-- On the plan every week.
+alter table public.custom_recipes add column if not exists pinned boolean not null default false;
+
+-- How much of the plan comes from a person's own recipes. No row means they have not chosen.
+create table if not exists public.recipe_settings (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  plan_mode text not null check (plan_mode in ('off', 'mix', 'only')),
+  updated_at timestamptz not null default now()
+);
+alter table public.recipe_settings enable row level security;
+drop policy if exists "own recipe settings" on public.recipe_settings;
+create policy "own recipe settings" on public.recipe_settings for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists "still signed in" on public.recipe_settings;
+create policy "still signed in" on public.recipe_settings as restrictive for all to authenticated using ((select public.live_session()));
+revoke all on public.recipe_settings from public, anon, authenticated;
+grant select, insert, update, delete on public.recipe_settings to authenticated;
+grant all on public.recipe_settings to service_role;
 
 -- 2. One row per import. Never holds the photo, video, caption, or link.
 create or replace function public.recipe_ai_day(p_at timestamptz default now()) returns date

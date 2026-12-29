@@ -268,7 +268,7 @@ describe("browser side", () => {
 
   it("shows the estimate note, the rights note, and what is sent", () => {
     expect(read("components/meals/RecipeImportReview.tsx")).toContain("{ESTIMATED_MACROS_NOTE}");
-    expect(read("components/meals/RecipeImport.tsx")).toContain("Only import videos you&apos;re allowed to use. We save the recipe, not the video.");
+    expect(read("components/meals/RecipeImport.tsx")).toContain("Only import recipes you&apos;re allowed to use. We save the recipe, not the video.");
     expect(read("app/privacy/privacy.md")).toContain("Google Gemini and Anthropic Claude");
   });
 });

@@ -4,19 +4,23 @@ import { Heart } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { MouseEvent } from "react";
 import { checkPop, checkSpring } from "@/components/ui/springs";
+import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { isFavoriteMeal } from "@/lib/logic/favorites";
 import { useApp } from "@/lib/store";
 
 /** 1-tap heart. Stops the click so a parent card never checks a meal or opens a recipe. */
 export function FavoriteMealButton({ mealId, name }: { mealId: string; name: string }) {
-  const { state, toggleFavoriteMeal } = useApp();
-  const favorite = isFavoriteMeal(state?.favoriteMealIds, mealId);
+  const { state, toggleFavoriteMeal, toggleRecipePin } = useApp();
+  // A heart on the person's own recipe keeps it on the plan every week.
+  const own = isCustomRecipeId(mealId);
+  const favorite = own ? !!state?.customRecipes?.find((r) => r.id === mealId)?.pinned : isFavoriteMeal(state?.favoriteMealIds, mealId);
   const reduce = useReducedMotion();
 
   function onClick(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
     event.preventDefault();
-    toggleFavoriteMeal(mealId);
+    if (own) toggleRecipePin(mealId);
+    else toggleFavoriteMeal(mealId);
   }
 
   return (

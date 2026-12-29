@@ -21,6 +21,8 @@ export function recipeFromRow(row: Record<string, unknown>): CustomRecipe | null
     portionMultiplier: 1,
     sourceUrl: row.source_url,
     creatorHandle: row.creator_handle,
+    siteName: row.site_name,
+    pinned: row.pinned,
     createdAt: typeof row.created_at === "string" ? row.created_at : new Date().toISOString(),
     updatedAt: typeof row.updated_at === "string" ? row.updated_at : new Date().toISOString(),
   }]);
@@ -46,6 +48,7 @@ export function recipeToRow(userId: string, recipe: CustomRecipe) {
     // Sent only when set, so other recipes still save before migration 094 has added the columns.
     ...(recipe.sourceUrl ? { source_url: recipe.sourceUrl } : {}),
     ...(recipe.creatorHandle ? { creator_handle: recipe.creatorHandle } : {}),
+    ...(recipe.siteName ? { site_name: recipe.siteName } : {}),
     updated_at: recipe.updatedAt,
     created_at: recipe.createdAt,
   };

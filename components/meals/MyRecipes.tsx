@@ -8,26 +8,30 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
-import { RecipeImportPanel, useImportStatus } from "./RecipeImport";
+import { FavoriteMealButton } from "./FavoriteMealButton";
+import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
 import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
+import { RecipePlanControl } from "./RecipePlanControl";
 import {
   emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
-  formatMultiplier,
   parseRecipeText,
   type CustomRecipe,
   type ParsedRecipeDraft,
   type RecipeDraft,
   type RecipeSource,
 } from "@/lib/logic/customRecipes";
+import { recipesForPlan } from "@/lib/logic/recipePlan";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
+import { formatPortion } from "@/lib/portions";
 import { useApp } from "@/lib/store";
 
 export function MyRecipes({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
-  const { status, refresh } = useImportStatus();
-  const canImport = !!status && (status.photo.enabled || status.video.enabled);
+  const { status, checked, refresh } = useImportStatus();
+  const canImport = canImportRecipes(status);
+  const [justSaved, setJustSaved] = useState(false);
   const [importing, setImporting] = useState(false);
   const [mode, setMode] = useState<"paste" | "manual">("paste");
   const [paste, setPaste] = useState("");
@@ -36,6 +40,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   const [draft, setDraft] = useState<ParsedRecipeDraft | RecipeDraft | CustomRecipe | null>(null);
   const [source, setSource] = useState<RecipeSource>("manual");
   const recipes = state.customRecipes ?? [];
+  const fits = new Set(recipesForPlan(recipes, state.profile.dietPreference, state.foodDislikes).map((r) => r.id));
   const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
 
   async function parsePaste(text: string) {
@@ -61,13 +66,17 @@ export function MyRecipes({ state }: { state: ReadyState }) {
     }
   }
 
+  const openImport = () => { refresh(); setJustSaved(false); setImporting(true); };
+  const startBlank = () => { setDraft(emptyRecipeDraft()); setSource("manual"); setNote(""); };
+
   return (
     <div className="space-y-3">
       <Card className="space-y-3 rounded-[22px]">
         <h2 className="font-serif text-lg font-medium">Add a recipe</h2>
-        <p className="text-sm text-muted">{canImport ? "Import it, paste it, or type it in." : "Paste or type it in."} You can edit everything before it joins your 30-day plan.</p>
+        <p className="text-sm text-muted">{canImport ? "Bring it from a website, a video, or a photo, or type it in." : "Paste or type it in."} You can edit everything before you save.</p>
+        {!checked && <div role="status" aria-label="Loading" className="h-[52px] animate-pulse rounded-full bg-line" />}
         {canImport && (
-          <Button onClick={() => { refresh(); setImporting(true); }}>
+          <Button onClick={openImport}>
             <Sparkles size={18} aria-hidden />
             Import recipe
           </Button>
@@ -102,28 +111,38 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         )}
 
         {mode === "manual" && (
-          <Button variant={canImport ? "outline" : "primary"} onClick={() => { setDraft(emptyRecipeDraft()); setSource("manual"); setNote(""); }}>
+          <Button variant={canImport ? "outline" : "primary"} onClick={startBlank}>
             Start a blank recipe
           </Button>
         )}
-        {busy && <p className="text-sm text-muted">Reading recipe…</p>}
+        {busy && <p role="status" className="text-sm text-muted">Reading the recipe…</p>}
       </Card>
+
+      <RecipePlanControl state={state} />
 
       {!recipes.length && (
         <EmptyState
           icon={<CookingPot size={22} />}
           title="No saved recipes yet"
-          body={canImport ? "Import, paste, or type a recipe. You can edit everything before it joins swaps and your 30-day plan." : "Paste or type a recipe. You can edit everything before it joins swaps and your 30-day plan."}
+          body="Save the meals you already love, and we can plan your week around them."
+          action={<Button variant="outline" size="md" className="w-full" onClick={canImport ? openImport : startBlank}>Add your first favorite recipe</Button>}
         />
       )}
       <ul className="space-y-2">
         {recipes.map((recipe) => (
           <li key={recipe.id}>
             <Card className="space-y-2 rounded-[22px]">
-              <p className="text-xs text-muted">{SLOT_LABEL[recipe.slot]} · {formatMultiplier(recipe.portionMultiplier)} plan fit</p>
-              <p className="card-title">{recipe.title}</p>
-              <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein · {recipe.prepMinutes} min</p>
-              <RecipeCredit sourceUrl={recipe.sourceUrl} creatorHandle={recipe.creatorHandle} />
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted">{SLOT_LABEL[recipe.slot]}, your portion is {formatPortion(1, recipe.portionMultiplier)}</p>
+                  <p className="card-title break-words">{recipe.title}</p>
+                </div>
+                <FavoriteMealButton mealId={recipe.id} name={recipe.title} />
+              </div>
+              {recipe.pinned && <p className="text-[13px] text-link">On your plan every week</p>}
+              {!fits.has(recipe.id) && <p className="text-[13px] text-streak-dark">Not planned for you: it doesn&apos;t match your diet or foods you avoid.</p>}
+              <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein a serving · {recipe.prepMinutes} min</p>
+              <RecipeCredit sourceUrl={recipe.sourceUrl} creatorHandle={recipe.creatorHandle} siteName={recipe.siteName} />
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="md"
@@ -150,7 +169,10 @@ export function MyRecipes({ state }: { state: ReadyState }) {
                   Use for today
                 </Button>
                 <Button size="md" variant="neutral" onClick={() => { setDraft(recipe); setSource(recipe.source); setNote(""); }}>Edit</Button>
-                <Button size="md" variant="neutral" onClick={() => void app.deleteCustomRecipe(recipe.id)}>Delete</Button>
+                <Button size="md" variant="neutral" onClick={() => {
+                  void app.deleteCustomRecipe(recipe.id);
+                  toast("Recipe deleted.", { actionLabel: "Undo", onAction: () => void app.saveCustomRecipe({ ...recipe, updatedAt: new Date().toISOString() }) });
+                }}>Delete</Button>
               </div>
             </Card>
           </li>
@@ -162,6 +184,8 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           <RecipeImportPanel
             status={status}
             savedCount={recipes.length}
+            justSaved={justSaved}
+            onDone={() => setImporting(false)}
             onChecked={refresh}
             onDraft={(recipe, from) => {
               setImporting(false);
@@ -182,8 +206,11 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           onSave={async (recipe) => {
             const failure = await app.saveCustomRecipe(recipe);
             if (failure) toast("Saved on this device. Sign in to keep it on every device.");
-            else toast("Recipe saved and added to your plan options.");
+            else if (source === "manual" || source === "paste") toast("Recipe saved.");
+            const imported = !("id" in draft) && source !== "manual" && source !== "paste";
             setDraft(null);
+            // Someone adding their twenty favorites goes straight on to the next one.
+            if (imported) { setJustSaved(true); setImporting(true); }
           }}
           source={source}
         />

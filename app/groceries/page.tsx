@@ -1,13 +1,14 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Share2, ShoppingCart } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Sheet } from "@/components/ui/Sheet";
@@ -111,7 +112,8 @@ function Groceries({ state }: { state: ReadyState }) {
             <EmptyState
               icon={<ShoppingCart size={22} />}
               title="Everything is checked"
-              body="Turn off Hide checked to see the full list, or reset this week’s checks."
+              body="Nice work. The full list is still here if you need it."
+              action={<Button variant="outline" size="md" className="w-full" onClick={() => setHideChecked(false)}>Show checked items</Button>}
             />
           ) : (
             <>
@@ -141,7 +143,8 @@ function Groceries({ state }: { state: ReadyState }) {
         <EmptyState
           icon={<ShoppingCart size={22} />}
           title="Your list builds itself"
-          body="Meals from this week write the grocery list. Open Meals if you want to swap a dish first."
+          body="Meals from this week write the grocery list."
+          action={<Link href="/meals" className={`${buttonClass("outline", "md")} w-full`}>See this week’s meals</Link>}
         />
       )}
 

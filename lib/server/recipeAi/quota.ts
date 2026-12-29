@@ -81,16 +81,14 @@ export async function extractWithinQuota(
 }
 
 /** The answer for an import that did not lead to a recipe. */
-export function refuseExtract(kind: RecipeAiKind, result: Exclude<ExtractResult, { recipe: RecipeDraft }>): Response {
+export function refuseExtract(kind: RecipeAiKind, result: Exclude<ExtractResult, { recipe: RecipeDraft }>, what: "photo" | "video" | "page" = kind): Response {
   if ("blocked" in result) {
     return refuse(429, result.blocked === "global" ? "busy_today" : "daily_limit", capMessage(kind, result.blocked, recipeAiLimits(kind).perUser));
   }
   if (result.failed.code === "video_unreadable") {
     return refuse(422, "video_unreadable", "We couldn't open that video. Check that it's public, or upload the video instead. This one didn't count.");
   }
-  return refuse(502, "try_again", kind === "video"
-    ? "We couldn't read that video just now. Try again in a minute. This one didn't count."
-    : "We couldn't read that photo just now. Try again in a minute. This one didn't count.");
+  return refuse(502, "try_again", `We couldn't read that ${what} just now. Try again in a minute. This one didn't count.`);
 }
 
-export const NOT_A_RECIPE = "We couldn't find a recipe in that. Try another video or photo.";
+export const NOT_A_RECIPE = "We couldn't find a recipe in that. Try another link, video, or photo.";

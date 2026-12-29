@@ -1,4 +1,6 @@
 import { PLAN_DAYS } from "./config";
+import { isCustomRecipeId } from "./logic/customRecipes";
+import { mergeOwnFoods, type GroceryUse } from "./logic/groceryMerge";
 import { getMeal } from "./plan";
 import { dayPortions } from "./portions";
 import type { Aisle, DailyPlan, GroceryItem } from "./types";
@@ -29,6 +31,7 @@ function roundQty(qty: number, unit: string): number {
 const TBSP_PER_CUP = 16;
 const YOGURT_CUP_NAME = "Greek yogurt cup (5.3 oz)";
 const STAPLE_NAME = /\b(salt|pepper|garlic powder|cinnamon|turmeric|curry powder|seasoning|spice|spices)\b/i;
+const FRESH_PEPPER = /\b(bell|sweet|red|green|yellow|orange|chili|chile|banana|poblano|serrano|habanero|jalape[nñ]o) pepper\b(?! flakes)/i;
 const SMALL_STAPLE = /\b(seasoning|honey|olive oil|oil)\b/i;
 
 /** Store-friendly label: name on the left, quantity on the right. Package cups stay a count. */
@@ -50,6 +53,7 @@ export function tbspToCups(item: GroceryItem): GroceryItem {
 }
 
 export function isPantryStaple(item: GroceryItem): boolean {
+  if (FRESH_PEPPER.test(item.name)) return false;
   if (STAPLE_NAME.test(item.name)) return true;
   return item.unit === "tsp" && item.qty <= 1 && SMALL_STAPLE.test(item.name);
 }
@@ -108,32 +112,28 @@ export function buildGroceryList(
   calorieTargetOn: (date: string) => number,
 ): GroceryItem[] {
   const { from, to } = weekRange(weekIndex);
-  const items = new Map<string, GroceryItem>();
-
+  const uses: GroceryUse[] = [];
   for (const day of plan) {
     if (day.dayNumber < from || day.dayNumber > to) continue;
     const portions = dayPortions(day, calorieTargetOn(day.date));
-    for (const planned of day.meals) {
-      if (planned.fastFoodOrderId) continue;
-      const { portion } = portions[planned.slot];
-      for (const ing of getMeal(planned.mealId).ingredients) {
-        const key = `${ing.name.trim().toLowerCase()}|${ing.unit}`;
-        const item = items.get(key);
-        if (item) {
-          item.qty += ing.qty * portion;
-          if (!item.mealIds.includes(planned.mealId)) item.mealIds.push(planned.mealId);
-        } else {
-          items.set(key, {
-            key,
-            name: ing.name.trim(),
-            qty: ing.qty * portion,
-            unit: ing.unit,
-            aisle: ing.aisle,
-            checked: !!checks[checkKey(weekIndex, key)],
-            mealIds: [planned.mealId],
-          });
-        }
+    for (const { slot, mealId, fastFoodOrderId } of day.meals) {
+      if (fastFoodOrderId) continue;
+      for (const { name, qty, unit, aisle } of getMeal(mealId).ingredients) {
+        uses.push({ name, qty: qty * portions[slot].portion, unit, aisle, mealId, own: isCustomRecipeId(mealId) });
       }
+    }
+  }
+  const own = mergeOwnFoods(uses, (key) => !!checks[checkKey(weekIndex, key)]);
+
+  const items = new Map<string, GroceryItem>();
+  for (const use of own.library) {
+    const key = `${use.name.trim().toLowerCase()}|${use.unit}`;
+    const item = items.get(key);
+    if (item) {
+      item.qty += use.qty;
+      if (!item.mealIds.includes(use.mealId)) item.mealIds.push(use.mealId);
+    } else {
+      items.set(key, { key, name: use.name.trim(), qty: use.qty, unit: use.unit, aisle: use.aisle, checked: !!checks[checkKey(weekIndex, key)], mealIds: [use.mealId] });
     }
   }
 
@@ -146,7 +146,7 @@ export function buildGroceryList(
     };
   });
   const mergedCups = consolidateGroceryUnits(consolidated, weekIndex, checks);
-  return mergedCups
+  return [...mergedCups
     .map((item) => {
       const rounded = { ...item, qty: roundQty(item.qty, item.unit) };
       const converted = tbspToCups(rounded);
@@ -154,6 +154,6 @@ export function buildGroceryList(
         ...converted,
         checked: item.checked || !!checks[checkKey(weekIndex, item.key)] || !!checks[checkKey(weekIndex, converted.key)],
       });
-    })
+    }), ...own.items]
     .sort((a, b) => a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
 }

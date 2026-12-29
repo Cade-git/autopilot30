@@ -51,7 +51,7 @@ You agree not to:
 - reverse engineer, decompile, or attempt to derive the source code of the Service, except to the extent applicable law permits;
 - upload or submit content that is unlawful, harmful, infringing, or that contains another person's personal information without permission;
 - upload medical records, lab results, or other sensitive health documents, or photos or videos of people who have not agreed to it, including when using the recipe import feature;
-- import a video, photo, or text that you do not have the right to use;
+- import a recipe, video, photo, web page, or text that you do not have the right to use;
 - impersonate any person or misrepresent your affiliation with any person or entity; or
 - use the Service to send unsolicited communications or to introduce malware or other harmful code.
 
@@ -75,7 +75,7 @@ If you believe content on the Service infringes your copyright, write to support
 
 ## 8. Third-Party Services
 
-The Service relies on third-party services, which may include Supabase for accounts and data storage, Vercel for hosting, Google for "Continue with Google" sign-in and for the Gemini AI service used to read recipe photos, videos, links, and text, Anthropic for the Claude AI service used to read recipe photos and text, YouTube, TikTok, and Instagram for videos you link to, Stripe for payments if paid subscriptions are offered, USDA FoodData Central and Open Food Facts for food search, and your browser's or device's push notification service if you turn on reminders. Your use of a third-party service may also be subject to that provider's own terms and privacy policy.
+The Service relies on third-party services, which may include Supabase for accounts and data storage, Vercel for hosting, Google for "Continue with Google" sign-in and for the Gemini AI service used to read recipe photos, videos, links, and text, Anthropic for the Claude AI service used to read recipe photos and text, recipe websites you link to, YouTube, TikTok, and Instagram for videos you link to, Stripe for payments if paid subscriptions are offered, USDA FoodData Central and Open Food Facts for food search, and your browser's or device's push notification service if you turn on reminders. Your use of a third-party service may also be subject to that provider's own terms and privacy policy.
 
 Content produced with AI, such as recipe details and estimated nutrition filled in from a photo, video, link, caption, or pasted text, can be inaccurate or incomplete. Review and edit it before saving or relying on it. EasyLean is not responsible for third-party services or for third-party websites linked from the Service.
 

@@ -128,10 +128,16 @@ export class FakeSupabase {
       try {
         if (method === "POST") {
           const rows = (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[];
+          // An upsert, like the real API: change the row that has the same primary key.
+          const merge = new Headers(init?.headers).get("prefer")?.includes("merge-duplicates");
+          const key = merge && (await this.pg.query<{ attname: string }>(
+            "select a.attname from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey) where i.indrelid = $1::regclass and i.indisprimary",
+            [`public.${table}`],
+          )).rows.map((r) => r.attname).join(", ");
           for (const row of rows) {
             const names = Object.keys(row);
             await run(
-              `insert into public.${table} (${names.join(", ")}) values (${names.map((_, i) => `$${i + 1}`).join(", ")})`,
+              `insert into public.${table} (${names.join(", ")}) values (${names.map((_, i) => `$${i + 1}`).join(", ")})${key ? ` on conflict (${key}) do update set ${names.map((n) => `${n} = excluded.${n}`).join(", ")}` : ""}`,
               names.map((name) => row[name]),
             );
           }

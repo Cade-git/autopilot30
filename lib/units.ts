@@ -31,14 +31,17 @@ const FRACTIONS: [number, string][] = [
 ];
 
 /** 1.5 cup → "1½ cups"; counts have no unit word. */
+/** Written the same for one and for many. */
+const INVARIANT = new Set(["oz", "tbsp", "tsp", "fl oz", "g", "kg", "ml", "lb"]);
+
 export function formatQty(qty: number, unit: string): string {
+  if (unit === "to taste") return unit;
   const whole = Math.floor(qty + 1e-6);
   const frac = FRACTIONS.find(([f]) => Math.abs(qty - whole - f) < 0.02);
   const n = frac ? `${whole || ""}${frac[1]}` : String(Number(qty.toFixed(2)));
   if (unit === "count") return n;
-  const invariant = unit === "oz" || unit === "tbsp" || unit === "tsp";
-  if (invariant || qty <= 1) return `${n} ${unit}`;
-  return `${n} ${unit}${unit === "pouch" ? "es" : "s"}`;
+  if (INVARIANT.has(unit) || qty <= 1) return `${n} ${unit}`;
+  return `${n} ${unit}${/(?:ch|sh)$/.test(unit) ? "es" : "s"}`;
 }
 
 /** Accepts "178.6" or "178,6"; anything else is null. */

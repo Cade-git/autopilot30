@@ -9,14 +9,21 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+vi.mock("@/lib/server/recipeWeb/http", () => ({ addressesOf: vi.fn(), getPage: vi.fn() }));
+
 import { GET as callback } from "@/app/api/auth/callback/route";
 import { GET as google } from "@/app/api/auth/google/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { GET as cleanup } from "@/app/api/cron/recipe-imports-cleanup/route";
 import { GET as status } from "@/app/api/recipes/ai-status/route";
+import { POST as link } from "@/app/api/recipes/link/route";
+import { GET as listRecipes, POST as saveRecipe } from "@/app/api/recipes/route";
+import { POST as planMode } from "@/app/api/recipes/plan-mode/route";
+import { POST as makePlan } from "@/app/api/plan/route";
 import { POST as parse } from "@/app/api/recipes/parse/route";
 import { POST as video } from "@/app/api/recipes/video/route";
 import { POST as uploadUrl } from "@/app/api/recipes/video/upload-url/route";
+import { addressesOf, getPage } from "@/lib/server/recipeWeb/http";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 
 const YOUTUBE = "https://www.youtube.com/shorts/dQw4w9WgXcQ";
@@ -145,6 +152,107 @@ describe("recipe import routes", () => {
     }
   });
 
+  describe("from a web page", () => {
+    const SITE = "https://www.example-kitchen.com/soup";
+    const DATA = `<script type="application/ld+json">${JSON.stringify({ "@type": "Recipe", name: "Tomato soup", recipeYield: "4", recipeIngredient: ["2 cans tomatoes"], recipeInstructions: "Simmer.", nutrition: { calories: "210 kcal", proteinContent: "8 g" } })}</script>`;
+    const STORY = `<main><p>${"My grandmother made this every winter. ".repeat(12)}</p><p>Two cans of tomatoes, simmered.</p></main>`;
+    const shows = (body: string, status = 200) => vi.mocked(getPage).mockResolvedValue({ status, location: null, type: "text/html", body });
+    beforeEach(() => {
+      vi.mocked(addressesOf).mockReset().mockResolvedValue(["93.184.216.34"]);
+      vi.mocked(getPage).mockReset();
+      shows(DATA);
+    });
+
+    it("reads the page's own recipe for free, even with AI switched off", async () => {
+      vi.stubEnv("RECIPE_AI_KILL_SWITCH", "true");
+      const res = await link(post("/l", { url: SITE }));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ source: "page", recipe: { title: "Tomato soup", servings: 4, calories: 210, sourceType: "website", siteName: "example-kitchen.com", sourceUrl: SITE } });
+      expect(sent).toEqual([]);
+      expect(await usage()).toEqual([]);
+      expect((await (await status()).json()).link).toEqual({ enabled: true });
+    });
+    it("asks AI only when the page has no recipe data, and counts it as a photo", async () => {
+      shows(STORY);
+      const res = await link(post("/l", { url: SITE }));
+      expect(await res.json()).toMatchObject({ source: "claude", remainingToday: 9, recipe: { title: "Garlic pasta", sourceType: "website", sourceUrl: SITE, siteName: "example-kitchen.com" } });
+      expect(said("api.anthropic.com")[0].body).toContain("Two cans of tomatoes");
+      expect((await usage()).map((r) => [r.kind, r.status])).toEqual([["photo", "ok"]]);
+      vi.stubEnv("RECIPE_PHOTO_DAILY_LIMIT_PER_USER", "1");
+      const over = await link(post("/l", { url: SITE }));
+      expect([over.status, (await over.json()).error]).toEqual([429, "daily_limit"]);
+      expect(said("api.anthropic.com")).toHaveLength(1);
+    });
+    it("explains a page it can't read, without spending anything", async () => {
+      vi.stubEnv("RECIPE_AI_KILL_SWITCH", "true");
+      shows(STORY);
+      expect(await (await link(post("/l", { url: SITE }))).json()).toMatchObject({ error: "not_a_recipe" });
+      for (const [status, error] of [[403, "site_refused"], [404, "page_missing"], [500, "page_failed"]] as const) {
+        shows("", status);
+        const res = await link(post("/l", { url: SITE }));
+        const said = await res.json();
+        expect([res.status, said.error]).toEqual([422, error]);
+        expect(said.message.length).toBeGreaterThan(20);
+      }
+      vi.mocked(addressesOf).mockResolvedValue(["10.0.0.1"]);
+      expect((await (await link(post("/l", { url: SITE }))).json()).error).toBe("bad_link");
+      expect(await usage()).toEqual([]);
+    });
+    it("refuses videos, bad addresses, strangers, and the switch being off", async () => {
+      expect((await (await link(post("/l", { url: "https://www.youtube.com/@cook" }))).json()).error).toBe("video_link");
+      for (const url of ["http://169.254.169.254/latest/meta-data", "http://localhost/admin", "file:///etc/passwd", "", 7]) expect((await link(post("/l", { url }))).status).toBe(400);
+      expect(getPage).not.toHaveBeenCalled();
+      expect((await link(post("/l", { url: SITE }, { origin: "https://evil.example" }))).status).toBe(403);
+      vi.stubEnv("RECIPE_LINK_ENABLED", "false");
+      expect(await (await link(post("/l", { url: SITE }))).json()).toEqual({ error: "link_disabled" });
+      jar = new Map();
+      expect((await link(post("/l", { url: SITE }))).status).toBe(401);
+    });
+    it("slows down more than ten a minute", async () => {
+      const codes: number[] = [];
+      for (let i = 0; i < 11; i++) codes.push((await link(post("/l", { url: SITE }))).status);
+      expect(codes).toEqual([...Array(10).fill(200), 429]);
+    });
+  });
+
+  describe("planning from saved recipes", () => {
+    const saved = (n: number, extra: object = {}) => ({
+      id: `cr-0000000${n}`, title: `Dinner ${n}`, slot: "dinner", servings: 4, prepMinutes: 30, calories: 550, proteinG: 45, carbs: 40, fat: 20, fiber: 6,
+      ingredients: [{ name: "beans", qty: 1, unit: "can", aisle: "pantry_frozen" }], steps: ["Cook."], portionMultiplier: 1,
+      source: "website", sourceUrl: "https://food.example/a", siteName: "Food Example", createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z", ...extra,
+    });
+    const list = async () => (await (await listRecipes()).json()) as { recipes: { id: string; pinned?: boolean; siteName?: string }[]; planMode?: string | null };
+
+    it("remembers the choice, the site's name and the pin for that person only", async () => {
+      expect((await list()).planMode).toBeNull();
+      expect((await planMode(post("/m", { mode: "only" }))).status).toBe(200);
+      expect((await planMode(post("/m", { mode: "mix" }))).status).toBe(200);
+      expect((await saveRecipe(post("/r", saved(1, { pinned: true })))).status).toBe(200);
+      expect(await list()).toMatchObject({ planMode: "mix", recipes: [{ id: "cr-00000001", pinned: true, siteName: "Food Example" }] });
+      await saveRecipe(post("/r", saved(1, { pinned: false })));
+      expect((await list()).recipes[0].pinned ?? false).toBe(false);
+      await person("other@example.com");
+      expect(await list()).toEqual({ recipes: [], planMode: null });
+    });
+    it("refuses other sites, strangers, and unknown choices", async () => {
+      expect((await planMode(post("/m", { mode: "only" }, { origin: "https://evil.example" }))).status).toBe(403);
+      expect((await planMode(post("/m", { mode: "all" }))).status).toBe(400);
+      jar = new Map();
+      expect((await planMode(post("/m", { mode: "only" }))).status).toBe(401);
+    });
+    it("builds a plan around the recipes that are sent", async () => {
+      const answers = { sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70, activityLevel: "light", dietPreference: "standard", mealsPerDay: 3, startDate: "2026-12-28" };
+      const dinners = async (recipePlan?: object) => {
+        const res = await makePlan(post("/api/plan", { ...answers, customRecipes: [1, 2, 3, 4].map((n) => saved(n)), recipePlan }));
+        expect(res.status).toBe(200);
+        const { plan } = (await res.json()) as { plan: { meals: { slot: string; mealId: string }[] }[] };
+        return plan.slice(0, 7).map((d) => d.meals.find((m) => m.slot === "dinner")!.mealId);
+      };
+      expect((await dinners({ mode: "only" })).every((id) => id.startsWith("cr-"))).toBe(true);
+      expect((await dinners({ mode: "off" })).some((id) => id.startsWith("cr-"))).toBe(false);
+    });
+  });
+
   it("stops both at once with the kill switch", async () => {
     vi.stubEnv("RECIPE_AI_KILL_SWITCH", "true");
     expect(await (await video(post("/v", { url: YOUTUBE }))).json()).toEqual({ error: "video_disabled" });
@@ -269,7 +377,7 @@ describe("recipe import routes", () => {
   it("counts a video without a recipe", async () => {
     ai = () => ({ ...ANSWER, isRecipe: false, ingredients: [], steps: [] });
     const res = await video(post("/v", { url: YOUTUBE }));
-    expect([res.status, await res.json()]).toEqual([422, { error: "not_a_recipe", message: "We couldn't find a recipe in that. Try another video or photo." }]);
+    expect([res.status, await res.json()]).toEqual([422, { error: "not_a_recipe", message: "We couldn't find a recipe in that. Try another link, video, or photo." }]);
     expect((await (await status()).json()).video.remainingToday).toBe(2);
   });
 
