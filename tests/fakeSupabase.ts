@@ -5,7 +5,15 @@ import { PGlite } from "@electric-sql/pglite";
 const MIGRATIONS = "supabase/migrations";
 export const SUPABASE = "https://project.supabase.co";
 
-interface FakeUser { id: string; email: string; password: string; google: boolean; app_metadata: Record<string, unknown> }
+interface FakeUser {
+  id: string;
+  email: string;
+  password: string;
+  google: boolean;
+  app_metadata: Record<string, unknown>;
+  user_metadata: Record<string, unknown>;
+  created_at: string;
+}
 interface Claims { sub: string; session_id: string; exp: number; role: string }
 const encode = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
 const claimsOf = (token: string | null | undefined): Claims | null => {
@@ -73,7 +81,7 @@ export class FakeSupabase {
     return code;
   }
   private async add(email: string, password: string): Promise<FakeUser> {
-    const user = { id: randomUUID(), email, password, google: false, app_metadata: {} };
+    const user = { id: randomUUID(), email, password, google: false, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
     this.users.set(user.id, user);
     await this.pg.query("insert into auth.users values ($1, $2)", [user.id, email]);
     return user;
@@ -110,8 +118,8 @@ export class FakeSupabase {
       email: u.email,
       app_metadata: { ...u.app_metadata, provider: u.google ? "google" : "email", providers: [u.google ? "google" : "email"] },
       identities: [{ provider: u.google ? "google" : "email" }],
-      user_metadata: {},
-      created_at: "2027-01-01T00:00:00Z",
+      user_metadata: { ...u.user_metadata },
+      created_at: u.created_at,
     });
 
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
@@ -204,7 +212,11 @@ export class FakeSupabase {
     if (path.startsWith("/admin/") && !secret) return no(403, "not_admin");
     if (path === "/admin/users" && method === "POST") {
       if ([...this.users.values()].some((u) => u.email === body.email)) return no(422, "email_exists");
-      return Response.json(show(await this.add(body.email as string, body.password as string)));
+      const created = await this.add(body.email as string, body.password as string);
+      if (body.user_metadata && typeof body.user_metadata === "object" && !Array.isArray(body.user_metadata)) {
+        Object.assign(created.user_metadata, body.user_metadata);
+      }
+      return Response.json(show(created));
     }
     const id = /^\/admin\/users\/([\w-]+)$/.exec(path)?.[1];
     if (id) {
@@ -212,6 +224,9 @@ export class FakeSupabase {
       if (!user) return no(404, "user_not_found");
       if (method === "PUT") {
         Object.assign(user.app_metadata, body.app_metadata);
+        if (body.user_metadata && typeof body.user_metadata === "object" && !Array.isArray(body.user_metadata)) {
+          Object.assign(user.user_metadata, body.user_metadata);
+        }
         if (body.password) {
           user.password = body.password as string;
           await this.pg.query("delete from auth.sessions where user_id = $1", [id]); // as the real one does

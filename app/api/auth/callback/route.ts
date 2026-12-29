@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { readNext, readReturnPath, signInWithGoogle } from "@/lib/server/account";
+import { applySignupAttribution, clearAttributionCookie, readAttributionCookie } from "@/lib/server/attribution";
 import { CONSENT_COOKIE, consentCookieValid, recordConsentEvent } from "@/lib/server/consent";
 import { redirectTo, visitorIp } from "@/lib/server/request";
 import { cookieOptions } from "@/lib/server/supabase";
@@ -10,13 +11,20 @@ export async function GET(req: Request) {
   const jar = await cookies();
   const next = jar.get(NEXT_COOKIE)?.value;
   const consent = jar.get(CONSENT_COOKIE)?.value;
+  const attribution = readAttributionCookie(jar);
   jar.set(NEXT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
   jar.set(CONSENT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
+  clearAttributionCookie(jar);
   const code = new URL(req.url).searchParams.get("code");
   if (!code || code.length > 500) return redirectTo("/login?problem=google");
   try {
     const userId = await signInWithGoogle(code, visitorIp(req));
     if (consentCookieValid(consent)) await recordConsentEvent(userId, "google", { skipIfPresent: true });
+    try {
+      await applySignupAttribution(userId, attribution);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : "Could not save sign-up attribution");
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Google sign-in failed");
     return redirectTo("/login?problem=google");
