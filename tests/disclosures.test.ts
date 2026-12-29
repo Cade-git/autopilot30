@@ -55,7 +55,11 @@ describe("public disclosures", () => {
     expect(read("components/account/AgreeForm.tsx")).toContain("{ELIGIBILITY_NOTE}.");
     expect(read("components/onboarding/Onboarding.tsx")).toContain("{ELIGIBILITY_NOTE}.");
     expect(read("components/site/Ctas.tsx")).toContain("{ELIGIBILITY_NOTE}.");
-    expect(read("components/site/Ctas.tsx")).toContain("{ELIGIBILITY_NOTE}</p>");
+    expect(read("components/site/Ctas.tsx")).not.toContain("{ELIGIBILITY_NOTE}</");
+    expect(read("components/site/Ctas.tsx")).not.toContain("{ELIGIBILITY_NOTE}<");
+    for (const match of read("components/site/Ctas.tsx").matchAll(/\{ELIGIBILITY_NOTE\}/g)) {
+      expect(read("components/site/Ctas.tsx")[match.index! + "{ELIGIBILITY_NOTE}".length]).toBe(".");
+    }
   });
 
   it("keeps free accounts and paid subscriptions apart while the paywall is off", () => {
