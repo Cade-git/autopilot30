@@ -1,12 +1,13 @@
 "use client";
 
 import { ChevronDown, RefreshCw } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
 import { SlidingPills } from "@/components/ui/SlidingPills";
+import type { ReactNode } from "react";
 import { targetsOn } from "@/lib/checkin";
 import { getFastFood } from "@/lib/data/fastFood";
 import { WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";

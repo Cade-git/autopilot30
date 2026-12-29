@@ -9,10 +9,10 @@ import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { failureText, useToast } from "@/components/ui/Toast";
-import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
+import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions, formatPortion } from "@/lib/portions";
 import { useApp } from "@/lib/store";
@@ -83,13 +83,13 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           </div>
         ))}
       </div>
-      <WhyThisNumber targets={targets} profile={profile} className="mt-2" />
       <p className="mt-4">No counting needed — your meals are already picked to fit. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
           Your target is set at the lowest number of calories we allow.
         </p>
       )}
+      <WhyThisNumber targets={targets} profile={profile} className="mt-2" />
       <h2 className="card-title mb-3 mt-8">{preview || demo ? "Day 1 meals" : `Day ${dayNumber} meals`}</h2>
       <div className="space-y-2">
         {day.meals.map((pm) => {
