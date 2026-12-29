@@ -139,6 +139,33 @@ describe("undoing it later", () => {
   });
 });
 
+describe("cook once, eat twice", () => {
+  const pairs = (s: AppState) => s.plan.flatMap((d) => d.meals.filter((m) => m.batchRole).map((m) => `${d.dayNumber}${m.batchRole}`));
+  const whole = (s: AppState) => {
+    for (const [i, d] of s.plan.entries()) for (const m of d.meals) {
+      if (m.batchRole === "cook") expect(s.plan[i + 1].meals.find((x) => x.slot === "lunch")).toMatchObject({ mealId: m.mealId, batchRole: "leftover", batchFromDay: d.dayNumber });
+      if (m.batchRole === "leftover") expect(s.plan[i - 1].meals.find((x) => x.slot === "dinner")).toMatchObject({ mealId: m.mealId, batchRole: "cook" });
+    }
+  };
+  it("never leaves half a pair behind when eating off plan, and undo brings the pair back", () => {
+    const s = person();
+    const cook = s.plan.find((d) => d.meals.some((m) => m.batchRole === "cook"))!;
+    const next = s.plan[cook.dayNumber];
+    for (const [date, slot] of [[cook.date, "dinner"], [cook.date, "lunch"], [next.date, "lunch"], [next.date, "breakfast"]] as const) {
+      const ate = ateSomethingElse(s, date, slot, { orderId: ESTIMATES[2].id });
+      whole(ate);
+      if (slot !== "breakfast" && !(slot === "lunch" && date === cook.date)) expect(pairs(ate).length).toBe(pairs(s).length - 2);
+      const back = undoOffPlan(ate, date, slot);
+      expect(back.plan).toEqual(s.plan);
+    }
+  });
+  it("keeps pairs whole when quick meals are turned on", () => {
+    const s = person();
+    const made = rebuildUpcomingPlan(s, START, { ...s.profile!, quickMeals: true });
+    if (typeof made !== "string") whole(swapOutSlow(made, START));
+  });
+});
+
 describe("turning on quick meals", () => {
   it("replaces every slow meal still to come, swapped ones included", () => {
     for (const style of STYLES) {

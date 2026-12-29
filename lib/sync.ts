@@ -1,3 +1,4 @@
+import { markBatches } from "./batch";
 import { addDays } from "./dates";
 import { isDemo } from "./demo";
 import { cycleStartDateOf, normalizeCycleNumber } from "./cycle";
@@ -78,7 +79,8 @@ export function toEntries(s: AppState): Entries {
   if (s.profile.quickMeals) out.quickMeals = true;
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
   for (const day of s.plan) {
-    for (const { slot, portion, ...meal } of day.meals) {
+    // Pairs are read from the plan again on the other side, so the server never has to know them.
+    for (const { slot, portion, batchRole: _role, batchCount: _count, batchFromDay: _from, ...meal } of day.meals) {
       out[`meal:${s.planId}:${day.dayNumber}:${slot}`] = meal;
       if (portion !== undefined) out[`portion:${s.planId}:${day.dayNumber}:${slot}`] = portion;
     }
@@ -129,11 +131,11 @@ export function fromEntries(received: Entries, device: AppState): AppState {
       waterAdds: log.waterAdds ? normalizeWaterAdds(log.waterAdds) : undefined,
     };
   }
-  const plan: DailyPlan[] = [...days].sort(([x], [y]) => x - y).map(([dayNumber, meals]) => ({
+  const plan: DailyPlan[] = markBatches([...days].sort(([x], [y]) => x - y).map(([dayNumber, meals]) => ({
     dayNumber,
     date: addDays(core!.profile!.startDate, dayNumber - 1),
     meals: meals.sort((x, y) => SLOTS.indexOf(x.slot) - SLOTS.indexOf(y.slot)),
-  }));
+  })));
   return {
     ...device,
     planId: core?.planId ?? "",

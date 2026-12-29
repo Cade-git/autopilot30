@@ -7,18 +7,19 @@ import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
 import { MealTags, Pill } from "@/components/ui/Pill";
 import { SLOT_LABEL } from "@/lib/plan";
+import type { Eater } from "@/lib/portionCues";
 import type { Meal } from "@/lib/types";
 import { Dish } from "./Dish";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { MealDetails } from "./MealDetails";
 
-export function MealLibraryCard({ meal, fitsDiet, onUse }: { meal: Meal; fitsDiet: boolean; onUse: () => void }) {
+export function MealLibraryCard({ meal, fitsDiet, eater, onUse, priority = false }: { meal: Meal; fitsDiet: boolean; eater: Eater; onUse: () => void; priority?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <Card className="self-start rounded-[22px] p-3">
       <div className="flex items-start gap-1">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-left">
-          <Dish meal={meal} className="size-16" />
+          <Dish meal={meal} className="size-16" priority={priority} />
           <span className="min-w-0 flex-1">
             <span className="block text-xs text-muted">{SLOT_LABEL[meal.slot]}</span>
             <span className="card-title block">{meal.name}</span>
@@ -37,7 +38,7 @@ export function MealLibraryCard({ meal, fitsDiet, onUse }: { meal: Meal; fitsDie
       </div>
       <Collapse open={open}>
         <div className="mt-3 space-y-4">
-          <MealDetails meal={meal} />
+          <MealDetails meal={meal} eater={eater} />
           <Button size="md" className="w-full" onClick={onUse}>Use for today</Button>
         </div>
       </Collapse>

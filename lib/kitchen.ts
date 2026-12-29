@@ -1,4 +1,5 @@
 import { CALORIE_FLOOR } from "./calc";
+import { markBatches } from "./batch";
 import { targetsOn } from "./checkin";
 import { addDays, daysBetween } from "./dates";
 import { getFastFood } from "./data/library";
@@ -9,7 +10,7 @@ import { isCustomRecipeId } from "./logic/customRecipes";
 import { isStapleName, type FoodAmount } from "./logic/storeFoods";
 import { getMeal, listSwapOptions, mealsForPlan, recentMealIds, targetSlot } from "./plan";
 import { dayPortions, portionFor, slotBudget } from "./portions";
-import { rebalanceDay, type RebalanceContext } from "./rebalance";
+import { rebalanceDay, settleDay, type RebalanceContext } from "./rebalance";
 import { dayBefore, forgetOffPlan, offPlanDay, rememberOffPlan } from "./undoOffPlan";
 import { MIX_DAYS, recipePlanMode, recipesForPlan } from "./logic/recipePlan";
 import type { AppState, DailyPlan, GroceryItem, Meal, MealSlot, OffPlanEat, PlannedMeal, Targets, UserProfile } from "./types";
@@ -23,7 +24,8 @@ type Ready = AppState & { profile: UserProfile; targets: Targets };
 const ready = (s: AppState): s is Ready => !!s.profile && !!s.targets;
 const stockOf = (s: AppState): Stock => s.stock ?? {};
 const dayOn = (s: AppState, date: string) => s.plan.find((d) => d.date === date);
-const withDay = (s: AppState, day: DailyPlan): AppState => ({ ...s, plan: s.plan.map((d) => (d.date === day.date ? day : d)) });
+/** Every change to a day goes through here, so a dinner cooked for two and its lunch are never left half marked. */
+const withDay = (s: AppState, day: DailyPlan): AppState => ({ ...s, plan: markBatches(s.plan.map((d) => (d.date === day.date ? day : d))) });
 const extraKcal = (s: AppState, date: string) => (s.logs[date]?.extraFoods ?? []).reduce((sum, food) => sum + food.calories, 0);
 const kcalOn = (s: Ready) => (date: string) => targetsOn(s, date);
 
@@ -50,6 +52,13 @@ export const rebalanceContext = (s: Ready, date: string): RebalanceContext => {
   const { calorieTarget, proteinFloorG } = targetsOn(s, date);
   return { calorieTarget, proteinFloorG, extraKcal: extraKcal(s, date), profile: s.profile, foodDislikes: s.foodDislikes, foodLikes: s.foodLikes, calorieFloor: CALORIE_FLOOR[s.profile.sex] };
 };
+
+/** After meals changed on days that were resized: from `today` on, each one lands on its calories again. */
+export function settlePlan(s: AppState, today: string): AppState {
+  if (!ready(s)) return s;
+  const plan = s.plan.map((day) => (day.date < today ? day : settleDay(day, rebalanceContext(s, day.date))));
+  return plan.some((day, i) => day !== s.plan[i]) ? { ...s, plan } : s;
+}
 
 /** One tap for eating off plan: an order, a quick estimate or one of their recipes, in place of a planned meal. */
 export function ateSomethingElse(s: AppState, date: string, slot: MealSlot, what: OffPlanEat["what"], keep?: MealSlot): AppState {
@@ -115,13 +124,14 @@ export function putMeal(s: AppState, date: string, slot: MealSlot, mealId: strin
   if (!day || !planned) return s;
   const clean = planned.eaten ? setEaten(s, date, slot, false) : s;
   const base = dayOn(clean, date)!;
-  return withDay(clean, {
+  const put: DailyPlan = {
     ...base,
     meals: base.meals.map((m) => m.slot !== slot ? m : {
       ...m, mealId, swapCount: m.swapCount + 1, fastFoodOrderId: undefined, eaten: false,
       ...(m.portion !== undefined ? { portion: portionFor(getMeal(mealId), slotBudget(base, slot, 0)) } : {}),
     }),
-  });
+  };
+  return withDay(clean, ready(clean) ? settleDay(put, rebalanceContext(clean, date)) : put);
 }
 
 /** Calories and protein there is room for at a meal, leaving a small plate for each of the others still to come. */

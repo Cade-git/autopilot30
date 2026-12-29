@@ -646,6 +646,7 @@ export function customRecipeToMeal(recipe: CustomRecipe): Meal {
     id: recipe.id,
     name: recipe.title,
     slot: recipe.slot,
+    ...(recipe.servings > 1 ? { recipeServings: recipe.servings } : {}),
     prepMinutes: recipe.prepMinutes,
     calories: Math.max(20, Math.round(recipe.calories * scale)),
     proteinG: Math.max(0, Math.round(recipe.proteinG * scale)),
@@ -685,6 +686,30 @@ export function recommendPortionMultiplier(
     return { multiplier, score: calorieGap + proteinGap * 0.65 };
   }).sort((a, b) => a.score - b.score || Math.abs(a.multiplier - 1) - Math.abs(b.multiplier - 1));
   return scored[0]?.multiplier ?? 1;
+}
+
+/**
+ * True when nobody said how many plates a recipe makes, or when one "serving" is far too big for a meal. The import
+ * screen asks then, because everything about a portion depends on it.
+ */
+export function servingsUnclear(draft: Pick<ParsedRecipeDraft, "servings" | "calories" | "servingsEstimated"> & { missingInfo?: string[] }): boolean {
+  return draft.servingsEstimated === true || (draft.missingInfo ?? []).some((m) => /\b(servings|yield|serves|portions)\b|how many/i.test(m) && !/calor|nutrition|macro|protein/i.test(m)) || (draft.servings === 1 && draft.calories > 900);
+}
+
+/**
+ * An imported recipe once somebody says how many plates it makes. The dish stays the same size, so its calories are
+ * shared over the new number, unless the source itself said what one serving holds.
+ */
+export function withServings(draft: ParsedRecipeDraft & { missingInfo?: string[]; sourceType?: string }, servings: number): ParsedRecipeDraft {
+  if (!(servings > 0)) return draft;
+  const pasted = draft.servingsEstimated === true;
+  const fromTable = pasted ? !!draft.reviewNotes?.includes(ESTIMATED_MACROS_NOTE) : (draft.missingInfo ?? []).some((m) => /^nutrition not listed/.test(m));
+  const stated = !fromTable && (pasted || draft.sourceType === "website");
+  if (stated && !(draft.servings === 1 && draft.calories > 900)) return { ...draft, servings };
+  const again = fromTable ? estimateRecipeMacros(draft.ingredients, servings) : null;
+  if (again) return { ...draft, servings, ...again };
+  const share = (n: number) => Math.round((n * draft.servings) / servings);
+  return { ...draft, servings, calories: share(draft.calories), proteinG: share(draft.proteinG), carbs: share(draft.carbs), fat: share(draft.fat), fiber: share(draft.fiber) };
 }
 
 /** "1.25 servings fits your lunch". */

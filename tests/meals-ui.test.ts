@@ -119,7 +119,7 @@ describe("macro UI rounding", () => {
     expect(read("components/meals/MealDetails.tsx")).toContain("scaleMealMacros");
     expect(read("components/meals/MealDetails.tsx")).toContain("formatMealMacroLine");
     expect(read("components/today/MealCard.tsx")).toContain("portion={size.portion}");
-    expect(read("components/meals/MealLibraryCard.tsx")).toContain("<MealDetails meal={meal} />");
+    expect(read("components/meals/MealLibraryCard.tsx")).toContain("<MealDetails meal={meal} eater={eater} />");
   });
 });
 

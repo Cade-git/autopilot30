@@ -26,6 +26,8 @@ import { Card } from "@/components/ui/Card";
 import { DislikedMealNote } from "@/components/meals/DislikeNotes";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
+import { pairSplit } from "@/lib/batch";
+import { CALORIE_FLOOR } from "@/lib/calc";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { dislikesOnPlate } from "@/lib/dislikedPlan";
@@ -36,7 +38,7 @@ import { offPlanNote } from "@/lib/rebalance";
 import { offPlanSlots } from "@/lib/undoOffPlan";
 import { currentDayNumber, isPlanFinished, SLOT_LABEL } from "@/lib/plan";
 import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
-import { dayPortions, swapDayNote } from "@/lib/portions";
+import { dayPortions, slotBudget, swapDayNote } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
 import { useApp } from "@/lib/store";
 import type { MealSlot } from "@/lib/types";
@@ -150,6 +152,9 @@ function Today({ state }: { state: ReadyState }) {
                 planned={focus}
                 note={day.date >= app.today && dislikesOnPlate(focus, state.foodDislikes).length > 0 ? <DislikedMealNote planned={focus} state={state} /> : <UseSoonNote foods={bestSoon(state, day.date, focus.slot, app.today)} />}
                 size={portions[focus.slot]}
+                slotBudgetKcal={slotBudget(day, focus.slot, targets.calorieTarget)}
+                pair={pairSplit(plan, day, focus.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[profile.sex])}
+                eater={{ dislikes: state.foodDislikes, diet: profile.dietPreference }}
                 onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
                 onSomethingElse={() => setPickingFor(focus.slot)}

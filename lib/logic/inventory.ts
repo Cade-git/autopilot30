@@ -137,5 +137,5 @@ export const enough = (have: number, need: number) => have >= need * (1 - 2 * CL
 /** The foods a meal needs that aren't at home. `reserved` is what other planned meals will use first. */
 export function missingFoods(meal: Pick<Meal, "ingredients">, portion: number, stock: Stock, today: string, reserved: ReadonlyMap<string, number> = new Map()): FoodAmount[] {
   return mealFoods(meal, portion).filter(({ key, qty, unit }) =>
-    stock[key]?.unit !== unit || !enough(onHand(stock, key, today) - (reserved.get(key) ?? 0), qty));
+    stock[key]?.unit !== unit || !enough(onHand(stock, key, today), (reserved.get(key) ?? 0) + qty));
 }

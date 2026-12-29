@@ -51,7 +51,7 @@ describe("the kitchen nobody has to look after", () => {
     const s = person();
     const item = groceryItems(s, 0, START).find((i) => i.aisle === "meat_deli")!;
     const bought = toggleGroceryItem(s, 0, item.key, START);
-    expect(bought.stock![item.food.key]).toMatchObject({ qty: item.food.qty, unit: item.food.unit, boughtOn: START });
+    expect(bought.stock![item.food.key]).toMatchObject({ qty: Math.round(item.food.qty * 100) / 100, unit: item.food.unit, boughtOn: START });
     expect(isStockItem(bought.stock![item.food.key])).toBe(true);
     expect(bought.groceryChecks[checkKey(0, item.key)]).toBe(true);
     const undone = toggleGroceryItem(bought, 0, item.key, START);

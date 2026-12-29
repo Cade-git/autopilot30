@@ -15,7 +15,7 @@ import { planPreviewCta } from "@/lib/onboardingGate";
 import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { FirstWeek } from "./FirstWeek";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
-import { dayPortions, formatPortion } from "@/lib/portions";
+import { dayPortions } from "@/lib/portions";
 import { useApp } from "@/lib/store";
 import type { DailyPlan, Targets, UserProfile } from "@/lib/types";
 
@@ -100,7 +100,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
             <Card key={pm.slot} className="flex items-center gap-3 !p-3">
               <Dish meal={meal} className="size-14" />
               <div>
-                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · {formatPortion(portions[pm.slot].portion, meal.servingScale)}</p>
+                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · 1 plate</p>
                 <p className="font-semibold leading-snug">{meal.name}</p>
               </div>
             </Card>

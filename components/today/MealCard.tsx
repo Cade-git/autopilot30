@@ -4,6 +4,7 @@ import { Check, ChevronDown, RefreshCw, Store } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { Dish } from "@/components/meals/Dish";
+import { BatchPill } from "@/components/meals/BatchPill";
 import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
 import { MealDetails } from "@/components/meals/MealDetails";
 import { YourRecipeBadge } from "@/components/meals/RecipePlanControl";
@@ -15,13 +16,19 @@ import { spring } from "@/components/ui/springs";
 import { getFastFood } from "@/lib/data/fastFood";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
-import { formatPortion } from "@/lib/portions";
+import type { PairSplit } from "@/lib/batch";
+import type { Eater } from "@/lib/portionCues";
 import type { SlotPortion } from "@/lib/portions";
 import type { PlannedMeal } from "@/lib/types";
 
 interface Props {
   planned: PlannedMeal;
   size: SlotPortion;
+  /** Calories this meal is meant to supply today. */
+  slotBudgetKcal?: number;
+  /** For a dinner that is tomorrow's lunch too. */
+  pair?: PairSplit;
+  eater: Eater;
   onSwap: () => void;
   onToggleEaten: () => void;
   onSomethingElse: () => void;
@@ -31,7 +38,7 @@ interface Props {
 }
 
 /** The meal to act on now: one big action, two quiet ones. */
-export function MealCard({ planned, size, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note }: Props) {
+export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note }: Props) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const meal = getMeal(planned.mealId);
@@ -41,7 +48,7 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onSomethingElse
     <Card className="!p-5">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-semibold text-muted">
-          <span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · {order ? "eating out" : formatPortion(size.portion, meal.servingScale)}
+          <span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · {order ? "eating out" : "1 plate"}
         </p>
         <span className="flex items-center gap-1">
           {!order && <YourRecipeBadge mealId={meal.id} />}
@@ -88,12 +95,13 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onSomethingElse
                 </p>
               </div>
             </div>
+            {planned.batchRole && <p className="mb-1 mt-3"><BatchPill role={planned.batchRole} /></p>}
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action">
               {open ? "Hide recipe" : "How to make it"}
               <ChevronDown size={18} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
             </button>
             <Collapse open={open}>
-              <div className="mb-4"><MealDetails meal={meal} portion={size.portion} /></div>
+              <div className="mb-4"><MealDetails key={planned.batchRole ?? "single"} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
             </Collapse>
           </motion.div>
         )}
@@ -121,7 +129,7 @@ export function MealRow({ planned, onOpen, onToggleEaten, note }: { planned: Pla
   const name = order ? order.chain : meal.name;
   return (
     <li className="flex items-center gap-1">
-      <button type="button" onClick={onOpen} className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 text-left">
+      <button type="button" onClick={onOpen} className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 py-2 text-left">
         {order ? (
           <span className="grid size-14 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted"><Store size={22} aria-hidden /></span>
         ) : (
@@ -130,6 +138,7 @@ export function MealRow({ planned, onOpen, onToggleEaten, note }: { planned: Pla
         <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
           <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}{!order && isCustomRecipeId(meal.id) && <> · <span className="font-medium text-link">Your recipe</span></>}</span>
           <span className="block font-semibold leading-snug tracking-[-0.015em]">{name}</span>
+          {!order && planned.batchRole && <span className="mt-1 block"><BatchPill role={planned.batchRole} /></span>}
           {note}
         </span>
       </button>

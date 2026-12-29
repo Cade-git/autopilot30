@@ -1,3 +1,4 @@
+import { markBatches } from "./batch";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { MEALS } from "./data/meals";
 import { fitsSlot, getMeal, mealExists } from "./plan";
@@ -114,5 +115,5 @@ function capWeeklyRecipes(plan: DailyPlan[], today: string): DailyPlan[] {
       }
     }
   }
-  return next;
+  return markBatches(next);
 }

@@ -1,3 +1,4 @@
+import { markBatches } from "../batch";
 import { STORAGE_KEY } from "../config";
 import { clearFoodPrefPlanPending } from "../logic/foodPrefPlan";
 import { upgradeSavedState } from "../legacyState";
@@ -17,7 +18,8 @@ function read(raw: string): Saved | null {
     const state = upgradeSavedState(stored);
     // Fields added since the data was saved get their defaults.
     if (!isAppState(state)) return null;
-    return { state: hydrateState({ ...emptyState(), ...state }), sync: isMark(sync) ? sync : null };
+    // A leftover saved without the dinner it came from, or too long after it, loses its badge here.
+    return { state: hydrateState({ ...emptyState(), ...state, plan: markBatches(state.plan) }), sync: isMark(sync) ? sync : null };
   } catch {
     return null; // corrupt
   }
