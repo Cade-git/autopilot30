@@ -108,8 +108,9 @@ export function swapDayNote(day: DailyPlan, calorieTarget: number, proteinFloorG
       ? `This swap puts today about ${amount} calories over your target.`
       : `This swap puts today about ${amount} calories under your target.`;
   }
-  if (proteinFloorG > 0 && totals.proteinG + 1e-6 < proteinFloorG) {
-    return `This swap puts today about ${Math.round(proteinFloorG - totals.proteinG)} g under your protein goal.`;
+  const shortG = Math.round(proteinFloorG - totals.proteinG);
+  if (proteinFloorG > 0 && shortG >= 1) {
+    return `This swap puts today about ${shortG} g under your protein goal.`;
   }
   return null;
 }

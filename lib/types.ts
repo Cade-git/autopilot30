@@ -120,6 +120,18 @@ export interface DailyPlan {
   meals: PlannedMeal[];
 }
 
+export interface OffPlanEat {
+  slot: MealSlot;
+  what: { orderId: string } | { mealId: string };
+}
+
+export interface OffPlanDay {
+  before: DailyPlan;
+  /** The day right after the latest change, to tell what the person changed themselves since. */
+  after: DailyPlan;
+  eats: OffPlanEat[];
+}
+
 export interface DailyLog {
   date: string;
   steps?: number;
@@ -202,6 +214,8 @@ export interface AppState {
   reviewSubmittedAt: string | null;
   /** Food at home, by food. Kept up by shopping and eating, never shown as a list to manage. */
   stock?: Record<string, StockItem>;
+  /** Days with "I ate something else" on them, as they were before. Stays on this device, see lib/undoOffPlan.ts. */
+  offPlan?: Record<string, OffPlanDay>;
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;

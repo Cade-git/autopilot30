@@ -161,7 +161,7 @@ const FOODS: StoreFood[] = [
   pantry("maple syrup", "Maple syrup", /^maple syrup$/, by.pack("bottle", 330)),
   pantry("brown sugar", "Brown sugar", /^brown sugar$/, by.lb(1)),
   pantry("chia seed", "Chia seeds", /^chia seed$/, by.pack("bag", 340)),
-  pantry("whey", "Vanilla whey protein powder", /^(?:vanilla )?whey protein powder$/, by.pack("tub", 900)),
+  pantry("whey", "Vanilla whey protein powder", /^(?:(?:vanilla|chocolate|unflavou?red|plain) )?(?:(?:whey )?(?:protein|isolate) powder|whey(?: protein(?: isolate)?| isolate)?(?: powder)?)$/, by.pack("tub", 900)),
   pantry("jerky", "Beef jerky", /^beef jerky$/, by.pack("bag", 85)),
   pantry("olive oil", "Olive oil", /^olive oil$/, by.pack("bottle", 460)),
   pantry("canola oil", "Canola oil", /^canola oil$/, by.pack("bottle", 870)),
@@ -237,7 +237,9 @@ export interface FoodAmount {
 /** Any amount of any food, as it would be bought: cooked chicken becomes raw, cooked rice becomes dry. */
 export function foodAmount(i: Pick<Ingredient, "name" | "qty" | "unit" | "aisle" | "grams">): FoodAmount {
   const unit = canonicalRecipeUnit(i.unit);
-  const known = storeFood(i.name);
+  // "2 cans black beans" and "canned black beans" are the same shelf.
+  const canned = unit === "can" && !/\bcanned\b/i.test(i.name) ? storeFood(`canned ${/^tomato(?:es)?$/i.test(i.name.trim()) ? "diced tomatoes" : i.name}`) : undefined;
+  const known = canned ?? storeFood(i.name);
   const grams = known ? (i.grams ?? gramsOf(known, i.qty, unit)) : null;
   if (known && grams !== null) {
     const raw = known.raw && COOKED.test(i.name) && !RAW_ALREADY.test(i.name) ? known.raw : 1;

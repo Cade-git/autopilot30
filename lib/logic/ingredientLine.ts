@@ -91,7 +91,8 @@ export function readIngredientLine(line: string): IngredientLine | null {
   let rest = line.slice(0, 400)
     .replace(/[\u00a0\u2009\u202f]/g, " ").replace(/[\u2013\u2014]/g, "-").replace(/\u2044/g, "/")
     .replace(/(\d)?\s*([¼½¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚])/g, (_, whole: string | undefined, glyph: string) => `${whole ? `${whole} ` : ""}${GLYPHS[glyph]} `)
-    .replace(/^[\s\-*•▢☐]+/, "").replace(/\s+/g, " ").trim();
+    .replace(/^[\s\-*•▢☐]+/, "").replace(/\s+/g, " ").trim()
+    .replace(/^(?=(?:pinch|dash|handful|sprinkle) of )/i, "a ");
   if (!rest) return null;
   rest = rest.replace(/^(?:about|approx(?:imately)?\.?|around)\s+/i, "")
     .replace(/^(a|an|one|two|three|four|five|six|half)\s+(?:an? )?(?=\S)/i, (_, word: string) => `${WORDS[word.toLowerCase()]} `);
@@ -123,11 +124,64 @@ export function readIngredientLine(line: string): IngredientLine | null {
   const parts = name.split(",");
   const cut = parts.findIndex((part, i) => i > 0 && PREP.test(part.trim()));
   if (cut > 0) name = parts.slice(0, cut).join(",");
-  name = name.replace(/\s+(?:to taste|as needed|for (?:serving|garnish|frying|greasing|the pan)|optional)\b.*$/i, "").replace(/\s+/g, " ").replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, "");
+  name = name.replace(/\s+(?:to taste|as needed|for (?:serving|garnish|frying|greasing|the pan)|optional)\b.*$/i, "").replace(/\s*(?:\+|,? plus) (?:some |a little )?(?:more|extra)\b.*$/i, "").replace(/\s+/g, " ").replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, "");
   if (!name || !/\p{L}/u.test(name)) return null;
   // "3 garlic cloves" and "3 cloves garlic" are the same thing to buy.
   if (unit === "count" && quantity !== null && /^garlic cloves?$/i.test(name)) return { name: "garlic", quantity, unit: "clove" };
   return { name: name.slice(0, 60).trim(), quantity, unit };
+}
+
+const STARTS_WITH_AMOUNT = /^(?:about |approx\.? |around )?(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚]|(?:an?|one|two|three|four|five|six|half) \S)/i;
+/** Spices people write together after one amount. */
+const SPICE = /^(?:(?:ground|dried|smoked|sweet|hot|fresh|whole) )*(?:cumin|coriander|paprika|oregano|thyme|rosemary|basil|parsley|sage|turmeric|cinnamon|nutmeg|cloves|cardamom|allspice|cayenne|chili powder|chilli powder|curry powder|garam masala|garlic powder|onion powder|red pepper flakes|chili flakes|fennel|dill|bay leaves|ginger|salt|pepper|black pepper)(?: (?:powder|seeds?|pepper|flakes))?$/i;
+
+/** Commas and semicolons outside brackets. "1,500 g" and "1,5 cups" hold no comma of this kind. */
+function splitTopLevel(text: string): string[] {
+  const parts = [""];
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "(") depth++;
+    if (c === ")") depth = Math.max(0, depth - 1);
+    if (!depth && (c === ";" || (c === "," && !(/\d/.test(text[i - 1] ?? "") && /\d/.test(text[i + 1] ?? ""))))) parts.push("");
+    else parts[parts.length - 1] += c;
+  }
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/**
+ * One line can hold a whole list: "1 onion, 2 carrots, 1 tsp cumin", or "1 tsp each cumin and coriander". Gives a line
+ * for each food, or the line itself when it is a single ingredient.
+ */
+export function splitIngredientList(line: string): string[] {
+  const clean = line.replace(/^[\s\-*•▢☐]+/, "").trim();
+  if (/^\d+[.)]\s/.test(clean) || !STARTS_WITH_AMOUNT.test(clean)) return [line];
+  const parts = splitTopLevel(clean);
+  const amounts = parts.filter((part) => STARTS_WITH_AMOUNT.test(part) && readIngredientLine(part)).length;
+  if (parts.length > 1 && amounts > 1) {
+    const out: string[] = [];
+    for (const part of parts) {
+      const food = part.replace(/^and /i, "");
+      // "1 onion, diced, 2 carrots": the cut belongs to the onion.
+      if (out.length && !STARTS_WITH_AMOUNT.test(food) && PREP.test(food)) out[out.length - 1] += `, ${food}`;
+      else out.push(...splitSpices(food));
+    }
+    return out;
+  }
+  return splitSpices(clean);
+}
+
+function splitSpices(line: string): string[] {
+  const amount = AMOUNT.exec(line);
+  const unit = amount && LEADING_UNIT.exec(line.slice(amount[0].length));
+  if (!amount || !unit) return [line];
+  const lead = line.slice(0, amount[0].length + unit[0].length).trim();
+  const rest = line.slice(amount[0].length + unit[0].length).replace(/^(?:each|of|each of)(?: of)?:? /i, "");
+  const foods = rest.split(/\s*(?:,|&|\band\b|\+)\s*/i).filter(Boolean);
+  const each = rest.length < line.length - (amount[0].length + unit[0].length) && /^each\b/i.test(line.slice(amount[0].length + unit[0].length));
+  if (foods.length < 2 || !(each ? foods.every((food) => food.split(" ").length <= 3) : foods.every((food) => SPICE.test(food)))) return [line];
+  if (foods.every((food) => /^(?:(?:ground|black|sea|kosher) )*(?:salt|pepper)$/i.test(food))) return [line];
+  return foods.map((food) => `${lead} ${food}`);
 }
 
 /** The same line as a recipe ingredient. A missing amount becomes 1, for the person to check. */
