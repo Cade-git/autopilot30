@@ -7,6 +7,17 @@ export function sanitizeHeadParam(raw: string | null | undefined): string | null
   return sanitizeRefCode(raw);
 }
 
+export function readStoredUtmSource(
+  storage: Pick<Storage, "getItem"> | null = typeof window === "undefined" ? null : window.localStorage,
+): string | null {
+  if (!storage) return null;
+  try {
+    return sanitizeHeadParam(storage.getItem(UTM_SOURCE_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
 /** Runs in <head> before any bundle. Keep this a few hundred bytes, with no imports. */
 export const REF_HEAD_CAPTURE_SCRIPT =
   'try{var p=new URLSearchParams(location.search),k=/^[a-zA-Z0-9_-]{1,64}$/,s=function(n,key){var v=p.get(n);if(!v)return;v=v.trim();if(k.test(v))localStorage.setItem(key,v)};s("ref","easylean:ref");s("utm_source","easylean:utm_source")}catch(e){}';

@@ -192,7 +192,7 @@ describe("share text and referral capture", () => {
     expect(read("app/layout.tsx")).toContain("x-nonce");
     expect(read("components/share/RefCapture.tsx")).toContain("captureRefFromSearch");
     expect(read("components/site/Ctas.tsx")).toContain("href={GET_STARTED_PATH}");
-    expect(read("app/api/auth/signup/route.ts")).not.toContain("utm_source");
+    expect(read("app/api/auth/signup/route.ts")).toContain("utm_source");
   });
 });
 
