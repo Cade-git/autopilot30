@@ -8,6 +8,7 @@ import { generatePlan, mealsForPlan, setCustomMeals } from "@/lib/plan";
 import { readPlanInput } from "@/lib/planRequest";
 import { raiseProtein } from "@/lib/protein";
 import { checkAccess } from "@/lib/server/access";
+import { consentDenied } from "@/lib/server/consent";
 import { fail, fromOurSite, limited, overLimit, readBody } from "@/lib/server/request";
 import { db } from "@/lib/server/supabase";
 
@@ -39,6 +40,8 @@ export async function POST(req: Request) {
   if (access === "unreachable") return fail(503, "try_again");
   const { account, paid } = access;
   if (!account || !paid) return fail(402, "not_paid");
+  const denied = await consentDenied(account.user_id);
+  if (denied) return denied;
   if (limited(req, "plan", 30)) return fail(429, "slow_down");
 
   const body = await readBody(req, 80_000);

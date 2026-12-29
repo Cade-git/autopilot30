@@ -4,11 +4,11 @@ export const TERMS_MARKDOWN = `# Terms of Service
 Effective Date: December 28, 2026
 Last Updated: December 28, 2026
 
-These Terms of Service (the "Terms") are a binding agreement between you and EasyLean, the operator of the EasyLean website and app available at https://easylean.app (together, the "Service"). By creating an account, checking the agreement box when you sign up, or otherwise using the Service, you agree to these Terms and acknowledge the Privacy Policy at https://easylean.app/privacy. If you do not agree, do not use the Service. Questions about these Terms can be sent to support@easylean.app.
+These Terms of Service (the "Terms") are a binding agreement between you and EasyLean, the operator of the EasyLean website and app available at https://easylean.app (together, the "Service"). By creating an account and checking the agreement box, you agree to these Terms and acknowledge the Privacy Policy at https://easylean.app/privacy. If you do not agree, do not create an account and do not use the Service. Questions about these Terms can be sent to support@easylean.app.
 
 ## 1. Eligibility and Age Requirements
 
-The Service is intended only for adults aged 18 to 80. By using the Service, you represent that you are at least 18 and no more than 80 years old, and that you have the legal capacity to enter into these Terms. The Service will not create a plan for anyone younger than 18 or older than 80, and permission from a parent, guardian, or doctor does not change this requirement. The Service also will not create a plan for anyone whose current weight is already below a healthy weight for their height (a body mass index under 18.5).
+The Service is intended only for adults aged 18 to 80. By using the Service, you represent that you are at least 18 and no more than 80 years old, and that you have the legal capacity to enter into these Terms. The Service will not create a plan for anyone younger than 18 or older than 80, and permission from a parent, guardian, or doctor does not change this requirement. The Service also will not create a plan for anyone whose current weight is already below a healthy weight for their height (a body mass index under 18.5). By checking the agreement box, you confirm that you meet these eligibility requirements.
 
 ## 2. Accounts and Security
 
@@ -18,13 +18,17 @@ You are responsible for keeping your sign-in credentials confidential and for ac
 
 Each account is for one person and may be used on that person's devices. The Service is provided for your personal, non-commercial use. Each account may create up to 30 new plans per month. You may not share, sell, or resell access to your account.
 
-## 3. Wellness Information Only; Not Medical Advice; No Guaranteed Results
+## 3. Wellness Information Only; Not Medical Advice; Food Safety; Exercise; No Guaranteed Results
 
 EasyLean provides general wellness information and estimates, including meal plans, calorie, protein, and step targets, grocery lists, and suggestions for eating out. The Service does not provide medical, nutritional, or mental health advice, and it does not diagnose, treat, cure, or prevent any disease or condition. Nothing in the Service creates a doctor-patient or other professional relationship.
 
 Talk to a physician or other qualified health professional before starting a new diet or exercise routine, especially if you are pregnant or breastfeeding, have a medical condition, take medication, or have or have had an eating disorder. Stop using the Service and seek medical help if you feel unwell.
 
-Results vary from person to person. EasyLean does not guarantee any weight loss, any amount of weight loss, or any other specific result. Nutrition figures shown in the Service are estimates and can vary by brand, portion, preparation, and restaurant. Always check food labels for allergens and ingredients.
+Foods you mark as liked or avoided are preferences used to choose meals. They are not an allergy screening, and the Service does not guarantee that a meal, recipe, grocery item, or restaurant order is free of any allergen. Recipes and nutrition details filled in from a photo or pasted text are produced with AI and can omit ingredients, allergens, quantities, or cooking steps, or can state them incorrectly. Food labels, packaging, and restaurant information can also be incomplete. Before you eat a food, check the label, the ingredients, and how it was prepared, and ask the restaurant about allergens if that matters to you. Cook and store food safely, including cooking meat, poultry, eggs, and leftovers to a safe temperature. Do not rely on the Service to decide whether a food is safe for you.
+
+Walking and optional workouts involve physical activity. Physical activity carries a risk of injury. You choose whether to walk or exercise, and you agree to stop if you feel pain, dizziness, chest pain, or shortness of breath, and to seek medical help if needed. Use equipment and surroundings that are safe for you.
+
+Results vary from person to person. EasyLean does not guarantee any weight loss, any amount of weight loss, any change in body composition, any timeline, or any other specific result. Nutrition figures shown in the Service are estimates and can vary by brand, portion, preparation, and restaurant.
 
 ## 4. Subscriptions, Billing, and Refunds
 
@@ -56,13 +60,17 @@ You may enter or upload information to the Service, such as quiz answers, meal a
 
 You grant EasyLean a limited, non-exclusive, worldwide, royalty-free license to host, store, reproduce, process, transmit, and display your User Content only as needed to operate, provide, secure, and improve the Service for you, and to share it with the service providers described in the Privacy Policy. If you submit a review and choose to allow it to be featured, you also permit EasyLean to display that review, without identifying you by name or email address, to promote the Service.
 
+A review is featured only if you choose to allow it. EasyLean does not write fake reviews, does not offer a reward in exchange for a positive rating, and does not remove a featured review only because it is negative. EasyLean may decline to feature, or may remove, a review that is unlawful, abusive, or that includes personal information, and applies those limits without regard to whether the review is positive or negative. If a review or testimonial is from EasyLean, a family member, or a person who was paid or given something of value for it, that relationship will be disclosed clearly where the review or testimonial is shown.
+
 You represent that you have the rights needed to submit your User Content and that it does not violate these Terms or the rights of others. We may remove User Content that violates these Terms.
 
 ## 7. Intellectual Property and Third-Party Data Sources
 
 The Service, including its software, design, text, graphics, meal library, and the EasyLean name and branding, is owned by EasyLean or its licensors and is protected by intellectual property laws. Except for the limited right to use the Service for your personal use under these Terms, no rights are granted to you.
 
-Food search results may include data from USDA FoodData Central, which is in the public domain, and from Open Food Facts. Open Food Facts data is made available under the Open Database License (ODbL), and individual contents of that database are available under the Database Contents License. Open Food Facts is credited in the food search results where its data appears.
+Food search results may include data from USDA FoodData Central, which is provided by the U.S. Department of Agriculture, and from Open Food Facts. Open Food Facts data is made available under the Open Database License (ODbL), and individual contents of that database are available under the Database Contents License. Open Food Facts is credited in the food search results where its data appears.
+
+If you believe content on the Service infringes your copyright, write to support@easylean.app and identify the work, the material you believe is infringing, and how to contact you. EasyLean does not currently provide a public place for users to post photos or files for other users to see.
 
 ## 8. Third-Party Services
 
@@ -82,11 +90,11 @@ THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE," WITHOUT WARRANTIES OF ANY KI
 
 ## 11. Limitation of Liability
 
-TO THE FULLEST EXTENT PERMITTED BY LAW, EASYLEAN AND ITS OPERATORS WILL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES, OR FOR ANY LOSS OF PROFITS, DATA, GOODWILL, OR OTHER INTANGIBLE LOSSES, ARISING OUT OF OR RELATING TO YOUR USE OF OR INABILITY TO USE THE SERVICE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+TO THE FULLEST EXTENT PERMITTED BY LAW, EASYLEAN AND ITS OPERATORS WILL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES, OR FOR ANY LOSS OF PROFITS, DATA, GOODWILL, OR OTHER INTANGIBLE LOSSES, ARISING OUT OF OR RELATING TO YOUR USE OF OR INABILITY TO USE THE SERVICE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES. THIS LIMITATION APPLIES TO CLAIMS BASED ON NEGLIGENCE OR FAULT, AS WELL AS TO OTHER CLAIMS, TO THE EXTENT PERMITTED BY LAW.
 
 TO THE FULLEST EXTENT PERMITTED BY LAW, THE TOTAL LIABILITY OF EASYLEAN AND ITS OPERATORS FOR ALL CLAIMS ARISING OUT OF OR RELATING TO THE SERVICE OR THESE TERMS WILL NOT EXCEED THE GREATER OF (A) THE AMOUNT YOU PAID TO EASYLEAN FOR THE SERVICE IN THE 12 MONTHS BEFORE THE EVENT GIVING RISE TO THE CLAIM, OR (B) US $100.
 
-SOME JURISDICTIONS DO NOT ALLOW THE LIMITATION OR EXCLUSION OF LIABILITY FOR CERTAIN DAMAGES, SO SOME OF THESE LIMITATIONS MAY NOT APPLY TO YOU. NOTHING IN THESE TERMS LIMITS LIABILITY THAT CANNOT BE LIMITED UNDER APPLICABLE LAW.
+SOME JURISDICTIONS DO NOT ALLOW THE LIMITATION OR EXCLUSION OF LIABILITY FOR CERTAIN DAMAGES, INCLUDING, WHERE APPLICABLE, LIABILITY FOR PERSONAL INJURY CAUSED BY NEGLIGENCE, GROSS NEGLIGENCE, OR INTENTIONAL MISCONDUCT. NOTHING IN THESE TERMS LIMITS LIABILITY THAT CANNOT BE LIMITED UNDER APPLICABLE LAW.
 
 ## 12. Indemnification
 
@@ -98,7 +106,7 @@ These Terms and any dispute arising out of or relating to them or the Service ar
 
 ## 14. Changes to These Terms
 
-We may update these Terms from time to time. When we do, we will post the updated Terms on this page and update the "Last Updated" date above. If a change is material, we will provide additional notice, such as a notice within the Service or by email, where reasonably practicable. Changes take effect when posted unless the updated Terms state a later date. If you continue to use the Service after changes take effect, you accept the updated Terms. If you do not agree, you may stop using the Service and delete your account.
+We may update these Terms from time to time. When we do, we will post the updated Terms on this page and update the "Last Updated" date above. If a change is material, we will provide additional notice, such as a notice within the Service or by email, and we may ask you to agree to the updated Terms before you continue using the Service. If you do not agree, you may stop using the Service and delete your account.
 
 ## 15. General Provisions
 

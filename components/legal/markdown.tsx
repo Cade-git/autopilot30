@@ -15,6 +15,7 @@ export type ParsedLegalDocument = {
 
 const EMAIL = "support@easylean.app";
 const SITE_URLS: [string, string][] = [
+  ["https://easylean.app/consumer-health-data", "/consumer-health-data"],
   ["https://easylean.app/privacy", "/privacy"],
   ["https://easylean.app/refunds", "/refunds"],
   ["https://easylean.app/terms", "/terms"],
@@ -128,7 +129,7 @@ function linkFor(href: string, label: string, key: string): ReactNode {
 /** Inline markdown: **bold**, `code`, easylean.app URLs, and the support email. */
 export function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|https:\/\/easylean\.app(?:\/[a-z]+)?|support@easylean\.app)/g;
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|https:\/\/easylean\.app(?:\/[a-z-]+)?|support@easylean\.app)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let i = 0;

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseReviewSubmission } from "@/lib/review/comment";
 import { checkAccess } from "@/lib/server/access";
+import { consentDenied } from "@/lib/server/consent";
 import { fail, fromOurSite, limited, overLimit, readFields } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
@@ -13,6 +14,8 @@ export async function POST(req: Request) {
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
+  const denied = await consentDenied(access.account.user_id);
+  if (denied) return denied;
   if (overLimit(`reviews|${access.account.user_id}`, 8)) return fail(429, "slow_down");
   const body = await readFields(req, 2_000);
   if (body instanceof Response) return body;
