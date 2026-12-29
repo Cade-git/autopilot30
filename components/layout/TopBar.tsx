@@ -20,6 +20,7 @@ export function TopBar() {
   const { state, today, updateSettings } = useApp();
   const onToday = usePathname() === "/today";
   const [scrolled, setScrolled] = useState(false);
+  const [shareReady, setShareReady] = useState(false);
 
   useEffect(() => {
     const onScroll = (event?: Event) => {
@@ -39,7 +40,11 @@ export function TopBar() {
     };
   }, [onToday]);
 
-  const dayLabel = state?.profile && today ? `Day ${currentDayNumber(state.profile.startDate, today)} of 30` : null;
+  useEffect(() => {
+    setShareReady(true);
+  }, []);
+  if (!state?.profile) return null;
+  const dayLabel = today ? `Day ${currentDayNumber(state.profile.startDate, today)} of 30` : null;
   return (
     <header data-scrolled={scrolled ? "true" : "false"} className="app-topbar sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-5 lg:max-w-6xl lg:px-10">
@@ -65,7 +70,7 @@ export function TopBar() {
             </span>
           </button>
         )}
-        {onToday && <ShareTodayButton iconOnly />}
+        {onToday && (shareReady ? <ShareTodayButton iconOnly /> : <span className="size-11" aria-hidden />)}
         <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full text-ink">
           <Settings size={22} strokeWidth={1.75} aria-hidden />
         </Link>

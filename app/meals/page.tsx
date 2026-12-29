@@ -9,7 +9,7 @@ import { FilterPills } from "@/components/meals/FilterPills";
 import type { MealFilter } from "@/components/meals/FilterPills";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
-import { MealsModeTabs } from "@/components/meals/MealsModeTabs";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { MyRecipes } from "@/components/meals/MyRecipes";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
 import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
@@ -52,8 +52,8 @@ function Meals({ state }: { state: ReadyState }) {
       <h1 className="screen-title">Meals</h1>
       <AllergenNote />
       {tab === "plan" && !fastFood && <CycleCompleteBanner state={state} today={app.today} />}
-      <MealsModeTabs
-        items={MODE_PILLS}
+      <SlidingPills
+        items={[...MODE_PILLS]}
         value={fastFood ? "out" : tab}
         onChange={(id) => {
           if (id === "out") {
@@ -63,6 +63,12 @@ function Meals({ state }: { state: ReadyState }) {
           setTab(id);
           setFastFood(false);
         }}
+        layoutId="meals-mode-switch"
+        ariaLabel="Meals views"
+        role="tablist"
+        wrap
+        className="w-full"
+        itemClassName="min-w-11 px-3.5 text-[13px] sm:text-sm"
       />
       {fastFood ? <EatingOutRescue state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : tab === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
     </>

@@ -148,7 +148,7 @@ export function TabShell({ children }: { children: ReactNode }) {
 
   const activePath = isTabPath(pathname) && localTab && isTabPath(localTab) ? localTab : pathname;
   const index = Math.max(0, tabIndex(activePath));
-  const onTabs = shellReady && isTabPath(pathname);
+  const onTabs = live && shellReady && isTabPath(pathname);
 
   useEffect(() => {
     const node = stage.current;
