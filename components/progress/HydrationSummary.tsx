@@ -20,7 +20,7 @@ export function HydrationSummary({
 }) {
   const summary = hydrationSummary(logs, today, targetOz);
   return (
-    <Card className="rounded-[22px]">
+    <Card className="rounded-card">
       <h2 className="card-title">Hydration</h2>
       {summary.freshStart ? (
         <div className="mt-2 space-y-3">
@@ -40,8 +40,8 @@ export function HydrationSummary({
               <div key={day.date} className="text-center">
                 <div className="mx-auto flex h-16 w-full max-w-8 items-end overflow-hidden rounded-full bg-inset">
                   <div
-                    className={`w-full rounded-full transition-[height] duration-300 ${day.met ? "bg-accent" : day.oz > 0 ? "bg-brand-bright" : "bg-transparent"}`}
-                    style={{ height: `${Math.max(day.oz > 0 ? 12 : 0, Math.min(100, (day.oz / Math.max(targetOz, 1)) * 100))}%` }}
+                    className={`h-full w-full origin-bottom rounded-full ${day.met ? "bg-accent" : day.oz > 0 ? "bg-brand-bright" : "bg-transparent"}`}
+                    style={{ transform: `scaleY(${Math.max(day.oz > 0 ? 0.12 : 0, Math.min(1, day.oz / Math.max(targetOz, 1)))})` }}
                   />
                 </div>
                 <p className="mt-1 text-[10px] tabular-nums text-muted">{day.date.slice(8)}</p>

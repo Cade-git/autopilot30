@@ -72,9 +72,9 @@ function Progress({ state }: { state: ReadyState }) {
       <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {tiles.map((t) => (
-          <Card key={t.label} className="p-3 sm:p-4">
-            <p className="text-sm text-muted">{t.label}</p>
-            <p className={`mt-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight tabular-nums sm:text-[28px] ${t.good ? "text-action" : ""}`}>{t.value}</p>
+          <Card key={t.label} className="rounded-card p-4">
+            <p className="text-[13px] text-muted">{t.label}</p>
+            <p className={`numeral mt-1 whitespace-nowrap text-[28px] ${t.good ? "text-action" : ""}`}>{t.value}</p>
           </Card>
         ))}
       </div>

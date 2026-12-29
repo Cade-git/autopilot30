@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { checkPop, checkSpring } from "@/components/ui/springs";
+import type { ReactNode } from "react";
 import type { DayChecklist } from "@/lib/progress";
 import type { DailyLog, Targets, UnitSystem } from "@/lib/types";
 import { formatWeight } from "@/lib/units";
@@ -26,10 +27,11 @@ const R = 19;
 const AROUND = 2 * Math.PI * R;
 
 /** Three rings that fill through the day. Tapping one jumps to its card. */
-export function DailyChecklist({ rows }: { rows: ReturnType<typeof checklistRows> }) {
+export function DailyChecklist({ rows, footer }: { rows: ReturnType<typeof checklistRows>; footer?: ReactNode }) {
   const reduce = useReducedMotion();
   return (
-    <ul className="surface-card grid grid-cols-3 rounded-card py-0.5 sm:py-1">
+    <div className="surface-card rounded-card">
+    <ul className="grid grid-cols-3 py-0.5 sm:py-1">
       {rows.map((r) => {
         const share = r.done ? 1 : Math.min(r.share, 0.97);
         return (
@@ -61,5 +63,7 @@ export function DailyChecklist({ rows }: { rows: ReturnType<typeof checklistRows
         );
       })}
     </ul>
+    {footer}
+    </div>
   );
 }

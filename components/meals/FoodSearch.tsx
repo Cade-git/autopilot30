@@ -133,7 +133,7 @@ export function FoodSearch({ date }: { date: string }) {
       <ul className="space-y-2">
         {hits.map((hit) => (
           <li key={hit.id}>
-            <Card className="flex items-center gap-3 rounded-[22px] py-3">
+            <Card className="flex items-center gap-3 rounded-card py-3">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{hit.name}</p>
                 <p className="truncate text-sm text-muted">

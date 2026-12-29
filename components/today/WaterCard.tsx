@@ -31,7 +31,7 @@ export function WaterCard({ date }: { date: string }) {
   const reduce = useReducedMotion();
 
   return (
-    <Card className={`space-y-3 overflow-hidden rounded-[22px] ${reached ? "ring-1 ring-action/25" : ""}`}>
+    <Card className={`space-y-3 overflow-hidden rounded-card ${reached ? "ring-1 ring-action/25" : ""}`}>
       <div className="flex items-center gap-3">
         <div className="relative grid size-[84px] shrink-0 place-items-center" aria-hidden>
           <svg viewBox="0 0 84 84" className="size-[84px] -rotate-90">

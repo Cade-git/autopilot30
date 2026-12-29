@@ -66,7 +66,7 @@ function Meals({ state }: { state: ReadyState }) {
         role="tablist"
         scroll
         className="w-full touch-pan-x touch-pan-y overflow-y-hidden"
-        itemClassName="min-w-11 px-3.5 text-[13px] sm:text-sm"
+        itemClassName="min-w-11 px-3.5 text-[14px] sm:text-sm"
       />
       {fastFood ? <EatingOutRescue state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : tab === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
     </>

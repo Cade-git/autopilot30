@@ -142,12 +142,12 @@ export function PushNotifications() {
   return (
     <div className="space-y-3">
       {iosHint && (
-        <Card className="rounded-[22px] bg-pale">
+        <Card className="rounded-card bg-pale">
           <p className="font-semibold text-link">Add to Home Screen for iPhone notifications</p>
           <p className="mt-1 text-sm text-muted">On iPhone, add EasyLean to your Home Screen to get notifications. Tap Share, then Add to Home Screen, and open the app from that icon.</p>
         </Card>
       )}
-      <Card className="divide-y divide-line overflow-hidden rounded-[22px] p-0">
+      <Card className="divide-y divide-line overflow-hidden rounded-card p-0">
         <div className="px-4 py-2">
           <SwitchRow
             label="Push notifications"

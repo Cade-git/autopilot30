@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountActions } from "@/components/account/AccountActions";
@@ -31,12 +32,15 @@ export default async function AccountPage() {
   const subscribed = !!account && isPaid(account);
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-10">
+      <Link href="/settings" aria-label="Back to Settings" className="btn-sheen mb-4 grid size-11 place-items-center rounded-full border border-line">
+        <ChevronLeft size={22} strokeWidth={1.75} aria-hidden />
+      </Link>
       <h1 className="screen-title">Your account</h1>
       {access === "unreachable" || !account ? (
         <p role="alert" className="mt-2 text-muted">We couldn&apos;t load your account just now. Try again in a minute.</p>
       ) : (
         <>
-          <div className="surface-card mt-4 flex items-center gap-3 rounded-[22px] p-4">
+          <div className="surface-card mt-4 flex items-center gap-3 rounded-card p-4">
             <span className="grid size-12 shrink-0 place-items-center rounded-full bg-pale text-lg font-semibold text-link" aria-hidden>
               {(account.email[0] ?? "E").toUpperCase()}
             </span>
@@ -48,7 +52,7 @@ export default async function AccountPage() {
             </div>
           </div>
           {paywall && <p className="mt-4 px-1 text-sm text-muted">{REFUND_PROMISE}</p>}
-          <div className="surface-card mt-4 divide-y divide-line overflow-hidden rounded-[22px]">
+          <div className="surface-card mt-4 divide-y divide-line overflow-hidden rounded-card">
             {paywall && account.stripe_subscription_id && (subscribed || needsCard(account)) && (
               <ManageSubscription className={`${row} w-full font-semibold text-action`} />
             )}

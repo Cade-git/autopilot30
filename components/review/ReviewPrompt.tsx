@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { FeatureShareCheckbox } from "@/components/review/FeatureShareCheckbox";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { pressSpring, softSpring } from "@/components/ui/springs";
+import { checkSpring, pressSpring, softSpring } from "@/components/ui/springs";
 import { REVIEW_COMMENT_MAX, clipReviewComment } from "@/lib/review/comment";
 import { reviewDaysCopy } from "@/lib/review/prompt";
 import "./review-prompt.css";
@@ -117,9 +117,9 @@ export function ReviewPrompt({
   const motionProps = reduce
     ? { initial: { opacity: 1 }, animate: { opacity: 1 }, exit: { opacity: 1 } }
     : {
-        initial: { opacity: 0, scale: 0.96, y: 16 },
+        initial: { opacity: 0, scale: 0.96, y: 24 },
         animate: { opacity: 1, scale: 1, y: 0 },
-        exit: { opacity: 0, scale: 0.98, y: 10 },
+        exit: { opacity: 0, scale: 0.98, y: 16 },
         transition: softSpring,
       };
 
@@ -180,12 +180,17 @@ export function ReviewPrompt({
                           whileTap={reduce ? undefined : { scale: 0.94 }}
                           transition={pressSpring}
                         >
-                          <Star
-                            size={28}
-                            aria-hidden
-                            className={selected ? "fill-streak text-streak" : "text-line"}
-                            strokeWidth={selected ? 1.6 : 1.8}
-                          />
+                          <motion.span
+                            animate={reduce || !selected ? { scale: 1 } : { scale: [1, 1.2, 1] }}
+                            transition={reduce ? { duration: 0 } : { ...checkSpring, delay: star * 0.03 }}
+                          >
+                            <Star
+                              size={28}
+                              aria-hidden
+                              className={selected ? "fill-streak text-streak" : "fill-inset text-line"}
+                              strokeWidth={1.75}
+                            />
+                          </motion.span>
                         </motion.button>
                       );
                     })}

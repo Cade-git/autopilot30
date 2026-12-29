@@ -7,7 +7,6 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { FastFoodPicker } from "@/components/meals/FastFoodPicker";
 import { SharePlanButton } from "@/components/share/SharePlanButton";
-import { ShareTodayButton } from "@/components/share/ShareTodayButton";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
@@ -93,10 +92,6 @@ function Today({ state }: { state: ReadyState }) {
         streak={streak(plan, logs, app.today)}
         onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
       />
-      <div className="flex justify-end">
-        <ShareTodayButton />
-      </div>
-
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
           <CycleCompleteBanner state={state} today={app.today} />
@@ -108,8 +103,10 @@ function Today({ state }: { state: ReadyState }) {
             </Card>
           )}
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}
-          <PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />
-          <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} />
+          <DailyChecklist
+            rows={checklistRows(checklist, log, targets, profile.units)}
+            footer={<PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />}
+          />
 
           <section id="meals" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2" aria-label="Meals">
             {focus && (
@@ -130,7 +127,7 @@ function Today({ state }: { state: ReadyState }) {
                 }}
               />
             )}
-            <ul className="divide-y divide-line px-1">
+            <ul className="surface-card divide-y divide-line rounded-card px-3 py-1">
               {day.meals.filter((m) => m !== focus).map((m) => (
                 <MealRow
                   key={m.slot}
@@ -143,8 +140,9 @@ function Today({ state }: { state: ReadyState }) {
           </section>
 
           {checklist.complete && (
-            <p className="flex animate-fade items-center justify-center gap-2 rounded-card bg-brand-tint p-5 text-lg font-semibold text-action">
-              <CircleCheck size={24} aria-hidden /> Day {day.dayNumber} complete. EasyLean on.
+            <p className="flex animate-fade items-center justify-center gap-2 rounded-card bg-pale p-5 font-serif text-[20px] font-medium text-action">
+              <span className="grid size-7 place-items-center rounded-full bg-action text-white"><CircleCheck size={16} strokeWidth={2.75} aria-hidden /></span>
+              Day {day.dayNumber} complete. EasyLean on.
             </p>
           )}
 
@@ -156,7 +154,7 @@ function Today({ state }: { state: ReadyState }) {
             </div>
           </div>
           {(log?.extraFoods?.length ?? 0) > 0 && (
-            <Card className="space-y-2 rounded-[22px]">
+            <Card className="space-y-2">
               <p className="text-sm font-semibold">Logged foods</p>
               <ul className="divide-y divide-line">
                 {log!.extraFoods!.map((food) => (

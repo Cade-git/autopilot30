@@ -28,7 +28,7 @@ function shareText(data: TodayShareData): string {
 }
 
 /** Opens a scaled preview of the 1080×1920 card, then shares or downloads the PNG. */
-export function ShareTodayButton() {
+export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const { data, isShareHidden } = useTodayShareData();
   const exportRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -124,10 +124,11 @@ export function ShareTodayButton() {
           setStatus(null);
           setOpen(true);
         }}
-        className="share-today-entry"
+        aria-label="Share"
+        className={iconOnly ? "grid size-11 place-items-center rounded-full text-ink" : "share-today-entry"}
       >
-        <Share size={18} aria-hidden />
-        Share
+        <Share size={iconOnly ? 20 : 18} strokeWidth={1.75} aria-hidden />
+        {!iconOnly && "Share"}
       </button>
 
       {open && (

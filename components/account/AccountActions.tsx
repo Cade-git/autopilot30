@@ -51,7 +51,7 @@ export function AccountActions({
             type="button"
             disabled={busy}
             onClick={() => setAsking(true)}
-            className="flex min-h-[52px] w-full items-center px-4 text-left font-semibold text-[#ff3b30]"
+            className="flex min-h-[52px] w-full items-center px-4 text-left font-semibold text-danger"
           >
             Delete Account
           </button>

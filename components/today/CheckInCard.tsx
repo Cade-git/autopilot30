@@ -55,7 +55,7 @@ export function CheckInCard({ checkIn, onAnswer }: { checkIn: CheckIn; onAnswer:
       transition={spring}
       className="rounded-card bg-ink p-5 text-white shadow-card"
     >
-      <h2 className="font-serif text-xl font-medium leading-tight tracking-[-0.03em]">{title}</h2>
+      <h2 className="font-serif text-[22px] font-medium leading-tight tracking-[-0.03em]">{title}</h2>
       <p className="mt-2 text-[15px] leading-relaxed tabular-nums text-white/80">{body}</p>
       <div className="mt-4 flex gap-2">
         {isProposal(checkIn) ? (

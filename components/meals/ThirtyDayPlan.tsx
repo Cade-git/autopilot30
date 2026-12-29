@@ -1,11 +1,10 @@
 "use client";
 
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Collapse } from "@/components/ui/Collapse";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { targetsOn } from "@/lib/checkin";
 import { getFastFood } from "@/lib/data/fastFood";
@@ -21,6 +20,7 @@ import { Dish } from "./Dish";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { formatKcal, formatMealMacroLine, roundMacro } from "./macroFormat";
 import { MealDetails } from "./MealDetails";
+import { RecipeSheet } from "./RecipeSheet";
 import { SwapMealSheet } from "./SwapMealSheet";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
@@ -128,14 +128,14 @@ function PlanMealCard({
           {order ? (
             <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-inset text-xs font-semibold text-muted">Out</span>
           ) : (
-            <Dish meal={meal} className="size-16" />
+            <Dish meal={meal} className="size-14" />
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-muted">
+            <p className="text-[12px] text-muted">
               {SLOT_LABEL[planned.slot]}
               {!order && ` · ${formatPortion(portion)}`}
             </p>
-            <h3 className="card-title">{order ? order.chain : meal.name}</h3>
+            <h3 className="text-[16px] font-semibold">{order ? order.chain : meal.name}</h3>
             <p className="mt-1 text-[13px] tabular-nums text-muted">
               {order
                 ? `${order.calories} kcal · ${order.proteinG} g protein`
@@ -150,16 +150,16 @@ function PlanMealCard({
         <>
           <button
             type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            onClick={() => setOpen(true)}
             className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action"
           >
-            {open ? "Hide recipe" : "How to make it"}
-            <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+            How to make it
           </button>
-          <Collapse open={open}>
-            <MealDetails meal={meal} portion={portion} />
-          </Collapse>
+          {open && (
+            <RecipeSheet meal={meal} portion={portion} onClose={() => setOpen(false)}>
+              <MealDetails meal={meal} portion={portion} />
+            </RecipeSheet>
+          )}
           {canSwap && (
             <Button variant="neutral" size="md" className="mt-2 w-full" onClick={onSwap}>
               <RefreshCw size={16} aria-hidden /> Swap Meal

@@ -9,7 +9,7 @@ import { WORKOUT_MODE_LABELS, workoutStats, type WorkoutLog } from "@/lib/logic/
 export function WorkoutHistory({ logs, today }: { logs: readonly WorkoutLog[]; today: string }) {
   const stats = workoutStats(logs, today);
   return (
-    <Card className="rounded-[22px]">
+    <Card className="rounded-card">
       <h2 className="card-title">Workouts</h2>
       {stats.freshStart ? (
         <div className="mt-2 space-y-3">

@@ -31,12 +31,12 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
           <button type="button" aria-label="Previous day" className={arrow} disabled={day.dayNumber === 1} onClick={() => onChangeDay(day.dayNumber - 1)}>
             <ChevronLeft size={22} aria-hidden />
           </button>
-          <h1 className="screen-title whitespace-nowrap text-[20px] tabular-nums sm:text-2xl">Day {day.dayNumber} of 30</h1>
+          <h1 className="screen-title whitespace-nowrap tabular-nums">Day {day.dayNumber} of 30</h1>
           <button type="button" aria-label="Next day" className={arrow} disabled={isCurrent} onClick={() => onChangeDay(day.dayNumber + 1)}>
             <ChevronRight size={22} aria-hidden />
           </button>
         </div>
-        <p className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-streak-tint px-2 py-1 text-xs font-semibold text-streak-dark sm:px-3 sm:py-1.5 sm:text-sm">
+        <p className="flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-streak-tint px-3 text-[13px] font-semibold text-streak-dark">
           <Flame size={14} className="fill-streak text-streak sm:hidden" aria-hidden />
           <Flame size={16} className="hidden fill-streak text-streak sm:block" aria-hidden />
           <span className="tabular-nums">{streak === 0 ? "Start streak" : `${streak}-day streak`}</span>
@@ -56,7 +56,7 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
         className="mb-3"
         itemClassName="min-w-11 px-0"
       />
-      <ProgressBar value={finished ? 30 : currentDay} max={30} label="Plan progress" />
+      <ProgressBar value={finished ? 30 : currentDay} max={30} label="Plan progress" className="h-1.5" />
     </section>
   );
 }

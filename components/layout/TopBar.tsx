@@ -3,6 +3,8 @@
 import { Settings, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ShareTodayButton } from "@/components/share/ShareTodayButton";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { isDemo } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
@@ -13,9 +15,18 @@ import { useApp } from "@/lib/store";
 export function TopBar() {
   const { state, today, updateSettings } = useApp();
   const onToday = usePathname() === "/today";
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled((window.scrollY || document.documentElement.scrollTop) > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   if (!state?.profile) return null;
   return (
-    <header className="app-topbar sticky top-0 z-20 border-b border-line pt-[env(safe-area-inset-top)]">
+    <header data-scrolled={scrolled ? "true" : "false"} className="app-topbar sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4 lg:max-w-6xl lg:px-10">
         <p className="flex min-w-0 items-center gap-2 font-serif text-[17px] font-medium tracking-[-0.04em] sm:text-lg">
           <BrandMark className="size-7 lg:hidden" />
@@ -39,8 +50,9 @@ export function TopBar() {
             </span>
           </button>
         )}
+        {onToday && <ShareTodayButton iconOnly />}
         <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full text-ink">
-          <Settings size={20} aria-hidden />
+          <Settings size={22} strokeWidth={1.75} aria-hidden />
         </Link>
         </div>
       </div>

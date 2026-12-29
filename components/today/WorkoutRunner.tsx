@@ -178,7 +178,7 @@ export function WorkoutRunner({
         </div>
 
         {phase !== "done" && move && (
-          <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
+          <div className="surface-card flex flex-1 flex-col rounded-card p-4">
             {phase === "ready" && <WorkoutSafetyNote className="mb-3" />}
             <p className="text-sm text-muted">{routine.title}</p>
             <h2 className="mt-1 font-serif text-[28px] font-medium tracking-[-0.04em]">{move.name}</h2>
@@ -227,7 +227,7 @@ export function WorkoutRunner({
         )}
 
         {phase === "done" && (
-          <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
+          <div className="surface-card flex flex-1 flex-col rounded-card p-4">
             <h2 className="font-serif text-[28px] font-medium tracking-[-0.04em]">Nice work</h2>
             <p className="mt-1 text-sm text-muted">Optional extra. This does not change your streak.</p>
             <dl className="mt-4 space-y-3">

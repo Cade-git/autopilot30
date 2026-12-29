@@ -88,10 +88,10 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
               className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-[12px] font-semibold lg:min-h-12 lg:flex-none lg:text-[15px] ${active ? "text-action" : "text-ink/75 hover:text-action"}`}
             >
               <span className="flex flex-1 flex-col items-center justify-center gap-0.5 lg:flex-row lg:justify-start lg:gap-3 lg:px-4">
-                <Icon size={21} strokeWidth={active ? 2.35 : 2} aria-hidden />
+                <Icon size={22} strokeWidth={active ? 2.25 : 1.75} aria-hidden />
                 {label}
                 {href === "/today" && alertOnToday && (
-                  <span className="absolute right-[calc(50%-18px)] top-2 size-2.5 rounded-full border-2 border-white bg-streak lg:right-4 lg:top-[19px]">
+                  <span className="absolute right-[calc(50%-18px)] top-2 size-2.5 rounded-full border-2 border-white bg-streak motion-safe:animate-[pulse-once_600ms_ease-out] lg:right-4 lg:top-[19px]">
                     <span className="sr-only">Plan check-in waiting</span>
                   </span>
                 )}

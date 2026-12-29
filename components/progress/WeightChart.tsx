@@ -1,9 +1,10 @@
 "use client";
 
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { TooltipContentProps } from "recharts";
 import Link from "next/link";
 import { Scale } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -28,11 +29,12 @@ interface Row {
 const GOAL_LINE_MAX_GAP_KG = 3;
 
 export function WeightChart({ points, goalKg, units }: Props) {
+  const reduce = useReducedMotion();
   const weighIns = points.flatMap((p) => (p.weightKg === null ? [] : [p.weightKg]));
   if (weighIns.length < 2) {
     return (
       <EmptyState
-        icon={<Scale size={22} />}
+        icon={<Scale size={24} strokeWidth={1.75} />}
         title="Your trend starts with a weigh-in"
         body={weighIns.length === 0 ? "Log this morning’s weight on Today. After a few mornings, the 7-day line appears here." : "One weigh-in is saved. Log another morning and the trend line will show up."}
         action={<Link href="/today#weigh-in" className={`${buttonClass("outline", "md")} w-full`}>Log a weigh-in</Link>}
@@ -56,17 +58,31 @@ export function WeightChart({ points, goalKg, units }: Props) {
           {goalNear && <span className="w-4 border-t-2 border-dashed border-streak" />} Goal {formatWeight(goalKg, units)}
         </span>
       </div>
-      <div className="h-56">
+      <div className="h-60">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="rgb(var(--line))" />
+          <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id="avg-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="rgb(0 122 255 / 0.16)" />
+                <stop offset="100%" stopColor="rgb(0 122 255 / 0)" />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="rgb(var(--line))" strokeDasharray="2 4" />
             <XAxis dataKey="date" tickFormatter={formatShortDate} tick={{ fontSize: 12, fill: "rgb(var(--muted))" }} tickLine={false} axisLine={false} minTickGap={24} padding={{ left: 8, right: 8 }} />
             <YAxis domain={domain} allowDecimals={false} width={36} tick={{ fontSize: 12, fill: "rgb(var(--muted))" }} tickLine={false} axisLine={false} />
             <Tooltip content={ChartTooltip} cursor={{ stroke: "rgb(var(--disabled))" }} />
-            {goalNear && <ReferenceLine y={toDisplayWeight(goalKg, units)} stroke="rgb(var(--streak))" strokeDasharray="6 4" />}
-            <Line dataKey="weight" stroke="none" dot={{ r: 4, fill: "rgb(var(--detail))", stroke: "none" }} activeDot={{ r: 5, fill: "rgb(var(--detail))" }} isAnimationActive={false} />
-            <Line dataKey="avg" type="monotone" connectNulls stroke="rgb(var(--accent))" strokeWidth={2.5} strokeLinecap="round" dot={false} activeDot={{ r: 5, fill: "rgb(var(--accent))" }} isAnimationActive={false} />
-          </LineChart>
+            {goalNear && (
+              <ReferenceLine
+                y={toDisplayWeight(goalKg, units)}
+                stroke="rgb(var(--streak))"
+                strokeDasharray="6 4"
+                label={{ value: `Goal ${formatWeight(goalKg, units)}`, position: "right", fill: "rgb(var(--streak-dark))", fontSize: 12 }}
+              />
+            )}
+            <Area dataKey="avg" type="monotone" connectNulls fill="url(#avg-fill)" stroke="none" isAnimationActive={!reduce} animationDuration={900} />
+            <Line dataKey="weight" stroke="none" dot={{ r: 3.5, fill: "rgb(var(--detail))", stroke: "none" }} activeDot={{ r: 5, fill: "rgb(var(--detail))" }} isAnimationActive={false} />
+            <Line dataKey="avg" type="monotone" connectNulls stroke="rgb(var(--accent))" strokeWidth={3} strokeLinecap="round" dot={false} activeDot={{ r: 5, fill: "rgb(var(--accent))" }} isAnimationActive={!reduce} animationDuration={900} animationEasing="ease-out" />
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
     </Card>
@@ -77,7 +93,7 @@ function ChartTooltip({ active, payload }: TooltipContentProps) {
   const row = payload?.[0]?.payload as Row | undefined;
   if (!active || !row) return null;
   return (
-    <div className="rounded-control bg-ink px-3 py-2 text-xs text-white shadow-phone">
+    <div className="glass rounded-[14px] px-3 py-2 text-[12px] text-ink">
       <p className="font-semibold">{formatShortDate(row.date)}</p>
       {row.weight !== null && <p className="tabular-nums">Weigh-in {row.weight.toFixed(1)}</p>}
       {row.avg !== null && <p className="tabular-nums">7-day average {row.avg.toFixed(1)}</p>}

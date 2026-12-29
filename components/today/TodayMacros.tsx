@@ -1,10 +1,9 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { formatEatenSummary, formatMacroPair, roundMacro } from "@/components/meals/macroFormat";
-import { spring } from "@/components/ui/springs";
+import { Collapse } from "@/components/ui/Collapse";
 import { computeDayMacros, computeEatenMacros } from "@/lib/logic";
 import type { DailyLog, DailyPlan } from "@/lib/types";
 
@@ -19,12 +18,11 @@ const ROWS = [
 /** Low-noise daily totals. Collapsed by default so Today stays calm. */
 export function TodayMacros({ day, calorieTarget, extraFoods }: { day: DailyPlan; calorieTarget: number; extraFoods?: DailyLog["extraFoods"] }) {
   const [open, setOpen] = useState(false);
-  const reduce = useReducedMotion();
   const eaten = computeEatenMacros(day, calorieTarget, extraFoods);
   const planned = computeDayMacros(day, calorieTarget);
 
   return (
-    <div className="glass overflow-hidden rounded-[22px]">
+    <div className="surface-card overflow-hidden rounded-card">
       <button
         type="button"
         aria-expanded={open}
@@ -36,36 +34,25 @@ export function TodayMacros({ day, calorieTarget, extraFoods }: { day: DailyPlan
           <span className="block text-[15px] font-semibold tracking-[-0.015em]">Today&apos;s totals</span>
           <span className="mt-0.5 block text-[13px] tabular-nums text-muted">
             {formatEatenSummary(eaten)}
-            <span className="text-detail"> · Auto-calculated</span>
+            <span className="text-muted"> · Auto-calculated</span>
           </span>
         </span>
         <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            id="today-macros-drawer"
-            initial={reduce ? false : { height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={reduce ? undefined : { height: 0, opacity: 0 }}
-            transition={spring}
-            className="overflow-hidden"
-          >
-            <dl className="space-y-2 border-t border-white/50 px-4 py-3 text-[14px]">
-              {ROWS.map((row) => (
-                <div key={row.key} className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted">{row.label}</dt>
-                  <dd className="tabular-nums font-semibold">
-                    {row.key === "calories"
-                      ? formatMacroPair(eaten.calories, planned.calories, "kcal")
-                      : `${roundMacro(eaten[row.key]).toLocaleString("en-US")}g / ${roundMacro(planned[row.key]).toLocaleString("en-US")}g ${row.label.toLowerCase()}`}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Collapse open={open} id="today-macros-drawer">
+        <dl className="space-y-2 border-t border-line px-4 py-3 text-[14px]">
+          {ROWS.map((row) => (
+            <div key={row.key} className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted">{row.label}</dt>
+              <dd className="tabular-nums font-semibold">
+                {row.key === "calories"
+                  ? formatMacroPair(eaten.calories, planned.calories, "kcal")
+                  : `${roundMacro(eaten[row.key]).toLocaleString("en-US")}g / ${roundMacro(planned[row.key]).toLocaleString("en-US")}g ${row.label.toLowerCase()}`}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Collapse>
     </div>
   );
 }

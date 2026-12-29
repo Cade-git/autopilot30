@@ -84,13 +84,13 @@ function Groceries({ state }: { state: ReadyState }) {
         role="group"
         scroll
         className="w-full"
-        itemClassName="min-w-0 flex-1 px-1 text-[12px] sm:flex-none sm:px-3.5 sm:text-sm"
+        itemClassName="min-w-0 flex-1 px-1 text-[13px] font-semibold sm:flex-none sm:px-3.5 sm:text-sm"
       />
 
       {items.length ? (
         <>
           <div>
-            <p className="mb-1.5 text-sm font-medium tabular-nums">{checked} of {items.length} items</p>
+            <p className="mb-1.5 text-[14px] font-semibold tabular-nums">{checked} of {items.length} items</p>
             <ProgressBar value={checked} max={items.length} label="Items checked" className="h-1.5" />
           </div>
           <div className="flex flex-wrap gap-2">

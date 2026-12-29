@@ -67,12 +67,12 @@ export function SwapMealSheet({
               <button
                 type="button"
                 onClick={() => pick(meal.id)}
-                className="btn-sheen flex min-h-11 w-full items-center gap-3 rounded-[18px] border border-line px-3 py-2 text-left"
+                className="btn-sheen press-card flex min-h-16 w-full items-center gap-3 rounded-[18px] border border-line px-3 py-2 text-left"
               >
-                <Dish meal={meal} className="size-12" />
+                <Dish meal={meal} className="size-[52px]" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
-                    <span className="truncate font-semibold">{meal.name}</span>
+                    <span className="truncate text-[16px] font-semibold">{meal.name}</span>
                     {favorite && <FavoriteBadge />}
                   </span>
                   <span className="mt-0.5 block text-[13px] tabular-nums text-muted">

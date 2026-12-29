@@ -39,9 +39,9 @@ const DIETS: { id: DietPreference; label: string }[] = [
   { id: "microwave_only", label: "Microwave-only" },
 ];
 
-const section = "mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted";
+const section = "mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted";
 const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
-const group = "divide-y divide-line overflow-hidden rounded-[22px] p-0";
+const group = "divide-y divide-line overflow-hidden rounded-card p-0";
 
 function SettingsFold({
   title,
@@ -156,13 +156,13 @@ function Settings({ state }: { state: ReadyState }) {
     <>
       <h1 className="screen-title">Settings</h1>
 
-      <Card className="flex items-center gap-3 rounded-[22px]">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-pale text-lg font-semibold text-link" aria-hidden>
+      <Card className="flex items-center gap-3 rounded-card">
+        <span className="grid size-12 shrink-0 place-items-center rounded-card bg-pale text-lg font-semibold text-link" aria-hidden>
           {localOnly ? <User size={22} /> : initial}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
-          <p className="text-sm text-muted">
+          <p className="truncate text-[16px] font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
+          <p className="text-[14px] text-muted">
             {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · <span className="tabular-nums">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
           </p>
         </div>
@@ -221,7 +221,7 @@ function Settings({ state }: { state: ReadyState }) {
         open={openFold === "water"}
         onToggle={() => setOpenFold((cur) => (cur === "water" ? null : "water"))}
       >
-        <Card className="space-y-4 overflow-hidden rounded-[22px]">
+        <Card className="space-y-4 overflow-hidden rounded-card">
           <div>
             <p className="font-semibold">Daily water target</p>
             <p className="mt-0.5 text-sm text-muted">
