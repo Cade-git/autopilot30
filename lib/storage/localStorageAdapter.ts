@@ -1,4 +1,5 @@
 import { STORAGE_KEY } from "../config";
+import { clearFoodPrefPlanPending } from "../logic/foodPrefPlan";
 import { emptyState } from "../state";
 import { hydrateState } from "../stateHydrate";
 import type { Saved, StorageAdapter, SyncMark } from "./StorageAdapter";
@@ -47,6 +48,7 @@ export const localStorageAdapter: StorageAdapter = {
     if (typeof window === "undefined") return;
     try {
       window.localStorage.removeItem(STORAGE_KEY);
+      clearFoodPrefPlanPending();
     } catch {
       // Storage is blocked, so there is nothing to clear.
     }

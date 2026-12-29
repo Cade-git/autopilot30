@@ -56,6 +56,7 @@
   --glass-lift: 0 8px 24px rgb(15 23 42 / 0.10);
   --buy-clearance: 0px;
   --ease-out: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --bottom-nav-height: 74px;
 }
 
 @layer base {

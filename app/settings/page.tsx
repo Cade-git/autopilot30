@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
@@ -140,13 +140,14 @@ function Settings({ state }: { state: ReadyState }) {
     toast("Saved · Plan updated");
   }
 
-  async function savePrefs() {
+  const savePrefs = useCallback(async (next: { dislikes: string[]; likes: string[] }) => {
     setBusy(true);
-    const failure = await app.saveFoodPrefs(dislikes, likes);
+    const failure = await app.saveFoodPrefs(next.dislikes, next.likes);
     setBusy(false);
-    if (failure) return toast(failureText(failure));
+    // Pref regen failures stay silent: picks are already saved, and the current plan stays intact.
+    if (failure) return;
     toast("Saved · Plan updated");
-  }
+  }, [app, toast]);
 
   const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();
   const identityPending = !localOnly && !app.sessionKnown;
@@ -314,21 +315,33 @@ function Settings({ state }: { state: ReadyState }) {
         open={openFold === "food"}
         onToggle={() => setOpenFold((cur) => (cur === "food" ? null : "food"))}
       >
-        <Card className="space-y-4 overflow-hidden rounded-[22px]">
-          <div>
-            <p className="font-semibold">Foods you like or avoid</p>
-            <p className="mt-0.5 text-sm text-muted">{prefSummary}</p>
-          </div>
-          <FoodPrefEditor
-            dislikes={dislikes}
-            likes={likes}
-            onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
-              setDislikes(nextDislikes);
-              setLikes(nextLikes);
-            }}
-          />
-          <Button data-keyboard-action="" disabled={busy} onClick={savePrefs}>Save food preferences</Button>
-        </Card>
+        <div className="-mx-4 lg:mx-0">
+          <Card className="space-y-4 overflow-visible rounded-[22px] p-5">
+            <div>
+              <p className="font-semibold">Foods you like or avoid</p>
+              <p className="mt-0.5 text-sm text-muted">{prefSummary}</p>
+            </div>
+            <FoodPrefEditor
+              dislikes={dislikes}
+              likes={likes}
+              autoSave
+              onLocalWrite={({ dislikes: nextDislikes, likes: nextLikes }) => {
+                app.writeFoodPrefs(nextDislikes, nextLikes);
+              }}
+              onAutoSave={savePrefs}
+              onFlushPlan={() => {
+                void app.flushFoodPrefPlan();
+              }}
+              onPausePlan={() => app.pauseFoodPrefPlan()}
+              onResumePlan={() => app.resumeFoodPrefPlan()}
+              onFlushSync={() => app.flushSync({ keepalive: true })}
+              onChange={({ dislikes: nextDislikes, likes: nextLikes }) => {
+                setDislikes(nextDislikes);
+                setLikes(nextLikes);
+              }}
+            />
+          </Card>
+        </div>
       </SettingsFold>
 
       <SettingsFold

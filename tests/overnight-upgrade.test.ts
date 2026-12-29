@@ -126,6 +126,7 @@ describe("undo and sync resilience", () => {
 
   it("treats later as a transient sync failure and retries without wiping state", () => {
     expect(isTransientSyncFailure("later")).toBe(true);
+    expect(isTransientSyncFailure({ later: true, status: 429, retryAfter: "2" })).toBe(true);
     expect(isTransientSyncFailure("stop")).toBe(false);
     expect(SYNC_RETRY_MS).toBe(4000);
     const store = read("lib/store.tsx");

@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Armchair, Ban, Dumbbell, Flame, Footprints, House, Leaf, Microwave, PersonStanding, Salad, Soup, Utensils } from "lucide-react";
+import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
@@ -14,7 +15,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { minHealthyKg } from "@/lib/calc";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
-import { ELIGIBILITY_NOTE } from "@/lib/config";
+import { ELIGIBILITY_NOTE, MAX_PLAUSIBLE_AGE } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
@@ -148,7 +149,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   const weightKg = readWeightKg(d.weight, d.units);
   const goalKg = readWeightKg(d.goal, d.units);
 
-  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= 80;
+  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
   const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
   const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);
@@ -234,7 +235,12 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   if (step > TITLES.length) return <Reveal />;
 
   // Errors wait until enough has been typed that they are not just noise.
-  const ageError = d.age.length >= 2 && !ageOk ? "Enter an age from 18 to 80." : null;
+  const ageError =
+    d.age.length >= 2 && !ageOk
+      ? age !== null && age > MAX_PLAUSIBLE_AGE
+        ? "Please check your age."
+        : "Enter an age of 18 or older."
+      : null;
   const weightError = (text: string, ok: boolean) =>
     text.length >= (d.units === "imperial" ? 3 : 2) && !ok ? "That doesn't look right. Check the number and units." : null;
   const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm.length >= 3;
@@ -253,7 +259,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       {resumed && <p className="-mt-2 mb-4 text-sm text-muted">Picked up where you left off</p>}
       {step === 1 && (
         <div className="space-y-5">
-          <p className="text-[14px] leading-[1.45] text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone younger or older.</p>
+          <p className="text-[14px] leading-[1.45] text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone under 18.</p>
           <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft((prev) => convertUnits(prev, u))} />
           <div>
             <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-3">
@@ -279,6 +285,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       )}
       {step === 2 && (
         <div className="mx-auto mt-8 flex max-w-md flex-col items-center text-center">
+          <DoctorCheckNote className="mb-4 w-full text-left" />
           {weightOk && (
             <p className="text-[14px] text-muted">
               Current weight · {d.weight} {weightUnit(d.units)}

@@ -157,7 +157,7 @@ function scrollByClamped(scroller: HTMLElement | Window, delta: number): void {
 }
 
 function actionScope(field: HTMLElement): ParentNode {
-  return field.closest("dialog, [role='dialog'], form, .surface-card") ?? document;
+  return field.closest("[data-keyboard-scope], dialog, [role='dialog'], form, .surface-card") ?? document;
 }
 
 export function findPrimaryAction(field: HTMLElement): HTMLElement | null {

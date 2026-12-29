@@ -97,7 +97,7 @@ We use reasonable technical and organizational measures designed to protect info
 
 ## 9. Children's Privacy and Age Requirement
 
-The Service is intended only for adults aged 18 to 80 and is not directed to anyone under 18. We do not knowingly collect personal information from anyone under 18. If you believe someone under 18 has provided information to us, please contact support@easylean.app and we will delete it.
+The Service is intended only for adults aged 18 or older and is not directed to anyone under 18. We do not knowingly collect personal information from anyone under 18. If you believe someone under 18 has provided information to us, please contact support@easylean.app and we will delete it.
 
 ## 10. US State Privacy Rights and Do Not Track
 
