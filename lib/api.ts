@@ -6,11 +6,26 @@ import type { AppState, DailyPlan, Targets } from "./types";
 /** Calls to our own server. */
 export type Failure = "unpaid" | "limit" | "unhealthy" | "offline";
 
+function goAgree() {
+  if (typeof window === "undefined") return;
+  const path = window.location.pathname;
+  if (path === "/agree" || path.startsWith("/demo") || path === "/film") return;
+  window.location.assign(`/agree?next=${encodeURIComponent(path)}`);
+}
+
+async function consentRequired(res: Response): Promise<boolean> {
+  if (res.status !== 403) return false;
+  const data = (await res.clone().json().catch(() => null)) as { error?: string } | null;
+  if (data?.error !== "consent_required") return false;
+  goAgree();
+  return true;
+}
+
 /** Who is signed in (null: nobody) and whether they subscribe. null when the server cannot be reached. */
-export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null } | null> {
+export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null; consented?: boolean } | null> {
   try {
     const res = await fetch("/api/access", { cache: "no-store" });
-    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null; email?: string | null }) : null;
+    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null; email?: string | null; consented?: boolean }) : null;
   } catch {
     return null;
   }
@@ -31,7 +46,7 @@ export async function postSync(
   since: number,
   changes: Entries,
   opts?: { keepalive?: boolean },
-): Promise<SyncAnswer | "stop" | SyncLater | { badKey: string }> {
+): Promise<SyncAnswer | "stop" | SyncLater | "consent" | { badKey: string }> {
   try {
     const res = await fetch("/api/sync", {
       method: "POST",
@@ -39,6 +54,7 @@ export async function postSync(
       body: JSON.stringify({ user, since, changes }),
       keepalive: !!opts?.keepalive,
     });
+    if (await consentRequired(res)) return "consent";
     if (res.ok) return (await res.json()) as SyncAnswer;
     if (res.status === 400) {
       const data = (await res.json().catch(() => null)) as { error?: string; key?: string } | null;
@@ -85,6 +101,7 @@ export async function fetchPlan(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes }),
     });
+    if (await consentRequired(res)) return "offline";
     if (res.status === 402) return "unpaid";
     if (res.status === 403) return "limit";
     if (res.status === 422) return "unhealthy";
@@ -97,6 +114,7 @@ export async function fetchPlan(
 export async function fetchCustomRecipes(): Promise<CustomRecipe[] | null> {
   try {
     const res = await fetch("/api/recipes", { cache: "no-store" });
+    if (await consentRequired(res)) return null;
     if (!res.ok) return null;
     const json = (await res.json()) as { recipes?: CustomRecipe[] };
     return json.recipes ?? [];

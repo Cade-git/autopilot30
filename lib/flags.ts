@@ -8,3 +8,11 @@ export function isPaywallEnabled(): boolean {
 
 /** Same switch as isPaywallEnabled(), for call sites that prefer a constant name. */
 export const PAYWALL_ENABLED = isPaywallEnabled();
+
+/**
+ * Public reviews, testimonials, and featured ratings. Off unless NEXT_PUBLIC_SHOW_REVIEWS is exactly "true".
+ * The in-app review prompt that writes app_reviews is unchanged.
+ */
+export function isShowReviewsEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_SHOW_REVIEWS === "true";
+}

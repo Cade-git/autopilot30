@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { readNext, readReturnPath, signInWithGoogle } from "@/lib/server/account";
+import { CONSENT_COOKIE, consentCookieValid, recordConsentEvent } from "@/lib/server/consent";
 import { redirectTo, visitorIp } from "@/lib/server/request";
 import { cookieOptions } from "@/lib/server/supabase";
 import { NEXT_COOKIE } from "../oauth";
@@ -8,11 +9,14 @@ import { NEXT_COOKIE } from "../oauth";
 export async function GET(req: Request) {
   const jar = await cookies();
   const next = jar.get(NEXT_COOKIE)?.value;
+  const consent = jar.get(CONSENT_COOKIE)?.value;
   jar.set(NEXT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
+  jar.set(CONSENT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
   const code = new URL(req.url).searchParams.get("code");
   if (!code || code.length > 500) return redirectTo("/login?problem=google");
   try {
-    await signInWithGoogle(code, visitorIp(req));
+    const userId = await signInWithGoogle(code, visitorIp(req));
+    if (consentCookieValid(consent)) await recordConsentEvent(userId, "google", { skipIfPresent: true });
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Google sign-in failed");
     return redirectTo("/login?problem=google");

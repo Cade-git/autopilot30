@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { recordConsentEvent } from "./consent";
 import { network, visitorIp } from "./request";
 import { asServer, cookieOptions, db, SESSION_COOKIE, visitorAuth } from "./supabase";
 import type { CookieStore } from "./supabase";
@@ -96,7 +97,7 @@ export async function signIn(email: string, password: string, ip: string | null)
 /** Makes an account that can be used at once: no confirmation email, whatever Supabase's setting says. */
 export async function signUp(email: string, password: string, ip: string | null, metadata?: { ref?: string }): Promise<"ok" | "taken" | "weak"> {
   const ref = metadata?.ref && /^[a-zA-Z0-9_-]{1,64}$/.test(metadata.ref) ? metadata.ref : undefined;
-  const { error } = await asServer().auth.admin.createUser({
+  const { data, error } = await asServer().auth.admin.createUser({
     email,
     password,
     email_confirm: true,
@@ -107,6 +108,7 @@ export async function signUp(email: string, password: string, ip: string | null,
     if (error.code === "weak_password") return "weak";
     throw new Error(`Supabase refused a new account: ${error.code ?? error.message}`);
   }
+  if (data.user?.id) await recordConsentEvent(data.user.id, "email");
   if ((await signIn(email, password, ip)) !== "ok") throw new Error("The new account could not sign in");
   return "ok";
 }
@@ -134,11 +136,11 @@ export const googleUrl = async (returnTo: string): Promise<string> => {
  * up with an address that isn't theirs and be waiting for its owner. Google proves who owns it: the first time, the
  * old password stops working and everyone else is signed out.
  */
-export async function signInWithGoogle(code: string, ip: string | null): Promise<void> {
+export async function signInWithGoogle(code: string, ip: string | null): Promise<string> {
   const client = await auth(ip);
   const { data, error } = await client.exchangeCodeForSession(code);
   if (error) throw new Error(`Google sign-in was refused: ${error.code ?? error.message}`);
-  if (data.user.app_metadata.owner_proven === true) return;
+  if (data.user.app_metadata.owner_proven === true) return data.user.id;
   // The ending satisfies any password rules set in Supabase.
   const unknown = `${randomBytes(32).toString("base64url")}aA1!`;
   try {
@@ -147,6 +149,7 @@ export async function signInWithGoogle(code: string, ip: string | null): Promise
     await endSession(); // half way: the next try starts over
     throw problem;
   }
+  return data.user.id;
 }
 
 export async function sendReset(email: string, ip: string | null): Promise<boolean> {

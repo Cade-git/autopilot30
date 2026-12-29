@@ -10,5 +10,5 @@ export function afterIdle(fn: () => void, timeout = 1800): () => void {
 }
 
 export function isSitePath(pathname: string): boolean {
-  return pathname === "/" || pathname === "/privacy" || pathname === "/terms" || pathname === "/refunds";
+  return pathname === "/" || pathname === "/privacy" || pathname === "/terms" || pathname === "/refunds" || pathname === "/consumer-health-data";
 }
