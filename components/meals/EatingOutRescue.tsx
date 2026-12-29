@@ -29,7 +29,7 @@ export function EatingOutRescue({ state }: { state: ReadyState }) {
       <div className="pt-1">
         <h2 className="font-serif text-lg font-medium">Eating-Out Rescue</h2>
         <p className="text-sm text-muted">
-          The orders regulars know about. You have room for about {room.remainingCalories.toLocaleString("en-US")} kcal at {name}, so the best fits come first.
+          Orders that fit your plan. You have room for about {room.remainingCalories.toLocaleString("en-US")} kcal at {name}, so the best fits come first.
         </p>
       </div>
       <OrderFinder

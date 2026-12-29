@@ -30,6 +30,7 @@ export function NewTargetsCard({ targets, units, onDone }: { targets: NewTargets
           ))}
         </dl>
         <p className="mt-2 text-sm text-muted">{month ? "Your meals and grocery list are ready." : "This starts tomorrow. Your meals and grocery list are resized for you."}</p>
+        <p className="mt-1 text-sm text-muted">You can change your pace or goal in Settings.</p>
       </section>
       <Button variant="outline" size="md" className="w-full" onClick={onDone}>Got it</Button>
     </Card>

@@ -16,6 +16,7 @@ import { SlidingPills } from "@/components/ui/SlidingPills";
 import { gentle, softSpring } from "@/components/ui/springs";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
+import { DATES_NOTE } from "@/lib/freshness";
 import { AISLES, buildGroceryList, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { freezeTip } from "@/lib/kitchen";
 import { currentDayNumber } from "@/lib/plan";
@@ -61,10 +62,10 @@ function Groceries({ state }: { state: ReadyState }) {
     app.toggleGrocery(week, key);
     const tip = item && !item.checked ? freezeTip(state, item, app.today) : null;
     if (tip) {
-      toast(`${tip.some ? "Freeze what you won't cook in 2 days" : "Freeze this"}, we'll remind you to thaw it the day before.`, {
+      toast(`${tip.some ? "Freeze what you won't cook in 2 days" : "Freeze this"}, we'll remind you to thaw it the day before. ${DATES_NOTE}`, {
         actionLabel: "I froze it",
         onAction: () => app.freezeFood(tip.key),
-      }, { durationMs: 10_000 });
+      }, { durationMs: 14_000 });
     }
   }
 

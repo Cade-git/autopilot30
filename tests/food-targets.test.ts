@@ -162,6 +162,27 @@ describe("new targets by themselves", () => {
     for (let day = 15; day <= 30; day++) s = recheckTargets(s, at(day));
     expect(targetsOn(s as AppState & { targets: Targets }, at(31)).calorieTarget).toBeGreaterThanOrEqual(CALORIE_FLOOR.female);
   });
+  describe.each([
+    ["losing", { startLb: 125, goalLb: 115 }, [125, 125, 125]],
+    ["maintaining", { startLb: 120, goalLb: 120 }, [120, 117, 114]],
+    ["gaining", { startLb: 112, goalLb: 125 }, [112, 110, 108]],
+  ] as const)("every automatic change keeps to the floor: %s", (goal, body, [first, middle, last]) => {
+    // Far below anything we would set, as if many earlier changes had taken calories off.
+    const low = (day: number): AppState => {
+      const s = weighed({ 1: first, 2: first, 3: first, 4: first, 8: middle, 9: middle, 10: middle, 11: middle, [day - 1]: last }, body);
+      return { ...s, targets: { ...s.targets!, calorieTarget: 900 } };
+    };
+    it.each([15, 31])("day %i", (day) => {
+      const s = low(day);
+      expect(goalOf(s.profile!)).toBe({ losing: "lose", maintaining: "maintain", gaining: "gain" }[goal]);
+      const next = recheckTargets(s, at(day));
+      expect(next).not.toBe(s);
+      const card = next.settings.newTargets!;
+      const floor = goal === "losing" ? lowestCalories({ ...s.profile!, startWeightKg: card.kg! }) : CALORIE_FLOOR[s.profile!.sex];
+      expect(card.after.calorieTarget).toBeGreaterThanOrEqual(floor);
+      expect(targetsOn(next as AppState & { targets: Targets }, at(day + 1)).calorieTarget).toBe(card.after.calorieTarget);
+    });
+  });
   it("starts a new month with fresh targets and never asks for the weight again", () => {
     const s = weighed({ 1: 180, 10: 177, 20: 174, 29: 172 });
     const next = recheckTargets(s, at(31));

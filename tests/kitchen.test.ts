@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MEALS } from "@/lib/data/library";
 import { addDays } from "@/lib/dates";
@@ -182,6 +183,8 @@ describe("the one smart reminder", () => {
     const note = smartReminder(s, at(2))!;
     expect(note).not.toBeNull();
     expect(note.body).toMatch(/chicken thigh.* you bought Monday may need using soon/i);
+    expect(note.body).toContain("Dates are estimates. When in doubt, throw it out.");
+    for (const file of ["app/today/page.tsx", "app/groceries/page.tsx"]) expect(readFileSync(file, "utf8")).toMatch(/\{DATES_NOTE\}/);
     expect(`${note.title} ${note.body}`).not.toMatch(/expire|unknown|safe|spoil|bad/i);
     const meal = MEALS.find((m) => note.title.endsWith(m.name))!;
     expect(meal.ingredients.some((i) => /chicken thigh/i.test(i.name))).toBe(true);

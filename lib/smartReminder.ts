@@ -1,5 +1,5 @@
 import { addDays, daysBetween, parseDateKey } from "./dates";
-import { shelfLife } from "./freshness";
+import { DATES_NOTE, shelfLife } from "./freshness";
 import { swapGroups, toThaw } from "./kitchen";
 import { bestBy, mealFoods, onHand } from "./logic/inventory";
 import { getMeal, SLOT_LABEL } from "./plan";
@@ -49,7 +49,7 @@ export function smartReminder(s: AppState, today: string): SmartReminder | null 
     if (!idea) continue;
     return {
       title: `${SLOT_LABEL[slot]} idea: ${idea.meal.name}`,
-      body: `The ${item.name} you bought ${boughtWhen(item.boughtOn, today)} may need using soon. This fits your plan for today.`,
+      body: `The ${item.name} you bought ${boughtWhen(item.boughtOn, today)} may need using soon. This fits your plan for today. ${DATES_NOTE}`,
       url: `/today?swap=${slot}`,
     };
   }

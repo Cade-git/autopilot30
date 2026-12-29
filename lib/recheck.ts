@@ -1,5 +1,5 @@
 import { applyCycleAdaptation, previewCycleAdaptation, type CalorieDecision } from "./adaptation";
-import { calcTargets, goalOf, lowestCalories, rollingAverage } from "./calc";
+import { calcTargets, CALORIE_FLOOR, goalOf, lowestCalories, rollingAverage } from "./calc";
 import { CALORIE_STEP, getCheckIn, targetsOn } from "./checkin";
 import { cycleNumberOf, cycleStartDateOf } from "./cycle";
 import { addDays, daysBetween } from "./dates";
@@ -60,6 +60,8 @@ function fourteenDays(state: AppState & { profile: UserProfile; targets: Targets
     }
     calorieTarget = Math.max(calorieTarget, lowest);
   }
+  // Whatever earlier changes took off, holding steady and gaining never go under the floor either.
+  calorieTarget = Math.max(calorieTarget, CALORIE_FLOOR[profile.sex]);
   calorieTarget = Math.round(calorieTarget / 10) * 10;
   const after = { calorieTarget, proteinFloorG: base.proteinFloorG, stepTarget };
   if (Math.abs(after.calorieTarget - now.calorieTarget) < 20 && after.proteinFloorG === now.proteinFloorG && after.stepTarget === now.stepTarget) return null;

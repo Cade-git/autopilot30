@@ -20,6 +20,7 @@ If you are a Washington or Nevada consumer, also read the Consumer Health Data P
 - **Account information.** Your email address and password when you sign up with email. If you continue with Google, Google provides your name, email address, and profile picture, which are stored with your account by our sign-in provider.
 - **Quiz answers.** Sex, age, height, current weight, goal weight, activity level, gym access, meals per day, pace, food preference, and foods you like or avoid. We use these to calculate your calorie, protein, step, and water targets and to choose your meals.
 - **Your plan and what you record.** Your plan and any adjustments to it, meals and swaps, favorite meals, meals you mark as eaten, extra foods you log, custom recipes, weigh-ins, steps, water, workouts, and grocery list checks.
+- **Food at home.** If you mark groceries as bought, the foods you have at home, the date you bought each one, and the date you froze it, if you did. We also save your eating style and whether you chose "Quick meals only." We use this to plan meals, update your grocery list, and send "Use it soon" reminders if you turn them on.
 - **Recipe photos, videos, links, and text.** If you import a recipe, you provide a photo, a video including its sound, a link to a video or to a recipe on a website, a caption, or pasted text so it can be read and turned into a recipe draft. We also record that an import happened, such as its type, time, the AI provider used, and how much it cost us, so we can apply daily limits. That record does not include the photo, video, link, web page, or text.
 - **Reviews.** If you send a review, your rating, your comment, and whether you allow it to be featured.
 - **Notification settings.** If you turn on push notifications, your reminder preferences, reminder times, and time zone.
@@ -41,7 +42,7 @@ Before you create an account, your quiz answers and plan are stored in your brow
 We use the information described above to:
 
 - create and maintain your account and keep you signed in;
-- build your plan, show your daily meals, grocery list, and progress, and suggest adjustments;
+- build your plan, show your daily meals, grocery list, and progress, and adjust your targets and explain each change;
 - sync your information across the devices you sign in on and keep an offline copy in your browser;
 - read recipe photos, videos, links, captions, or pasted recipe text when you ask us to, and find foods when you search;
 - send the reminders you choose to turn on;

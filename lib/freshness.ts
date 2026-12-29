@@ -12,6 +12,9 @@ export interface ShelfLife {
   meat: boolean;
 }
 
+/** Goes with every hint about how long food keeps. */
+export const DATES_NOTE = "Dates are estimates. When in doubt, throw it out.";
+
 const meat = (days: number): ShelfLife => ({ days, meat: true });
 const food = (days: number): ShelfLife => ({ days, meat: false });
 

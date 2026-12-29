@@ -30,6 +30,7 @@ import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { dislikesOnPlate } from "@/lib/dislikedPlan";
 import { cycleStartDateOf } from "@/lib/cycle";
+import { DATES_NOTE } from "@/lib/freshness";
 import { toThaw, bestSoon } from "@/lib/kitchen";
 import { offPlanNote } from "@/lib/rebalance";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
@@ -233,5 +234,5 @@ const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${n
 /** Only when it matters: food in this meal that is best used by tomorrow. */
 function UseSoonNote({ foods }: { foods: string[] }) {
   if (!foods.length) return null;
-  return <span className="mt-0.5 block text-[13px] text-streak-dark">Use soon: {listNames(foods)}</span>;
+  return <span className="mt-0.5 block text-[13px] text-streak-dark">Use soon: {listNames(foods)}. {DATES_NOTE}</span>;
 }

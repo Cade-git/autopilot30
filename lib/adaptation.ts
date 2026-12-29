@@ -206,15 +206,17 @@ export function previewCycleAdaptation(state: AppState, today: string): CycleAda
   };
   const base = calcTargets(nextProfile);
   const floor = CALORIE_FLOOR[state.profile.sex];
+  // Losing also never goes past the pace caps. Holding steady and gaining stay at or above the floor.
+  const lowest = goalOf(state.profile) === "lose" && !maintaining ? lowestCalories(nextProfile) : floor;
   let calorieTarget = base.calorieTarget;
   if (calorie.decision === "plateau_cut") {
-    calorieTarget = roundTo(Math.max(lowestCalories(nextProfile), state.targets.calorieTarget + calorie.delta), 10);
+    calorieTarget = roundTo(Math.max(lowest, state.targets.calorieTarget + calorie.delta), 10);
   } else if (calorie.decision === "rapid_relief") {
-    calorieTarget = roundTo(Math.max(floor, state.targets.calorieTarget + calorie.delta), 10);
+    calorieTarget = roundTo(Math.max(lowest, state.targets.calorieTarget + calorie.delta), 10);
   } else if (calorie.decision === "on_pace" || calorie.decision === "hold") {
-    calorieTarget = roundTo(Math.max(floor, calorie.decision === "on_pace" ? base.calorieTarget : state.targets.calorieTarget), 10);
+    calorieTarget = roundTo(Math.max(lowest, calorie.decision === "on_pace" ? base.calorieTarget : state.targets.calorieTarget), 10);
   } else if (calorie.decision === "maintenance") {
-    calorieTarget = roundTo(Math.max(floor, base.calorieTarget), 10);
+    calorieTarget = roundTo(Math.max(lowest, base.calorieTarget), 10);
   }
   const after: Targets = {
     ...base,

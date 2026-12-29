@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/Card";
 import { proteinPer100 } from "@/lib/eatingOut";
 import type { FastFoodOrder } from "@/lib/types";
 
-export const FAST_FOOD_NOTE = "Nutrition is approximate and may vary by location and customization.";
+export const FAST_FOOD_NOTE = "Nutrition is approximate and may vary by location and customization. The chains aren't affiliated with this app.";
 export const NO_ORDERS = "The foods you avoid rule out every order we know. A meal swap is the better bet.";
 
 export function FastFoodCard({
