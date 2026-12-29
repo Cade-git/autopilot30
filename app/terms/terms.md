@@ -7,7 +7,7 @@ These Terms of Service (the "Terms") are a binding agreement between you and Eas
 
 ## 1. Eligibility and Age Requirements
 
-The Service is intended only for adults aged 18 to 80. By using the Service, you represent that you are at least 18 and no more than 80 years old, and that you have the legal capacity to enter into these Terms. The Service will not create a plan for anyone younger than 18 or older than 80, and permission from a parent, guardian, or doctor does not change this requirement. The Service also will not create a plan for anyone whose current weight is already below a healthy weight for their height (a body mass index under 18.5). By checking the agreement box, you confirm that you meet these eligibility requirements.
+The Service is intended only for adults aged 18 or older. By using the Service, you represent that you are at least 18 years old and that you have the legal capacity to enter into these Terms. The Service will not create a plan for anyone younger than 18, and permission from a parent or guardian does not change this requirement. The Service also will not create a plan for anyone whose current weight is already below a healthy weight for their height (a body mass index under 18.5). By checking the agreement box, you confirm that you meet these eligibility requirements.
 
 ## 2. Accounts and Security
 
@@ -21,7 +21,7 @@ Each account is for one person and may be used on that person's devices. The Ser
 
 EasyLean provides general wellness information and estimates, including meal plans, calorie, protein, and step targets, grocery lists, and suggestions for eating out. The Service does not provide medical, nutritional, or mental health advice, and it does not diagnose, treat, cure, or prevent any disease or condition. Nothing in the Service creates a doctor-patient or other professional relationship.
 
-Talk to a physician or other qualified health professional before starting a new diet or exercise routine, especially if you are pregnant or breastfeeding, have a medical condition, take medication, or have or have had an eating disorder. Stop using the Service and seek medical help if you feel unwell.
+Talk to a physician or other qualified health professional before starting a new diet or exercise routine, especially if you are 65 or older, are pregnant or breastfeeding, have a medical condition, take medication, or have or have had an eating disorder. Stop using the Service and seek medical help if you feel unwell.
 
 Foods you mark as liked or avoided are preferences used to choose meals. They are not an allergy screening, and the Service does not guarantee that a meal, recipe, grocery item, or restaurant order is free of any allergen. Recipes and nutrition details filled in from a photo or pasted text are produced with AI and can omit ingredients, allergens, quantities, or cooking steps, or can state them incorrectly. Food labels, packaging, and restaurant information can also be incomplete. Before you eat a food, check the label, the ingredients, and how it was prepared, and ask the restaurant about allergens if that matters to you. Cook and store food safely, including cooking meat, poultry, eggs, and leftovers to a safe temperature. Do not rely on the Service to decide whether a food is safe for you.
 

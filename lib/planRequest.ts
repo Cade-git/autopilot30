@@ -1,3 +1,4 @@
+import { MAX_PLAUSIBLE_AGE } from "./config";
 import { isDateKey } from "./dates";
 import type { Pace, UserProfile } from "./types";
 import { STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
@@ -16,7 +17,7 @@ export function readPlanInput(v: unknown): PlanInput | null {
     v as Record<string, unknown>;
   if (
     !oneOf(sex, ["female", "male"] as const) ||
-    !isNumber(age) || !Number.isInteger(age) || age < 18 || age > 80 ||
+    !isNumber(age) || !Number.isInteger(age) || age < 18 || age > MAX_PLAUSIBLE_AGE ||
     !isNumber(heightCm) || heightCm < 120 || heightCm > 230 ||
     !isNumber(startWeightKg) || !isPlausibleWeightKg(startWeightKg) ||
     !isNumber(goalWeightKg) || !isPlausibleWeightKg(goalWeightKg) ||

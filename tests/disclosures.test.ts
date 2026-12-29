@@ -24,11 +24,15 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("public disclosures", () => {
   it("states one age range everywhere, and that permission doesn't change it", () => {
-    for (const page of [text(TermsPage()), text(PrivacyPage())]) expect(page).toContain("adults aged 18 to 80");
-    expect(text(TermsPage())).toContain("permission from a parent, guardian, or doctor does not change this requirement");
+    for (const page of [text(TermsPage()), text(PrivacyPage())]) expect(page).toContain("adults aged 18 or older");
+    expect(text(TermsPage())).toContain("permission from a parent or guardian does not change this requirement");
+    expect(ELIGIBILITY_NOTE).toBe("For adults 18 and older");
     expect(text(Disclaimer())).toContain(ELIGIBILITY_NOTE);
+    expect(text(Disclaimer())).toContain("For adults 18 and older, and not for anyone already below a healthy weight for their height.");
     expect(text(Disclaimer())).toContain("not medical advice");
     expect(text(Disclaimer())).not.toContain("under 18");
+    expect(text(Disclaimer())).not.toContain("older..");
+    expect(text(Disclaimer())).not.toContain("older.,");
   });
 
   it("shows the age range before the quiz and the sign-up form ask for anything", () => {
@@ -38,6 +42,24 @@ describe("public disclosures", () => {
     const form = read("components/account/SignInForm.tsx");
     expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeGreaterThan(-1);
     expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeLessThan(form.indexOf("Continue with Google"));
+    expect(quiz).toContain("We can&apos;t make a plan for anyone under 18.");
+    expect(quiz).toContain("Enter an age of 18 or older.");
+    expect(quiz).toContain("DoctorCheckNote");
+    expect(read("components/legal/DoctorCheckNote.tsx")).toContain(
+      "If you are 65 or older or have a medical condition, check with your doctor before you start a new diet or exercise plan.",
+    );
+    expect(read("components/site/Close.tsx")).toContain(
+      "Anyone under 18, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them.",
+    );
+    expect(read("components/account/SignInForm.tsx")).toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/account/AgreeForm.tsx")).toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/onboarding/Onboarding.tsx")).toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/site/Ctas.tsx")).toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/site/Ctas.tsx")).not.toContain("{ELIGIBILITY_NOTE}</");
+    expect(read("components/site/Ctas.tsx")).not.toContain("{ELIGIBILITY_NOTE}<");
+    for (const match of read("components/site/Ctas.tsx").matchAll(/\{ELIGIBILITY_NOTE\}/g)) {
+      expect(read("components/site/Ctas.tsx")[match.index! + "{ELIGIBILITY_NOTE}".length]).toBe(".");
+    }
   });
 
   it("keeps free accounts and paid subscriptions apart while the paywall is off", () => {

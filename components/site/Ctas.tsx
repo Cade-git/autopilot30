@@ -67,7 +67,7 @@ export function HeroCtas({ className = "" }: { className?: string }) {
           ? <>Paid subscription: {PLANS.yearly.price} or {PLANS.monthly.price}. Renews automatically until you cancel.</>
           : FREE_ACCOUNT_NOTE}
       </p>
-      <p className="mt-1 text-sm text-muted">{ELIGIBILITY_NOTE}</p>
+      <p className="mt-1 text-sm text-muted">{ELIGIBILITY_NOTE}.</p>
     </div>
   );
 }
@@ -146,7 +146,7 @@ export function CloseCtas({ className = "" }: { className?: string }) {
       {!isPaywallEnabled() && (
         <p className="mt-3 text-center text-sm text-white/70">{FREE_ACCOUNT_NOTE}</p>
       )}
-      <p className="mt-1 text-center text-sm text-white/70">{ELIGIBILITY_NOTE}</p>
+      <p className="mt-1 text-center text-sm text-white/70">{ELIGIBILITY_NOTE}.</p>
     </div>
   );
 }
