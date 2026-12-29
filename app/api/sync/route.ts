@@ -3,11 +3,16 @@ import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
+import { loadLibrary } from "@/lib/server/library";
+import { isNewerKey } from "@/lib/sync";
 import { isEntry } from "@/lib/storage/validate";
+
+/** PostgREST's code for a function the database doesn't have: migration 111 has not been applied yet. */
+const NO_SUCH_FUNCTION = "PGRST202";
 
 /**
  * Saves a device's changes to the signed-in account and returns what other devices changed.
- * Body: { user, since, changes }. With the paywall on, lapsed subscribers can read what they logged but not add to it.
+ * Body: { user, since, changes, v }. v: 2 says the app knows food at home, portions and eating styles. With the paywall on, lapsed subscribers can read what they logged but not add to it.
  */
 export async function POST(req: Request) {
   if (flooded(req, "sync", 120)) return fail(429, "slow_down");
@@ -23,6 +28,8 @@ export async function POST(req: Request) {
   if (body.user !== account.user_id) return fail(409, "other_account");
   if (tooFast("sync", account.user_id, 120)) return fail(429, "slow_down");
 
+  // Meal ids are checked against the library.
+  await loadLibrary();
   const { since, changes } = body;
   if (!Number.isSafeInteger(since) || (since as number) < 0) return fail(400, "bad_request");
   if (typeof changes !== "object" || changes === null || Array.isArray(changes)) return fail(400, "bad_request");
@@ -35,10 +42,21 @@ export async function POST(req: Request) {
   }
   try {
     // As the signed-in person, so the database itself refuses anybody else's rows.
-    const { data, error } = await asPerson(token).rpc("sync_my_data", { p_since: since, p_changes: changes });
-    if (error) throw new Error(`Database sync_my_data failed: ${error.message}`);
+    const person = asPerson(token);
+    const known = Object.fromEntries(entries.filter(([key]) => !isNewerKey(key)));
+    const newer = Object.fromEntries(entries.filter(([key]) => isNewerKey(key)));
+    let held: string[] = [];
+    let { data, error } = body.v === 2
+      ? await person.rpc("sync_my_data_v2", { p_since: since, p_changes: known, p_food: newer })
+      : await person.rpc("sync_my_data", { p_since: since, p_changes: known });
+    if (body.v === 2 && error?.code === NO_SUCH_FUNCTION) {
+      // Everything else still saves. The app keeps these on the device and offers them again next time.
+      held = Object.keys(newer);
+      ({ data, error } = await person.rpc("sync_my_data", { p_since: since, p_changes: known }));
+    }
+    if (error) throw new Error(`Database sync failed: ${error.message}`);
     const result = data as { rev: number; entries: Record<string, unknown> } | null;
-    return result ? NextResponse.json(result, { headers: { "Cache-Control": "no-store" } }) : fail(401, "signed_out");
+    return result ? NextResponse.json(held.length ? { ...result, held } : result, { headers: { "Cache-Control": "no-store" } }) : fail(401, "signed_out");
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Sync failed");
     return fail(503, "try_again");

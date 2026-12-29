@@ -12,13 +12,14 @@ EasyLean collects consumer health data that you provide. The categories are:
 - body measurements and related details you enter, including sex, age, height, current weight, and goal weight;
 - activity information, including activity level, gym access, steps, and workouts;
 - food and eating information you record, including meals marked as eaten, extra foods logged, food preferences, and custom recipes;
+- food at home, including the foods you mark as bought, purchase dates, and freeze dates;
 - weigh-ins and plan targets calculated from the information above, including calorie, protein, step, and water targets.
 
 The source is you. When you ask to import a recipe from a link, we also retrieve recipe content from the website you link to, YouTube, or TikTok. EasyLean does not buy consumer health data, and it does not collect precise location.
 
 ## Purposes and processing
 
-EasyLean uses this data to create and maintain your account, build your plan, show your meals, grocery list, and progress, suggest adjustments you can accept or decline, sync your information across your devices, and keep an offline copy in your browser. EasyLean processes this data in its application and stores it with its database provider.
+EasyLean uses this data to create and maintain your account, build your plan, show your meals, grocery list, and progress, adjust targets and explain each change, which you can review and change in Settings, sync your information across your devices, and keep an offline copy in your browser. EasyLean processes this data in its application and stores it with its database provider.
 
 ## Sharing
 

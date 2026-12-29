@@ -76,6 +76,18 @@ export function rankEatingOutOrders(
     );
 }
 
+/** Grams of protein in every 100 calories. */
+export const proteinPer100 = (order: Pick<FastFoodOrder, "calories" | "proteinG">) => Math.round((order.proteinG / order.calories) * 1000) / 10;
+
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+/** Finds a chain however it is typed: "mcdonalds", "chick fil a", "Panera". */
+export function searchOrders(rows: readonly RankedEatingOutOrder[], query: string): RankedEatingOutOrder[] {
+  const wanted = plain(query);
+  if (!wanted) return [...rows];
+  const byChain = rows.filter(({ order }) => plain(order.chain).includes(wanted));
+  return byChain.length ? byChain : rows.filter(({ order }) => plain(order.order).includes(wanted));
+}
+
 export function topEatingOutPicks(
   diet: DietPreference,
   foodDislikes: readonly string[] | undefined,

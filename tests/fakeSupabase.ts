@@ -152,11 +152,13 @@ export class FakeSupabase {
           return new Response(null, { status: 201 });
         }
         if (method === "GET") {
-          const filters = [...url.searchParams.entries()].filter(([key]) => key !== "select" && key !== "limit" && key !== "order");
+          const filters = [...url.searchParams.entries()].filter(([key]) => !["select", "limit", "offset", "order"].includes(key));
           const where = filters.map(([key], i) => `${key} = $${i + 1}`).join(" and ");
           const values = filters.map(([, value]) => value.replace(/^eq\./, ""));
           const limit = url.searchParams.get("limit");
-          const sql = `select * from public.${table}${where ? ` where ${where}` : ""}${limit ? ` limit ${Number(limit)}` : ""}`;
+          const order = url.searchParams.get("order")?.replaceAll(".asc", "").replaceAll(".desc", " desc");
+          const offset = Number(url.searchParams.get("offset") ?? 0);
+          const sql = `select * from public.${table}${where ? ` where ${where}` : ""}${order ? ` order by ${order}` : ""}${offset ? ` offset ${offset}` : ""}${limit ? ` limit ${Number(limit)}` : ""}`;
           return Response.json(await run(sql, values));
         }
         return Response.json({ message: "unsupported" }, { status: 405 });
@@ -177,7 +179,8 @@ export class FakeSupabase {
         return Response.json(rows[0].v);
       } catch (error) {
         console.error(fn, error);
-        return Response.json({ message: String(error) }, { status: 400 });
+        const missing = (error as { code?: string }).code === "42883" && String(error).includes(fn);
+        return Response.json({ message: String(error), ...(missing ? { code: "PGRST202" } : {}) }, { status: missing ? 404 : 400 });
       }
     }
 

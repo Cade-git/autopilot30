@@ -119,7 +119,7 @@ describe("undo and sync resilience", () => {
     expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
     expect(read("app/groceries/page.tsx")).toContain("restoreGroceryChecks");
     expect(read("app/progress/page.tsx")).toContain("restoreLogs");
-    expect(read("app/meals/page.tsx")).toContain("restorePlannedMeal");
+    expect(read("app/meals/page.tsx")).toContain("rememberDay");
     expect(read("components/meals/EatingOutRescue.tsx")).toContain('actionLabel: "Undo"');
     expect(read("lib/store.tsx")).toContain("restoreGroceryChecks");
   });

@@ -1,5 +1,6 @@
 import { MAX_PLAUSIBLE_AGE } from "./config";
 import { isDateKey } from "./dates";
+import { fromSavedDiet, isEatingStyle, isOldDiet } from "./eatingStyle";
 import type { Pace, UserProfile } from "./types";
 import { STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
 import { isPlausibleWeightKg } from "./units";
@@ -13,7 +14,7 @@ const isNumber = (v: unknown): v is number => typeof v === "number" && Number.is
 /** Returns a clean copy with only the known fields, or null when anything is off. */
 export function readPlanInput(v: unknown): PlanInput | null {
   if (typeof v !== "object" || v === null) return null;
-  const { sex, age, heightCm, startWeightKg, goalWeightKg, activityLevel, dietPreference, mealsPerDay, startDate, pace, dailyStepTarget } =
+  const { sex, age, heightCm, startWeightKg, goalWeightKg, activityLevel, dietPreference, quickMeals, mealsPerDay, startDate, pace, dailyStepTarget } =
     v as Record<string, unknown>;
   if (
     !oneOf(sex, ["female", "male"] as const) ||
@@ -22,7 +23,9 @@ export function readPlanInput(v: unknown): PlanInput | null {
     !isNumber(startWeightKg) || !isPlausibleWeightKg(startWeightKg) ||
     !isNumber(goalWeightKg) || !isPlausibleWeightKg(goalWeightKg) ||
     !oneOf(activityLevel, ["sedentary", "light", "moderate", "very"] as const) ||
-    !oneOf(dietPreference, ["standard", "no_pork", "vegetarian", "microwave_only"] as const) ||
+    // Accounts and older apps still say "standard" or "no_pork".
+    (!isEatingStyle(dietPreference) && !isOldDiet(dietPreference)) ||
+    (quickMeals !== undefined && typeof quickMeals !== "boolean") ||
     !oneOf(mealsPerDay, [2, 3] as const) ||
     !isDateKey(startDate) ||
     (pace !== undefined && !oneOf(pace, ["gentle", "steady", "faster"] as const)) ||
@@ -30,8 +33,10 @@ export function readPlanInput(v: unknown): PlanInput | null {
   ) {
     return null;
   }
+  const diet = fromSavedDiet(dietPreference);
   return {
-    sex, age, heightCm, startWeightKg, goalWeightKg, activityLevel, dietPreference, mealsPerDay, startDate,
+    sex, age, heightCm, startWeightKg, goalWeightKg, activityLevel, dietPreference: diet.style, mealsPerDay, startDate,
+    ...(quickMeals || diet.quickMeals ? { quickMeals: true } : {}),
     ...(pace !== undefined ? { pace: pace as Pace } : {}),
     ...(dailyStepTarget !== undefined ? { dailyStepTarget } : {}),
   };

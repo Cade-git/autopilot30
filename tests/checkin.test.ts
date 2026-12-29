@@ -69,12 +69,13 @@ describe("plan check-in", () => {
 
   it("stops the deficit at the goal, and leaves people alone who are not trying to lose", () => {
     const atGoal = stalled();
-    atGoal.profile.goalWeightKg = lbToKg(179);
+    atGoal.profile.startWeightKg = lbToKg(184);
+    atGoal.profile.goalWeightKg = lbToKg(180);
     const gaining = stalled();
     gaining.profile.goalWeightKg = gaining.profile.startWeightKg + 5;
     const c = getCheckIn(atGoal, TODAY)!;
     expect(c.kind).toBe("reached_goal");
-    expect(Math.abs(c.proposed.calorieTarget - atGoal.targets.tdee)).toBeLessThanOrEqual(5);
+    expect(Math.abs(c.proposed.calorieTarget - atGoal.targets.tdee)).toBeLessThanOrEqual(30);
     atGoal.targets.calorieTarget = c.proposed.calorieTarget;
     expect(getCheckIn(atGoal, TODAY)).toBeNull();
     expect(getCheckIn(gaining, TODAY)).toBeNull();

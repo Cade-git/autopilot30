@@ -1,0 +1,292 @@
+import { fromLibrary, MEALS } from "../data/library";
+import type { Aisle, Ingredient } from "../types";
+import { foodKey } from "./groceryMerge";
+import { canonicalRecipeUnit } from "./ingredientLine";
+
+/**
+ * How foods are sold. Meals ask for 5 oz of cooked chicken or 0.37 lb of ground beef; a store sells raw chicken by the
+ * pound and eggs by the dozen. Everything is added up by weight first, then rounded up to what is on the shelf.
+ */
+
+const LB = 453.6;
+const OZ = 28.35;
+
+interface StoreFood {
+  key: string;
+  name: string;
+  aisle: Aisle;
+  /** Matched against the food's key, see foodKey(). */
+  match: RegExp;
+  /** The size it is sold in: grams, the amount shown for one, and its unit. */
+  size: { g: number; qty: number; unit: string };
+  /** What one piece weighs, for recipes that count instead of weigh. */
+  each?: number;
+  /** Raw or dry weight for one gram of it cooked. */
+  raw?: number;
+}
+
+const by = {
+  lb: (qty: number) => ({ g: qty * LB, qty, unit: "lb" }),
+  oz: (qty: number) => ({ g: qty * OZ, qty, unit: "oz" }),
+  pack: (unit: string, g: number) => ({ g, qty: 1, unit }),
+  one: (g: number) => ({ g, qty: 1, unit: "count" }),
+};
+const food = (aisle: Aisle) => (key: string, name: string, match: RegExp, size: StoreFood["size"], extra: Pick<StoreFood, "each" | "raw"> = {}): StoreFood => ({ key, name, aisle, match, size, ...extra });
+const [meat, dairy, produce, pantry] = (["meat_deli", "dairy_eggs", "produce", "pantry_frozen"] as const).map(food);
+
+const FOODS: StoreFood[] = [
+  meat("ground beef", "Lean ground beef", /^(?:\d+ ?[\/ ]? ?\d+ )?ground beef$|^(?:beef )?mince$|^minced beef$/, by.lb(1)),
+  meat("ground chicken", "Ground chicken", /^ground chicken$/, by.lb(1)),
+  meat("chicken breast", "Chicken breasts, boneless", /^chicken breast$/, by.lb(0.5), { each: 200, raw: 1.33 }),
+  meat("chicken thigh", "Chicken thighs, boneless", /^chicken thigh$/, by.lb(0.5), { each: 115, raw: 1.33 }),
+  meat("flank steak", "Flank steak", /^flank steak$/, by.lb(0.5)),
+  meat("sirloin steak", "Sirloin steak", /^sirloin steak$|^sirloin$/, by.lb(0.5), { each: 225 }),
+  meat("top round steak", "Top round steak", /^top round steak$/, by.lb(0.5)),
+  meat("chuck roast", "Beef chuck roast", /^(?:beef )?chuck roast$/, by.lb(0.5)),
+  meat("corned beef", "Corned beef brisket", /^corned beef(?: brisket)?$/, by.lb(1), { raw: 1.4 }),
+  meat("shrimp", "Raw peeled shrimp", /^(?:large |jumbo )?(?:shrimp|prawn)$/, by.lb(0.5), { each: 12, raw: 1.2 }),
+  meat("salmon", "Salmon fillets", /^(?:atlantic )?salmon(?: fillet)?(?: baked)?$/, by.lb(0.5), { each: 170, raw: 1.2 }),
+  meat("tilapia", "Tilapia fillets", /^tilapia(?: fillet)?$/, by.lb(0.5), { each: 115 }),
+  meat("cod", "Cod fillets", /^cod(?: fillet)?$/, by.lb(0.5), { each: 140 }),
+  meat("bacon", "Bacon", /^bacon(?: slice| strip)?$/, by.oz(12), { each: 28, raw: 2.5 }),
+  meat("canadian bacon", "Canadian bacon", /^canadian bacon$/, by.oz(6), { each: 28 }),
+  meat("deli ham", "Deli ham", /^(?:deli )?ham$/, by.oz(8), { each: 28 }),
+  meat("deli chicken", "Deli rotisserie chicken slices", /^deli rotisserie chicken/, by.oz(8), { each: 28 }),
+  meat("deli roast beef", "Deli roast beef", /^(?:deli )?roast beef(?: slice)?$/, by.oz(8), { each: 28 }),
+  meat("pork sausage", "Pork breakfast sausage", /^pork breakfast sausage$/, by.oz(12), { each: 28, raw: 1.35 }),
+  meat("turkey sausage", "Turkey breakfast sausage", /^turkey breakfast sausage$/, by.oz(12), { each: 28, raw: 1.35 }),
+
+  dairy("egg", "Large eggs", /^(?:hard-boiled |boiled )?egg$/, by.pack("dozen", 600), { each: 50 }),
+  dairy("egg white", "Liquid egg whites", /^(?:liquid )?egg white$/, by.oz(16), { each: 33 }),
+  dairy("milk", "2% milk", /^(?:2% )?milk$/, by.pack("half gallon", 1950)),
+  dairy("half-and-half", "Half-and-half", /^half-and-half$/, by.pack("pint", 480)),
+  dairy("greek yogurt", "Plain nonfat Greek yogurt", /^(?:nonfat |fat-free )?greek yogurt$/, by.oz(32)),
+  dairy("cottage cheese", "Low-fat cottage cheese", /^(?:low-fat )?cottage cheese$/, by.oz(16)),
+  dairy("ricotta", "Part-skim ricotta", /^(?:part-skim )?ricotta(?: cheese)?$/, by.oz(15)),
+  dairy("sour cream", "Light sour cream", /^(?:light )?sour cream$/, by.oz(8)),
+  dairy("cream cheese", "Low-fat cream cheese", /^(?:low-fat |light )?cream cheese$/, by.oz(8)),
+  dairy("cheddar", "Shredded cheddar cheese", /^(?:sharp |mild )?cheddar$/, by.oz(8), { each: 28 }),
+  dairy("mexican cheese", "Shredded Mexican blend cheese", /^mexican blend cheese$|^mexican cheese$/, by.oz(8)),
+  dairy("mozzarella", "Part-skim mozzarella", /^(?:part-skim )?mozzarella(?: cheese)?$/, by.oz(8), { each: 28 }),
+  dairy("parmesan", "Grated Parmesan cheese", /^parmesan$/, by.oz(8)),
+  dairy("feta", "Crumbled feta cheese", /^(?:crumbled )?feta(?: cheese)?$/, by.oz(6)),
+  dairy("american cheese", "American cheese slices", /^american cheese(?: slice)?$/, by.oz(8), { each: 21 }),
+  dairy("provolone", "Provolone cheese slices", /^provolone(?: cheese)?$/, by.oz(8), { each: 28 }),
+  dairy("swiss", "Swiss cheese slices", /^swiss?(?: cheese)?$/, by.oz(8), { each: 28 }),
+  dairy("butter", "Butter", /^butter$/, by.oz(8)),
+  dairy("hummus", "Hummus", /^hummus?$/, by.oz(10)),
+
+  produce("garlic", "Garlic", /^garlic$/, by.pack("head", 36)),
+  produce("onion", "Onions", /^onion$/, by.one(110)),
+  produce("carrot", "Carrots", /^(?:baby )?carrot$/, by.lb(1), { each: 61 }),
+  produce("cilantro", "Cilantro", /^cilantro$/, by.pack("bunch", 60)),
+  produce("broccoli", "Broccoli florets", /^broccoli(?: floret)?$/, by.oz(12)),
+  produce("potato", "Potatoes", /^(?:russet |yukon gold |gold )?potato$/, by.lb(1), { each: 213 }),
+  produce("green pepper", "Green bell peppers", /^green bell pepper$/, by.one(119)),
+  produce("red pepper", "Red bell peppers", /^red bell pepper$/, by.one(119)),
+  produce("romaine", "Romaine lettuce", /^romaine(?: lettuce)?$/, by.pack("head", 330)),
+  produce("tomato", "Tomatoes", /^tomato$/, by.one(123)),
+  produce("cherry tomato", "Cherry tomatoes", /^(?:cherry|grape) tomato$/, by.pack("pint", 298)),
+  produce("mushroom", "Sliced mushrooms", /^(?:white |button |cremini )?mushroom$/, by.oz(8)),
+  produce("cabbage", "Shredded cabbage", /^(?:green )?cabbage$/, by.oz(10)),
+  produce("celery", "Celery", /^celery$/, by.pack("bunch", 450), { each: 40 }),
+  produce("zucchini", "Zucchini", /^zucchini$/, by.one(196)),
+  produce("avocado", "Avocados", /^avocado$/, by.one(150)),
+  produce("spinach", "Baby spinach", /^(?:baby )?spinach$/, by.oz(5)),
+  produce("cucumber", "Cucumbers", /^(?:english )?cucumber$/, by.one(301)),
+  produce("banana", "Bananas", /^banana$/, by.one(118)),
+  produce("apple", "Apples", /^apple$/, by.one(182)),
+  produce("blueberry", "Blueberries", /^blueberry$/, by.pack("pint", 340)),
+  produce("strawberry", "Strawberries", /^strawberry$/, by.lb(1), { each: 12 }),
+
+  pantry("lemon juice", "Lemon juice", /^lemon juice$/, by.pack("bottle", 240)),
+  pantry("lime juice", "Lime juice", /^lime juice$/, by.pack("bottle", 240)),
+  pantry("white rice", "White rice, uncooked", /^(?:long-grain )?white rice$|^rice$/, by.lb(2), { raw: 0.36 }),
+  pantry("quinoa", "Quinoa, uncooked", /^quinoa$/, by.lb(1), { raw: 0.36 }),
+  pantry("couscous", "Couscous, uncooked", /^couscous?$/, by.oz(10), { raw: 0.42 }),
+  pantry("barley", "Pearl barley, uncooked", /^(?:pearl )?barley$/, by.lb(1), { raw: 0.33 }),
+  pantry("lentil", "Dry lentils", /^(?:dry )?lentil$/, by.lb(1), { raw: 0.42 }),
+  pantry("pasta", "Dry pasta", /^(?:dry )?pasta$/, by.lb(1), { raw: 0.45 }),
+  pantry("egg noodle", "Dry egg noodles", /^egg noodle$/, by.oz(12), { raw: 0.42 }),
+  pantry("oat", "Old-fashioned rolled oats", /^(?:old-fashioned )?(?:rolled )?oats?$/, by.oz(18)),
+  pantry("granola", "Granola", /^granola$/, by.pack("bag", 340)),
+  pantry("flour", "All-purpose flour", /^flour$/, by.lb(2)),
+  pantry("breadcrumb", "Plain dry breadcrumbs", /^(?:dry )?breadcrumb$/, by.pack("canister", 425)),
+  pantry("whole-wheat bread", "Whole-wheat bread", /^whole[- ]wheat bread$/, by.pack("loaf", 640), { each: 32 }),
+  pantry("hamburger bun", "Hamburger buns", /^(?:hamburger|burger) bun$/, by.pack("pack of 8", 352), { each: 44 }),
+  pantry("corn tortilla", "Corn tortillas", /^corn tortilla$/, by.pack("pack of 30", 720), { each: 24 }),
+  pantry("flour tortilla", "Flour tortillas", /^flour tortilla$/, by.pack("pack of 10", 490), { each: 49 }),
+  pantry("english muffin", "English muffins", /^english muffin$/, by.pack("pack of 6", 342), { each: 57 }),
+  pantry("bagel", "Plain bagels", /^bagel$/, by.pack("pack of 6", 630), { each: 105 }),
+  pantry("pita", "Pita bread", /^pita(?: bread)?$/, by.pack("pack of 6", 360), { each: 60 }),
+  pantry("tortilla chip", "Baked tortilla chips", /^(?:baked )?tortilla chip$/, by.pack("bag", 283)),
+  pantry("beef broth", "Beef broth", /^beef broth$/, by.pack("carton", 946)),
+  pantry("chicken broth", "Chicken broth", /^chicken broth$/, by.pack("carton", 946)),
+  pantry("vegetable broth", "Vegetable broth", /^vegetable broth$/, by.pack("carton", 946)),
+  pantry("tomato sauce", "Canned tomato sauce", /^(?:canned )?tomato sauce$/, by.pack("can", 425)),
+  pantry("tomato paste", "Tomato paste", /^tomato paste$/, by.pack("can", 170)),
+  pantry("diced tomato", "Canned diced tomatoes", /^canned diced tomato$/, by.pack("can", 411)),
+  pantry("tomato and chile", "Canned diced tomatoes with green chiles", /^canned diced tomato with green chile$/, by.pack("can", 283)),
+  pantry("crushed tomato", "Canned crushed tomatoes", /^(?:canned )?crushed tomato$/, by.pack("can", 411)),
+  pantry("green chile", "Canned diced green chiles", /^canned diced green chile$/, by.pack("can", 113)),
+  pantry("kidney bean", "Canned kidney beans", /^canned kidney bean(?: drained)?$/, by.pack("can", 266)),
+  pantry("black bean", "Canned black beans", /^canned black bean(?: drained)?(?: and rinsed)?$/, by.pack("can", 240)),
+  pantry("white bean", "Canned white beans", /^canned white bean(?: drained)?$/, by.pack("can", 262)),
+  pantry("chickpea", "Canned chickpeas", /^canned chickpea(?: drained)?$/, by.pack("can", 253)),
+  pantry("refried bean", "Canned vegetarian refried beans", /^canned (?:vegetarian )?refried bean$/, by.pack("can", 454)),
+  pantry("coconut milk", "Canned coconut milk", /^canned coconut milk$/, by.pack("can", 400)),
+  pantry("tuna", "Canned light tuna in water", /^canned light tuna/, by.pack("can", 142)),
+  pantry("frozen corn", "Frozen corn", /^frozen corn$/, by.pack("bag", 340)),
+  pantry("frozen pea", "Frozen peas", /^frozen pea$/, by.pack("bag", 340)),
+  pantry("frozen green bean", "Frozen green beans", /^frozen green bean$/, by.pack("bag", 340)),
+  pantry("frozen broccoli", "Frozen broccoli", /^frozen broccoli$/, by.pack("bag", 340)),
+  pantry("hash brown", "Frozen shredded hash browns", /^frozen hash brown$/, by.pack("bag", 850)),
+  pantry("salsa", "Salsa", /^salsa$/, by.pack("jar", 454)),
+  pantry("marinara", "Marinara sauce", /^marinara(?: sauce)?$/, by.pack("jar", 680)),
+  pantry("enchilada sauce", "Red enchilada sauce", /^(?:red )?enchilada sauce$/, by.pack("can", 283)),
+  pantry("peanut butter", "Peanut butter", /^peanut butter$/, by.pack("jar", 454)),
+  pantry("mayonnaise", "Light mayonnaise", /^(?:light )?mayonnaise$/, by.pack("jar", 440)),
+  pantry("pickle", "Dill pickle slices", /^dill pickle(?: slice)?$/, by.pack("jar", 450)),
+  pantry("soy sauce", "Soy sauce", /^soy sauce$/, by.pack("bottle", 300)),
+  pantry("sriracha", "Sriracha", /^sriracha$/, by.pack("bottle", 480)),
+  pantry("ketchup", "Ketchup", /^ketchup$/, by.pack("bottle", 570)),
+  pantry("mustard", "Yellow mustard", /^(?:yellow )?mustard$/, by.pack("bottle", 226)),
+  pantry("worcestershire sauce", "Worcestershire sauce", /^worcestershire sauce$/, by.pack("bottle", 290)),
+  pantry("buffalo sauce", "Buffalo sauce", /^buffalo sauce$/, by.pack("bottle", 340)),
+  pantry("ranch", "Ranch dressing", /^ranch(?: dressing)?$/, by.pack("bottle", 473)),
+  pantry("teriyaki sauce", "Teriyaki sauce", /^teriyaki sauce$/, by.pack("bottle", 300)),
+  pantry("barbecue sauce", "Barbecue sauce", /^(?:barbecue|bbq) sauce$/, by.pack("bottle", 510)),
+  pantry("honey", "Honey", /^honey$/, by.pack("bottle", 340)),
+  pantry("maple syrup", "Maple syrup", /^maple syrup$/, by.pack("bottle", 330)),
+  pantry("brown sugar", "Brown sugar", /^brown sugar$/, by.lb(1)),
+  pantry("chia seed", "Chia seeds", /^chia seed$/, by.pack("bag", 340)),
+  pantry("whey", "Vanilla whey protein powder", /^(?:vanilla )?whey protein powder$/, by.pack("tub", 900)),
+  pantry("jerky", "Beef jerky", /^beef jerky$/, by.pack("bag", 85)),
+  pantry("olive oil", "Olive oil", /^olive oil$/, by.pack("bottle", 460)),
+  pantry("canola oil", "Canola oil", /^canola oil$/, by.pack("bottle", 870)),
+  pantry("taco seasoning", "Taco seasoning mix", /^taco seasoning(?: mix)?$/, by.pack("packet", 28)),
+  pantry("chili seasoning", "Chili seasoning mix", /^chili seasoning(?: mix)?$/, by.pack("packet", 35)),
+];
+const BY_KEY = new Map(FOODS.map((f) => [f.key, f]));
+
+const COOKED = /\b(?:cooked|baked|rotisserie|leftover|hard-boiled)\b/i;
+const RAW_ALREADY = /\b(?:uncooked|raw)\b/i;
+
+const matches = new Map<string, StoreFood | undefined>();
+export function storeFood(name: string): StoreFood | undefined {
+  if (!matches.has(name)) {
+    if (matches.size > 2000) matches.clear();
+    const key = foodKey(name);
+    matches.set(name, FOODS.find((f) => f.match.test(key)));
+  }
+  return matches.get(name);
+}
+
+const SPOONS: Record<string, number> = { tsp: 1, tbsp: 3, "fl oz": 6, cup: 48, pint: 96, quart: 192, ml: 0.2029, liter: 202.9 };
+const WEIGHT: Record<string, number> = { oz: OZ, lb: LB, g: 1, kg: 1000 };
+const ML_PER_TSP = 4.93;
+
+/** What one unit of each food weighs, learned from the library's own recipes. */
+const weights = fromLibrary(() => {
+  const out = new Map<string, Record<string, number>>();
+  for (const meal of MEALS) for (const i of meal.ingredients) {
+    const known = storeFood(i.name);
+    if (!known || !i.grams || !i.qty) continue;
+    const units = out.get(known.key) ?? {};
+    units[i.unit] ??= i.grams / i.qty;
+    out.set(known.key, units);
+  }
+  return out;
+});
+
+function gramsOf(known: StoreFood, qty: number, unit: string): number | null {
+  if (unit in WEIGHT) return qty * WEIGHT[unit];
+  const units = weights().get(known.key) ?? {};
+  if (units[unit]) return qty * units[unit];
+  if (unit in SPOONS) {
+    const measured = Object.keys(units).find((u) => u in SPOONS);
+    // Without a measured cup, a spoonful of food weighs about what water does.
+    return measured ? (qty * SPOONS[unit] * units[measured]) / SPOONS[measured] : qty * SPOONS[unit] * ML_PER_TSP;
+  }
+  if (["count", "piece", "slice", "stalk", "whole"].includes(unit)) return known.each ? qty * known.each : known.size.unit === "count" ? qty * known.size.g : units.count ? qty * units.count : null;
+  if (unit === "stick" && known.key === "butter") return qty * 113;
+  if (unit === "clove") return qty * 3;
+  // "1 can", "2 packages": that many of what the store sells.
+  if (unit === known.size.unit || ["can", "jar", "bag", "bottle", "package", "bunch", "head", "loaf"].includes(unit)) return qty * known.size.g;
+  return null;
+}
+
+export interface FoodAmount {
+  /** The same food always has the same key, also in the kitchen. */
+  key: string;
+  name: string;
+  aisle: Aisle;
+  qty: number;
+  /** "g" when we can weigh it, "ml" for other liquids, else what it is counted in. */
+  unit: string;
+}
+
+/** Any amount of any food, as it would be bought: cooked chicken becomes raw, cooked rice becomes dry. */
+export function foodAmount(i: Pick<Ingredient, "name" | "qty" | "unit" | "aisle" | "grams">): FoodAmount {
+  const unit = canonicalRecipeUnit(i.unit);
+  const known = storeFood(i.name);
+  const grams = known ? (i.grams ?? gramsOf(known, i.qty, unit)) : null;
+  if (known && grams !== null) {
+    const raw = known.raw && COOKED.test(i.name) && !RAW_ALREADY.test(i.name) ? known.raw : 1;
+    return { key: known.key, name: known.name, aisle: known.aisle, qty: grams * raw, unit: "g" };
+  }
+  const base = unit in WEIGHT ? "g" : unit in SPOONS ? "ml" : unit;
+  const qty = unit in WEIGHT ? i.qty * WEIGHT[unit] : unit in SPOONS ? i.qty * SPOONS[unit] * ML_PER_TSP : i.qty;
+  const key = foodKey(i.name).slice(0, 60);
+  return { key: base === "g" ? key : `${key}|${base}`.slice(0, 80), name: i.name.trim(), aisle: i.aisle, qty, unit: base };
+}
+
+/** This much too little still makes the meal, so nobody buys a second pound for an ounce. */
+export const CLOSE_ENOUGH = 0.06;
+const up = (total: number, size: number) => Math.max(1, Math.ceil(total / size - CLOSE_ENOUGH));
+const stepUp = (total: number, size: number) => Math.max(size, Math.ceil(total / size - 1e-6) * size);
+
+export interface StoreAmount {
+  /** As the list shows it. */
+  qty: number;
+  unit: string;
+  /** The same amount in the food's own unit, for the kitchen. */
+  base: number;
+}
+
+/** Rounded up to what a store sells. `metric` keeps a person's own grams and millilitres. */
+export function storeAmount(food: Pick<FoodAmount, "key" | "qty" | "unit">, metric = false): StoreAmount {
+  const known = food.unit === "g" ? BY_KEY.get(food.key) : undefined;
+  if (known) {
+    const n = up(food.qty, known.size.g);
+    return { qty: n * known.size.qty, unit: known.size.unit, base: n * known.size.g };
+  }
+  if (food.unit === "g") {
+    if (metric) {
+      const g = food.qty >= 1000 ? stepUp(food.qty, 250) : stepUp(food.qty, 25);
+      return g >= 1000 ? { qty: g / 1000, unit: "kg", base: g } : { qty: g, unit: "g", base: g };
+    }
+    const pounds = food.qty >= 12 * OZ;
+    const qty = pounds ? Math.max(1, stepUp(food.qty / LB - 0.01, 0.5)) : stepUp(food.qty / OZ - 0.01, 1);
+    return { qty, unit: pounds ? "lb" : "oz", base: qty * (pounds ? LB : OZ) };
+  }
+  if (food.unit === "ml") {
+    if (metric) {
+      const ml = food.qty >= 1000 ? stepUp(food.qty, 250) : stepUp(food.qty, 25);
+      return ml >= 1000 ? { qty: ml / 1000, unit: "liter", base: ml } : { qty: ml, unit: "ml", base: ml };
+    }
+    const tsp = food.qty / ML_PER_TSP;
+    const [unit, size] = tsp < 3 - 1e-6 ? (["tsp", 0.25] as const) : tsp < 12 - 1e-6 ? (["tbsp", 0.5] as const) : (["cup", 0.25] as const);
+    const qty = stepUp(tsp / SPOONS[unit], size);
+    return { qty, unit, base: qty * SPOONS[unit] * ML_PER_TSP };
+  }
+  const qty = stepUp(food.qty, 1);
+  return { qty, unit: food.unit, base: qty };
+}
+
+const STAPLE_NAME = /\b(salt|pepper|garlic powder|onion powder|cinnamon|turmeric|curry powder|paprika|cumin|oregano|chili powder|red pepper flakes|bay lea(?:f|ves)|vanilla extract|baking (?:powder|soda)|seasoning|spice|spices|oil|cooking spray)\b/i;
+const FRESH_PEPPER = /\b(bell|sweet|red|green|yellow|orange|chili|chile|banana|poblano|serrano|habanero|jalape[nñ]o) peppers?\b(?! flakes)|\bpeppers\b/i;
+/** Always assumed to be at home. */
+export const isStapleName = (name: string) => STAPLE_NAME.test(name) && !FRESH_PEPPER.test(name);
+
+export const STORE_FOODS: readonly StoreFood[] = FOODS;

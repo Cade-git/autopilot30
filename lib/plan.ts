@@ -1,31 +1,29 @@
 import { clamp } from "./calc";
 import { PLAN_DAYS } from "./config";
-import { mealFitsWeekCores, pickWeekCoreProteins, weekIndexForDay, type CoreProteinFamily } from "./coreProteins";
+import { fromLibrary, libraryMeal } from "./data/library";
 import { MEALS } from "./data/meals";
 import { STAPLES } from "./data/staples";
-import { addDays, daysBetween } from "./dates";
+import { daysBetween } from "./dates";
+import { isMainSlot, suitsStyle } from "./eatingStyle";
 import { customRecipesToMeals, isCustomRecipeId, type CustomRecipe } from "./logic/customRecipes";
-import { filterMealsForSlot, mealIsPlannable, mealLikeScore } from "./logic/foodPrefs";
+import { mealIsPlannable, mealLikeScore } from "./logic/foodPrefs";
+import { fitsSlot } from "./mealPool";
 
-/** Favorited meals occupy this many tickets in each slot's deterministic candidate pool. */
-export const FAVORITE_MEAL_WEIGHT = 4;
-/** Custom recipes are leaned into next to favorites, slightly below a hearted library meal. */
-export const CUSTOM_RECIPE_WEIGHT = 3;
-/** Each matched like adds this many ranking points / tickets, layered on favorite-meal weighting. */
+export { generatePlan, type PlanPrefs } from "./planner";
+export { fitsSlot };
+
+/** Each matched like adds this many ranking points. */
 export const LIKE_MATCH_BOOST = 3;
-/** @deprecated Use LIKE_MATCH_BOOST. Kept so older imports still resolve. */
-export const LIKED_MEAL_WEIGHT = LIKE_MATCH_BOOST;
 import type {
   DailyPlan,
   DietPreference,
   FastFoodOrder,
   Meal,
   MealSlot,
-  PlannedMeal,
   UserProfile,
 } from "./types";
 
-const MEALS_BY_ID = new Map([...MEALS, ...STAPLES].map((m) => [m.id, m]));
+const STAPLES_BY_ID = new Map(STAPLES.map((m) => [m.id, m]));
 const CUSTOM_MEALS = new Map<string, Meal>();
 
 /** Keep custom recipes resolvable by getMeal on the client and during plan rebuilds. */
@@ -39,19 +37,24 @@ export function mealsForPlan(customRecipes: readonly CustomRecipe[] | undefined 
   return [...MEALS, ...customRecipesToMeals(customRecipes)];
 }
 
-/** Stands in for a recipe that was deleted, or that has not reached this device yet, so the plan still opens. */
-const MISSING_RECIPE = (id: string): Meal => ({
-  id, name: "Saved recipe", slot: "dinner", prepMinutes: 20, calories: 450, proteinG: 30, carbs: 45, fat: 15, fiber: 5, tags: [], ingredients: [], steps: [], emoji: "📝",
+/** Stands in for a recipe that was deleted, or a meal that has not reached this device yet, so the plan still opens. */
+const missing = (id: string): Meal => ({
+  id, name: isCustomRecipeId(id) ? "Saved recipe" : "New meal", slot: "dinner", prepMinutes: 20, calories: 450, proteinG: 30, carbs: 45, fat: 15, fiber: 5, tags: [], ingredients: [], steps: [], emoji: "📝",
 });
 
+/** One per id, so screens see the same object each time. Forgotten when the library changes. */
+const STAND_INS = fromLibrary(() => new Map<string, Meal>());
+
 export function getMeal(id: string): Meal {
-  const meal = MEALS_BY_ID.get(id) ?? CUSTOM_MEALS.get(id) ?? (isCustomRecipeId(id) ? MISSING_RECIPE(id) : undefined);
-  if (!meal) throw new Error(`Unknown meal id: ${id}`);
-  return meal;
+  const meal = libraryMeal(id) ?? STAPLES_BY_ID.get(id) ?? CUSTOM_MEALS.get(id);
+  if (meal) return meal;
+  const stand = STAND_INS();
+  if (!stand.has(id)) stand.set(id, missing(id));
+  return stand.get(id)!;
 }
 
 export function mealExists(id: string): boolean {
-  return MEALS_BY_ID.has(id) || CUSTOM_MEALS.has(id);
+  return !!libraryMeal(id) || STAPLES_BY_ID.has(id) || CUSTOM_MEALS.has(id);
 }
 
 export const SLOT_LABEL: Record<MealSlot, string> = {
@@ -65,187 +68,13 @@ export function slotsFor(mealsPerDay: 2 | 3): MealSlot[] {
   return mealsPerDay === 3 ? ["breakfast", "lunch", "dinner", "snack"] : ["lunch", "dinner", "snack"];
 }
 
-export function passesDietFilter(meal: Meal, diet: DietPreference): boolean {
-  if (isCustomRecipeId(meal.id)) return true;
-  switch (diet) {
-    case "standard":
-      return true;
-    case "no_pork":
-      return !meal.tags.includes("contains_pork");
-    case "vegetarian":
-      return meal.tags.includes("vegetarian");
-    case "microwave_only":
-      return meal.tags.includes("microwave_only");
-  }
+/** With a slot, somebody who eats meat isn't offered a meatless lunch or dinner. */
+export function passesDietFilter(meal: Meal, diet: DietPreference, slot?: MealSlot): boolean {
+  return isCustomRecipeId(meal.id) || suitsStyle(meal, diet, slot);
 }
 
-/** Microwave-only users see everything: fast food is already prepared. */
-export function fastFoodAllowed(order: FastFoodOrder, diet: DietPreference): boolean {
-  if (diet === "vegetarian") return order.vegetarian;
-  if (diet === "no_pork") return !order.containsPork;
-  return true;
-}
-
-export const fitsSlot = (m: Meal, slot: MealSlot) => m.slot === slot || !!m.alsoFits?.includes(slot);
-
-export interface PlanPrefs {
-  favoriteMealIds?: readonly string[];
-  foodDislikes?: readonly string[];
-  foodLikes?: readonly string[];
-}
-
-/** 30 days of meals, or none when the dislikes leave nothing to plan with. A disliked food is never used. */
-export function generatePlan(
-  profile: Pick<UserProfile, "dietPreference" | "mealsPerDay" | "startDate">,
-  allMeals: Meal[] = MEALS,
-  favoriteMealIds: readonly string[] = [],
-  prefs: PlanPrefs = {},
-): DailyPlan[] {
-  const dislikes = prefs.foodDislikes ?? [];
-  const likes = prefs.foodLikes ?? [];
-  const favorites = new Set(prefs.favoriteMealIds ?? favoriteMealIds);
-  const allowed = allMeals
-    .filter((m) => passesDietFilter(m, profile.dietPreference))
-    .sort((a, b) => a.id.localeCompare(b.id) || a.name.localeCompare(b.name));
-  const slots = slotsFor(profile.mealsPerDay);
-  const candidates = slots.map((slot) => filterMealsForSlot(allowed, (m) => fitsSlot(m, slot), dislikes, slot, STAPLES));
-  // Everything is disliked. The caller asks for more likes instead (NEEDS_LIKES in Toast).
-  if (candidates.some((pool) => !pool.length)) return [];
-
-  const weekCores = Array.from({ length: Math.ceil(PLAN_DAYS / 7) }, (_, week) =>
-    pickWeekCoreProteins(allowed, profile.dietPreference, week, likes, dislikes, slots),
-  );
-
-  const days: DailyPlan[] = [];
-  for (let d = 1; d <= PLAN_DAYS; d++) {
-    const used = new Set<string>();
-    const cores = weekCores[weekIndexForDay(d)] ?? [];
-    const meals = slots.map((slot, s): PlannedMeal => {
-      const pool = clusteredPool(candidates[s], cores, favorites);
-      const base = d - 1 + s * 2;
-      const at = (offset: number) => pool[(base + offset) % pool.length];
-      // Rotation from the blueprint. Meals that fit two slots can land twice on one
-      // day, so then look further along (next-door last: it is tomorrow's pick).
-      const offsets = [0, ...pool.map((_, i) => i).slice(2), 1];
-      const yesterday = days[d - 2]?.meals[s].mealId;
-      const rotated =
-        offsets.map(at).find((m) => !used.has(m.id) && (pool.length < 2 || m.id !== yesterday)) ??
-        offsets.map(at).find((m) => !used.has(m.id)) ??
-        at(0);
-      const boosted = favorites.size > 0 || pool.some((m) => isCustomRecipeId(m.id));
-      const pick = boosted
-        ? pickWeighted(pool, favorites, likes, used, yesterday, d, s) ?? rotated
-        : pickPreferred(pool, favorites, likes, used, yesterday, rotated, d, s) ?? rotated;
-      used.add(pick.id);
-      return { slot, mealId: pick.id, originalMealId: pick.id, swapCount: 0, eaten: false };
-    });
-    days.push({ dayNumber: d, date: addDays(profile.startDate, d - 1), meals });
-  }
-  return days;
-}
-
-/** Keep a slot usable: prefer this week's 3–4 proteins, but never empty the pool. */
-function clusteredPool(pool: Meal[], cores: readonly CoreProteinFamily[], favorites: ReadonlySet<string>): Meal[] {
-  if (!cores.length || pool.length < 2) return pool;
-  const clustered = pool.filter((meal) => mealFitsWeekCores(meal, cores) || favorites.has(meal.id) || isCustomRecipeId(meal.id));
-  return clustered.length >= 2 ? clustered : pool;
-}
-
-/**
- * Slot a compatible favorite or liked meal in more often than the plain rotation, but skip it when
- * it was used yesterday in this slot or already appears today, so the month stays varied.
- */
-function pickPreferred(
-  pool: Meal[],
-  favorites: ReadonlySet<string>,
-  likes: readonly string[],
-  used: ReadonlySet<string>,
-  yesterday: string | undefined,
-  rotated: Meal,
-  dayNumber: number,
-  slotIndex: number,
-): Meal | null {
-  const preferred = (m: Meal) => favorites.has(m.id) || mealLikeScore(m, likes) > 0;
-  if (![...pool].some(preferred)) return null;
-  const eligible = pool.filter(
-    (m) => preferred(m) && !used.has(m.id) && (pool.length < 2 || m.id !== yesterday),
-  );
-  if (!eligible.length) return null;
-  if (preferred(rotated)) return rotated;
-  // Every other day per slot, cycling through the eligible preferred meals.
-  if ((dayNumber + slotIndex) % 2 === 0) return null;
-  const ranked = [...eligible].sort(
-    (a, b) =>
-      Number(favorites.has(b.id)) - Number(favorites.has(a.id)) ||
-      mealLikeScore(b, likes) - mealLikeScore(a, likes) ||
-      a.id.localeCompare(b.id),
-  );
-  return ranked[(dayNumber + slotIndex) % ranked.length];
-}
-
-export function mealPlanWeight(
-  meal: Meal,
-  favorites: ReadonlySet<string>,
-  likes: readonly string[] = [],
-): number {
-  const likeBoost = LIKE_MATCH_BOOST * mealLikeScore(meal, likes);
-  if (favorites.has(meal.id)) return FAVORITE_MEAL_WEIGHT + likeBoost;
-  if (isCustomRecipeId(meal.id)) return CUSTOM_RECIPE_WEIGHT + likeBoost;
-  return 1 + likeBoost;
-}
-
-/** Spread weighted tickets evenly so favorites land across the month, not in one clump. */
-export function expandWeightedPool(
-  pool: Meal[],
-  favorites: ReadonlySet<string>,
-  likes: readonly string[] = [],
-): Meal[] {
-  if (!pool.length) return pool;
-  const items = pool.map((meal) => ({ meal, weight: mealPlanWeight(meal, favorites, likes), placed: 0 }));
-  const total = items.reduce((sum, item) => sum + item.weight, 0);
-  const expanded: Meal[] = [];
-  for (let i = 0; i < total; i++) {
-    let best = items[0];
-    let bestScore = -Infinity;
-    for (const item of items) {
-      const score = (item.weight * (i + 1)) / total - item.placed;
-      if (score > bestScore + 1e-12) {
-        bestScore = score;
-        best = item;
-      }
-    }
-    expanded.push(best.meal);
-    best.placed += 1;
-  }
-  return expanded;
-}
-
-function pickWeighted(
-  pool: Meal[],
-  favorites: ReadonlySet<string>,
-  likes: readonly string[],
-  used: ReadonlySet<string>,
-  yesterday: string | undefined,
-  dayNumber: number,
-  slotIndex: number,
-): Meal | null {
-  if (!pool.length) return null;
-  const expanded = expandWeightedPool(pool, favorites, likes);
-  const stride = 5 + slotIndex * 2;
-  const start = ((dayNumber - 1) * stride + slotIndex * 3) % expanded.length;
-  const at = (offset: number) => expanded[(start + offset) % expanded.length];
-  const eligible = (meal: Meal, allowYesterday: boolean) =>
-    !used.has(meal.id) && (allowYesterday || pool.length < 2 || meal.id !== yesterday);
-  for (let offset = 0; offset < expanded.length; offset++) {
-    const meal = at(offset);
-    if (eligible(meal, false)) return meal;
-  }
-  for (let offset = 0; offset < expanded.length; offset++) {
-    const meal = at(offset);
-    if (eligible(meal, true)) return meal;
-  }
-  return pool.find((meal) => !used.has(meal.id)) ?? pool[0];
-}
+/** Dislikes are checked in lib/eatingOut.ts. */
+export const fastFoodAllowed = (order: FastFoodOrder, diet: DietPreference): boolean => diet !== "vegetarian" || order.vegetarian;
 
 export function currentDayNumber(startDate: string, today: string): number {
   if (!startDate || !today) return 1;
@@ -266,6 +95,14 @@ interface SwapContext {
   favoriteMealIds?: readonly string[];
   foodDislikes?: readonly string[];
   foodLikes?: readonly string[];
+  /** What the slot is meant to supply. With it, a lighter or bigger meal fits too, at its own portion. */
+  budgetKcal?: number;
+}
+
+/** Fits a budget at a normal plate, by quarter servings. */
+function fitsPlate(meal: Meal, slot: MealSlot, budgetKcal: number): boolean {
+  const portion = Math.round((budgetKcal / meal.calories) * 4) / 4;
+  return portion >= (slot === "snack" ? 0.5 : 0.75) && portion <= 2.5 && Math.abs(portion * meal.calories - budgetKcal) <= 75;
 }
 
 function swapCandidates(
@@ -274,28 +111,32 @@ function swapCandidates(
   profile: Pick<UserProfile, "dietPreference">,
   allMeals: Meal[],
   foodDislikes?: readonly string[],
+  budgetKcal?: number,
 ): { current: Meal; pool: Meal[] } | null {
   const planned = day.meals.find((m) => m.slot === slot);
   if (!planned) return null;
   const current = getMeal(planned.mealId);
-  const dietSlot = allMeals.filter(
+  const suits = allMeals.filter(
     (m) =>
       fitsSlot(m, slot) &&
       passesDietFilter(m, profile.dietPreference) &&
       m.id !== current.id &&
       !day.meals.some((pm) => pm.mealId === m.id),
   );
-  const within75 = (meals: Meal[]) => meals.filter((m) => Math.abs(m.calories - current.calories) <= 75);
+  // A meatless lunch or dinner for somebody who eats meat, only when their dislikes leave no other.
+  const styled = suits.filter((m) => passesDietFilter(m, profile.dietPreference, slot));
+  const dietSlot = styled.some((m) => mealIsPlannable(m, foodDislikes)) || !isMainSlot(slot) ? styled : suits;
+  const within75 = (meals: Meal[]) => meals.filter((m) => (budgetKcal ? fitsPlate(m, slot, budgetKcal) : Math.abs(m.calories - current.calories) <= 75));
   const dislikeFree = (meals: Meal[]) => meals.filter((m) => mealIsPlannable(m, foodDislikes));
   const preferred = dislikeFree(within75(dietSlot));
   if (preferred.length) return { current, pool: preferred };
-  // Dislikes stay excluded even when the ±75 kcal window is empty, as long as any diet match remains.
-  if (foodDislikes?.length) {
-    const anyAllowed = dislikeFree(dietSlot);
-    if (anyAllowed.length) {
-      const closest = Math.min(...anyAllowed.map((m) => Math.abs(m.calories - current.calories)));
-      return { current, pool: anyAllowed.filter((m) => Math.abs(m.calories - current.calories) === closest) };
-    }
+  // Nothing within ±75 kcal: the closest few they do like, never a food they asked us to leave out. When their dislikes
+  // leave nothing for this slot, meals made for another one, because portions are sized to the day anyway.
+  const anyAllowed = dislikeFree(dietSlot);
+  const others = anyAllowed.length ? anyAllowed : dislikeFree(allMeals.filter((m) => m.id !== current.id && passesDietFilter(m, profile.dietPreference) && !day.meals.some((pm) => pm.mealId === m.id)));
+  if (others.length) {
+    const gap = (m: Meal) => Math.abs(m.calories - current.calories);
+    return { current, pool: [...others].sort((a, b) => gap(a) - gap(b) || a.id.localeCompare(b.id)).slice(0, 3) };
   }
   // Nothing is left that they like. No swap is better than a food they asked us to leave out.
   return { current, pool: [] };
@@ -326,7 +167,7 @@ export function listSwapOptions(
   allMeals: Meal[] = MEALS,
   context: SwapContext = {},
 ): Meal[] {
-  const found = swapCandidates(day, slot, profile, allMeals, context.foodDislikes);
+  const found = swapCandidates(day, slot, profile, allMeals, context.foodDislikes, context.budgetKcal);
   if (!found) return [];
   return rankSwapOptions(found.pool, found.current, context);
 }
@@ -337,9 +178,9 @@ export function findSwap(
   slot: MealSlot,
   profile: Pick<UserProfile, "dietPreference">,
   allMeals: Meal[] = MEALS,
-  { recentMealIds, offeredMealIds, favoriteMealIds, foodDislikes, foodLikes }: SwapContext = {},
+  { recentMealIds, offeredMealIds, favoriteMealIds, foodDislikes, foodLikes, budgetKcal }: SwapContext = {},
 ): Meal | null {
-  const found = swapCandidates(day, slot, profile, allMeals, foodDislikes);
+  const found = swapCandidates(day, slot, profile, allMeals, foodDislikes, budgetKcal);
   if (!found) return null;
   const fresh = found.pool.filter((m) => !offeredMealIds?.has(m.id));
   // Everything has been shown: start the cycle over.

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
 import { Disclaimer } from "@/components/ui/Disclaimer";
+import { SwitchRow } from "@/components/ui/Switch";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { failureText, NEEDS_LIKES, useToast } from "@/components/ui/Toast";
@@ -31,16 +32,10 @@ import { isPaywallEnabled } from "@/lib/flags";
 import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
 import { formatSyncAge } from "@/lib/syncLabel";
+import { EATING_STYLES } from "@/lib/eatingStyle";
 import type { DietPreference, Pace } from "@/lib/types";
 import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
 import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
-
-const DIETS: { id: DietPreference; label: string }[] = [
-  { id: "standard", label: "Standard" },
-  { id: "no_pork", label: "No pork" },
-  { id: "vegetarian", label: "Vegetarian" },
-  { id: "microwave_only", label: "Microwave-only" },
-];
 
 const section = "mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted";
 const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
@@ -101,6 +96,7 @@ function Settings({ state }: { state: ReadyState }) {
   const [pace, setPace] = useState<Pace>(effectivePace(profile));
   const [meals, setMeals] = useState<"2" | "3">(profile.mealsPerDay === 2 ? "2" : "3");
   const [diet, setDiet] = useState<DietPreference>(profile.dietPreference);
+  const [quick, setQuick] = useState(!!profile.quickMeals);
   const [steps, setSteps] = useState(String(profile.dailyStepTarget ?? state.targets.stepTarget));
   const suggestedWater = resolveWaterTargetOz(null, latestWeightKg(state.logs, profile.startWeightKg, app.today));
   const [waterTarget, setWaterTarget] = useState(String(state.waterTargetOz ?? suggestedWater));
@@ -150,6 +146,7 @@ function Settings({ state }: { state: ReadyState }) {
       pace,
       mealsPerDay: meals === "2" ? 2 : 3,
       dietPreference: diet,
+      quickMeals: quick || undefined,
       dailyStepTarget: Math.min(STEP_TARGET_MAX, Math.max(STEP_TARGET_MIN, Math.round(stepTarget))),
     });
     setBusy(false);
@@ -488,9 +485,9 @@ function Settings({ state }: { state: ReadyState }) {
             />
             <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
             <div>
-              <p className="mb-1.5 text-sm font-medium">Diet</p>
+              <p className="mb-1.5 text-sm font-medium">Eating style</p>
               <div className="grid grid-cols-2 gap-2">
-                {DIETS.map((option) => (
+                {EATING_STYLES.map((option) => (
                   <button
                     key={option.id}
                     type="button"
@@ -502,6 +499,10 @@ function Settings({ state }: { state: ReadyState }) {
                   </button>
                 ))}
               </div>
+            </div>
+            <div>
+              <SwitchRow label="Quick meals only" checked={quick} onChange={setQuick} />
+              <p className="text-xs text-muted">Microwave, no-cook, or about 20 minutes</p>
             </div>
             <NumberField label="Daily step target" unit="steps" value={steps} onChange={setSteps} />
             <div className="rounded-[18px] bg-pale px-4 py-3">

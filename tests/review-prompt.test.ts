@@ -46,7 +46,7 @@ const ANSWERS = {
   startWeightKg: lbToKg(180),
   goalWeightKg: lbToKg(155),
   activityLevel: "light" as const,
-  dietPreference: "standard" as const,
+  dietPreference: "everything" as const,
   mealsPerDay: 3 as const,
 };
 

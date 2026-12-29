@@ -1,3 +1,4 @@
+import "@/lib/data/sampleLibrary";
 import { weightSeries } from "@/lib/calc";
 import { getCheckIn } from "@/lib/checkin";
 import { createDemoState, createStalledDemoState } from "@/lib/demoSeed";
@@ -10,7 +11,7 @@ export const DEMO_TODAY = "2027-01-07";
 export const STALL_TODAY = "2027-01-16";
 export const DEMO_CALORIES = 1630;
 export const DEMO_STEPS = 8000;
-export const DEMO_DIET: DietPreference = "standard";
+export const DEMO_DIET: DietPreference = "everything";
 
 export const BASE_PLAN = generatePlan({
   dietPreference: DEMO_DIET,

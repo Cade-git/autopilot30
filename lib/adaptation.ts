@@ -1,4 +1,4 @@
-import { calcTargets, CALORIE_FLOOR, clamp, rollingAverage, STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
+import { calcTargets, CALORIE_FLOOR, clamp, goalOf, lowestCalories, rollingAverage, STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
 import { buildPersonalizedPlan, recipePlanOf } from "./demoPlan";
@@ -93,7 +93,9 @@ export function analyzeCycleProgress(state: AppState, today: string): CycleProgr
   const spanDays = weighIn ? Math.max(1, daysBetween(start, weighIn.date) || elapsed) : elapsed;
   const weeks = Math.max(spanDays / 7, 1 / 7);
   const lbPerWeek = weightChangeLb === null ? null : -weightChangeLb / weeks;
-  const goalReached = latestWeightKg !== null && latestWeightKg <= state.profile.goalWeightKg + GOAL_EPSILON_KG;
+  const goal = goalOf(state.profile);
+  const goalReached = goal === "maintain" || (latestWeightKg !== null &&
+    (goal === "lose" ? latestWeightKg <= state.profile.goalWeightKg + GOAL_EPSILON_KG : latestWeightKg >= state.profile.goalWeightKg - GOAL_EPSILON_KG));
 
   return {
     cycleNumber: cycleNumberOf(state),
@@ -115,8 +117,10 @@ export function analyzeCycleProgress(state: AppState, today: string): CycleProgr
   };
 }
 
-function calorieNudge(progress: CycleProgress): { decision: CalorieDecision; delta: number } {
+function calorieNudge(progress: CycleProgress, gaining: boolean): { decision: CalorieDecision; delta: number } {
   if (progress.goalReached) return { decision: "maintenance", delta: 0 };
+  // Gaining follows the new weight. The rest is about losing too fast or not at all.
+  if (gaining) return { decision: "on_pace", delta: 0 };
   if (progress.lbPerWeek === null) return { decision: "hold", delta: 0 };
   if (progress.lbPerWeek > HEALTHY_LOSS_MAX) return { decision: "rapid_relief", delta: 100 };
   if (progress.lbPerWeek >= HEALTHY_LOSS_MIN) return { decision: "on_pace", delta: 0 };
@@ -152,11 +156,13 @@ function buildSummary(progress: CycleProgress, before: Targets, after: Targets, 
     calorie === "maintenance"
       ? `Goal weight is in reach, so calories move to maintenance at ${after.calorieTarget.toLocaleString("en-US")} kcal.`
       : calorie === "plateau_cut"
-        ? `Loss slowed below 0.5 lb/week with ${progress.checkInPct}% of days checked in, so calories ease by ${Math.abs(after.calorieTarget - before.calorieTarget)} kcal to ${after.calorieTarget.toLocaleString("en-US")}.`
+        ? after.calorieTarget >= before.calorieTarget
+          ? `Loss slowed below 0.5 lb/week. Calories are already as low as we take them, so they stay near ${after.calorieTarget.toLocaleString("en-US")} kcal.`
+          : `Loss slowed below 0.5 lb/week with ${progress.checkInPct}% of days checked in, so calories ease by ${Math.abs(after.calorieTarget - before.calorieTarget)} kcal to ${after.calorieTarget.toLocaleString("en-US")}.`
         : calorie === "rapid_relief"
           ? `Loss ran faster than 2.0 lb/week, so calories rise by ${after.calorieTarget - before.calorieTarget} kcal to ${after.calorieTarget.toLocaleString("en-US")} for a steadier pace.`
           : calorie === "on_pace"
-            ? `Loss stayed on a healthy pace, so calories stay near ${after.calorieTarget.toLocaleString("en-US")} kcal for the new weight.`
+            ? `Your pace is healthy, so calories stay near ${after.calorieTarget.toLocaleString("en-US")} kcal for the new weight.`
             : `Calories hold at ${after.calorieTarget.toLocaleString("en-US")} kcal.`;
   const stepLine =
     steps === "raise"
@@ -187,10 +193,10 @@ export function previewCycleAdaptation(state: AppState, today: string): CycleAda
   if (!progress) return null;
 
   const latestKg = progress.latestWeightKg ?? state.profile.startWeightKg;
-  const calorie = calorieNudge(progress);
+  const calorie = calorieNudge(progress, goalOf(state.profile) === "gain");
   const steps = stepNudge(progress, calorie.decision);
   const nextSteps = clamp(state.targets.stepTarget + steps.delta, STEP_TARGET_MIN, STEP_TARGET_MAX);
-  const maintaining = progress.goalReached || state.profile.goalWeightKg >= latestKg;
+  const maintaining = progress.goalReached;
   const nextProfile: UserProfile = {
     ...state.profile,
     startWeightKg: latestKg,
@@ -200,15 +206,17 @@ export function previewCycleAdaptation(state: AppState, today: string): CycleAda
   };
   const base = calcTargets(nextProfile);
   const floor = CALORIE_FLOOR[state.profile.sex];
+  // Losing also never goes past the pace caps. Holding steady and gaining stay at or above the floor.
+  const lowest = goalOf(state.profile) === "lose" && !maintaining ? lowestCalories(nextProfile) : floor;
   let calorieTarget = base.calorieTarget;
   if (calorie.decision === "plateau_cut") {
-    calorieTarget = roundTo(Math.max(floor, state.targets.calorieTarget + calorie.delta), 10);
+    calorieTarget = roundTo(Math.max(lowest, state.targets.calorieTarget + calorie.delta), 10);
   } else if (calorie.decision === "rapid_relief") {
-    calorieTarget = roundTo(Math.max(floor, state.targets.calorieTarget + calorie.delta), 10);
+    calorieTarget = roundTo(Math.max(lowest, state.targets.calorieTarget + calorie.delta), 10);
   } else if (calorie.decision === "on_pace" || calorie.decision === "hold") {
-    calorieTarget = roundTo(Math.max(floor, calorie.decision === "on_pace" ? base.calorieTarget : state.targets.calorieTarget), 10);
+    calorieTarget = roundTo(Math.max(lowest, calorie.decision === "on_pace" ? base.calorieTarget : state.targets.calorieTarget), 10);
   } else if (calorie.decision === "maintenance") {
-    calorieTarget = roundTo(Math.max(floor, base.calorieTarget), 10);
+    calorieTarget = roundTo(Math.max(lowest, base.calorieTarget), 10);
   }
   const after: Targets = {
     ...base,

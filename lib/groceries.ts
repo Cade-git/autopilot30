@@ -1,6 +1,8 @@
 import { PLAN_DAYS } from "./config";
 import { isCustomRecipeId, looksLikeRecipeInstruction } from "./logic/customRecipes";
-import { mergeOwnFoods, type GroceryUse } from "./logic/groceryMerge";
+import { NOT_BOUGHT, TO_TASTE, foodKey } from "./logic/groceryMerge";
+import { enough, onHand, type Stock } from "./logic/inventory";
+import { foodAmount, isStapleName, storeAmount, type FoodAmount } from "./logic/storeFoods";
 import { getMeal } from "./plan";
 import { dayPortions } from "./portions";
 import type { Aisle, DailyPlan, GroceryItem } from "./types";
@@ -21,42 +23,8 @@ export function weekRange(weekIndex: number): { from: number; to: number } {
 
 export const checkKey = (weekIndex: number, itemKey: string) => `${weekIndex}:${itemKey}`;
 
-function roundQty(qty: number, unit: string): number {
-  if (unit === "oz") return Math.max(1, Math.round(qty));
-  if (unit === "cup" || unit === "tbsp" || unit === "tsp") return Math.max(0.25, Math.round(qty * 4) / 4);
-  // Whole things you can't buy half of. The epsilon hides float noise from summing.
-  return Math.ceil(qty - 1e-9);
-}
-
-const TBSP_PER_CUP = 16;
-const YOGURT_CUP_NAME = "Greek yogurt cup (5.3 oz)";
-const STAPLE_NAME = /\b(salt|pepper|garlic powder|cinnamon|turmeric|curry powder|seasoning|spice|spices)\b/i;
-const FRESH_PEPPER = /\b(bell|sweet|red|green|yellow|orange|chili|chile|banana|poblano|serrano|habanero|jalape[nñ]o) pepper\b(?! flakes)/i;
-const SMALL_STAPLE = /\b(seasoning|honey|olive oil|oil)\b/i;
-
-/** Store-friendly label: name on the left, quantity on the right. Package cups stay a count. */
-export function tidyGroceryItem(item: GroceryItem): GroceryItem {
-  if (item.name !== YOGURT_CUP_NAME) return item;
-  return { ...item, name: "Greek yogurt (5.3 oz)", unit: "count" };
-}
-
-/** 8 tbsp or more reads more clearly as cups, rounded to the nearest ¼ cup. */
-export function tbspToCups(item: GroceryItem): GroceryItem {
-  if (item.unit !== "tbsp" || item.qty < 8) return item;
-  const cups = Math.max(0.25, Math.round((item.qty / TBSP_PER_CUP) * 4 + 1e-9) / 4);
-  return {
-    ...item,
-    qty: cups,
-    unit: "cup",
-    key: `${item.name.trim().toLowerCase()}|cup`,
-  };
-}
-
-export function isPantryStaple(item: GroceryItem): boolean {
-  if (FRESH_PEPPER.test(item.name)) return false;
-  if (STAPLE_NAME.test(item.name)) return true;
-  return item.unit === "tsp" && item.qty <= 1 && SMALL_STAPLE.test(item.name);
-}
+/** Salt, oil and spices: always assumed to be at home, and listed apart in case they ran out. */
+export const isPantryStaple = (item: Pick<GroceryItem, "name">): boolean => isStapleName(item.name);
 
 /** Drop instruction lines and other non-food rows that leaked into saved recipes. */
 export function isShopableGroceryName(name: string): boolean {
@@ -68,103 +36,120 @@ export function isShopableGroceryName(name: string): boolean {
 }
 
 export function splitPantryStaples(items: GroceryItem[]): { mains: GroceryItem[]; staples: GroceryItem[] } {
-  const staples = items.filter(isPantryStaple);
-  const mains = items.filter((item) => !isPantryStaple(item));
-  return { mains, staples };
+  return { mains: items.filter((item) => !isPantryStaple(item)), staples: items.filter(isPantryStaple) };
 }
 
-/**
- * Same ingredient listed as both cups and tablespoons becomes one cup amount.
- * 16 tbsp = 1 cup. Checks on either old key stay ticked.
- */
-export function consolidateGroceryUnits(
-  items: GroceryItem[],
-  weekIndex: number,
-  checks: Record<string, boolean>,
-): GroceryItem[] {
-  const cups = new Map<string, GroceryItem>();
-  const tbsps = new Map<string, GroceryItem>();
-  const rest: GroceryItem[] = [];
+interface Need extends FoodAmount {
+  /** For meals from today on that haven't been eaten. */
+  ahead: number;
+  mealIds: string[];
+  /** The last day it is needed, for meals still to come. */
+  lastDate?: string;
+  firstDate?: string;
+  metric: boolean;
+  toTaste: boolean;
+  own: boolean;
+}
 
-  for (const item of items) {
-    const name = item.name.trim().toLowerCase();
-    if (item.unit === "cup") cups.set(name, item);
-    else if (item.unit === "tbsp") tbsps.set(name, item);
-    else rest.push(item);
-  }
+const METRIC = new Set(["g", "gram", "grams", "kg", "ml", "l", "liter", "litre"]);
 
-  const merged: GroceryItem[] = [...rest];
-  const names = new Set([...cups.keys(), ...tbsps.keys()]);
-  for (const name of names) {
-    const cup = cups.get(name);
-    const tbsp = tbsps.get(name);
-    if (cup && tbsp) {
-      const mealIds = [...cup.mealIds];
-      for (const id of tbsp.mealIds) if (!mealIds.includes(id)) mealIds.push(id);
-      merged.push({
-        ...cup,
-        qty: cup.qty + tbsp.qty / TBSP_PER_CUP,
-        mealIds,
-        checked: cup.checked || tbsp.checked || !!checks[checkKey(weekIndex, tbsp.key)],
-      });
-    } else {
-      merged.push((cup ?? tbsp)!);
+/** The targets on a date, or just its calories. */
+export type TargetOn = (date: string) => number | { calorieTarget: number; proteinFloorG: number };
+
+/** Every food the week's meals need, the same food on one line whoever wrote the recipe. */
+function weekNeeds(plan: DailyPlan[], weekIndex: number, kcalOn: TargetOn, today?: string): Map<string, Need> {
+  const { from, to } = weekRange(weekIndex);
+  const needs = new Map<string, Need>();
+  for (const day of plan) {
+    if (day.dayNumber < from || day.dayNumber > to) continue;
+    const target = kcalOn(day.date);
+    const portions = typeof target === "number" ? dayPortions(day, target) : dayPortions(day, target.calorieTarget, target.proteinFloorG);
+    for (const m of day.meals) {
+      // Eaten out: nothing to buy.
+      if (m.fastFoodOrderId) continue;
+      const meal = getMeal(m.mealId);
+      const portion = portions[m.slot].portion;
+      const ahead = !m.eaten && (today === undefined || day.date >= today);
+      const own = isCustomRecipeId(m.mealId);
+      for (const ingredient of meal.ingredients) {
+        if (own && !isShopableGroceryName(ingredient.name)) continue;
+        const plain = foodKey(ingredient.name);
+        if (NOT_BOUGHT.test(plain)) continue;
+        const amount = foodAmount(ingredient);
+        const toTaste = own && TO_TASTE.test(plain);
+        const key = toTaste ? `${plain}|to taste` : amount.key;
+        const need = needs.get(key) ?? { ...amount, key, qty: 0, ahead: 0, mealIds: [], metric: true, toTaste, own };
+        need.qty += amount.qty * portion;
+        if (ahead) {
+          need.ahead += amount.qty * portion;
+          need.lastDate = !need.lastDate || day.date > need.lastDate ? day.date : need.lastDate;
+          need.firstDate = !need.firstDate || day.date < need.firstDate ? day.date : need.firstDate;
+        }
+        // The shortest way anyone wrote it reads best on a list.
+        if (amount.name.length < need.name.length) need.name = amount.name;
+        need.metric &&= METRIC.has(ingredient.unit.trim().toLowerCase());
+        if (!need.mealIds.includes(m.mealId)) need.mealIds.push(m.mealId);
+        needs.set(key, need);
+      }
     }
   }
-  return merged;
+  return needs;
 }
 
+/** What the uneaten meals from `today` to the end of a week still need, by food. */
+export function foodsAhead(plan: DailyPlan[], today: string, lastWeek: number, kcalOn: TargetOn, firstWeek = 0): Map<string, number> {
+  const out = new Map<string, number>();
+  for (let week = firstWeek; week <= lastWeek; week++) {
+    for (const [key, need] of weekNeeds(plan, week, kcalOn, today)) if (need.ahead > 0) out.set(key, (out.get(key) ?? 0) + need.ahead);
+  }
+  return out;
+}
+
+export interface Kitchen {
+  stock: Stock;
+  today: string;
+}
+
+/** Ends the key of a second line for a food already bought, when a swap needs more of it. */
+const MORE = "+more";
+export const isMoreKey = (key: string) => key.endsWith(MORE);
+
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * The week's list, in amounts a store sells. With a kitchen, food that is already at home isn't asked for again, and a
+ * swap that needs more of something adds only what is missing.
+ */
 export function buildGroceryList(
   plan: DailyPlan[],
   weekIndex: number,
   checks: Record<string, boolean>,
-  calorieTargetOn: (date: string) => number,
-  proteinFloorOn: (date: string) => number = () => 0,
+  /** The calorie target on a date; meals are listed at the portions planned for that day. */
+  kcalOn: TargetOn,
+  kitchen?: Kitchen,
 ): GroceryItem[] {
-  const { from, to } = weekRange(weekIndex);
-  const uses: GroceryUse[] = [];
-  for (const day of plan) {
-    if (day.dayNumber < from || day.dayNumber > to) continue;
-    const portions = dayPortions(day, calorieTargetOn(day.date), proteinFloorOn(day.date));
-    for (const { slot, mealId, fastFoodOrderId } of day.meals) {
-      if (fastFoodOrderId) continue;
-      for (const { name, qty, unit, aisle } of getMeal(mealId).ingredients) {
-        if (!isShopableGroceryName(name)) continue;
-        uses.push({ name, qty: qty * portions[slot].portion, unit, aisle, mealId, own: isCustomRecipeId(mealId) });
-      }
-    }
-  }
-  const own = mergeOwnFoods(uses, (key) => !!checks[checkKey(weekIndex, key)]);
-
-  const items = new Map<string, GroceryItem>();
-  for (const use of own.library) {
-    const key = `${use.name.trim().toLowerCase()}|${use.unit}`;
-    const item = items.get(key);
-    if (item) {
-      item.qty += use.qty;
-      if (!item.mealIds.includes(use.mealId)) item.mealIds.push(use.mealId);
-    } else {
-      items.set(key, { key, name: use.name.trim(), qty: use.qty, unit: use.unit, aisle: use.aisle, checked: !!checks[checkKey(weekIndex, key)], mealIds: [use.mealId] });
-    }
-  }
-
-  const consolidated = consolidateGroceryUnits([...items.values()], weekIndex, checks).map((item) => {
-    const converted = tbspToCups(item);
-    if (converted.unit === item.unit) return item;
-    return {
-      ...converted,
-      checked: item.checked || !!checks[checkKey(weekIndex, item.key)] || !!checks[checkKey(weekIndex, converted.key)],
+  const needs = weekNeeds(plan, weekIndex, kcalOn, kitchen?.today);
+  const reserved = kitchen && weekIndex > 0 ? foodsAhead(plan, kitchen.today, weekIndex - 1, kcalOn) : new Map<string, number>();
+  const items: GroceryItem[] = [];
+  for (const need of needs.values()) {
+    const row = (key: string, qty: number, checked: boolean): GroceryItem => {
+      const amount = need.toTaste ? { qty: 1, unit: "to taste", base: 0 } : storeAmount({ ...need, qty }, need.metric);
+      return {
+        key, name: upperFirst(need.name), qty: amount.qty, unit: amount.unit, aisle: need.aisle, checked, mealIds: need.mealIds,
+        food: { key: need.key, name: need.name, aisle: need.aisle, qty: amount.base, unit: need.unit },
+        ...(need.lastDate ? { neededOn: need.lastDate, neededFrom: need.firstDate } : {}),
+      };
     };
-  });
-  const mergedCups = consolidateGroceryUnits(consolidated, weekIndex, checks);
-  return [...mergedCups
-    .map((item) => {
-      const rounded = { ...item, qty: roundQty(item.qty, item.unit) };
-      const converted = tbspToCups(rounded);
-      return tidyGroceryItem({
-        ...converted,
-        checked: item.checked || !!checks[checkKey(weekIndex, item.key)] || !!checks[checkKey(weekIndex, converted.key)],
-      });
-    }), ...own.items]
-    .sort((a, b) => a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
+    const checked = !!checks[checkKey(weekIndex, need.key)];
+    const atHome = kitchen?.stock[need.key];
+    if (!kitchen || !atHome || atHome.unit !== need.unit || need.toTaste || isStapleName(need.name)) {
+      items.push(row(need.key, need.qty, checked));
+      continue;
+    }
+    // Food bought for this week is trusted all week. For a later week only what is still at its best counts.
+    const have = Math.max(0, (checked ? atHome.qty : onHand(kitchen.stock, need.key, kitchen.today)) - (reserved.get(need.key) ?? 0));
+    if (checked) items.push(row(need.key, need.qty, true));
+    if (need.ahead > 0 && !enough(have, need.ahead)) items.push(row(checked ? need.key + MORE : need.key, need.ahead - have, false));
+  }
+  return items.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }

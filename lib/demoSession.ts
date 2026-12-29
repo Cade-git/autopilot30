@@ -1,4 +1,5 @@
 import { isDemo, isFilming } from "./demo";
+import { upgradeSavedState } from "./legacyState";
 import { emptyState } from "./state";
 import { hydrateState } from "./stateHydrate";
 import { isAppState } from "./storage/validate";
@@ -62,7 +63,7 @@ export function loadDemoState(): AppState | null {
   try {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY);
     if (!raw) return null;
-    const state = JSON.parse(raw) as unknown;
+    const state = upgradeSavedState(JSON.parse(raw));
     if (!isAppState(state) || isFilming(state) || isDemo(state)) return null;
     return hydrateState({ ...emptyState(), ...state });
   } catch {

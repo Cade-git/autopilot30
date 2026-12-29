@@ -1,17 +1,18 @@
-import { CALORIE_FLOOR } from "./calc";
+import { CALORIE_FLOOR, goalOf } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
 import type { Adjustment, AppState, DailyLog, DailyPlan, Targets, UserProfile } from "./types";
 
 /**
  * The plan check-in. After two full weeks of data it compares this week's average weight
- * with last week's and may propose ONE small change. Nothing changes without approval.
+ * with last week's and may propose ONE small change. lib/recheck.ts applies it by itself for a
+ * real plan. The sample plan shows it as a question.
  */
 const WINDOW = 7;
 const MIN_WEIGH_INS = 4; // per week; fewer is noise
 const STALL_KG = 0.2; // less than this lost in a week counts as "the same"
 const FAST_LOSS = 0.01; // more than 1% of body weight in a week is too quick
-const CALORIE_STEP = 100;
+export const CALORIE_STEP = 100;
 const STEP_BUMP = 1500;
 const STEP_CAP = 12000;
 const MEALS_ON_TRACK = 0.8;
@@ -96,7 +97,7 @@ export function getCheckIn(state: PlanState, today: string): CheckIn | null {
     proposed: { ...current, ...change },
   });
 
-  const losing = profile.goalWeightKg < profile.startWeightKg;
+  const losing = goalOf(profile) === "lose";
   if (losing && thisWeekKg <= profile.goalWeightKg) {
     const steady = Math.round(state.targets.tdee / 10) * 10;
     return calorieTarget < steady ? result("reached_goal", { calorieTarget: steady }) : null;

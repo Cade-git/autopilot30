@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { getCheckIn } from "@/lib/checkin";
+import { isDemo } from "@/lib/demo";
 import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { useKeyboardOpen } from "@/lib/ui/useKeyboardOpen";
@@ -38,7 +39,7 @@ export function BottomNav() {
   const pathname = usePathname();
   const keyboardOpen = useKeyboardOpen();
   if (!state || !today || state.access === "none" || !isReady(state) || !(TABS.some((t) => t.href === pathname) || pathname === "/settings")) return null;
-  return <Bar pathname={pathname} alertOnToday={getCheckIn(state, today) !== null} keyboardOpen={keyboardOpen} />;
+  return <Bar pathname={pathname} alertOnToday={(isDemo(state) ? getCheckIn(state, today) !== null : !!state.settings.newTargets)} keyboardOpen={keyboardOpen} />;
 }
 
 /** A floating glass bar on phones and tablets; a side rail on desktop. */

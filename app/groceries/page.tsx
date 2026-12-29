@@ -16,7 +16,9 @@ import { SlidingPills } from "@/components/ui/SlidingPills";
 import { gentle, softSpring } from "@/components/ui/springs";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
+import { DATES_NOTE } from "@/lib/freshness";
 import { AISLES, buildGroceryList, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { freezeTip } from "@/lib/kitchen";
 import { currentDayNumber } from "@/lib/plan";
 import { shareOrCopy } from "@/lib/sharePlan";
 import { sundayPrepTips } from "@/lib/sundayPrep";
@@ -37,14 +39,14 @@ function Groceries({ state }: { state: ReadyState }) {
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLButtonElement>(null);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget, (date) => targetsOn(state, date).proteinFloorG);
+  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date), { stock: state.stock ?? {}, today: app.today });
   const { mains, staples } = splitPantryStaples(items);
   const collected = items.filter((i) => i.checked);
   const checked = collected.length;
   const visibleMains = hideChecked ? mains.filter((i) => !i.checked) : mains;
   const visibleStaples = hideChecked ? staples.filter((i) => !i.checked) : staples;
   const { from, to } = weekRange(week);
-  const prepTips = sundayPrepTips(state.plan, week, state.profile.dietPreference, state.foodLikes, state.foodDislikes);
+  const prepTips = sundayPrepTips(state.plan, week);
   const arrow = "press grid size-11 place-items-center rounded-full text-ink disabled:opacity-25";
 
   function onToggle(key: string) {
@@ -56,7 +58,20 @@ function Groceries({ state }: { state: ReadyState }) {
       const next = rows[index + 1] ?? rows[index - 1] ?? listRef.current.querySelector<HTMLButtonElement>('h2 button[aria-expanded="false"]');
       (next ?? filterRef.current)?.focus();
     }
+    const item = items.find((i) => i.key === key);
     app.toggleGrocery(week, key);
+    const tip = item && !item.checked ? freezeTip(state, item, app.today) : null;
+    if (tip) {
+      toast(`${tip.some ? "Freeze what you won't cook in 2 days" : "Freeze this"}, we'll remind you to thaw it the day before. ${DATES_NOTE}`, {
+        actionLabel: "I froze it",
+        onAction: () => app.freezeFood(tip.key),
+      }, { durationMs: 14_000 });
+    }
+  }
+
+  function finishShopping() {
+    const count = app.doneShopping(week);
+    toast(`All set. ${count} ${count === 1 ? "item is" : "items are"} in your kitchen.`);
   }
 
   // Collapsing Got it only changes the presentation. The explicit Hide checked
@@ -188,12 +203,13 @@ function Groceries({ state }: { state: ReadyState }) {
               )}
             </LayoutGroup>
           </div>
+          {checked > 0 && <Button variant="outline" onClick={finishShopping}>Done shopping</Button>}
           <SundayPrepTips tips={prepTips} />
           <div className="lg:max-w-md">
             <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
             <div className="grid grid-cols-2 gap-2">
               <Button variant="neutral" size="md" disabled={!checked} onClick={() => {
-                const previous = { ...state.groceryChecks };
+                const previous = { groceryChecks: state.groceryChecks, stock: state.stock };
                 app.clearGroceryWeek(week);
                 toast("All items unchecked.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });
               }}>Uncheck all</Button>
@@ -216,7 +232,7 @@ function Groceries({ state }: { state: ReadyState }) {
           <p className="mb-4 text-muted">This rebuilds the list from your current meals and clears this week&apos;s checks.</p>
           <div className="space-y-2">
             <Button onClick={() => {
-              const previous = { ...state.groceryChecks };
+              const previous = { groceryChecks: state.groceryChecks, stock: state.stock };
               app.clearGroceryWeek(week);
               setConfirming(false);
               toast("List rebuilt from your plan.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });

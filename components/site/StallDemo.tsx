@@ -34,7 +34,7 @@ export function StallDemo() {
             Scale stuck? You don't have to guess the next move.
           </h2>
           <p className="mt-6 max-w-[38rem] text-lg leading-snug text-white/80 lg:text-xl">
-            Tracking apps leave that call to you. This one checks whether you followed the plan, works out one small change, and asks you first.
+            Tracking apps leave that call to you. This one checks whether you followed the plan, works out one small change, and tells you why.
           </p>
         </Reveal>
 
@@ -75,7 +75,7 @@ export function StallDemo() {
           <Reveal delay={0.08} className="min-w-0">
             <div className="surface-card rounded-card p-6 text-ink lg:p-7">
               <h3 className="font-serif text-2xl font-medium leading-tight tracking-[-0.035em]">
-                {approved ? "Done. It starts tomorrow." : "Your weight has held steady. Want a small change?"}
+                {approved ? "Done. It starts tomorrow." : "Your weight has held steady. Time for a small change."}
               </h3>
               <p className="mt-3 flex items-baseline gap-2">
                 <motion.span
@@ -115,10 +115,10 @@ export function StallDemo() {
                     <Check size={20} strokeWidth={3} aria-hidden /> Undo and look again
                   </>
                 ) : (
-                  "Yes, change it"
+                  "See the change"
                 )}
               </motion.button>
-              <p className="mt-3 text-center text-sm text-muted">{approved ? "Meals and grocery list resized for you." : "Nothing changes unless you say yes."}</p>
+              <p className="mt-3 text-center text-sm text-muted">{approved ? "Meals and grocery list resized for you." : "Tap to see the change."}</p>
             </div>
           </Reveal>
         </div>

@@ -1,8 +1,11 @@
 import { PLAN_DAYS, STORAGE_VERSION } from "../config";
-import { getFastFood } from "../data/fastFood";
+import { isLegacyMealId, isLegacyOrderId } from "../data/legacyMeals";
+import { getFastFood, libraryMeal } from "../data/library";
 import { STAPLES } from "../data/staples";
-import { MEALS } from "../data/meals";
 import { isDateKey } from "../dates";
+import { isEatingStyle } from "../eatingStyle";
+import { isStockItem, STOCK_KEY_MAX } from "../logic/inventory";
+import { isEstimateId } from "../offPlan";
 import { readPlanInput } from "../planRequest";
 import { isRecoverableProfile, missingRequiredQuizFields } from "../profile/required";
 import { isCustomRecipeId, isCustomRecipeList, normalizeCustomRecipes } from "../logic/customRecipes";
@@ -23,14 +26,25 @@ const within = (v: unknown, min: number, max: number) => isNumber(v) && v >= min
 const optional = (v: unknown, check: (v: unknown) => boolean) => v === undefined || check(v);
 const isBool = (v: unknown) => typeof v === "boolean";
 
-const MEAL_IDS = new Set([...MEALS, ...STAPLES].map((m) => m.id));
+const STAPLE_IDS = new Set(STAPLES.map((m) => m.id));
+/**
+ * The library grows without a release, so a phone can meet a meal it hasn't downloaded yet. An id that looks like one of
+ * ours is accepted and shown as "New meal" until the library catches up. Our server knows the library and is strict.
+ */
+const LIBRARY_ID = /^[a-z][a-z0-9-]{1,59}$/;
+const onServer = typeof window === "undefined";
+const isMealId = (id: string) => STAPLE_IDS.has(id) || !!libraryMeal(id) || isLegacyMealId(id) || (!onServer && LIBRARY_ID.test(id));
+const isOrderId = (id: unknown) =>
+  typeof id === "string" && (isEstimateId(id) || !!getFastFood(id) || isLegacyOrderId(id) || (!onServer && LIBRARY_ID.test(id)));
+const isPortion = (n: unknown) => within(n, 0.25, 6);
+const MAX_FAVORITES = 1000;
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"];
-const knownMealId = (id: unknown, extra: ReadonlySet<string>) => typeof id === "string" && (MEAL_IDS.has(id) || extra.has(id) || isCustomRecipeId(id));
+const knownMealId = (id: unknown, extra: ReadonlySet<string>) => typeof id === "string" && (isMealId(id) || extra.has(id) || isCustomRecipeId(id));
 
 const isMealValue = (m: unknown, extra: ReadonlySet<string> = new Set()) =>
   isRecord(m) && knownMealId(m.mealId, extra) &&
   knownMealId(m.originalMealId, extra) && isBool(m.eaten) &&
-  within(m.swapCount, 0, 1e6) && optional(m.fastFoodOrderId, (id) => !!getFastFood(id as string));
+  within(m.swapCount, 0, 1e6) && optional(m.fastFoodOrderId, isOrderId) && optional(m.portion, isPortion);
 
 const isMeal = (m: unknown, extra: ReadonlySet<string>) => isRecord(m) && SLOTS.includes(m.slot as string) && isMealValue(m, extra);
 
@@ -71,10 +85,10 @@ const isIncompleteProfile = (p: unknown) => {
   if (p.createdAt != null && p.createdAt !== "" && !isTimestamp(p.createdAt)) return false;
   return true;
 };
-const isProfile = (p: unknown) => isCompleteProfile(p) || isIncompleteProfile(p);
+const isProfile = (p: unknown) => (isCompleteProfile(p) && isEatingStyle((p as Rec).dietPreference)) || isIncompleteProfile(p);
 
 const isFavoriteMealIds = (ids: unknown) =>
-  Array.isArray(ids) && ids.length <= MEALS.length && ids.every((id) => typeof id === "string" && MEAL_IDS.has(id)) &&
+  Array.isArray(ids) && ids.length <= MAX_FAVORITES && ids.every((id) => typeof id === "string" && isMealId(id)) &&
   new Set(ids).size === ids.length;
 
 export function isAppState(v: unknown): v is AppState {
@@ -100,6 +114,7 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.waterUnit, isWaterUnit) &&
     optional(v.workoutMode, isWorkoutMode) &&
     optional(v.workoutLogs, isWorkoutLogList) &&
+    optional(v.stock, (s) => isRecord(s) && Object.entries(s).every(([key, item]) => key.length <= STOCK_KEY_MAX && isStockItem(item))) &&
     optional(v.reviewPromptShownAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
     optional(v.reviewPromptDismissCount, (n) => n === normalizeReviewDismissCount(n) && typeof n === "number") &&
     optional(v.reviewPromptLastDismissedAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
@@ -124,6 +139,12 @@ export function isEntry(key: string, value: unknown): boolean {
     const check = LOG_CHECKS[b as keyof typeof LOG_CHECKS];
     return c === undefined && LOG_FIELDS.includes(b as never) && isDateKey(a) && a >= "2020" && a < "2100" && (value === null || check(value));
   }
+  if (key === "eatingStyle") return value === null || isEatingStyle(value);
+  if (key === "quickMeals") return value === null || value === true;
+  if (kind === "stock") {
+    const name = key.slice("stock:".length);
+    return name.length > 0 && name.length <= STOCK_KEY_MAX && (value === null || isStockItem(value));
+  }
   if (key === "core") {
     return isRecord(value) && only(value, ["planId", "profile", "targets"]) && PLAN_ID.test(String(value.planId)) &&
       isCompleteProfile(value.profile) && only(value.profile as Rec, PROFILE_FIELDS) &&
@@ -146,6 +167,7 @@ export function isEntry(key: string, value: unknown): boolean {
   if (kind === "adjust") {
     return b === undefined && (value === null || (Array.isArray(value) && value.length <= 20 && value.every((x) => isAdjustment(x) && Object.keys(x as Rec).length === 5)));
   }
+  if (kind === "portion") return extra === undefined && /^([1-9]|[12]\d|30)$/.test(b ?? "") && SLOTS.includes(c) && (value === null || isPortion(value));
   if (kind === "meal") {
     return extra === undefined && /^([1-9]|[12]\d|30)$/.test(b ?? "") && SLOTS.includes(c) &&
       (value === null || (isMealValue(value) && only(value as Rec, ["mealId", "originalMealId", "swapCount", "eaten", "fastFoodOrderId"])));

@@ -56,7 +56,7 @@ export function RecipePlanControl({ state, children }: { state: ReadyState; chil
         <p>{WHAT[mode]}</p>
         {gap && <p className="font-semibold text-link">{gap}</p>}
         {mode !== "off" && skipped > 0 && (
-          <p>{skipped === 1 ? "1 recipe is left out because it doesn't" : `${skipped} recipes are left out because they don't`} match your diet or foods you avoid.</p>
+          <p>{skipped === 1 ? "1 recipe is left out because it doesn't" : `${skipped} recipes are left out because they don't`} match your eating style or foods you avoid.</p>
         )}
         {mode !== "off" && state.recipesChanged && <p className="text-ink">Your recipes changed. Rebuild your week to use them.</p>}
       </div>

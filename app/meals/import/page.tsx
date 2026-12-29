@@ -11,8 +11,9 @@ import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { ESTIMATED_MACROS_NOTE, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
-import { takeSharedRecipe, type SharedRecipe } from "@/lib/recipeImport";
+import { takeOfferedLink, takeSharedRecipe, type SharedRecipe } from "@/lib/recipeImport";
 import { useApp } from "@/lib/store";
+import { useAddToWeek } from "@/components/meals/useAddToWeek";
 import Link from "next/link";
 
 export default function ImportPage() {
@@ -34,6 +35,8 @@ function Import({ state }: { state: ReadyState }) {
     if (taken.current) return; // the shared file is deleted when it is read, so read it once
     taken.current = true;
     const how = new URLSearchParams(window.location.search).get("shared");
+    const link = takeOfferedLink();
+    if (link) return setShared({ files: [], link, caption: "", start: true });
     void (how === "1" ? takeSharedRecipe() : Promise.resolve(null)).then((next) => {
       setShared(next);
       if (how === "missed") toast("That didn't come through. Choose it here instead.");
@@ -44,6 +47,7 @@ function Import({ state }: { state: ReadyState }) {
   const open = canImportRecipes(status);
   const needsConsent = !!app.accountUser && app.currentConsent === false;
   const consentPrompt = needsConsent && !consentDismissed;
+  const addToWeekNow = useAddToWeek();
   const [saves, setSaves] = useState(0);
   return (
     <>
@@ -87,9 +91,10 @@ function Import({ state }: { state: ReadyState }) {
           source={found.source}
           note={ESTIMATED_MACROS_NOTE}
           onClose={() => setFound(null)}
-          onSave={async (recipe) => {
+          onSave={async (recipe, addToWeek) => {
             const failure = await app.saveCustomRecipe(recipe);
-            if (failure) toast("Saved on this device. Sign in to keep it on every device.");
+            if (addToWeek) addToWeekNow(recipe.id);
+            else if (failure) toast("Saved on this device. Sign in to keep it on every device.");
             setFound(null);
             setSaves((n) => n + 1);
           }}

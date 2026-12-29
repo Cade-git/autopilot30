@@ -1,5 +1,6 @@
 import { STORAGE_KEY } from "../config";
 import { clearFoodPrefPlanPending } from "../logic/foodPrefPlan";
+import { upgradeSavedState } from "../legacyState";
 import { emptyState } from "../state";
 import { hydrateState } from "../stateHydrate";
 import type { Saved, StorageAdapter, SyncMark } from "./StorageAdapter";
@@ -12,7 +13,8 @@ const isMark = (v: unknown): v is SyncMark => {
 
 function read(raw: string): Saved | null {
   try {
-    const { sync, ...state } = JSON.parse(raw) as { sync?: unknown };
+    const { sync, ...stored } = JSON.parse(raw) as { sync?: unknown };
+    const state = upgradeSavedState(stored);
     // Fields added since the data was saved get their defaults.
     if (!isAppState(state)) return null;
     return { state: hydrateState({ ...emptyState(), ...state }), sync: isMark(sync) ? sync : null };

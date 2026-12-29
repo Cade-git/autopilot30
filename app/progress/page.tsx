@@ -84,7 +84,7 @@ function Progress({ state }: { state: ReadyState }) {
       <WaterWeightCard />
       {changes.length > 0 && (
         <Card>
-          <h2 className="card-title">Plan changes you approved</h2>
+          <h2 className="card-title">Changes to your plan</h2>
           <ul className="mt-2 space-y-1 text-[15px] text-muted">
             {changes.map((c) => (
               <li key={c.startsOn} className="tabular-nums">From {formatShortDate(c.startsOn)}: {c.calorieTarget.toLocaleString("en-US")} kcal, {c.stepTarget.toLocaleString("en-US")} steps</li>

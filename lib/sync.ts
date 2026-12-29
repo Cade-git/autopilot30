@@ -2,6 +2,8 @@ import { addDays } from "./dates";
 import { isDemo } from "./demo";
 import { cycleStartDateOf, normalizeCycleNumber } from "./cycle";
 import { isDateKey } from "./dates";
+import { fromSavedDiet, isEatingStyle, toSavedDiet } from "./eatingStyle";
+import { upgradeEntry, withPorkDisliked } from "./legacyState";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
@@ -9,7 +11,7 @@ import { clampWaterTargetOz, normalizeWaterAdds, normalizeWaterUnit, ozToBottles
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
 import { readPlanInput } from "./planRequest";
 import { reviewPromptFieldsOf } from "./review/prompt";
-import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./types";
+import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal, StockItem, UserProfile } from "./types";
 
 /**
  * Turns the app's state into small named values and back. Each value syncs on its own, so water added on the
@@ -25,6 +27,11 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal } from "./typ
  *   waterTargetOz / waterUnit     optional hydration goal and display unit
  *   workoutMode / workoutLogs     optional guided-workout preference and history
  *   reviewPrompt* / reviewSubmittedAt  in-app review prompt schedule
+ *   eatingStyle / quickMeals      how they like to eat; `core` holds the nearest older word for it
+ *   portion:<plan>:<day>:<slot>   servings of a meal resized after eating off plan
+ *   stock:<food>                  one food at home
+ *
+ * The last three kinds live in the `food_state` table (NEWER_KEYS), so accounts used by older apps stay readable to them.
  *
  * A key that is missing or null means "nothing". Settings and the demo stay on the device.
  */
@@ -32,6 +39,15 @@ export type Entries = Record<string, unknown>;
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
 export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water", "waterOz", "waterAdds", "workout", "extraFoods"] as const;
+
+/** Values the `sync_my_data` function does not know. Our server saves them through `sync_my_data_v2`. */
+export const isNewerKey = (key: string) => key === "eatingStyle" || key === "quickMeals" || key.startsWith("portion:") || key.startsWith("stock:");
+
+/** The profile in words every version of the app understands. */
+function savedProfile(profile: UserProfile) {
+  const { quickMeals: _quickMeals, ...rest } = profile;
+  return { ...rest, dietPreference: toSavedDiet(profile.dietPreference) };
+}
 
 export function toEntries(s: AppState): Entries {
   const out: Entries = {};
@@ -53,30 +69,53 @@ export function toEntries(s: AppState): Entries {
   out.reviewPromptDismissCount = review.reviewPromptDismissCount;
   out.reviewPromptLastDismissedAt = review.reviewPromptLastDismissedAt;
   out.reviewSubmittedAt = review.reviewSubmittedAt;
+  for (const [food, item] of Object.entries(s.stock ?? {})) out[`stock:${food}`] = item;
   if (!s.profile || !s.targets || !s.planId) return out;
   // Incomplete quiz columns stay on the device until finish-setup fills them; uploading them would fail validation.
   if (!readPlanInput(s.profile)) return out;
-  out.core = { planId: s.planId, profile: s.profile, targets: s.targets };
+  out.core = { planId: s.planId, profile: savedProfile(s.profile), targets: s.targets };
+  out.eatingStyle = s.profile.dietPreference;
+  if (s.profile.quickMeals) out.quickMeals = true;
   if (s.adjustments.length) out[`adjust:${s.planId}`] = s.adjustments;
   for (const day of s.plan) {
-    for (const { slot, ...meal } of day.meals) out[`meal:${s.planId}:${day.dayNumber}:${slot}`] = meal;
+    for (const { slot, portion, ...meal } of day.meals) {
+      out[`meal:${s.planId}:${day.dayNumber}:${slot}`] = meal;
+      if (portion !== undefined) out[`portion:${s.planId}:${day.dayNumber}:${slot}`] = portion;
+    }
   }
   for (const [key, checked] of Object.entries(s.groceryChecks)) if (checked) out[`grocery:${s.planId}:${key}`] = true;
   return out;
 }
 
+function withoutQuick(profile: UserProfile): UserProfile {
+  const { quickMeals: _quickMeals, ...rest } = profile;
+  return rest;
+}
+
 /** Rebuilds the state. `device` supplies what never leaves the device. */
-export function fromEntries(entries: Entries, device: AppState): AppState {
+export function fromEntries(received: Entries, device: AppState): AppState {
+  const entries = Object.fromEntries(Object.entries(received).map(([key, value]) => [key, upgradeEntry(key, value)]));
   const core = entries.core as Pick<AppState, "planId" | "profile" | "targets"> | null | undefined;
+  // "vegetarian" always holds. An older app that saved another diet since then is heard too.
+  const saved = fromSavedDiet(core?.profile?.dietPreference);
+  const chosen = isEatingStyle(entries.eatingStyle) ? entries.eatingStyle : null;
+  const style = saved.style === "vegetarian" ? "vegetarian" : chosen && chosen !== "vegetarian" ? chosen : saved.style;
+  const quickMeals = entries.quickMeals === true || saved.quickMeals;
+  const stock: Record<string, StockItem> = {};
   const logs: Record<string, DailyLog> = {};
   const days = new Map<number, PlannedMeal[]>();
   const groceryChecks: Record<string, boolean> = {};
   for (const [key, value] of Object.entries(entries)) {
     if (value === null || value === undefined) continue;
     const [kind, a, b, c] = key.split(":");
+    if (kind === "stock") stock[key.slice("stock:".length)] = value as StockItem;
     if (kind === "log") logs[a] = { ...(logs[a] ?? { date: a, stepsDone: false }), [b]: value };
     if (!core || a !== core.planId) continue;
-    if (kind === "meal") days.set(Number(b), [...(days.get(Number(b)) ?? []), { slot: c as MealSlot, ...(value as Omit<PlannedMeal, "slot">) }]);
+    if (kind === "meal") days.set(Number(b), [...(days.get(Number(b)) ?? []), {
+      slot: c as MealSlot,
+      ...(value as Omit<PlannedMeal, "slot">),
+      ...(typeof entries[`portion:${a}:${b}:${c}`] === "number" ? { portion: entries[`portion:${a}:${b}:${c}`] as number } : {}),
+    }]);
     if (kind === "grocery") groceryChecks[key.slice(`grocery:${a}:`.length)] = true;
   }
   for (const [date, log] of Object.entries(logs)) {
@@ -98,7 +137,8 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
   return {
     ...device,
     planId: core?.planId ?? "",
-    profile: core?.profile ?? null,
+    profile: core?.profile ? { ...withoutQuick(core.profile), dietPreference: style, ...(quickMeals ? { quickMeals: true } : {}) } : null,
+    stock,
     targets: core?.targets ?? null,
     adjustments: (core && (entries[`adjust:${core.planId}`] as AppState["adjustments"] | null)) || [],
     plan,
@@ -109,7 +149,7 @@ export function fromEntries(entries: Entries, device: AppState): AppState {
       : normalizeFavoriteMealIds(entries.favorites),
     foodDislikes: entries.foodDislikes === undefined
       ? normalizeFoodPrefList(device.foodDislikes)
-      : normalizeFoodPrefList(entries.foodDislikes),
+      : normalizeFoodPrefList(saved.dislikesPork ? withPorkDisliked(entries.foodDislikes) : entries.foodDislikes),
     foodLikes: entries.foodLikes === undefined
       ? normalizeFoodPrefList(device.foodLikes)
       : normalizeFoodPrefList(entries.foodLikes),
@@ -154,9 +194,13 @@ const same = (a: unknown, b: unknown) => a === b || stable(a) === stable(b);
 /** Belongs to a plan that has since been replaced. */
 function outdated(key: string, planId: string | undefined): boolean {
   const [kind, plan] = key.split(":");
-  return ["meal", "grocery", "adjust"].includes(kind) && plan !== planId;
+  return ["meal", "grocery", "adjust", "portion"].includes(kind) && plan !== planId;
 }
 const planOf = (e: Entries) => (e.core as { planId?: string } | null | undefined)?.planId;
+
+/** Entries without the ones the account can't store yet. */
+export const without = (entries: Entries, held: ReadonlySet<string>): Entries =>
+  held.size ? Object.fromEntries(Object.entries(entries).filter(([key]) => !held.has(key))) : entries;
 
 /** What changed here since `saved`, which is what the server is known to have. */
 export function changesSince(saved: Entries, now: Entries): Entries {
@@ -229,8 +273,8 @@ function dropMissingMealSlots(now: Entries, received: Entries): void {
 }
 
 /** True when anything still differs from the last acknowledged snapshot, including in-flight unsure keys. */
-export function hasPendingSync(saved: Entries, state: AppState): boolean {
-  return Object.keys(changesSince(saved, toEntries(state))).length > 0 || Object.values(saved).some(unsure);
+export function hasPendingSync(saved: Entries, state: AppState, held: ReadonlySet<string> = new Set()): boolean {
+  return Object.keys(without(changesSince(saved, toEntries(state)), held)).length > 0 || Object.values(without(saved, held)).some(unsure);
 }
 
 /**

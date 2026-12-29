@@ -77,7 +77,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   note: string;
   source: RecipeSource;
   onClose: () => void;
-  onSave: (recipe: CustomRecipe) => Promise<void>;
+  onSave: (recipe: CustomRecipe, addToWeek: boolean) => Promise<void>;
 }) {
   const [form, setForm] = useState(() => toForm(draft));
   const [busy, setBusy] = useState(false);
@@ -104,7 +104,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
     return new Set((imported?.ingredients ?? []).flatMap((i, key) => (notes.some((n) => n.includes(i.name.toLowerCase())) ? [key] : [])));
   }, [imported]);
 
-  async function save() {
+  async function save(addToWeek: boolean) {
     setBusy(true);
     const now = new Date().toISOString();
     try {
@@ -119,7 +119,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
         ...(saved?.pinned ? { pinned: true } : {}),
         createdAt: saved?.createdAt ?? now,
         updatedAt: now,
-      });
+      }, addToWeek);
     } finally {
       setBusy(false);
     }
@@ -223,7 +223,12 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
             You have {MAX_CUSTOM_RECIPES} saved recipes, which is the limit. Delete one in My Recipes to save this one.
           </p>
         )}
-        <Button data-keyboard-action="" disabled={busy || full || !form.title.trim() || !hasFood} onClick={() => void save()}>
+        {!saved && (
+          <Button data-keyboard-action="" disabled={busy || full || !form.title.trim() || !hasFood} onClick={() => void save(true)}>
+            Save and add to this week
+          </Button>
+        )}
+        <Button data-keyboard-action={saved ? "" : undefined} variant={saved ? "primary" : "neutral"} disabled={busy || full || !form.title.trim() || !hasFood} onClick={() => void save(false)}>
           Save recipe
         </Button>
       </div>

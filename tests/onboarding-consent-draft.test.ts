@@ -47,7 +47,7 @@ const ANSWERS: OnboardingDraftAnswers = {
   goal: "155",
   activity: "light",
   gym: false,
-  diet: "standard",
+  diet: "everything",
   meals: 3,
   pace: "steady",
   foodDislikes: ["cilantro"],
@@ -110,7 +110,7 @@ describe("onboarding draft and consent", () => {
 
     const blockedPlan = await plan(post("/api/plan", {
       sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70,
-      activityLevel: "light", dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01",
+      activityLevel: "light", dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01",
     }));
     expect(blockedPlan.status).toBe(403);
     expect(await json<{ error: string }>(blockedPlan)).toEqual({ error: "consent_required" });
@@ -150,7 +150,7 @@ describe("onboarding draft and consent", () => {
     const { user } = await json<{ user: string }>(await access(get("/api/access")));
     const planned = applyLocalQuiz(emptyState(), {
       units: "imperial", sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70,
-      activityLevel: "light", dietPreference: "standard", mealsPerDay: 3,
+      activityLevel: "light", dietPreference: "everything", mealsPerDay: 3,
     }, "2027-01-12", false);
     if (typeof planned === "string") throw new Error("quiz");
     expect((await sync(post("/api/sync", { user, since: 0, changes: toEntries({ ...planned, access: "paid" }) }))).status).toBe(200);
@@ -186,7 +186,7 @@ describe("onboarding draft and consent", () => {
 
     const planned = applyLocalQuiz(emptyState(), {
       units: "imperial", sex: "female", age: 35, heightCm: 165, startWeightKg: 81.6, goalWeightKg: 70.3,
-      activityLevel: "light", dietPreference: "standard", mealsPerDay: 3,
+      activityLevel: "light", dietPreference: "everything", mealsPerDay: 3,
     }, "2027-01-12", false);
     if (typeof planned === "string") throw new Error("quiz");
     expect(hasCompletedQuiz({ ...planned, access: "paid" })).toBe(true);

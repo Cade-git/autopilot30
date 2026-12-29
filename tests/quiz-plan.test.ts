@@ -22,7 +22,7 @@ const PROFILE_A: UserProfile = {
   startWeightKg: lbToKg(120),
   goalWeightKg: lbToKg(110),
   activityLevel: "sedentary",
-  dietPreference: "standard",
+  dietPreference: "everything",
   mealsPerDay: 3,
   startDate: TODAY,
   createdAt: "2027-01-01T00:00:00.000Z",

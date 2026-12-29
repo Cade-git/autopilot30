@@ -18,7 +18,7 @@ const BASE = {
   startWeightKg: 70,
   goalWeightKg: 62,
   activityLevel: "light" as const,
-  dietPreference: "standard" as const,
+  dietPreference: "everything" as const,
   mealsPerDay: 3 as const,
   startDate: "2027-01-01",
 };

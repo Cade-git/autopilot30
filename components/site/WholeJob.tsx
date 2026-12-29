@@ -1,8 +1,9 @@
+import "@/lib/data/sampleLibrary";
 import { APP_NAME } from "@/lib/config";
 import { generatePlan, getMeal } from "@/lib/plan";
 import { Reveal, Stagger, StaggerItem } from "./Reveal";
 
-const DAY_ONE = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" })[0].meals.map((m) => getMeal(m.mealId));
+const DAY_ONE = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" })[0].meals.map((m) => getMeal(m.mealId));
 const MINUTES = DAY_ONE.reduce((sum, m) => sum + m.prepMinutes, 0);
 const DAY_SHARE = Math.max(4, (MINUTES / 1440) * 100);
 

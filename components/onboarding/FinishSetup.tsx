@@ -25,6 +25,7 @@ import { filmingSessionActive } from "@/lib/filming";
 import { missingRequiredQuizFields, type RequiredQuizField } from "@/lib/profile/required";
 import { FINISH_SETUP_PATH, markFinishSetupThisOpen, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
+import { EATING_STYLES } from "@/lib/eatingStyle";
 import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem, UserProfile } from "@/lib/types";
 import {
   cmToIn,
@@ -40,12 +41,6 @@ const ACTIVITIES: { id: ActivityLevel; label: string; description: string }[] = 
   { id: "light", label: "Lightly active", description: "Walks some days, light activity 1–3 days/week" },
   { id: "moderate", label: "Moderately active", description: "Active most days, exercise 3–5 days/week" },
   { id: "very", label: "Very active", description: "Physical job or hard exercise 6–7 days/week" },
-];
-const DIETS: { id: DietPreference; label: string; description: string }[] = [
-  { id: "standard", label: "Standard", description: "I eat everything" },
-  { id: "no_pork", label: "No pork", description: "Everything except pork" },
-  { id: "vegetarian", label: "Vegetarian", description: "No meat or fish" },
-  { id: "microwave_only", label: "Super lazy / microwave-only", description: "Microwave or no cooking at all" },
 ];
 
 const STATS_FIELDS: RequiredQuizField[] = ["sex", "age", "heightCm", "startWeightKg"];
@@ -123,7 +118,7 @@ const STEP_TITLE: Record<StepId, string> = {
   stats: "Finish setting up your plan",
   goal: "What's your goal weight?",
   activity: "How active are you right now?",
-  diet: "Any food preferences?",
+  diet: "How do you like to eat?",
   meals: "How many meals a day?",
   food: "Foods you like or avoid",
 };
@@ -337,7 +332,7 @@ export function FinishSetup() {
       )}
       {current === "diet" && (
         <div role="radiogroup" aria-label={STEP_TITLE.diet} className="space-y-3">
-          {DIETS.map((o) => <OptionCard key={o.id} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={`${o.emoji} ${o.label}`} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
         </div>
       )}
       {current === "meals" && (

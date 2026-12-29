@@ -1,5 +1,6 @@
 import { STORAGE_KEY } from "./config";
 import { demoSessionActive } from "./demoSession";
+import { EATING_STYLE_IDS, fromSavedDiet, isOldDiet } from "./eatingStyle";
 import { filmingSessionActive } from "./filming";
 import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem } from "./types";
 
@@ -11,7 +12,7 @@ export const ONBOARDING_STEP_COUNT = 7;
 const UNITS: UnitSystem[] = ["imperial", "metric"];
 const SEXES: Sex[] = ["female", "male"];
 const ACTIVITIES: ActivityLevel[] = ["sedentary", "light", "moderate", "very"];
-const DIETS: DietPreference[] = ["standard", "no_pork", "vegetarian", "microwave_only"];
+const DIETS: DietPreference[] = EATING_STYLE_IDS;
 const PACES: Pace[] = ["gentle", "steady", "faster"];
 
 /** In-progress quiz fields. Text stays as typed until the quiz reads it. */
@@ -73,7 +74,7 @@ function isAnswers(v: unknown): v is OnboardingDraftAnswers {
   if (typeof a.cm !== "string" || typeof a.weight !== "string" || typeof a.goal !== "string") return false;
   if (a.activity !== null && !ACTIVITIES.includes(a.activity as ActivityLevel)) return false;
   if (a.gym !== null && typeof a.gym !== "boolean") return false;
-  if (a.diet !== null && !DIETS.includes(a.diet as DietPreference)) return false;
+  if (a.diet !== null && !DIETS.includes(a.diet as DietPreference) && !isOldDiet(a.diet)) return false;
   if (a.meals !== null && a.meals !== 2 && a.meals !== 3) return false;
   if (a.pace !== undefined && !PACES.includes(a.pace as Pace)) return false;
   return isStringArray(a.foodDislikes) && isStringArray(a.foodLikes);
@@ -94,7 +95,7 @@ function parseDraft(raw: string): OnboardingDraft | null {
       version: ONBOARDING_DRAFT_VERSION,
       owner: parsed.owner,
       step: parsed.step,
-      answers: { ...parsed.answers, pace: parsed.answers.pace ?? "steady" },
+      answers: { ...parsed.answers, diet: parsed.answers.diet === null ? null : fromSavedDiet(parsed.answers.diet).style, pace: parsed.answers.pace ?? "steady" },
     };
   } catch {
     return null;

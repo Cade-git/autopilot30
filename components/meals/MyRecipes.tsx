@@ -10,10 +10,12 @@ import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { RecipeDislikeNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
+import { ClipboardOffer } from "./ClipboardOffer";
 import { ImportConsentPrompt } from "./ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
 import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
 import { RecipePlanControl } from "./RecipePlanControl";
+import { useAddToWeek } from "./useAddToWeek";
 import {
   emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
@@ -43,6 +45,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   const [draft, setDraft] = useState<ParsedRecipeDraft | RecipeDraft | CustomRecipe | null>(null);
   const [source, setSource] = useState<RecipeSource>("manual");
   const [consentPrompt, setConsentPrompt] = useState<"import" | "paste" | null>(null);
+  const addToWeek = useAddToWeek();
   const recipes = state.customRecipes ?? [];
   const fits = new Set(recipesForPlan(recipes, state.profile.dietPreference, state.foodDislikes).map((r) => r.id));
   const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
@@ -94,6 +97,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
 
   return (
     <div className="space-y-3">
+      {canImport && <ClipboardOffer dismissible={false} />}
       <Card className="space-y-3 rounded-[22px]">
         <h2 className="font-serif text-lg font-medium">Add a recipe</h2>
         <p className="text-sm text-muted">{canImport ? "Bring it from a website, a video, or a photo, or type it in." : "Paste or type it in."} You can edit everything before you save.</p>
@@ -164,31 +168,20 @@ export function MyRecipes({ state }: { state: ReadyState }) {
                 <FavoriteMealButton mealId={recipe.id} name={recipe.title} />
               </div>
               {recipe.pinned && <p className="text-[13px] text-link">On your plan every week</p>}
-              {!fits.has(recipe.id) && <p className="text-[13px] text-streak-dark">Not planned for you: it doesn&apos;t match your diet or foods you avoid.</p>}
+              {!fits.has(recipe.id) && <p className="text-[13px] text-streak-dark">Not planned for you: it doesn&apos;t match your eating style or foods you avoid.</p>}
               <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein a serving · {recipe.prepMinutes} min</p>
               <RecipeCredit sourceUrl={recipe.sourceUrl} creatorHandle={recipe.creatorHandle} siteName={recipe.siteName} />
               <RecipeDislikeNote recipe={recipe} state={state} />
               <div className="flex flex-wrap gap-2">
+                <Button size="md" onClick={() => addToWeek(recipe.id)}>Add to this week</Button>
                 <Button
                   size="md"
+                  variant="neutral"
                   onClick={() => {
-                    const before = day.meals.map((meal) => ({
-                      slot: meal.slot,
-                      mealId: meal.mealId,
-                      swapCount: meal.swapCount,
-                      eaten: meal.eaten,
-                      fastFoodOrderId: meal.fastFoodOrderId,
-                    }));
+                    const undo = app.rememberDay(day.date);
                     const slot = app.placeMeal(day.date, recipe.id);
-                    if (!slot) {
-                      toast("Already on today's plan.");
-                      return;
-                    }
-                    const prior = before.find((meal) => meal.slot === slot);
-                    toast(`Added as today's ${SLOT_LABEL[slot].toLowerCase()}.`, prior ? {
-                      actionLabel: "Undo",
-                      onAction: () => app.restorePlannedMeal(day.date, slot, prior),
-                    } : undefined);
+                    if (!slot) return toast("Already on today's plan.");
+                    toast(`Added as today's ${SLOT_LABEL[slot].toLowerCase()}.`, { actionLabel: "Undo", onAction: undo });
                   }}
                 >
                   Use for today
@@ -245,14 +238,15 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           draft={draft}
           note={note}
           onClose={() => setDraft(null)}
-          onSave={async (recipe) => {
+          onSave={async (recipe, addNow) => {
             const failure = await app.saveCustomRecipe(recipe);
-            if (failure) toast("Saved on this device. Sign in to keep it on every device.");
+            if (addNow) addToWeek(recipe.id);
+            else if (failure) toast("Saved on this device. Sign in to keep it on every device.");
             else if (source === "manual" || source === "paste") toast("Recipe saved.");
             const imported = !("id" in draft) && source !== "manual" && source !== "paste";
             setDraft(null);
             // Someone adding their twenty favorites goes straight on to the next one.
-            if (imported) { setJustSaved(true); setImporting(true); }
+            if (imported && !addNow) { setJustSaved(true); setImporting(true); }
           }}
           source={source}
         />

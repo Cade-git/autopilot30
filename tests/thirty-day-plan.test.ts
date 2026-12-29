@@ -10,7 +10,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
 describe("30-day plan view helpers", () => {
-  const plan = generatePlan({ dietPreference: "standard", mealsPerDay: 3, startDate: "2027-01-01" });
+  const plan = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" });
 
   it("groups all 30 days into weeks 1–5 and defaults to the current day", () => {
     const weeks = planWeeks(plan);

@@ -29,7 +29,7 @@ const ANSWERS: OnboardingDraftAnswers = {
   goal: "155",
   activity: "light",
   gym: false,
-  diet: "standard",
+  diet: "everything",
   meals: 3,
   pace: "steady",
   foodDislikes: ["cilantro"],

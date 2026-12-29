@@ -7,17 +7,13 @@ import { Dish } from "@/components/meals/Dish";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { findSwap, generatePlan, getMeal } from "@/lib/plan";
 import type { DailyPlan, DietPreference, MealSlot } from "@/lib/types";
+import { EATING_STYLES } from "@/lib/eatingStyle";
 import { formatQty } from "@/lib/units";
 import { clonePlan, DEMO_CALORIES, groceriesFor, groceryChanges, replaceMeal } from "./demo";
 import { Reveal } from "./Reveal";
 import { spring, tap } from "./springs";
 
-const DIETS: [DietPreference, string][] = [
-  ["standard", "I eat anything"],
-  ["no_pork", "No pork"],
-  ["vegetarian", "Vegetarian"],
-  ["microwave_only", "Microwave only"],
-];
+const DIETS: [DietPreference, string][] = EATING_STYLES.map((style) => [style.id, style.label]);
 const SLOTS: [MealSlot, string][] = [
   ["breakfast", "Breakfast"],
   ["lunch", "Lunch"],
@@ -32,9 +28,9 @@ function planFor(diet: DietPreference): DailyPlan[] {
 /** Runs the app's real swap logic, not a recording of it. */
 export function SwapDemo() {
   const reduce = useReducedMotion();
-  const [diet, setDiet] = useState<DietPreference>("standard");
+  const [diet, setDiet] = useState<DietPreference>("everything");
   const [slot, setSlot] = useState<MealSlot>("dinner");
-  const [plan, setPlan] = useState(() => planFor("standard"));
+  const [plan, setPlan] = useState(() => planFor("everything"));
   const [seen, setSeen] = useState<string[]>([]);
   const [flash, setFlash] = useState<string[]>([]);
 

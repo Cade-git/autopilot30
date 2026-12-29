@@ -24,14 +24,14 @@ interface Props {
   size: SlotPortion;
   onSwap: () => void;
   onToggleEaten: () => void;
-  onEatingOut: () => void;
+  onSomethingElse: () => void;
   onUsePlanned: () => void;
   /** Shown under the meal, above the buttons. */
   note?: ReactNode;
 }
 
 /** The meal to act on now: one big action, two quiet ones. */
-export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, onUsePlanned, note }: Props) {
+export function MealCard({ planned, size, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note }: Props) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const meal = getMeal(planned.mealId);
@@ -108,7 +108,7 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
         ) : (
           <Button variant="neutral" size="md" className="whitespace-nowrap px-2 text-[13px] sm:px-4 sm:text-sm" onClick={onSwap}><RefreshCw size={16} aria-hidden /> Swap Meal</Button>
         )}
-        <Button variant="neutral" size="md" className="whitespace-nowrap px-2 text-[13px] sm:px-4 sm:text-sm" onClick={onEatingOut}><Store size={16} aria-hidden /> {order ? "Change order" : "Eating out?"}</Button>
+        <Button variant="neutral" size="md" className="px-2 text-[13px] leading-tight sm:px-4 sm:text-sm" onClick={onSomethingElse}>{order ? "Change it" : "I ate something else"}</Button>
       </div>
     </Card>
   );

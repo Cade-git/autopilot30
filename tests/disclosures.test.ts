@@ -92,7 +92,7 @@ describe("public disclosures", () => {
   it("makes no absolute logging or one-tap claims on the public pages", () => {
     const site = readdirSync(path.join(root, "components/site")).filter((f) => /\.tsx?$/.test(f)).map((f) => read(`components/site/${f}`)).join("\n");
     expect(site).not.toMatch(/zero food logging|skips the tracking|no logging after|1 tap|1\{"\\u00A0"\}tap/i);
-    // DriveThru says "about 600 calories or less".
-    expect(Math.max(...FAST_FOOD.map((f) => f.calories))).toBeLessThanOrEqual(600);
+    // DriveThru says "each under 700 calories".
+    expect(Math.max(...FAST_FOOD.map((f) => f.calories))).toBeLessThan(700);
   });
 });

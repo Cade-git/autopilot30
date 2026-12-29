@@ -23,9 +23,7 @@ export function composePlan(profile: Parameters<typeof generatePlan>[0] & Parame
   const library = generatePlan(profile, undefined, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes });
   const recipePlan = prefs.recipePlan ?? { mode: "off" };
   const placed = placeRecipes(library, recipesForPlan(customRecipes, profile.dietPreference, foodDislikes), recipePlan);
-  // Off keeps saved recipes out of the week, including protein swaps.
-  const proteinRecipes = recipePlan.mode === "off" ? [] : customRecipes;
-  return { plan: raiseProtein(placed, profile, targets, favoriteMealIds, foodDislikes, foodLikes, proteinRecipes), customRecipes };
+  return { plan: raiseProtein(placed, profile, targets, favoriteMealIds, foodDislikes, foodLikes), customRecipes };
 }
 
 /**
@@ -53,7 +51,7 @@ export function replaceMeal(state: AppState, id: string, today: string): AppStat
     for (const meal of day.meals) {
       if (meal.mealId !== id || meal.eaten) continue;
       const taken = new Set(plan[i].meals.map((m) => m.mealId));
-      const near = () => MEALS.filter((m) => fitsSlot(m, meal.slot) && passesDietFilter(m, profile.dietPreference) && !taken.has(m.id))
+      const near = () => MEALS.filter((m) => fitsSlot(m, meal.slot) && passesDietFilter(m, profile.dietPreference, meal.slot) && !taken.has(m.id))
         .sort((a, b) => Math.abs(a.calories - getMeal(id).calories) - Math.abs(b.calories - getMeal(id).calories))[0];
       const swap = findSwap(plan[i], meal.slot, profile, MEALS, {
         recentMealIds: recentMealIds(plan, day.dayNumber), favoriteMealIds: state.favoriteMealIds, foodDislikes: state.foodDislikes, foodLikes: state.foodLikes,
