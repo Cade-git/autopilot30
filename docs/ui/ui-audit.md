@@ -44,7 +44,7 @@ These rules override anything later in this document. If an item below seems to 
 2. **Keep these exactly as they are:**
    - \`APP_NAME\` from \`lib/config.ts\`. Always render the name through \`APP_NAME\` and never hard-code it.
    - The wellness disclaimer (\`components/ui/Disclaimer.tsx\`) and the clickwrap text (\`components/legal/Clickwrap.tsx\`, \`lib/clickwrap.ts\`), word for word.
-   - The eligibility copy from \`ELIGIBILITY_NOTE\` ("For adults aged 18 to 80 only") and every "For adults 18 and older." / "For adults aged 18 to 80 only." string, word for word.
+   - The eligibility copy from \`ELIGIBILITY_NOTE\` ("For adults 18 and older") and every "For adults 18 and older." string, word for word.
    - The refund line (\`REFUND_PROMISE\`), word for word, wherever it appears.
    - All other existing user-facing copy unless an item below explicitly allows a visual-only change. Do not add new claims.
 3. **Tap targets stay 44x44 px or larger.** Visual size can be smaller only if the hit area is padded to 44 px.
