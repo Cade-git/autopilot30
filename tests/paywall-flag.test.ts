@@ -30,6 +30,7 @@ import { toEntries } from "@/lib/sync";
 import type { AppState, UserProfile } from "@/lib/types";
 import { FakeStripe } from "./fakeStripe";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -43,7 +44,7 @@ const post = (pathName: string, body: unknown = {}, headers: Record<string, stri
 const get = (pathName: string) => new Request(`http://site.test${pathName}`);
 const json = async <T,>(res: Response) => (await res.json()) as T;
 const who = async () => json<{ paid: boolean; user: string | null }>(await access(get("/api/access")));
-const join = async (email = "a@example.com") => (await signup(post("/api/auth/signup", { email, password: PASSWORD }))).status;
+const join = async (email = "a@example.com") => (await signup(post("/api/auth/signup", { ...AGREED, email, password: PASSWORD }))).status;
 const plan = async () => (await makePlan(post("/api/plan", ANSWERS))).status;
 
 const unpaidAccount = (): Account => ({

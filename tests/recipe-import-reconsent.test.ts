@@ -26,6 +26,8 @@ import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
 import { forgetConsent } from "@/lib/server/consent";
 import { addressesOf, getPage } from "@/lib/server/recipeWeb/http";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
+import { CONSENT_VERSION } from "@/lib/consentVersion";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -89,11 +91,11 @@ describe("recipe import re-consent", () => {
     }));
     for (const [k, v] of Object.entries({
       SUPABASE_URL: SUPABASE, SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x", SITE_URL: "https://real.example",
-      NEXT_PUBLIC_PAYWALL_ENABLED: "false", ANTHROPIC_API_KEY: "claude-key", GEMINI_API_KEY: "gemini-key",
+      NEXT_PUBLIC_PAYWALL_ENABLED: "false", ANTHROPIC_API_KEY: "claude-key", GEMINI_API_KEY: "gemini-key", CLIENT_IP_HEADER: "x-ip",
     })) vi.stubEnv(k, v);
     vi.mocked(addressesOf).mockReset().mockResolvedValue(["93.184.216.34"]);
     vi.mocked(getPage).mockReset().mockResolvedValue({ status: 200, location: null, type: "text/html", body: DATA });
-    expect((await signup(post("/api/auth/signup", { email: "reconsent@example.com", password: "long enough" }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email: "reconsent@example.com", password: "long enough" }))).status).toBe(200);
     userId = [...supabase.users.values()].find((u) => u.email === "reconsent@example.com")!.id;
   });
   afterEach(() => {
@@ -102,8 +104,8 @@ describe("recipe import re-consent", () => {
   });
 
   const rows = () =>
-    supabase.pg.query<{ terms_version: string; privacy_version: string; method: string }>(
-      "select terms_version, privacy_version, method from public.consent_events order by id",
+    supabase.pg.query<{ terms_version: string; privacy_version: string; method: string; user_agent: string | null; ip_hash: string | null }>(
+      "select terms_version, privacy_version, method, user_agent, ip_hash from public.consent_events order by id",
     );
 
   async function ageConsent() {
@@ -136,12 +138,13 @@ describe("recipe import re-consent", () => {
 
   it("inserts a new consent row when agree is called with older versions, and stays idempotent for the current versions", async () => {
     await ageConsent();
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
-    expect((await rows()).rows).toEqual([
+    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(400);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);
+    expect((await rows()).rows.map(({ terms_version, privacy_version, method }) => ({ terms_version, privacy_version, method }))).toEqual([
       { terms_version: "2026-12-28.3", privacy_version: "2026-12-28.3", method: "email" },
       { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, method: "email" },
     ]);
-    expect((await agree(post("/api/auth/agree", { agreed: true }))).status).toBe(200);
+    expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);
     expect((await rows()).rows).toHaveLength(2);
     expect((await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" }))).status).toBe(200);
   });
@@ -164,9 +167,31 @@ describe("recipe import re-consent", () => {
     expect(prompt).toContain("Not now");
     expect(prompt).toContain("useState(false)");
     expect(prompt).not.toContain("defaultChecked");
+    expect(prompt).toContain("agreed: true, consentVersion: CONSENT_VERSION");
     expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from a website, a video, or a photo, or type it in.");
     expect(read("components/meals/MyRecipes.tsx")).toContain("If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude)");
     expect(read("components/meals/RecipePlanControl.tsx")).toContain("<AllergenNote />");
+  });
+
+  it("lets the import re-consent prompt succeed against the agree route and writes the consent proof row", async () => {
+    await ageConsent();
+    expect((await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" }))).status).toBe(403);
+    const agreed = await agree(new Request("http://site.test/api/auth/agree", {
+      method: "POST",
+      body: JSON.stringify({ agreed: true, consentVersion: CONSENT_VERSION }),
+      headers: { host: "site.test", "Content-Type": "application/json", "user-agent": "Import Browser 1", "x-ip": "203.0.113.40" },
+    }));
+    expect(agreed.status).toBe(200);
+    const stored = (await rows()).rows;
+    expect(stored).toHaveLength(2);
+    expect(stored[1]).toMatchObject({
+      terms_version: TERMS_VERSION,
+      privacy_version: PRIVACY_VERSION,
+      method: "email",
+      user_agent: "Import Browser 1",
+    });
+    expect(stored[1].ip_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect((await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" }))).status).toBe(200);
   });
 });
 

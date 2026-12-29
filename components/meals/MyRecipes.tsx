@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
+import { RecipeDislikeNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { ImportConsentPrompt } from "./ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
@@ -166,6 +167,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               {!fits.has(recipe.id) && <p className="text-[13px] text-streak-dark">Not planned for you: it doesn&apos;t match your diet or foods you avoid.</p>}
               <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein a serving · {recipe.prepMinutes} min</p>
               <RecipeCredit sourceUrl={recipe.sourceUrl} creatorHandle={recipe.creatorHandle} siteName={recipe.siteName} />
+              <RecipeDislikeNote recipe={recipe} state={state} />
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="md"

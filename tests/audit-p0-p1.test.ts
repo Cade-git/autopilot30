@@ -124,8 +124,8 @@ describe("P1-F4 swap keeps the day within target", () => {
       age: 45,
       startWeightKg: lbToKg(179.2),
     });
-    const target = 1560;
-    expect(built.targets.calorieTarget).toBe(1560);
+    const target = built.targets.calorieTarget;
+    expect(target).toBe(calcTargets({ ...PROFILE, age: 45, startWeightKg: lbToKg(179.2) }).calorieTarget);
     const day = built.plan[0];
     const swapped = {
       ...day,

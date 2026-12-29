@@ -1,5 +1,6 @@
 import { PLAN_DAYS, STORAGE_VERSION } from "../config";
 import { getFastFood } from "../data/fastFood";
+import { STAPLES } from "../data/staples";
 import { MEALS } from "../data/meals";
 import { isDateKey } from "../dates";
 import { readPlanInput } from "../planRequest";
@@ -22,7 +23,7 @@ const within = (v: unknown, min: number, max: number) => isNumber(v) && v >= min
 const optional = (v: unknown, check: (v: unknown) => boolean) => v === undefined || check(v);
 const isBool = (v: unknown) => typeof v === "boolean";
 
-const MEAL_IDS = new Set(MEALS.map((m) => m.id));
+const MEAL_IDS = new Set([...MEALS, ...STAPLES].map((m) => m.id));
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"];
 const knownMealId = (id: unknown, extra: ReadonlySet<string>) => typeof id === "string" && (MEAL_IDS.has(id) || extra.has(id) || isCustomRecipeId(id));
 

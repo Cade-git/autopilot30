@@ -1,3 +1,5 @@
+import { addDays, parseDateKey } from "../dates";
+
 export const PUSH_SLOTS = [
   "morning_summary",
   "breakfast",
@@ -153,24 +155,46 @@ export function localClock(now: Date, timeZone: string): LocalClock {
   };
 }
 
-export function duePushSlots(prefs: PushPreferences, clock: LocalClock, windowMinutes = 15): PushSlot[] {
-  if (!prefs.enabled) return [];
-  const due: PushSlot[] = [];
-  if (prefs.morningSummary && inTimeWindow(clock.time, prefs.morningTime, windowMinutes)) due.push("morning_summary");
-  if (prefs.mealReminders) {
-    if (inTimeWindow(clock.time, prefs.breakfastTime, windowMinutes)) due.push("breakfast");
-    if (inTimeWindow(clock.time, prefs.lunchTime, windowMinutes)) due.push("lunch");
-    if (inTimeWindow(clock.time, prefs.dinnerTime, windowMinutes)) due.push("dinner");
-  }
-  if (prefs.afternoonCheckin && inTimeWindow(clock.time, prefs.afternoonTime, windowMinutes)) due.push("afternoon_checkin");
-  if (prefs.hydrationNudge && !inQuietHours(clock.time) && inTimeWindow(clock.time, prefs.hydrationTime, windowMinutes)) {
-    due.push("hydration_nudge");
-  }
-  if (prefs.eveningNudge && inTimeWindow(clock.time, prefs.eveningTime, windowMinutes)) due.push("evening_nudge");
-  if (prefs.weeklyGrocery && clock.weekday === "Sun" && inTimeWindow(clock.time, prefs.weeklyGroceryTime, windowMinutes)) {
-    due.push("weekly_grocery");
-  }
-  return due;
+export interface DueSend {
+  slot: PushSlot;
+  /** The local day it belongs to: yesterday's when a late reminder goes out after midnight. */
+  date: string;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** The reminders whose time came less than `latest` minutes ago, on the person's own clock. */
+export function dueSends(prefs: PushPreferences, now: Date, latest: number): DueSend[] {
+  const clock = localClock(now, prefs.timezone);
+  const yesterday = addDays(clock.date, -1);
+  const before = { date: yesterday, time: clock.time, weekday: WEEKDAYS[parseDateKey(yesterday).getDay()] };
+  return [
+    ...duePushSlots(prefs, clock, latest).map((slot) => ({ slot, date: clock.date })),
+    ...duePushSlots(prefs, before, latest, 24 * 60).map((slot) => ({ slot, date: yesterday })),
+  ];
+}
+
+/**
+ * Quiet hours win over a reminder that is running late, and over the optional hydration nudge always. A time the
+ * person picked inside them (an early breakfast, a late check-in) is their choice and is kept.
+ */
+export function duePushSlots(prefs: PushPreferences, clock: LocalClock, windowMinutes = 15, addMinutes = 0): PushSlot[] {
+  if (!prefs.enabled || !isClockTime(clock.time)) return [];
+  const now = minutesOf(clock.time) + addMinutes;
+  const quiet = inQuietHours(clock.time);
+  const due = (time: string) =>
+    now >= minutesOf(time) && now < minutesOf(time) + windowMinutes && (!quiet || inQuietHours(time));
+  const slots: [PushSlot, boolean, string][] = [
+    ["morning_summary", prefs.morningSummary, prefs.morningTime],
+    ["breakfast", prefs.mealReminders, prefs.breakfastTime],
+    ["lunch", prefs.mealReminders, prefs.lunchTime],
+    ["dinner", prefs.mealReminders, prefs.dinnerTime],
+    ["afternoon_checkin", prefs.afternoonCheckin, prefs.afternoonTime],
+    ["hydration_nudge", prefs.hydrationNudge && !quiet, prefs.hydrationTime],
+    ["evening_nudge", prefs.eveningNudge, prefs.eveningTime],
+    ["weekly_grocery", prefs.weeklyGrocery && clock.weekday === "Sun", prefs.weeklyGroceryTime],
+  ];
+  return slots.filter(([, on, time]) => on && due(time)).map(([slot]) => slot);
 }
 
 export function sendKey(userId: string, slot: PushSlot, localDate: string): string {

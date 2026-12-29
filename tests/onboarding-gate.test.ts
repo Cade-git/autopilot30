@@ -40,6 +40,7 @@ import { changesForSync, changesSince, fromEntries, toEntries } from "@/lib/sync
 import type { AppState } from "@/lib/types";
 import { inToCm, lbToKg } from "@/lib/units";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -64,7 +65,7 @@ const post = (pathName: string, body: unknown = {}, headers: Record<string, stri
 const get = (pathName: string) => new Request(`http://site.test${pathName}`);
 const json = async <T,>(res: Response) => (await res.json()) as T;
 const who = async () => json<{ paid: boolean; user: string | null }>(await access(get("/api/access")));
-const join = async (email = "a@example.com") => (await signup(post("/api/auth/signup", { email, password: PASSWORD }))).status;
+const join = async (email = "a@example.com") => (await signup(post("/api/auth/signup", { ...AGREED, email, password: PASSWORD }))).status;
 
 function memoryStorage(seed: Record<string, string> = {}) {
   const data = { ...seed };
@@ -76,7 +77,7 @@ function memoryStorage(seed: Record<string, string> = {}) {
 
 function quizState(): AppState {
   const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, PREFS);
-  if (planned === "unhealthy") throw new Error("quiz");
+  if (typeof planned === "string") throw new Error("quiz");
   return planned;
 }
 
@@ -216,7 +217,7 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
 
   it("puts Case B localStorage likes and dislikes on the first sync payload", () => {
     const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, CASE_B_PREFS);
-    if (planned === "unhealthy") throw new Error("quiz");
+    if (typeof planned === "string") throw new Error("quiz");
     const raw = JSON.stringify({ ...planned, sync: null });
     const pending = readPendingQuiz(memoryStorage({ [STORAGE_KEY]: raw }));
     expect(pending?.foodLikes).toEqual(CASE_B_PREFS.foodLikes);
@@ -236,7 +237,7 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
       ...CASE_B_PREFS,
       favoriteMealIds: ["m01"],
     });
-    if (planned === "unhealthy") throw new Error("quiz");
+    if (typeof planned === "string") throw new Error("quiz");
     const local = hydrateState({
       ...planned,
       access: "paid",
@@ -293,7 +294,7 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     expect(await join("blank-device@example.com")).toBe(200);
     const { user } = await who();
     const planned = applyLocalQuiz(emptyState(), ANSWERS, TODAY, false, undefined, CASE_B_PREFS);
-    if (planned === "unhealthy") throw new Error("quiz");
+    if (typeof planned === "string") throw new Error("quiz");
     const state = { ...planned, access: "paid" as const };
     expect((await sync(post("/api/sync", { user, since: 0, changes: toEntries(state) }))).status).toBe(200);
 
@@ -316,7 +317,7 @@ describe("demo state isolation", () => {
 
     const demoQuiz = applyDemoQuiz(emptyState(), ANSWERS, TODAY, false, PREFS);
     expect(demoQuiz).not.toBe("unhealthy");
-    if (demoQuiz === "unhealthy") return;
+    if (typeof demoQuiz === "string") return;
     expect(demoQuiz.profile?.id.startsWith("demo-user-")).toBe(true);
     expect(isPlaceholderProfile(demoQuiz)).toBe(true);
     expect(hasCompletedQuiz(demoQuiz)).toBe(false);

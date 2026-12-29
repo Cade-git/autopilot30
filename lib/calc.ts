@@ -16,7 +16,7 @@ const STEP_TARGET: Record<ActivityLevel, number> = {
   very: 10000,
 };
 
-/** Nothing in the app may set a target below these. */
+/** Nothing in the app may set a target below these. The outer limits are 1,200 and 1,500; ours are kinder on purpose. */
 export const CALORIE_FLOOR: Record<Sex, number> = { female: 1350, male: 1600 };
 
 export const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
@@ -35,8 +35,14 @@ export const STEP_TARGET_MAX = 12000;
 const PACE_DEFICIT: Record<Pace, number | null> = {
   gentle: 300,
   steady: null, // keep the activity-based 450 / 500 split
-  faster: 600,
+  faster: 550,
 };
+/** The usual rule of thumb for a kilo of body weight. */
+export const KCAL_PER_KG = 7700;
+/** A cut is never more than a fifth of what the body uses: 500 a day is a lot for somebody small. */
+export const MAX_CUT_SHARE = 0.2;
+/** Nor more than 1% of body weight a week. */
+export const MAX_WEEKLY_LOSS = 0.01;
 
 const HEALTHY_BMI = 18.5;
 /** Lowest weight in the usual healthy range for a height. The app won't help anyone go below it. */
@@ -49,13 +55,14 @@ export function calcBmr(p: Pick<BodyInput, "sex" | "age" | "heightCm" | "startWe
   return 10 * p.startWeightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === "female" ? -161 : 5);
 }
 
-export function calcTargets(p: BodyInput): Targets {
+function targetsForPace(p: BodyInput, pace: Pace | undefined): Targets {
   const bmr = calcBmr(p);
   const tdee = bmr * ACTIVITY_MULTIPLIER[p.activityLevel];
   // Already at (or below) the goal: hold steady instead of cutting.
   const maintaining = p.goalWeightKg >= p.startWeightKg;
-  const paceDeficit = p.pace ? PACE_DEFICIT[p.pace] : null;
-  const deficit = maintaining ? 0 : paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
+  const paceDeficit = pace ? PACE_DEFICIT[pace] : null;
+  const wanted = paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
+  const deficit = maintaining ? 0 : Math.min(wanted, tdee * MAX_CUT_SHARE, (p.startWeightKg * MAX_WEEKLY_LOSS * KCAL_PER_KG) / 7);
   const floor = CALORIE_FLOOR[p.sex];
   const referenceLb = cleanLb(Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg)));
   const steps = p.dailyStepTarget !== undefined ? clamp(Math.round(p.dailyStepTarget), STEP_TARGET_MIN, STEP_TARGET_MAX) : STEP_TARGET[p.activityLevel];
@@ -68,6 +75,23 @@ export function calcTargets(p: BodyInput): Targets {
     stepTarget: steps,
     floorApplied: tdee - deficit < floor,
   };
+}
+
+/** True when Faster still lowers the calorie target below Steady after the safety caps. */
+export function fasterPaceAvailable(p: BodyInput): boolean {
+  return targetsForPace(p, "faster").calorieTarget !== targetsForPace(p, "steady").calorieTarget;
+}
+
+/** Saved Faster is treated as Steady when the safety caps make the two targets the same. */
+export function effectivePace(p: BodyInput): Pace {
+  const pace = p.pace ?? "steady";
+  return pace === "faster" && !fasterPaceAvailable(p) ? "steady" : pace;
+}
+
+export const FASTEST_SAFE_PACE = "You're already at the fastest safe pace for your body.";
+
+export function calcTargets(p: BodyInput): Targets {
+  return targetsForPace(p, effectivePace(p));
 }
 
 /** Approved floor: 0.85 g per lb of the lower of start and goal, clamped 90–210 g, rounded to 5 g. */

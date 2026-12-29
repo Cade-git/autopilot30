@@ -65,7 +65,7 @@ describe("sync resilience", () => {
     const start = paidState();
     let saved = toEntries(start);
     const two = rebuildUpcomingPlan(start, "2027-01-07", { ...profile, mealsPerDay: 2 });
-    if (two === "unhealthy") throw new Error("unhealthy");
+    if (typeof two === "string") throw new Error("unhealthy");
     const sent = toEntries(start);
     const now = toEntries(two);
     const changes = changesSince(saved, now);
@@ -89,7 +89,7 @@ describe("sync resilience", () => {
     const start = paidState();
     const saved0 = toEntries(start);
     const two = rebuildUpcomingPlan(start, "2027-01-01", { ...profile, mealsPerDay: 2 });
-    if (two === "unhealthy") throw new Error("unhealthy");
+    if (typeof two === "string") throw new Error("unhealthy");
     const sent = toEntries(start);
     const deleted = toEntries(two);
     const changes = changesSince(saved0, deleted);

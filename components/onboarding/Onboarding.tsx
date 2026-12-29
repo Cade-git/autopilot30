@@ -10,6 +10,7 @@ import { Armchair, Ban, Dumbbell, Flame, Footprints, House, Leaf, Microwave, Per
 import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
+import { PacePicker } from "@/components/plan/PacePicker";
 import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
@@ -41,7 +42,7 @@ import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { currentPlanRevealQuizId, startNewPlanRevealQuiz } from "@/lib/ui/planRevealSeen";
 import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
-import type { ActivityLevel, DietPreference, UnitSystem, UserProfile } from "@/lib/types";
+import type { ActivityLevel, DietPreference, Pace, UnitSystem, UserProfile } from "@/lib/types";
 import type { WorkoutMode } from "@/lib/logic/workouts";
 
 const PlanReveal = dynamic(() => import("@/components/onboarding/PlanReveal").then((mod) => mod.PlanReveal));
@@ -90,7 +91,7 @@ type Draft = OnboardingDraftAnswers;
 
 const EMPTY: Draft = {
   units: "imperial", sex: null, age: "", feet: "", inches: "", cm: "", weight: "", goal: "",
-  activity: null, gym: null, diet: null, meals: null, foodDislikes: [], foodLikes: [],
+  activity: null, gym: null, diet: null, meals: null, pace: "steady", foodDislikes: [], foodLikes: [],
 };
 
 /** kg keeps two decimals so switching units back and forth returns the same lb value. */
@@ -108,6 +109,7 @@ function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: strin
     weight: weightText(p.startWeightKg, p.units),
     goal: weightText(p.goalWeightKg, p.units),
     activity: p.activityLevel, gym: workoutMode === "gym", diet: p.dietPreference, meals: p.mealsPerDay,
+    pace: p.pace ?? "steady",
     foodDislikes, foodLikes,
   };
 }
@@ -239,7 +241,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
     const failure = await completeQuiz(
       {
         units: d.units, sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg,
-        activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals,
+        activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals, pace: d.pace,
       },
       !!existing,
       { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, workoutMode: d.gym ? "gym" : "home" },
@@ -345,6 +347,13 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
           <div role="radiogroup" aria-label={TITLES[2]} className="space-y-4">
             {ACTIVITIES.map((a) => <OptionCard key={a.id} icon={a.icon} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
           </div>
+          {d.sex && d.activity && age !== null && heightCm !== null && weightKg !== null && goalKg !== null && (
+            <PacePicker
+              value={d.pace}
+              onChange={(pace: Pace) => set({ pace })}
+              body={{ sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg, activityLevel: d.activity }}
+            />
+          )}
         </div>
       )}
       {step === 4 && (

@@ -23,6 +23,12 @@ function configureVapid(): boolean {
   return true;
 }
 
+/** "Send test reminder" is a tool for us. On the live site it does not exist. */
+export function pushTestAllowed(): boolean {
+  const where = process.env.VERCEL_ENV;
+  return where ? where !== "production" : process.env.NODE_ENV !== "production";
+}
+
 export async function sendWebPush(
   sub: StoredPush,
   payload: { title: string; body: string; url: string },
@@ -32,6 +38,8 @@ export async function sendWebPush(
     await sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify(payload),
+      // A lunch reminder is no use at night, and a phone that sleeps should still show it now.
+      { TTL: 2 * 3600, urgency: "high", timeout: 8_000 },
     );
     return "sent";
   } catch (error) {

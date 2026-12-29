@@ -25,6 +25,7 @@ import { POST as video } from "@/app/api/recipes/video/route";
 import { POST as uploadUrl } from "@/app/api/recipes/video/upload-url/route";
 import { addressesOf, getPage } from "@/lib/server/recipeWeb/http";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const YOUTUBE = "https://www.youtube.com/shorts/dQw4w9WgXcQ";
 const ANSWER = {
@@ -95,7 +96,7 @@ describe("recipe import routes", () => {
 
   async function person(email: string) {
     jar = new Map();
-    expect((await signup(post("/api/auth/signup", { email, password: "long enough" }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email, password: "long enough" }))).status).toBe(200);
     userId = [...supabase.users.values()].find((u) => u.email === email)!.id;
   }
   /** A finished upload in this person's folder. */

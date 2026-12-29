@@ -12,6 +12,7 @@ import { failureText, useToast } from "@/components/ui/Toast";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
+import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { FirstWeek } from "./FirstWeek";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions, formatPortion } from "@/lib/portions";
@@ -89,6 +90,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           Your target is set at the lowest number of calories we allow.
         </p>
       )}
+      <WhyThisNumber targets={targets} profile={profile} className="mt-2" />
       {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} /> : (<>
       <h2 className="card-title mb-3 mt-8">Day {dayNumber} meals</h2>
       <div className="space-y-2">

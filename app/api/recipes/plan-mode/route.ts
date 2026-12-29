@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isRecipePlanMode } from "@/lib/logic/recipePlan";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
-import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
@@ -10,10 +10,11 @@ export const runtime = "nodejs";
 /** "Use My Recipes in my plan": Off, Mix, or Only. Kept with the account so every device plans the same way. */
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
-  if (limited(req, "recipe-plan-mode", 30)) return fail(429, "slow_down");
+  if (flooded(req, "recipe-plan-mode", 30)) return fail(429, "slow_down");
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
+  if (tooFast("recipe-plan-mode", access.account.user_id, 30)) return fail(429, "slow_down");
   const denied = await consentDenied(access.account.user_id);
   if (denied) return denied;
   if (!access.paid) return fail(402, "not_paid");

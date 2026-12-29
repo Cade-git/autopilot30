@@ -1,6 +1,6 @@
 import { MEALS } from "../data/meals";
 import { isCustomRecipeId } from "./customRecipes";
-import type { Meal } from "../types";
+import type { Meal, MealSlot } from "../types";
 
 /** Chip ids stored in older `foodDislikes` / `foodLikes` lists. Custom terms are stored as typed text. */
 export const DISLIKE_CHIPS = [
@@ -288,15 +288,48 @@ export function mealAllowedByPrefs(meal: Meal, foodDislikes: readonly string[] |
   return !mealIsDisliked(meal, foodDislikes);
 }
 
-/** Keep meals that pass the diet and dislike filters. If a slot would be empty, fall back to the diet-only pool. */
+/** Which of the dislikes a meal goes against, as they were saved. */
+export const dislikesIn = (meal: Meal, foodDislikes: readonly string[] | undefined): string[] =>
+  (foodDislikes ?? []).filter((dislike) => mealMatchesDislike(meal, dislike));
+
+/** "mushrooms", "eggs and dairy", "eggs, dairy, and nuts": for use in a sentence. */
+export function nameDislikes(dislikes: readonly string[]): string {
+  const names = dislikes.map((d) => (DISLIKE_CHIPS.find((c) => c.id === d.trim().toLowerCase())?.label ?? d.trim()).toLowerCase());
+  if (names.length < 3) return names.join(" and ");
+  return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
+}
+
+/** What the planner and swaps may pick. Stricter than the library, which always shows somebody their own recipes. */
+export const mealIsPlannable = (meal: Meal, foodDislikes: readonly string[] | undefined): boolean =>
+  !mealIsDisliked(meal, foodDislikes);
+
+/** How many of the lightest meals can stand in for a snack. */
+const LIGHTEST = 6;
+
+/**
+ * The meals a slot can be planned from. A disliked food is never one of them, so when little is left:
+ * 1. fewer meals repeat more often (the planner does that by itself with a short list),
+ * 2. then meals made for another slot come in, because portions are sized to the day anyway,
+ * 3. then a neutral staple.
+ * Empty only when the dislikes rule out everything.
+ */
 export function filterMealsForSlot(
   meals: Meal[],
   slotFits: (meal: Meal) => boolean,
   foodDislikes: readonly string[] | undefined,
+  slot?: MealSlot,
+  staples: readonly Meal[] = [],
 ): Meal[] {
-  const fitting = meals.filter(slotFits);
-  const allowed = fitting.filter((meal) => mealAllowedByPrefs(meal, foodDislikes));
-  return allowed.length ? allowed : fitting.length ? fitting : meals;
+  const allowed = meals.filter((meal) => mealIsPlannable(meal, foodDislikes));
+  const fitting = allowed.filter(slotFits);
+  if (fitting.length) return fitting;
+  if (slot === "snack") {
+    if (allowed.length) return [...allowed].sort((a, b) => a.calories - b.calories || a.id.localeCompare(b.id)).slice(0, LIGHTEST);
+  } else {
+    const filling = allowed.filter((meal) => meal.slot !== "snack");
+    if (allowed.length) return filling.length ? filling : allowed;
+  }
+  return staples.filter((meal) => mealIsPlannable(meal, foodDislikes));
 }
 
 export function dislikeLabel(id: string): string {

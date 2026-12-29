@@ -31,7 +31,7 @@ const ANSWERS = {
 function cycleState(today: string, days: number, patch: (state: AppState) => void): AppState {
   const start = addDays(today, -(days - 1));
   const built = applyLocalQuiz(emptyState(), ANSWERS, start);
-  if (built === "unhealthy") throw new Error("unhealthy");
+  if (typeof built === "string") throw new Error("unhealthy");
   const state: AppState = {
     ...built,
     access: "paid",

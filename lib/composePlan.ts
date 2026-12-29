@@ -21,8 +21,11 @@ export function composePlan(profile: Parameters<typeof generatePlan>[0] & Parame
   const customRecipes = fitRecipes(prefs.customRecipes, targets);
   setCustomMeals(customRecipes);
   const library = generatePlan(profile, undefined, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes });
-  const placed = placeRecipes(library, recipesForPlan(customRecipes, profile.dietPreference, foodDislikes), prefs.recipePlan ?? { mode: "off" });
-  return { plan: raiseProtein(placed, profile, targets, favoriteMealIds, foodDislikes, foodLikes), customRecipes };
+  const recipePlan = prefs.recipePlan ?? { mode: "off" };
+  const placed = placeRecipes(library, recipesForPlan(customRecipes, profile.dietPreference, foodDislikes), recipePlan);
+  // Off keeps saved recipes out of the week, including protein swaps.
+  const proteinRecipes = recipePlan.mode === "off" ? [] : customRecipes;
+  return { plan: raiseProtein(placed, profile, targets, favoriteMealIds, foodDislikes, foodLikes, proteinRecipes), customRecipes };
 }
 
 /**

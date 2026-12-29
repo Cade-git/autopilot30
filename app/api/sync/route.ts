@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
-import { fail, limited, overLimit, readFields } from "@/lib/server/request";
+import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 import { isEntry } from "@/lib/storage/validate";
 
@@ -10,7 +10,7 @@ import { isEntry } from "@/lib/storage/validate";
  * Body: { user, since, changes }. With the paywall on, lapsed subscribers can read what they logged but not add to it.
  */
 export async function POST(req: Request) {
-  if (limited(req, "sync", 240)) return fail(429, "slow_down");
+  if (flooded(req, "sync", 120)) return fail(429, "slow_down");
   const body = await readFields(req, 300_000);
   if (body instanceof Response) return body;
   const access = await checkAccess();
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   if (denied) return denied;
   // Another tab may have switched accounts. One person's log must never land in another's.
   if (body.user !== account.user_id) return fail(409, "other_account");
-  if (overLimit(`sync|${account.user_id}`, 120)) return fail(429, "slow_down");
+  if (tooFast("sync", account.user_id, 120)) return fail(429, "slow_down");
 
   const { since, changes } = body;
   if (!Number.isSafeInteger(since) || (since as number) < 0) return fail(400, "bad_request");

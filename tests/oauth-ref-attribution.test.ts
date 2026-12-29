@@ -25,6 +25,7 @@ import {
   decodeAttributionCookie,
   encodeAttributionCookie,
   isRecentlyCreated,
+  recordSignupAttribution,
   readAttributionCookie,
   sanitizeAttribution,
   sanitizeAttributionValue,
@@ -32,8 +33,12 @@ import {
   type AttrCookieJar,
 } from "@/lib/server/attribution";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
+import { CONSENT_VERSION } from "@/lib/consentVersion";
 
 const PASSWORD = "long enough";
+const saved = async (supabase: FakeSupabase) =>
+  (await supabase.pg.query("select ref, utm_source, method from public.signup_attribution order by created_at")).rows;
 const post = (path: string, body: unknown = {}) =>
   new Request(`http://site.test${path}`, {
     method: "POST",
@@ -129,9 +134,9 @@ describe("first-touch attribution write", () => {
   it("does not overwrite an existing ref", async () => {
     const code = await supabase.google("kept@example.com");
     const user = [...supabase.users.values()][0];
-    user.user_metadata = { ref: "original", utm_source: "newsletter" };
+    await applySignupAttribution(user.id, { ref: "original", utm_source: "newsletter" });
     await applySignupAttribution(user.id, { ref: "hijack", utm_source: "tiktok" });
-    expect(user.user_metadata).toEqual({ ref: "original", utm_source: "newsletter" });
+    expect(await saved(supabase)).toEqual([{ ref: "original", utm_source: "newsletter", method: "google" }]);
     expect(code).toBeTruthy();
   });
 
@@ -139,12 +144,14 @@ describe("first-touch attribution write", () => {
     await supabase.google("fresh@example.com");
     const user = [...supabase.users.values()][0];
     await applySignupAttribution(user.id, { ref: "test123", utm_source: "tiktok" });
-    expect(user.user_metadata).toEqual({ ref: "test123", utm_source: "tiktok" });
-
-    user.created_at = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    user.user_metadata = {};
-    await applySignupAttribution(user.id, { ref: "later", utm_source: "ads" });
+    expect(await saved(supabase)).toEqual([{ ref: "test123", utm_source: "tiktok", method: "google" }]);
     expect(user.user_metadata).toEqual({});
+
+    await supabase.google("old@example.com");
+    const old = [...supabase.users.values()][1];
+    old.created_at = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    await applySignupAttribution(old.id, { ref: "later", utm_source: "ads" });
+    expect(await saved(supabase)).toHaveLength(1);
     expect(isRecentlyCreated(new Date().toISOString())).toBe(true);
     expect(isRecentlyCreated(new Date(Date.now() - 60 * 60 * 1000).toISOString())).toBe(false);
   });
@@ -177,13 +184,12 @@ describe("Google OAuth attribution round trip", () => {
   const finish = async (code: string) => (await callback(get(`/api/auth/callback?code=${code}`))).headers.get("location");
 
   it("stores sanitized ref and utm_source from the Google start URL and writes them on first sign-in", async () => {
-    await start("?consent=1&ref=test123&utm_source=tiktok");
+    await start(`?consent=1&consentVersion=${CONSENT_VERSION}&ref=test123&utm_source=tiktok`);
     expect(jar.get(ATTR_COOKIE)).toBe("ref=test123&utm_source=tiktok");
     const set = cookieSets.find((c) => c.name === ATTR_COOKIE && Number(c.options.maxAge) > 0);
     expect(set?.options).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 1800 });
     expect(await finish(await supabase.google("new@example.com"))).toBe("/login");
-    const user = [...supabase.users.values()][0];
-    expect(user.user_metadata).toEqual({ ref: "test123", utm_source: "tiktok" });
+    expect(await saved(supabase)).toEqual([{ ref: "test123", utm_source: "tiktok", method: "google" }]);
     expect(jar.has(ATTR_COOKIE)).toBe(false);
   });
 
@@ -192,16 +198,16 @@ describe("Google OAuth attribution round trip", () => {
     expect(jar.has(ATTR_COOKIE)).toBe(false);
     jar.set(ATTR_COOKIE, "ref=bad code&utm_source=<x>");
     expect(await finish(await supabase.google("junk@example.com"))).toBe("/login");
-    expect([...supabase.users.values()][0].user_metadata).toEqual({});
+    expect(await saved(supabase)).toEqual([]);
     expect(jar.has(ATTR_COOKIE)).toBe(false);
   });
 
   it("does not overwrite an existing ref on Google callback", async () => {
     await start("?ref=hijack&utm_source=tiktok");
     const code = await supabase.google("owned@example.com");
-    [...supabase.users.values()][0].user_metadata = { ref: "original" };
+    await recordSignupAttribution([...supabase.users.values()][0].id, { ref: "original" }, "email");
     expect(await finish(code)).toBe("/login");
-    expect([...supabase.users.values()][0].user_metadata.ref).toBe("original");
+    expect(await saved(supabase)).toEqual([{ ref: "original", utm_source: null, method: "email" }]);
     expect(jar.has(ATTR_COOKIE)).toBe(false);
   });
 
@@ -209,8 +215,7 @@ describe("Google OAuth attribution round trip", () => {
     await start("?ref=test123&utm_source=tiktok");
     const real = supabase.fetch;
     supabase.fetch = async (input, init) => {
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-      if (body.user_metadata) throw new TypeError("attribution write failed");
+      if (String(input).includes("record_signup_attribution")) throw new TypeError("attribution write failed");
       return real(input, init);
     };
     expect(await finish(await supabase.google("failwrite@example.com"))).toBe("/login");
@@ -242,15 +247,16 @@ describe("email sign-up attribution", () => {
   });
 
   it("saves sanitized ref and utm_source on the new account", async () => {
-    expect((await signup(post("/api/auth/signup", { email: "mail@example.com", password: PASSWORD, ref: "test123", utm_source: "tiktok" }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email: "mail@example.com", password: PASSWORD, ref: "test123", utm_source: "tiktok" }))).status).toBe(200);
     const created = supabase.sent.find((x) => x.path.endsWith("/admin/users") && x.method === "POST");
-    expect(created?.body.user_metadata).toEqual({ ref: "test123", utm_source: "tiktok" });
-    expect([...supabase.users.values()][0].user_metadata).toEqual({ ref: "test123", utm_source: "tiktok" });
+    expect(created?.body.user_metadata).toBeUndefined(); // the person could edit it there
+    expect(await saved(supabase)).toEqual([{ ref: "test123", utm_source: "tiktok", method: "email" }]);
   });
 
   it("drops junk ref and utm_source on email sign-up", async () => {
-    expect((await signup(post("/api/auth/signup", { email: "junk@example.com", password: PASSWORD, ref: "bad code", utm_source: "<x>" }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email: "junk@example.com", password: PASSWORD, ref: "bad code", utm_source: "<x>" }))).status).toBe(200);
     const created = supabase.sent.find((x) => x.path.endsWith("/admin/users") && x.method === "POST");
     expect(created?.body.user_metadata).toBeUndefined();
+    expect(await saved(supabase)).toEqual([]);
   });
 });

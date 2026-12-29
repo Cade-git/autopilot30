@@ -7,6 +7,7 @@ import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
+import { PacePicker } from "@/components/plan/PacePicker";
 import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
@@ -24,7 +25,7 @@ import { filmingSessionActive } from "@/lib/filming";
 import { missingRequiredQuizFields, type RequiredQuizField } from "@/lib/profile/required";
 import { FINISH_SETUP_PATH, markFinishSetupThisOpen, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
-import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
+import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem, UserProfile } from "@/lib/types";
 import {
   cmToIn,
   fromDisplayWeight,
@@ -63,6 +64,7 @@ interface Draft {
   activity: ActivityLevel | null;
   diet: DietPreference | null;
   meals: 2 | 3 | null;
+  pace: Pace;
   foodDislikes: string[];
   foodLikes: string[];
 }
@@ -100,6 +102,7 @@ function draftFrom(profile: Partial<UserProfile> | null, foodDislikes: string[],
     activity: profile?.activityLevel ?? null,
     diet: profile?.dietPreference ?? null,
     meals: profile?.mealsPerDay === 2 || profile?.mealsPerDay === 3 ? profile.mealsPerDay : null,
+    pace: profile?.pace ?? "steady",
     foodDislikes,
     foodLikes,
   };
@@ -234,7 +237,7 @@ export function FinishSetup() {
         activityLevel: nextActivity,
         dietPreference: nextDiet,
         mealsPerDay: nextMeals,
-        pace: profile.pace,
+        pace: d.pace,
         dailyStepTarget: profile.dailyStepTarget,
       },
       { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes },
@@ -345,6 +348,23 @@ export function FinishSetup() {
       )}
       {current === "food" && (
         <div className="space-y-3">
+          {(() => {
+            const profile = state.profile;
+            const sex = d.sex ?? profile?.sex;
+            const nextAge = ageOk ? age! : profile?.age;
+            const nextHeight = heightOk ? heightCm! : profile?.heightCm;
+            const nextWeight = weightOk ? weightKg! : profile?.startWeightKg;
+            const nextGoal = goalOk ? goalKg! : profile?.goalWeightKg;
+            const nextActivity = d.activity ?? profile?.activityLevel;
+            if (!sex || nextAge == null || nextHeight == null || nextWeight == null || nextGoal == null || !nextActivity) return null;
+            return (
+              <PacePicker
+                value={d.pace}
+                onChange={(pace) => set({ pace })}
+                body={{ sex, age: nextAge, heightCm: nextHeight, startWeightKg: nextWeight, goalWeightKg: nextGoal, activityLevel: nextActivity }}
+              />
+            );
+          })()}
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
           <AllergenNote />
           <FoodPrefEditor

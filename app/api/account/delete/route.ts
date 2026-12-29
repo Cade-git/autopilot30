@@ -1,21 +1,24 @@
 import { NextResponse } from "next/server";
-import { currentAccount, deleteUser, endSession } from "@/lib/server/account";
-import { fail, limited, readFields } from "@/lib/server/request";
+import { currentSession, deleteUser, endOtherSessions, endSession } from "@/lib/server/account";
+import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { customerId, endBilling } from "@/lib/server/stripe";
 
-/** Ends the subscription, then deletes the account and everything logged. There is no way back. Body: { confirm: "DELETE" }. */
+/** Ends the subscription and every sign-in, then deletes the account and everything logged. Other devices find out through /api/access. There is no way back. Body: { confirm: "DELETE" }. */
 export async function POST(req: Request) {
-  if (limited(req, "delete", 5)) return fail(429, "slow_down");
+  if (flooded(req, "delete", 5)) return fail(429, "slow_down");
   const body = await readFields(req, 200);
   if (body instanceof Response) return body;
   if (body.confirm !== "DELETE") return fail(400, "not_confirmed");
-  const account = await currentAccount();
-  if (account === "unreachable") return fail(503, "try_again");
-  if (!account) return fail(401, "signed_out");
+  const session = await currentSession();
+  if (session === "unreachable") return fail(503, "try_again");
+  if (!session) return fail(401, "signed_out");
+  const { account, token } = session;
+  if (tooFast("delete", account.user_id, 5)) return fail(429, "slow_down");
   try {
     // First, so that nobody is ever charged for an account that is gone.
     const customer = customerId(account);
     if (customer) await endBilling(customer);
+    await endOtherSessions(token);
     if (!(await deleteUser(account.user_id))) throw new Error("Supabase could not delete the account");
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Could not delete the account");

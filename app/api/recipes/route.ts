@@ -3,7 +3,7 @@ import { isCustomRecipe, isCustomRecipeId, normalizeCustomRecipes } from "@/lib/
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
-import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
@@ -38,9 +38,10 @@ export async function GET() {
 
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
-  if (limited(req, "recipes", 40)) return fail(429, "slow_down");
+  if (flooded(req, "recipes", 40)) return fail(429, "slow_down");
   const access = await person();
   if (access instanceof Response) return access;
+  if (tooFast("recipes", access.account!.user_id, 40)) return fail(429, "slow_down");
   if (!access.paid) return fail(402, "not_paid");
   const body = await readFields(req, 40_000);
   if (body instanceof Response) return body;

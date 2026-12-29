@@ -73,6 +73,20 @@ export function limited(req: Request, name: string, max: number, windowMs = 60_0
   return ip ? overLimit(`${name}|${network(ip)}`, max, windowMs) : false;
 }
 
+/** How many people behind one address (a school, an office, a phone carrier) can use the app at full speed at once. */
+export const IP_CEILING = 20;
+
+/**
+ * For signed-in routes, before we know who is asking: a high ceiling per address that only stops floods.
+ * The real limit is `tooFast`, counted per person.
+ */
+export const flooded = (req: Request, name: string, perPerson: number, windowMs = 60_000) =>
+  limited(req, name, perPerson * IP_CEILING, windowMs);
+
+/** The per-person limit of a signed-in route. Strangers have no ID, so `flooded` is what holds them back. */
+export const tooFast = (name: string, userId: string | null | undefined, max: number, windowMs = 60_000) =>
+  !!userId && overLimit(`${name}|${userId}`, max, windowMs);
+
 /** One home or phone holds a whole /64 of IPv6 addresses, so count those as one visitor. */
 export function network(ip: string): string {
   if (!ip.includes(":") || ip.includes(".")) return ip;

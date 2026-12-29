@@ -4,7 +4,7 @@ import { isPaywallEnabled } from "@/lib/flags";
 import { isPaid, needsCard, refreshBilling, TEST_STATUS } from "@/lib/server/access";
 import { currentAccount, updateAccount } from "@/lib/server/account";
 import { accountsReady, liveKey, siteUrl, stripeKey, stripePriceId, testCheckout } from "@/lib/server/env";
-import { fail, limited, readFields } from "@/lib/server/request";
+import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { closeCheckout, createCheckout, createCustomer, customerId, openCheckout, portalUrl } from "@/lib/server/stripe";
 
 const to = (url: string) => NextResponse.json({ url }, { headers: { "Cache-Control": "no-store" } });
@@ -14,7 +14,7 @@ const to = (url: string) => NextResponse.json({ url }, { headers: { "Cache-Contr
  * Somebody who isn't signed in goes to the sign-up page first, which then continues here.
  */
 export async function POST(req: Request) {
-  if (limited(req, "checkout", 10)) return fail(429, "slow_down");
+  if (flooded(req, "checkout", 10)) return fail(429, "slow_down");
   if (!isPaywallEnabled()) return fail(403, "paywall_disabled");
   const body = await readFields(req, 200);
   if (body instanceof Response) return body;
@@ -31,6 +31,7 @@ export async function POST(req: Request) {
   const signedIn = await currentAccount();
   if (signedIn === "unreachable") return fail(502, "checkout_failed");
   if (!signedIn) return to(`/login?next=${plan}`);
+  if (tooFast("checkout", signedIn.user_id, 10)) return fail(429, "slow_down");
   try {
     if (!live) {
       await updateAccount(signedIn.user_id, { status: TEST_STATUS, plan_interval: plan });

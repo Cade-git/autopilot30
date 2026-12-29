@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { parseReviewSubmission } from "@/lib/review/comment";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
-import { fail, fromOurSite, limited, overLimit, readFields } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
@@ -10,13 +10,13 @@ export const runtime = "nodejs";
 /** Saves one signed-in person's review. Uses their session, so row level security applies. */
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
-  if (limited(req, "reviews", 20)) return fail(429, "slow_down");
+  if (flooded(req, "reviews", 8)) return fail(429, "slow_down");
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
   const denied = await consentDenied(access.account.user_id);
   if (denied) return denied;
-  if (overLimit(`reviews|${access.account.user_id}`, 8)) return fail(429, "slow_down");
+  if (tooFast("reviews", access.account.user_id, 8)) return fail(429, "slow_down");
   const body = await readFields(req, 2_000);
   if (body instanceof Response) return body;
   const review = parseReviewSubmission(body);

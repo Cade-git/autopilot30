@@ -1,7 +1,7 @@
 import { STORAGE_KEY } from "./config";
 import { demoSessionActive } from "./demoSession";
 import { filmingSessionActive } from "./filming";
-import type { ActivityLevel, DietPreference, Sex, UnitSystem } from "./types";
+import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem } from "./types";
 
 /** Namespaced so it never collides with the account copy, demo, or filming keys. */
 export const ONBOARDING_DRAFT_KEY = "easylean:onboarding-draft";
@@ -12,6 +12,7 @@ const UNITS: UnitSystem[] = ["imperial", "metric"];
 const SEXES: Sex[] = ["female", "male"];
 const ACTIVITIES: ActivityLevel[] = ["sedentary", "light", "moderate", "very"];
 const DIETS: DietPreference[] = ["standard", "no_pork", "vegetarian", "microwave_only"];
+const PACES: Pace[] = ["gentle", "steady", "faster"];
 
 /** In-progress quiz fields. Text stays as typed until the quiz reads it. */
 export interface OnboardingDraftAnswers {
@@ -27,6 +28,7 @@ export interface OnboardingDraftAnswers {
   gym: boolean | null;
   diet: DietPreference | null;
   meals: 2 | 3 | null;
+  pace: Pace;
   foodDislikes: string[];
   foodLikes: string[];
 }
@@ -73,6 +75,7 @@ function isAnswers(v: unknown): v is OnboardingDraftAnswers {
   if (a.gym !== null && typeof a.gym !== "boolean") return false;
   if (a.diet !== null && !DIETS.includes(a.diet as DietPreference)) return false;
   if (a.meals !== null && a.meals !== 2 && a.meals !== 3) return false;
+  if (a.pace !== undefined && !PACES.includes(a.pace as Pace)) return false;
   return isStringArray(a.foodDislikes) && isStringArray(a.foodLikes);
 }
 
@@ -91,7 +94,7 @@ function parseDraft(raw: string): OnboardingDraft | null {
       version: ONBOARDING_DRAFT_VERSION,
       owner: parsed.owner,
       step: parsed.step,
-      answers: parsed.answers,
+      answers: { ...parsed.answers, pace: parsed.answers.pace ?? "steady" },
     };
   } catch {
     return null;

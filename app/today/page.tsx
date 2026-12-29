@@ -21,9 +21,12 @@ import { StreakHeader } from "@/components/today/StreakHeader";
 import { WeighInCard } from "@/components/today/WeighInCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { DislikedMealNote } from "@/components/meals/DislikeNotes";
 import { failureText, useToast } from "@/components/ui/Toast";
+import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
+import { dislikesOnPlate } from "@/lib/dislikedPlan";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { computeEatenMacros } from "@/lib/logic";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
@@ -118,6 +121,7 @@ function Today({ state }: { state: ReadyState }) {
               <MealCard
                 key={`${day.date}-${focus.slot}`}
                 planned={focus}
+                note={day.date >= app.today && dislikesOnPlate(focus, state.foodDislikes).length > 0 ? <DislikedMealNote planned={focus} state={state} /> : undefined}
                 size={portions[focus.slot]}
                 onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
@@ -137,6 +141,7 @@ function Today({ state }: { state: ReadyState }) {
                 <MealRow
                   key={m.slot}
                   planned={m}
+                  note={day.date >= app.today ? <DislikedMealNote planned={m} state={state} action={false} /> : undefined}
                   onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }}
                   onToggleEaten={() => toggleEaten(m.slot)}
                 />
@@ -192,6 +197,7 @@ function Today({ state }: { state: ReadyState }) {
           <p className="text-center text-[13px] tabular-nums text-muted">
             Target {targets.calorieTarget.toLocaleString("en-US")} kcal · Protein {targets.proteinFloorG} g+ · Steps {targets.stepTarget.toLocaleString("en-US")}
           </p>
+          <WhyThisNumber targets={targets} profile={profile} className="!mt-0" />
           {hasCompletedDay && !installDismissed && (
             <InstallBanner
               onDismiss={() => {

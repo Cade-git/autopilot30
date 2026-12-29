@@ -33,7 +33,7 @@ export function AccountActions({
   async function remove() {
     setBusy(true);
     if ((await postJson("/api/account/delete", { confirm: "DELETE" })).status === 200) {
-      app.forgetDevice();
+      await app.forgetDevice();
       return window.location.assign("/");
     }
     setBusy(false);

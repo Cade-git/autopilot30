@@ -22,7 +22,7 @@ describe("targets", () => {
   it("matches the blueprint's worked example", () => {
     expect(
       calcTargets({ sex: "female", age: 35, heightCm: inToCm(65), startWeightKg: lbToKg(180), goalWeightKg: lbToKg(155), activityLevel: "light" }),
-    ).toEqual({ bmr: 1512, tdee: 2079, calorieTarget: 1630, proteinFloorG: 130, stepTarget: 8000, floorApplied: false });
+    ).toEqual({ bmr: 1512, tdee: 2079, calorieTarget: 1660, proteinFloorG: 130, stepTarget: 8000, floorApplied: false });
   });
   it("applies the 1,350 and 1,600 kcal floors", () => {
     expect(

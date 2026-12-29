@@ -18,6 +18,7 @@ import {
   readSeenBuildId,
   readSessionDismissed,
   shouldHoldUpdateBanner,
+  shouldReloadOnControllerChange,
   shouldShowUpdateBanner,
   updateAvailable,
   writeSeenBuildId,
@@ -61,6 +62,7 @@ export function UpdateBanner() {
   const [leaving, setLeaving] = useState(false);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const reloaded = useRef(false);
+  const updateRequested = useRef(false);
 
   const refreshWaiting = useCallback(async () => {
     if (!("serviceWorker" in navigator)) return;
@@ -131,8 +133,14 @@ export function UpdateBanner() {
         stopWatch = watch(registration);
       });
     });
+    let hadController = Boolean(navigator.serviceWorker.controller);
     const onController = () => {
-      if (reloaded.current) return;
+      const reload = shouldReloadOnControllerChange({
+        hadController,
+        updateRequested: updateRequested.current,
+      });
+      hadController = true;
+      if (!reload || reloaded.current) return;
       reloaded.current = true;
       window.location.reload();
     };
@@ -209,6 +217,7 @@ export function UpdateBanner() {
       // Local writes already landed in localStorage on every change.
     }
     writeSeenBuildId(window.localStorage, deployId);
+    updateRequested.current = true;
     const worker = waitingWorker(registrationRef.current);
     if (worker) {
       worker.postMessage({ type: "SKIP_WAITING" });
