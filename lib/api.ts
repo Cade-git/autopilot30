@@ -88,18 +88,39 @@ export async function fetchDemo(today: string, day: 7 | 16): Promise<AppState | 
   }
 }
 
+/** Browsers cap keepalive request bodies at 64KB. */
+export const PLAN_KEEPALIVE_MAX_BYTES = 64 * 1024;
+
+export function planRequestBody(
+  input: PlanInput,
+  favoriteMealIds: string[] = [],
+  foodDislikes: string[] = [],
+  foodLikes: string[] = [],
+  customRecipes: CustomRecipe[] = [],
+): string {
+  return JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes });
+}
+
+export function planBodyFitsKeepalive(body: string): boolean {
+  return new TextEncoder().encode(body).length <= PLAN_KEEPALIVE_MAX_BYTES;
+}
+
 export async function fetchPlan(
   input: PlanInput,
   favoriteMealIds: string[] = [],
   foodDislikes: string[] = [],
   foodLikes: string[] = [],
   customRecipes: CustomRecipe[] = [],
+  opts?: { keepalive?: boolean },
 ): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
   try {
+    const body = planRequestBody(input, favoriteMealIds, foodDislikes, foodLikes, customRecipes);
+    const keepalive = !!opts?.keepalive && planBodyFitsKeepalive(body);
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes }),
+      body,
+      keepalive,
     });
     if (await consentRequired(res)) return "offline";
     if (res.status === 402) return "unpaid";

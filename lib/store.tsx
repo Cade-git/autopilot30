@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote } from "./api";
+import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, planBodyFitsKeepalive, planRequestBody, postJson, postSync, saveCustomRecipeRemote } from "./api";
 import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
@@ -54,6 +54,7 @@ import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import {
   createFoodPrefPlanRegen,
   FOOD_PREF_PLAN_REGEN_MS,
+  readFoodPrefPlanPending,
   shouldRetryFoodPrefPlan,
   type FoodPrefPlanRegen,
 } from "./logic/foodPrefPlan";
@@ -142,6 +143,8 @@ function useAppStore() {
   const planRetryTimer = useRef(0);
   const runFoodPrefPlanRef = useRef<(next: { likes: string[]; dislikes: string[] }) => Promise<Failure | null>>(async () => null);
   const foodPrefPlanRef = useRef<FoodPrefPlanRegen | null>(null);
+  const foodPrefPlanKeepalive = useRef(false);
+  const resumeFoodPrefPlanRef = useRef<() => void>(() => {});
   if (!foodPrefPlanRef.current) {
     foodPrefPlanRef.current = createFoodPrefPlanRegen((next) => runFoodPrefPlanRef.current(next), FOOD_PREF_PLAN_REGEN_MS);
   }
@@ -412,6 +415,7 @@ function useAppStore() {
         refused.current = false;
       }
       setChecked(true); // Offline: keep what the last check said.
+      resumeFoodPrefPlanRef.current();
     };
     startAgain.current = () => start();
     // Local copy is already on screen. Access checks and the first sync wait until after paint.
@@ -430,7 +434,10 @@ function useAppStore() {
     const flushForHide = () => {
       window.clearTimeout(timer.current);
       store();
-      void foodPrefPlanRef.current?.flush();
+      foodPrefPlanKeepalive.current = true;
+      void foodPrefPlanRef.current?.flush().finally(() => {
+        foodPrefPlanKeepalive.current = false;
+      });
       void syncNow(true, { keepalive: true }); // survive reload / the phone putting the app to sleep
     };
     const refresh = () => {
@@ -859,8 +866,18 @@ function useAppStore() {
       },
 
       /** Run a pending food-pref plan regen now. Used when leaving Settings or hiding the page. */
-      flushFoodPrefPlan: async (): Promise<Failure | null> => {
-        return (await foodPrefPlanRef.current?.flush()) ?? null;
+      flushFoodPrefPlan: async (opts?: { keepalive?: boolean }): Promise<Failure | null> => {
+        if (opts?.keepalive) foodPrefPlanKeepalive.current = true;
+        try {
+          return (await foodPrefPlanRef.current?.flush()) ?? null;
+        } finally {
+          if (opts?.keepalive) foodPrefPlanKeepalive.current = false;
+        }
+      },
+
+      /** If a reload cancelled a pref regen, run it once from the local marker. */
+      resumeFoodPrefPlan: (): void => {
+        resumeFoodPrefPlanRef.current();
       },
 
       /** Sends what is still unsaved, then removes everything from this device. Stops when something can't be saved, unless forced. */
@@ -1136,7 +1153,9 @@ function useAppStore() {
     // Persist the picks before the plan request so a reload during /api/plan cannot lose them.
     update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
     show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
-    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes);
+    const body = planRequestBody(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes);
+    const keepalive = foodPrefPlanKeepalive.current && planBodyFitsKeepalive(body);
+    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes, { keepalive });
     if (typeof made === "string") {
       if (shouldRetryFoodPrefPlan(made) && pendingFoodPrefs.current) {
         const retry = pendingFoodPrefs.current;
@@ -1162,6 +1181,15 @@ function useAppStore() {
     });
     await syncNow(true);
     return null;
+  };
+  resumeFoodPrefPlanRef.current = () => {
+    const pending = readFoodPrefPlanPending();
+    if (!pending) return;
+    if (foodPrefPlanRef.current?.busy || foodPrefPlanRef.current?.pending) return;
+    const s = ref.current;
+    if (!s.profile || !s.targets) return;
+    foodPrefPlanRef.current?.schedule(pending);
+    void foodPrefPlanRef.current?.flush();
   };
 
   return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, actions]);

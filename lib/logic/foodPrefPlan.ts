@@ -3,6 +3,57 @@ import type { FoodPrefSnapshot } from "./foodPrefAutosave";
 
 /** Quiet period after the last chip change before `/api/plan` regenerates. */
 export const FOOD_PREF_PLAN_REGEN_MS = 1200;
+export const FOOD_PREF_PLAN_PENDING_KEY = "easylean:food-pref-plan-pending";
+
+export interface FoodPrefPlanMarkerStore {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+}
+
+function markerStore(store?: FoodPrefPlanMarkerStore | null): FoodPrefPlanMarkerStore | null {
+  if (store) return store;
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function markFoodPrefPlanPending(next: FoodPrefSnapshot, store?: FoodPrefPlanMarkerStore | null): void {
+  const target = markerStore(store);
+  if (!target) return;
+  target.setItem(
+    FOOD_PREF_PLAN_PENDING_KEY,
+    JSON.stringify({ likes: [...next.likes], dislikes: [...next.dislikes] }),
+  );
+}
+
+export function readFoodPrefPlanPending(store?: FoodPrefPlanMarkerStore | null): FoodPrefSnapshot | null {
+  const target = markerStore(store);
+  if (!target) return null;
+  try {
+    const raw = target.getItem(FOOD_PREF_PLAN_PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { likes?: unknown; dislikes?: unknown };
+    if (!Array.isArray(parsed.likes) || !Array.isArray(parsed.dislikes)) return null;
+    if (!parsed.likes.every((item) => typeof item === "string") || !parsed.dislikes.every((item) => typeof item === "string")) {
+      return null;
+    }
+    return { likes: [...parsed.likes], dislikes: [...parsed.dislikes] };
+  } catch {
+    return null;
+  }
+}
+
+export function clearFoodPrefPlanPending(store?: FoodPrefPlanMarkerStore | null): void {
+  markerStore(store)?.removeItem(FOOD_PREF_PLAN_PENDING_KEY);
+}
+
+/** Clear the marker only after a 200 or a non-retryable plan_limit 403. */
+export function shouldClearFoodPrefPlanMarker(failure: Failure | null): boolean {
+  return failure === null || failure === "limit";
+}
 
 export interface FoodPrefPlanRegen {
   schedule: (next: FoodPrefSnapshot) => void;
@@ -55,6 +106,8 @@ export function createFoodPrefPlanRegen(
         if (!next) break;
         failure = await run(next);
       } while (trailing || pending);
+      if (pending) markFoodPrefPlanPending(pending);
+      else if (shouldClearFoodPrefPlanMarker(failure)) clearFoodPrefPlanPending();
       return failure;
     })().finally(() => {
       inflight = null;
@@ -72,6 +125,7 @@ export function createFoodPrefPlanRegen(
   return {
     schedule(next) {
       pending = snapshotOf(next);
+      markFoodPrefPlanPending(pending);
       if (inflight) {
         trailing = true;
         return;

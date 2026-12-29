@@ -39,7 +39,9 @@ interface Props {
   onAutoSave?: (next: FoodPrefSnapshot) => void | Promise<void>;
   onFlushSync?: () => void | Promise<void>;
   /** Run a pending plan regen now when leaving the editor or hiding the page. */
-  onFlushPlan?: () => void | Promise<void>;
+  onFlushPlan?: (opts?: { keepalive?: boolean }) => void | Promise<void>;
+  /** Resume a cancelled pref regen after reload. */
+  onResumePlan?: () => void;
 }
 
 const CHIP_SPRING = { type: "spring" as const, stiffness: 500, damping: 30 };
@@ -172,7 +174,7 @@ function FoodSection({
   };
 
   return (
-    <section className="food-pref-section grid min-w-0 gap-3" aria-label={title}>
+    <section className="food-pref-section grid min-w-0 gap-3" aria-label={title} data-keyboard-scope="">
       <div>
         <strong className="block text-[15px] font-semibold tracking-[-0.015em]">{title}</strong>
         <p className="mt-1 flex h-[18px] items-center gap-1 text-[13px] font-medium text-muted" aria-live="polite">
@@ -305,6 +307,7 @@ export function FoodPrefEditor({
   onAutoSave,
   onFlushSync,
   onFlushPlan,
+  onResumePlan,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const toast = useToast();
@@ -322,6 +325,8 @@ export function FoodPrefEditor({
   onFlushSyncRef.current = onFlushSync;
   const onFlushPlanRef = useRef(onFlushPlan);
   onFlushPlanRef.current = onFlushPlan;
+  const onResumePlanRef = useRef(onResumePlan);
+  onResumePlanRef.current = onResumePlan;
   const autosave = useRef(
     createFoodPrefAutosave((next) => {
       void onAutoSaveRef.current?.(next);
@@ -331,19 +336,21 @@ export function FoodPrefEditor({
 
   useEffect(() => {
     if (!autoSave) return;
-    const flush = () => {
+    const flush = (opts?: { keepalive?: boolean }) => {
       autosave.current.flush();
-      void onFlushPlanRef.current?.();
+      void onFlushPlanRef.current?.(opts);
       void onFlushSyncRef.current?.();
     };
     const onHide = () => {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") flush({ keepalive: true });
     };
-    window.addEventListener("pagehide", flush);
+    const onPageHide = () => flush({ keepalive: true });
+    window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onHide);
+    onResumePlanRef.current?.();
     return () => {
       flush();
-      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onHide);
     };
   }, [autoSave]);

@@ -10,11 +10,17 @@ import { prepareFoodChipTap } from "@/components/food/foodPrefChipTap";
 import { createFoodPrefAutosave, FOOD_PREF_AUTOSAVE_MS } from "@/lib/logic/foodPrefAutosave";
 import { createFoodPrefNetworkQueue } from "@/lib/logic/foodPrefNetwork";
 import {
+  clearFoodPrefPlanPending,
   createFoodPrefPlanRegen,
+  FOOD_PREF_PLAN_PENDING_KEY,
   FOOD_PREF_PLAN_REGEN_MS,
   foodPrefPlanFailureToast,
+  markFoodPrefPlanPending,
+  readFoodPrefPlanPending,
+  shouldClearFoodPrefPlanMarker,
   shouldRetryFoodPrefPlan,
 } from "@/lib/logic/foodPrefPlan";
+import { planBodyFitsKeepalive, planRequestBody, PLAN_KEEPALIVE_MAX_BYTES } from "@/lib/api";
 import { parseRetryAfterMs, rateLimitRetryMs } from "@/lib/syncRetry";
 import {
   foodPickerFoods,
@@ -500,7 +506,7 @@ describe("settings food preference autosave", () => {
     await flushed;
     expect(rebuildPlan).toHaveBeenCalledTimes(1);
     expect(rebuildPlan).toHaveBeenCalledWith({ likes: ["Salmon"], dislikes: ["Tofu"] });
-    expect(read("components/food/FoodPrefEditor.tsx")).toContain("onFlushPlanRef.current?.()");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("onFlushPlanRef.current?.(opts)");
     expect(read("lib/store.tsx")).toContain("foodPrefPlanRef.current?.flush()");
   });
 
@@ -571,6 +577,68 @@ describe("settings food preference autosave", () => {
     expect(toast).not.toHaveBeenCalled();
     expect(read("lib/store.tsx")).toContain("shouldRetryFoodPrefPlan(made)");
     expect(read("lib/store.tsx")).toContain("rateLimitRetryMs(rateLimitRetries.current)");
+  });
+
+  it("writes a pending pref regen marker on schedule and clears it only after 200 or limit", async () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => { memory.set(key, value); },
+      removeItem: (key: string) => { memory.delete(key); },
+    });
+    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: ["Tofu"] });
+    expect(readFoodPrefPlanPending()).toEqual({ likes: ["Chicken"], dislikes: ["Tofu"] });
+    expect(memory.get(FOOD_PREF_PLAN_PENDING_KEY)).toContain("Chicken");
+    expect(shouldClearFoodPrefPlanMarker(null)).toBe(true);
+    expect(shouldClearFoodPrefPlanMarker("limit")).toBe(true);
+    expect(shouldClearFoodPrefPlanMarker("offline")).toBe(false);
+    expect(shouldClearFoodPrefPlanMarker("unpaid")).toBe(false);
+
+    const okPlan = createFoodPrefPlanRegen(async () => null);
+    okPlan.schedule({ likes: ["Rice"], dislikes: [] });
+    expect(readFoodPrefPlanPending()).toEqual({ likes: ["Rice"], dislikes: [] });
+    await okPlan.flush();
+    expect(readFoodPrefPlanPending()).toBeNull();
+
+    const limitPlan = createFoodPrefPlanRegen(async () => "limit");
+    limitPlan.schedule({ likes: ["Salmon"], dislikes: [] });
+    await limitPlan.flush();
+    expect(readFoodPrefPlanPending()).toBeNull();
+
+    const offlinePlan = createFoodPrefPlanRegen(async () => "offline");
+    offlinePlan.schedule({ likes: ["Tofu"], dislikes: ["Dairy"] });
+    await offlinePlan.flush();
+    expect(readFoodPrefPlanPending()).toEqual({ likes: ["Tofu"], dislikes: ["Dairy"] });
+    clearFoodPrefPlanPending();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the keepalive plan body under 64KB and flushes hide with keepalive", () => {
+    const body = planRequestBody(
+      {
+        sex: "female",
+        age: 32,
+        heightCm: 168,
+        startWeightKg: 72,
+        goalWeightKg: 66,
+        activityLevel: "light",
+        dietPreference: "standard",
+        mealsPerDay: 3,
+        startDate: "2027-01-01",
+      },
+      [],
+      ["Tofu"],
+      ["Chicken"],
+      [],
+    );
+    expect(planBodyFitsKeepalive(body)).toBe(true);
+    expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(PLAN_KEEPALIVE_MAX_BYTES);
+    expect(read("lib/api.ts")).toContain("keepalive,");
+    expect(read("lib/store.tsx")).toContain("foodPrefPlanKeepalive.current = true");
+    expect(read("lib/store.tsx")).toContain("{ keepalive }");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("flush({ keepalive: true })");
+    expect(read("lib/store.tsx")).toContain("resumeFoodPrefPlan");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("onResumePlanRef.current?.()");
   });
 });
 
