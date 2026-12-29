@@ -8,7 +8,7 @@ import { buildGroceryList, WEEK_COUNT } from "@/lib/groceries";
 import { computeDayMacros, computeEatenMacros } from "@/lib/logic";
 import { normalizeFavoriteMealIds, toggleFavoriteMealIds } from "@/lib/logic/favorites";
 import { currentDayNumber, fastFoodAllowed, findSwap, fitsSlot, generatePlan, getMeal, passesDietFilter } from "@/lib/plan";
-import { dayPortions, scaleIngredient } from "@/lib/portions";
+import { dayPortions, scaleIngredient, swapDayNote } from "@/lib/portions";
 import { emptyState } from "@/lib/state";
 import { isAppState } from "@/lib/storage/validate";
 import { adherence, missedDays, streak } from "@/lib/progress";
@@ -336,7 +336,9 @@ describe("portions", () => {
           const next = findSwap(day, slot, { dietPreference });
           if (!next) continue;
           const swapped = { ...day, meals: day.meals.map((m) => (m.slot === slot ? { ...m, mealId: next.id } : m)) };
-          expect(Math.abs(kcal(swapped, target) - target)).toBeLessThanOrEqual(75);
+          const gap = Math.abs(kcal(swapped, target) - target);
+          if (gap > 75) expect(swapDayNote(swapped, target)).toBeTruthy();
+          else expect(gap).toBeLessThanOrEqual(75);
         }
   });
 

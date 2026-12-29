@@ -128,6 +128,17 @@ export interface RecipeMetadata {
 }
 
 /** Pull servings / prep / cook / yield lines out of pasted recipe text. */
+export function hasExplicitServings(text: string): boolean {
+  return /(?:servings?|serves|makes|yield)\s*[:\-]?\s*\d+/i.test(text);
+}
+
+export function markEstimatedServings(recipe: ParsedRecipeDraft, sourceText = ""): ParsedRecipeDraft {
+  if (hasExplicitServings(sourceText)) return { ...recipe, servingsEstimated: false };
+  const reviewNotes = [...(recipe.reviewNotes ?? [])];
+  if (!reviewNotes.includes(ESTIMATED_SERVINGS_NOTE)) reviewNotes.push(ESTIMATED_SERVINGS_NOTE);
+  return { ...recipe, servingsEstimated: true, reviewNotes };
+}
+
 export function parseRecipeMetadataLine(line: string): RecipeMetadata | null {
   const textLine = line.trim();
   if (!textLine) return null;
@@ -536,6 +547,7 @@ export function customRecipeToMeal(recipe: CustomRecipe): Meal {
     ingredients: recipe.ingredients.map((ing) => ({ ...ing, qty: Math.round(ing.qty * scale * 100) / 100 })),
     steps: recipe.steps,
     emoji: "📝",
+    singleUnit: /\b(wrap|burrito|bowl|shake|smoothie|sandwich|quesadilla|taco|bar)\b/i.test(recipe.title),
   };
 }
 

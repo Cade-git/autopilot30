@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { emptyRecipeDraft, ESTIMATED_MACROS_NOTE, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
+import { emptyRecipeDraft, ESTIMATED_MACROS_NOTE, markEstimatedServings, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
 import { isRecipePhotoEnabled } from "@/lib/recipePhoto";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied, hasConsent } from "@/lib/server/consent";
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     } else {
       const gemini = await parseRecipeWithGemini({ text, imageBase64: imageBase64 || undefined, mimeType });
       if (gemini) {
-        const result: ParseRecipeResult = { recipe: gemini, source: "gemini" };
+        const result: ParseRecipeResult = { recipe: markEstimatedServings(gemini, text), source: "gemini" };
         return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
       }
     }

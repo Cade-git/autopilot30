@@ -3,11 +3,18 @@ import { calcTargets } from "@/lib/calc";
 import { MEALS } from "@/lib/data/meals";
 import { buildPersonalizedPlan } from "@/lib/demoPlan";
 import { computeDayMacros } from "@/lib/logic/macros";
+import { markEstimatedServings, parseIngredientLine, parseQuantityPrefix, parseRecipeText } from "@/lib/logic/customRecipes";
 import { findSwap, fitsSlot, getMeal, passesDietFilter } from "@/lib/plan";
-import { dayPortions, swapScaleFeasible, SWAP_DAY_KCAL_TOLERANCE } from "@/lib/portions";
+import {
+  allowedSwapPortions,
+  dayPortions,
+  formatPortion,
+  swapDayNote,
+  swapScaleFeasible,
+  SWAP_DAY_KCAL_TOLERANCE,
+} from "@/lib/portions";
 import type { DailyPlan, DietPreference, MealSlot, UserProfile } from "@/lib/types";
 import { inToCm, lbToKg } from "@/lib/units";
-import { parseIngredientLine, parseQuantityPrefix } from "@/lib/logic/customRecipes";
 
 const VEG_PROFILE: UserProfile = {
   id: "u-veg",
@@ -24,47 +31,85 @@ const VEG_PROFILE: UserProfile = {
   createdAt: "2027-01-01T00:00:00.000Z",
 };
 
-function totals(day: DailyPlan, calorieTarget: number, proteinFloorG: number) {
-  const macros = computeDayMacros(day, calorieTarget, proteinFloorG);
-  return { kcal: macros.calories, proteinG: macros.proteinG, portions: dayPortions(day, calorieTarget, proteinFloorG) };
+function applySwap(day: DailyPlan, slot: MealSlot, mealId: string): DailyPlan {
+  return { ...day, meals: day.meals.map((meal) => (meal.slot === slot ? { ...meal, mealId } : meal)) };
 }
 
-function assertDay(day: DailyPlan, calorieTarget: number, proteinFloorG: number) {
-  const { kcal, proteinG } = totals(day, calorieTarget, proteinFloorG);
-  const feasible = swapScaleFeasible(day, calorieTarget, proteinFloorG);
-  if (feasible) {
-    expect(Math.abs(kcal - calorieTarget)).toBeLessThanOrEqual(SWAP_DAY_KCAL_TOLERANCE);
-    expect(proteinG).toBeGreaterThanOrEqual(proteinFloorG - 1e-6);
-  } else {
-    expect(feasible).toBe(false);
-    if (swapScaleFeasible(day, calorieTarget, 0)) {
-      expect(kcal).toBeGreaterThanOrEqual(calorieTarget - SWAP_DAY_KCAL_TOLERANCE);
+function snapshot(day: DailyPlan, calorieTarget: number, proteinFloorG: number) {
+  const macros = computeDayMacros(day, calorieTarget, proteinFloorG);
+  const portions = dayPortions(day, calorieTarget, proteinFloorG);
+  return {
+    kcal: macros.calories,
+    proteinG: macros.proteinG,
+    portions,
+    note: swapDayNote(day, calorieTarget, proteinFloorG),
+  };
+}
+
+function assertSwapRules(day: DailyPlan, calorieTarget: number, proteinFloorG: number) {
+  const { kcal, proteinG, portions, note } = snapshot(day, calorieTarget, proteinFloorG);
+  for (const meal of day.meals) {
+    const swappedPick = meal.mealId !== meal.originalMealId;
+    if (swappedPick) expect([1, 1.5]).toContain(portions[meal.slot].portion);
+    else {
+      const allowed = allowedSwapPortions(meal.mealId, meal.slot, false, getMeal(meal.mealId).calories);
+      expect(allowed).toContain(portions[meal.slot].portion);
     }
+    expect(formatPortion(portions[meal.slot].portion)).not.toMatch(/\d\.\d/);
   }
-  return { kcal, proteinG };
+  const inBand = Math.abs(kcal - calorieTarget) <= SWAP_DAY_KCAL_TOLERANCE;
+  const proteinOk = proteinG + 1e-6 >= proteinFloorG;
+  if (swapScaleFeasible(day, calorieTarget, proteinFloorG)) {
+    expect(inBand).toBe(true);
+    expect(proteinOk).toBe(true);
+    expect(note).toBeNull();
+  } else {
+    expect(note).toBeTruthy();
+    expect(note).not.toMatch(/error/i);
+  }
+  return { kcal, proteinG, portions, note };
 }
 
 describe("vegetarian sequential swaps", () => {
-  it("keeps the QA day within ±75 kcal and at the protein floor after each swap", () => {
+  it("keeps natural portions through the QA 4-swap sequence", () => {
     const built = buildPersonalizedPlan(VEG_PROFILE, { foodDislikes: ["Chicken"] });
     expect(built.targets.calorieTarget).toBe(1560);
     expect(built.targets.proteinFloorG).toBe(135);
 
     let day = built.plan[0];
-    const apply = (slot: MealSlot, mealId: string) => {
-      day = { ...day, meals: day.meals.map((meal) => (meal.slot === slot ? { ...meal, mealId } : meal)) };
-      return assertDay(day, built.targets.calorieTarget, built.targets.proteinFloorG);
-    };
-
-    const afterLunch = apply("lunch", "m62");
-    expect(getMeal("m62").name).toMatch(/Hummus Chickpea Veggie Wrap/);
-    expect(afterLunch.kcal).toBeGreaterThanOrEqual(1560 - 75);
+    day = applySwap(day, "lunch", "m62");
+    const afterLunch = assertSwapRules(day, 1560, 135);
+    expect(afterLunch.portions.lunch.portion).toBe(1);
 
     for (const slot of ["breakfast", "dinner", "snack"] as MealSlot[]) {
       const next = findSwap(day, slot, VEG_PROFILE, undefined, { foodDislikes: ["Chicken"] });
       expect(next).not.toBeNull();
-      apply(slot, next!.id);
+      day = applySwap(day, slot, next!.id);
+      assertSwapRules(day, 1560, 135);
     }
+  });
+});
+
+describe("QA swap cases", () => {
+  it("keeps the tofu stir-fry dinner swap inside natural portions or shows a note", () => {
+    const built = buildPersonalizedPlan(VEG_PROFILE, { foodDislikes: ["Chicken"] });
+    const day = applySwap(built.plan[0], "dinner", "m48");
+    const result = assertSwapRules(day, built.targets.calorieTarget, built.targets.proteinFloorG);
+    expect(result.portions.dinner.portion).toBe(1);
+    expect(Object.values(result.portions).every((row) => row.portion !== 0.25 && row.portion !== 3)).toBe(true);
+  });
+
+  it("does not cut omnivore breakfast or snack to ¼ after quesadilla or shrimp taco swaps", () => {
+    const omni: UserProfile = { ...VEG_PROFILE, id: "u-omni", dietPreference: "standard", age: 35, startWeightKg: lbToKg(179.2) };
+    const built = buildPersonalizedPlan(omni);
+    const quesadilla = applySwap(built.plan[0], "lunch", "m09");
+    const taco = applySwap(built.plan[0], "dinner", "m18");
+    const q = assertSwapRules(quesadilla, built.targets.calorieTarget, built.targets.proteinFloorG);
+    const t = assertSwapRules(taco, built.targets.calorieTarget, built.targets.proteinFloorG);
+    expect(q.portions.lunch.portion).toBe(1);
+    expect(q.portions.breakfast.portion).not.toBe(0.25);
+    expect(t.portions.dinner.portion).toBe(1);
+    expect(t.portions.snack.portion).not.toBe(0.25);
   });
 });
 
@@ -76,7 +121,7 @@ describe("swap portion property", () => {
     { ...VEG_PROFILE, id: "u-nopork", dietPreference: "no_pork", age: 35, startWeightKg: lbToKg(170), goalWeightKg: lbToKg(150) },
   ];
 
-  it("keeps swapped library days inside the kcal band and protein floor when feasible", () => {
+  it("keeps every swapped portion in the allowed set and notes any miss", () => {
     let seed = 65;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -91,8 +136,7 @@ describe("swap portion property", () => {
           const pool = MEALS.filter((meal) => fitsSlot(meal, planned.slot) && passesDietFilter(meal, profile.dietPreference as DietPreference) && meal.id !== planned.mealId);
           const pick = pool[Math.floor(rand() * pool.length)];
           if (!pick) continue;
-          const swapped = { ...day, meals: day.meals.map((meal) => (meal.slot === planned.slot ? { ...meal, mealId: pick.id } : meal)) };
-          assertDay(swapped, targets.calorieTarget, targets.proteinFloorG);
+          assertSwapRules(applySwap(day, planned.slot, pick.id), targets.calorieTarget, targets.proteinFloorG);
         }
       }
     }
@@ -107,5 +151,12 @@ describe("recipe quantity parsing", () => {
     expect(parseIngredientLine("1½ cup Greek yogurt")).toMatchObject({ qty: 1.5, unit: "cup", name: "Greek yogurt" });
     expect(parseIngredientLine("1/2 onion")).toMatchObject({ qty: 0.5, unit: "count", name: "onion" });
     expect(parseIngredientLine("1 1/2 cups rice")).toMatchObject({ qty: 1.5, unit: "cup", name: "rice" });
+  });
+
+  it("flags estimated servings when Gemini-style data has no explicit yield", () => {
+    const flagged = markEstimatedServings(parseRecipeText("Turkey Chili\nServes 6\n1 onion"), "Turkey Chili\n1 onion");
+    expect(flagged.servingsEstimated).toBe(true);
+    const explicit = markEstimatedServings({ ...parseRecipeText("Turkey Chili\n1 onion"), servings: 6 }, "Serves 6");
+    expect(explicit.servingsEstimated).toBe(false);
   });
 });

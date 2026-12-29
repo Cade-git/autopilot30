@@ -17,6 +17,13 @@ export function mealPhotoSrc(mealId: string): string | null {
   return MEAL_PHOTO_IDS.has(mealId) ? `/meals/${mealId}.webp` : null;
 }
 
+/** Plated single units: wraps, burritos, bowls, shakes, smoothies, quesadillas, taco plates. */
+const SINGLE_UNIT_IDS = new Set([
+  "m01", "m04", "m05", "m06", "m07", "m08", "m09", "m12", "m14", "m18", "m25", "m28", "m29", "m31", "m32", "m33",
+  "m35", "m36", "m37", "m38", "m39", "m40", "m44", "m45", "m47", "m49", "m55", "m59", "m60", "m61", "m62", "m64",
+  "m65", "m67",
+]);
+
 export const MEALS: Meal[] = [
   {
     id: "m01", name: "Greek Yogurt Power Bowl", slot: "breakfast", prepMinutes: 3, calories: 330, proteinG: 28, carbs: 42, fat: 5, fiber: 5, emoji: "🥣",
@@ -427,3 +434,7 @@ export const MEALS: Meal[] = [
     steps: ["Spread peanut butter on the rice cakes.", "Top with banana slices.", "Eat — done in under 3 minutes."],
   },
 ];
+
+for (const meal of MEALS) {
+  if (SINGLE_UNIT_IDS.has(meal.id)) meal.singleUnit = true;
+}

@@ -14,7 +14,7 @@ import { computeDayMacros, scaleMealMacros } from "@/lib/logic";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { canSwapPlanDay, defaultPlanDay } from "@/lib/planView";
-import { dayPortions, formatPortion } from "@/lib/portions";
+import { dayPortions, formatPortion, swapDayNote } from "@/lib/portions";
 import { useApp } from "@/lib/store";
 import type { MealSlot, PlannedMeal } from "@/lib/types";
 import { Dish } from "./Dish";
@@ -86,6 +86,9 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
         <p className="text-sm tabular-nums text-muted">
           {roundMacro(macros.proteinG)}g protein · floor {targets.proteinFloorG} g
         </p>
+        {swapDayNote(day, targets.calorieTarget, targets.proteinFloorG) && (
+          <p className="text-sm text-muted">{swapDayNote(day, targets.calorieTarget, targets.proteinFloorG)}</p>
+        )}
       </Card>
 
       <ul className="space-y-3">

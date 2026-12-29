@@ -19,6 +19,7 @@ import {
   newCustomRecipeId,
   normalizeDraft,
   parseRecipeIngredientDraftLine,
+  markEstimatedServings,
   parseRecipeText,
   recommendPortionMultiplier,
   RECIPE_SLOTS,
@@ -56,7 +57,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         body: JSON.stringify(payload),
       });
       const json = res.ok ? await res.json() as { recipe?: unknown; note?: string } : null;
-      setDraft(normalizeDraft(json?.recipe ?? emptyRecipeDraft()));
+      setDraft(normalizeDraft(payload.text ? markEstimatedServings(normalizeDraft(json?.recipe ?? emptyRecipeDraft()), payload.text) : (json?.recipe ?? emptyRecipeDraft())));
       setSource(nextSource);
       setNote(json?.note ?? "");
     } catch {

@@ -61,6 +61,8 @@ export interface Meal {
   ingredients: Ingredient[];
   steps: string[];
   emoji?: string;
+  /** Wraps, bowls, shakes, and other plated single units. Swap scaling may only use 1×, or 2× for snacks. */
+  singleUnit?: boolean;
 }
 
 export interface FastFoodOrder {
