@@ -11,7 +11,7 @@ export const DEFAULT_BILLING: BillingPlan = "yearly";
 export const PRICE_USD = 24;
 export const PLAN_DAYS = 30;
 /** Who may use the app. The quiz and the server refuse any other age, so every page must say the same. */
-export const ELIGIBILITY_NOTE = "For adults 18 and older.";
+export const ELIGIBILITY_NOTE = "For adults 18 and older";
 /** Typo sanity cap. Eligibility is 18+; an age above this is invalid input, not an eligibility block. */
 export const MAX_PLAUSIBLE_AGE = 120;
 

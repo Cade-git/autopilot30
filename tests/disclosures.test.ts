@@ -26,9 +26,9 @@ describe("public disclosures", () => {
   it("states one age range everywhere, and that permission doesn't change it", () => {
     for (const page of [text(TermsPage()), text(PrivacyPage())]) expect(page).toContain("adults aged 18 or older");
     expect(text(TermsPage())).toContain("permission from a parent or guardian does not change this requirement");
-    expect(ELIGIBILITY_NOTE).toBe("For adults 18 and older.");
+    expect(ELIGIBILITY_NOTE).toBe("For adults 18 and older");
     expect(text(Disclaimer())).toContain(ELIGIBILITY_NOTE);
-    expect(text(Disclaimer())).toContain("Not for anyone already below a healthy weight for their height.");
+    expect(text(Disclaimer())).toContain("For adults 18 and older, and not for anyone already below a healthy weight for their height.");
     expect(text(Disclaimer())).toContain("not medical advice");
     expect(text(Disclaimer())).not.toContain("under 18");
     expect(text(Disclaimer())).not.toContain("older..");
@@ -51,11 +51,11 @@ describe("public disclosures", () => {
     expect(read("components/site/Close.tsx")).toContain(
       "Anyone under 18, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them.",
     );
-    expect(read("components/account/SignInForm.tsx")).toContain("{ELIGIBILITY_NOTE}");
-    expect(read("components/account/SignInForm.tsx")).not.toContain("{ELIGIBILITY_NOTE}.");
-    expect(read("components/account/AgreeForm.tsx")).not.toContain("{ELIGIBILITY_NOTE}.");
-    expect(read("components/onboarding/Onboarding.tsx")).not.toContain("{ELIGIBILITY_NOTE}.");
-    expect(read("components/site/Ctas.tsx")).not.toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/account/SignInForm.tsx")).toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/account/AgreeForm.tsx")).toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/onboarding/Onboarding.tsx")).toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/site/Ctas.tsx")).toContain("{ELIGIBILITY_NOTE}.");
+    expect(read("components/site/Ctas.tsx")).toContain("{ELIGIBILITY_NOTE}</p>");
   });
 
   it("keeps free accounts and paid subscriptions apart while the paywall is off", () => {
