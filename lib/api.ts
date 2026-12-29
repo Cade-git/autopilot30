@@ -5,7 +5,7 @@ import type { Entries } from "./sync";
 import type { AppState, DailyPlan, Targets } from "./types";
 
 /** Calls to our own server. */
-export type Failure = "unpaid" | "limit" | "unhealthy" | "invalid" | "offline";
+export type Failure = "unpaid" | "limit" | "unhealthy" | "needs_likes" | "invalid" | "offline";
 
 function goAgree() {
   if (typeof window === "undefined") return;
@@ -22,11 +22,23 @@ async function consentRequired(res: Response): Promise<boolean> {
   return true;
 }
 
-/** Who is signed in (null: nobody) and whether they subscribe. null when the server cannot be reached. */
-export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null; consented?: boolean; currentConsent?: boolean } | null> {
+export interface AccessAnswer {
+  paid: boolean;
+  user: string | null;
+  email?: string | null;
+  consented?: boolean;
+  currentConsent?: boolean;
+  /** The account whose data is on this device no longer exists. */
+  deleted?: boolean;
+}
+/**
+ * Who is signed in (null: nobody) and whether they subscribe. null when the server cannot be reached.
+ * `device` is the account whose data this device holds.
+ */
+export async function fetchAccess(device?: string | null): Promise<AccessAnswer | null> {
   try {
-    const res = await fetch("/api/access", { cache: "no-store" });
-    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null; email?: string | null; consented?: boolean; currentConsent?: boolean }) : null;
+    const res = await fetch("/api/access", { cache: "no-store", ...(device ? { headers: { "X-Device-User": device } } : {}) });
+    return res.ok ? ((await res.json()) as AccessAnswer) : null;
   } catch {
     return null;
   }
@@ -108,7 +120,7 @@ export async function fetchPlan(
     if (await consentRequired(res)) return "offline";
     if (res.status === 402) return "unpaid";
     if (res.status === 403) return "limit";
-    if (res.status === 422) return "unhealthy";
+    if (res.status === 422) return ((await res.json().catch(() => null)) as { error?: string } | null)?.error === "needs_likes" ? "needs_likes" : "unhealthy";
     if (res.status === 400) return "invalid";
     return res.ok ? await res.json() : "offline";
   } catch {

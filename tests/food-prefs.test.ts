@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { calcTargets } from "@/lib/calc";
 import { STORAGE_KEY } from "@/lib/config";
 import { MEALS } from "@/lib/data/meals";
+import { STAPLES } from "@/lib/data/staples";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
 import { prepareFoodChipTap } from "@/components/food/foodPrefChipTap";
@@ -82,11 +83,9 @@ describe("food dislikes", () => {
     }
   });
 
-  it("falls back without crashing when every meal in a slot is excluded", () => {
-    const allIds = MEALS.map((m) => m.id);
-    const plan = generatePlan(PROFILE, MEALS, [], { foodDislikes: allIds });
-    expect(plan).toHaveLength(30);
-    expect(plan[0].meals.length).toBeGreaterThan(0);
+  it("plans nothing rather than a disliked food when everything is excluded", () => {
+    const everyIngredient = [...MEALS, ...STAPLES].map((m) => m.ingredients[0].name);
+    expect(generatePlan(PROFILE, MEALS, [], { foodDislikes: everyIngredient })).toEqual([]);
   });
 });
 
@@ -208,7 +207,7 @@ describe("dislike exclusion and like boost", () => {
     const past = built.plan.find((day) => day.date < today)!.meals.map((meal) => meal.mealId);
     const next = rebuildUpcomingPlan(built, today, built.profile!, { foodDislikes: ["Salmon"], foodLikes: ["Chicken"] });
     expect(next).not.toBe("unhealthy");
-    if (next === "unhealthy") return;
+    if (typeof next === "string") return;
     expect(next.plan.find((day) => day.date < today)!.meals.map((meal) => meal.mealId)).toEqual(past);
     expect(next.foodDislikes).toEqual(["Salmon"]);
     expect(next.foodLikes).toEqual(["Chicken"]);

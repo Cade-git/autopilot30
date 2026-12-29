@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { postJson } from "@/lib/api";
+import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { useApp } from "@/lib/store";
 
 /** Exact re-consent copy shown before the first AI recipe import after a privacy version bump. */
@@ -17,7 +18,7 @@ export function ImportConsentPrompt({ onAgreed, onNotNow }: { onAgreed: () => vo
     if (!agreed || busy) return;
     setBusy(true);
     setError(null);
-    const { status } = await postJson("/api/auth/agree", { agreed: true });
+    const { status } = await postJson("/api/auth/agree", { agreed: true, consentVersion: CONSENT_VERSION });
     if (status !== 200) {
       setBusy(false);
       setError("That didn't work just now. Check your connection and try again.");

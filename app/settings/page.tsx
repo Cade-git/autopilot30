@@ -4,10 +4,12 @@ import { ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
+import { DownloadData } from "@/components/account/DownloadData";
 import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { CycleAdaptSheet } from "@/components/plan/CycleAdaptSheet";
+import { PacePicker } from "@/components/plan/PacePicker";
 import { PushNotifications } from "@/components/settings/PushNotifications";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
@@ -17,8 +19,8 @@ import { Collapse } from "@/components/ui/Collapse";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
-import { failureText, useToast } from "@/components/ui/Toast";
-import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
+import { failureText, NEEDS_LIKES, useToast } from "@/components/ui/Toast";
+import { calcTargets, effectivePace, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { latestWeightKg, resolveWaterTargetOz, roundWaterTargetOz, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "@/lib/logic/water";
 import { WORKOUT_MODE_LABELS, WORKOUT_MODES } from "@/lib/logic/workouts";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
@@ -96,7 +98,7 @@ function Settings({ state }: { state: ReadyState }) {
   const [goalFocused, setGoalFocused] = useState(false);
   const [weightTouched, setWeightTouched] = useState(false);
   const [goalTouched, setGoalTouched] = useState(false);
-  const [pace, setPace] = useState<Pace>(profile.pace ?? "steady");
+  const [pace, setPace] = useState<Pace>(effectivePace(profile));
   const [meals, setMeals] = useState<"2" | "3">(profile.mealsPerDay === 2 ? "2" : "3");
   const [diet, setDiet] = useState<DietPreference>(profile.dietPreference);
   const [steps, setSteps] = useState(String(profile.dailyStepTarget ?? state.targets.stepTarget));
@@ -333,7 +335,9 @@ function Settings({ state }: { state: ReadyState }) {
               }}
               onAutoSave={savePrefs}
               onFlushPlan={() => {
-                void app.flushFoodPrefPlan();
+                void app.flushFoodPrefPlan().then((failure) => {
+                  if (failure === "needs_likes") toast(NEEDS_LIKES);
+                });
               }}
               onPausePlan={() => app.pauseFoodPrefPlan()}
               onResumePlan={() => app.resumeFoodPrefPlan()}
@@ -375,6 +379,7 @@ function Settings({ state }: { state: ReadyState }) {
               {app.syncPending ? "Not yet" : app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
             </span>
           </div>
+          {!localOnly && app.accountEmail && <DownloadData className={`${row} w-full font-semibold text-action`} />}
           {!localOnly && (
             <Link href="/account" className={`${row} font-semibold text-action`}>
               Sign out & account
@@ -469,7 +474,18 @@ function Settings({ state }: { state: ReadyState }) {
                 <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} error={goalError} />
               </div>
             </div>
-            <Segmented label="Pace" options={[["gentle", "Gentle"], ["steady", "Steady"], ["faster", "Faster"]]} value={pace} onChange={setPace} />
+            <PacePicker
+              value={pace}
+              onChange={setPace}
+              body={{
+                sex: profile.sex,
+                age: profile.age,
+                heightCm: profile.heightCm,
+                startWeightKg: parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units),
+                goalWeightKg: parseNumber(goal) === null ? profile.goalWeightKg : fromDisplayWeight(parseNumber(goal)!, units),
+                activityLevel: profile.activityLevel,
+              }}
+            />
             <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
             <div>
               <p className="mb-1.5 text-sm font-medium">Diet</p>

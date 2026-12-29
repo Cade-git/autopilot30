@@ -1,9 +1,9 @@
 import { CALORIE_FLOOR } from "./calc";
 import { mealFitsWeekCores, pickWeekCoreProteins, weekIndexForDay } from "./coreProteins";
-import { MEALS } from "./data/meals";
+import type { CustomRecipe } from "./logic/customRecipes";
 import { isCustomRecipeId } from "./logic/customRecipes";
-import { mealAllowedByPrefs, mealLikeScore } from "./logic/foodPrefs";
-import { fitsSlot, getMeal, passesDietFilter, slotsFor } from "./plan";
+import { mealIsPlannable, mealLikeScore } from "./logic/foodPrefs";
+import { fitsSlot, getMeal, mealsForPlan, passesDietFilter, slotsFor } from "./plan";
 import { dayPortions } from "./portions";
 import type { DailyPlan, Meal, Targets, UserProfile } from "./types";
 
@@ -26,11 +26,11 @@ export function raiseProtein(
   favoriteMealIds: readonly string[] = [],
   foodDislikes: readonly string[] = [],
   foodLikes: readonly string[] = [],
+  customRecipes: readonly CustomRecipe[] = [],
 ): DailyPlan[] {
-  const dietMeals = MEALS.filter((m) => passesDietFilter(m, dietPreference));
-  const allowed = dietMeals.filter((m) => mealAllowedByPrefs(m, foodDislikes));
-  // Keep disliked meals out whenever any diet-matched alternative remains.
-  const pool = allowed.length ? allowed : dietMeals;
+  const dietMeals = mealsForPlan(customRecipes).filter((m) => passesDietFilter(m, dietPreference));
+  // Never a disliked meal, even when the protein floor can't be reached without one.
+  const pool = dietMeals.filter((m) => mealIsPlannable(m, foodDislikes));
   const favorites = new Set(favoriteMealIds);
   const slots = slotsFor(mealsPerDay ?? (plan[0]?.meals.some((meal) => meal.slot === "breakfast") ? 3 : 2));
   const weekCores = Array.from({ length: Math.ceil(plan.length / 7) || 1 }, (_, week) =>

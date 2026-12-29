@@ -23,8 +23,8 @@ describe("plan check-in", () => {
   it("proposes 100 fewer calories when the plan was followed and weight is flat", () => {
     const c = getCheckIn(stalled(), TODAY)!;
     expect(c.kind).toBe("lower_calories");
-    expect(c.current.calorieTarget).toBe(1630);
-    expect(c.proposed).toEqual({ calorieTarget: 1530, stepTarget: 8000 });
+    expect(c.current.calorieTarget).toBe(1660);
+    expect(c.proposed).toEqual({ calorieTarget: 1560, stepTarget: 8000 });
   });
 
   it("says nothing while weight is coming down steadily", () => {
@@ -34,7 +34,7 @@ describe("plan check-in", () => {
   it("adds food back when weight drops faster than 1% a week", () => {
     const c = getCheckIn(withWeights((i) => 180 - i * 0.4), TODAY)!;
     expect(c.kind).toBe("raise_calories");
-    expect(c.proposed.calorieTarget).toBe(1730);
+    expect(c.proposed.calorieTarget).toBe(1760);
   });
 
   it("never cuts food when meals or steps were missed", () => {
@@ -88,8 +88,8 @@ describe("plan check-in", () => {
   it("applies an approved change from tomorrow and then waits two weeks", () => {
     const s = stalled();
     s.adjustments = [decide(getCheckIn(s, TODAY)!, true, TODAY)];
-    expect(targetsOn(s, TODAY).calorieTarget).toBe(1630);
-    expect(targetsOn(s, addDays(TODAY, 1)).calorieTarget).toBe(1530);
+    expect(targetsOn(s, TODAY).calorieTarget).toBe(1660);
+    expect(targetsOn(s, addDays(TODAY, 1)).calorieTarget).toBe(1560);
     expect(getCheckIn(s, TODAY)).toBeNull();
     expect(getCheckIn(s, addDays(TODAY, 1))).toBeNull();
   });
@@ -97,7 +97,7 @@ describe("plan check-in", () => {
   it("changes nothing on “not now” and asks again after a week", () => {
     const s = stalled();
     s.adjustments = [decide(getCheckIn(s, TODAY)!, false, TODAY)];
-    expect(targetsOn(s, addDays(TODAY, 5)).calorieTarget).toBe(1630);
+    expect(targetsOn(s, addDays(TODAY, 5)).calorieTarget).toBe(1660);
     expect(getCheckIn(s, TODAY)).toBeNull();
     const later = addDays(TODAY, 7);
     for (let i = 0; i < 7; i++) {

@@ -32,6 +32,8 @@ import { PRIVACY_MARKDOWN } from "@/app/privacy/content";
 import { TERMS_MARKDOWN } from "@/app/terms/content";
 import { CONSUMER_HEALTH_DATA_MARKDOWN } from "@/app/consumer-health-data/content";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
+import { CONSENT_VERSION } from "@/lib/consentVersion";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -93,7 +95,7 @@ describe("legal launch pages", () => {
     expect(privacy).toContain("We do not knowingly collect personal information from anyone under 18.");
     expect(privacy).not.toContain("18 to 80");
     expect(CONSUMER_HEALTH_DATA_MARKDOWN.trim()).toBe(read("app/consumer-health-data/consumer-health-data.md").trim());
-    expect(PRIVACY_VERSION).toBe("2026-12-29");
+    expect(PRIVACY_VERSION).toBe("2026-12-29.2");
     expect(read("app/privacy/privacy.md")).toContain("Last Updated: December 29, 2026");
     expect(sitemap().some((entry) => entry.url.endsWith("/consumer-health-data"))).toBe(true);
   });
@@ -181,6 +183,7 @@ describe("consent events", () => {
 
   it("records email sign-up with the server Terms and Privacy versions", async () => {
     const res = await signup(post("/api/auth/signup", {
+      ...AGREED,
       email: "consent@example.com",
       password: "long enough",
       terms_version: "client-forged",
@@ -194,7 +197,7 @@ describe("consent events", () => {
   });
 
   it("carries Google sign-up consent in a signed cookie and writes the row on callback", async () => {
-    const start = await google(get("/api/auth/google?consent=1"));
+    const start = await google(get(`/api/auth/google?consent=1&consentVersion=${CONSENT_VERSION}`));
     expect(start.headers.get("location")).toContain(SUPABASE);
     expect(jar.get(CONSENT_COOKIE)).toBeTruthy();
     const code = await supabase.google("google-consent@example.com");
@@ -212,15 +215,17 @@ describe("consent events", () => {
     expect((await rows()).rows).toHaveLength(0);
   });
 
-  it("lets sign-up succeed when the consent table is missing", async () => {
+  it("refuses sign-up, and keeps no account, when the consent can't be stored", async () => {
     await supabase.pg.exec("drop table public.consent_events");
     const errors: unknown[] = [];
     const spy = vi.spyOn(console, "error").mockImplementation((message) => void errors.push(message));
-    const res = await signup(post("/api/auth/signup", { email: "missing-table@example.com", password: "long enough" }));
-    expect(res.status).toBe(200);
+    const res = await signup(post("/api/auth/signup", { ...AGREED, email: "missing-table@example.com", password: "long enough" }));
+    expect(res.status).toBe(502);
+    expect(supabase.users.size).toBe(0);
     expect(errors.length).toBeGreaterThan(0);
     spy.mockRestore();
     await supabase.pg.exec(read("supabase/migrations/093_consent_events.sql"));
+    await supabase.pg.exec(read("supabase/migrations/096_consent_proof.sql"));
   });
 
   it("keeps consent rows closed to the browser roles", async () => {
@@ -229,7 +234,7 @@ describe("consent events", () => {
     expect(sql).toContain("enable row level security");
     expect(sql).toContain("revoke all on public.consent_events from public, anon, authenticated");
     expect(sql).not.toContain("create policy");
-    await signup(post("/api/auth/signup", { email: "rls@example.com", password: "long enough" }));
+    await signup(post("/api/auth/signup", { ...AGREED, email: "rls@example.com", password: "long enough" }));
     await expect(supabase.as(null, "select * from public.consent_events")).rejects.toThrow(/permission denied/);
   });
 });

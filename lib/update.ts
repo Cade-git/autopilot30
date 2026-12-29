@@ -143,3 +143,14 @@ export function parseVersionPayload(data: unknown): string | null {
   const buildId = (data as { buildId?: unknown }).buildId;
   return typeof buildId === "string" && buildId.trim() ? buildId.trim() : null;
 }
+
+/**
+ * First install/claim has no previous controller. Reloading then loads every
+ * document twice. A real update reloads only after the user taps Refresh.
+ */
+export function shouldReloadOnControllerChange(input: {
+  hadController: boolean;
+  updateRequested: boolean;
+}): boolean {
+  return input.hadController && input.updateRequested;
+}

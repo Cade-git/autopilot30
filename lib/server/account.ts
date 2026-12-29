@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { sanitizeAttribution } from "./attribution";
-import { recordConsentEvent } from "./consent";
+import { recordSignupAttribution } from "./attribution";
+import { recordConsentEventRequired, type ConsentProof } from "./consent";
 import { network, visitorIp } from "./request";
 import { asServer, cookieOptions, db, SESSION_COOKIE, visitorAuth } from "./supabase";
 import type { CookieStore } from "./supabase";
@@ -95,30 +95,34 @@ export async function signIn(email: string, password: string, ip: string | null)
   throw new Error(`Supabase could not check a password: ${error.code ?? error.message}`);
 }
 
-/** Makes an account that can be used at once: no confirmation email, whatever Supabase's setting says. */
+/**
+ * Makes an account that can be used at once: no confirmation email, whatever Supabase's setting says. There is no
+ * account without a stored agreement: when that can't be saved, the account is taken away again.
+ */
 export async function signUp(
   email: string,
   password: string,
   ip: string | null,
-  metadata?: { ref?: string; utm_source?: string },
+  consent: ConsentProof,
+  attribution?: { ref?: string; utm_source?: string },
 ): Promise<"ok" | "taken" | "weak"> {
-  const attr = sanitizeAttribution(metadata);
-  const user_metadata = {
-    ...(attr.ref ? { ref: attr.ref } : {}),
-    ...(attr.utm_source ? { utm_source: attr.utm_source } : {}),
-  };
   const { data, error } = await asServer().auth.admin.createUser({
     email,
     password,
     email_confirm: true,
-    ...(attr.ref || attr.utm_source ? { user_metadata } : {}),
   });
   if (error) {
     if (error.code === "email_exists" || error.code === "user_already_exists") return "taken";
     if (error.code === "weak_password") return "weak";
     throw new Error(`Supabase refused a new account: ${error.code ?? error.message}`);
   }
-  if (data.user?.id) await recordConsentEvent(data.user.id, "email");
+  try {
+    await recordConsentEventRequired(data.user.id, "email", consent);
+  } catch (problem) {
+    if (!(await deleteUser(data.user.id))) console.error("An account without consent could not be removed. /agree still blocks it.");
+    throw problem;
+  }
+  await recordSignupAttribution(data.user.id, attribution, "email");
   if ((await signIn(email, password, ip)) !== "ok") throw new Error("The new account could not sign in");
   return "ok";
 }
@@ -173,7 +177,23 @@ export async function resetPassword(token: string, password: string, ip: string 
   return replacePassword(data.user, password, ip);
 }
 
-/** Also deletes the person's rows, which hang off the user. */
+/** Ends the sign-ins on every other device. This one stays, so a failed deletion can be tried again. */
+export async function endOtherSessions(token: string): Promise<void> {
+  const { error } = await asServer().auth.admin.signOut(token, "others");
+  if (error) console.error(`Could not end the other sign-ins: ${error.message}`);
+}
+
+/** Only when Supabase says so in as many words. Any other trouble must never make a device wipe itself. */
+export async function accountIsGone(id: string): Promise<boolean> {
+  try {
+    const { error } = await asServer().auth.admin.getUserById(id);
+    return error?.code === "user_not_found";
+  } catch {
+    return false;
+  }
+}
+
+/** Also deletes the person's rows and every sign-in that is left, which hang off the user. */
 export async function deleteUser(id: string): Promise<boolean> {
   const { error } = await asServer().auth.admin.deleteUser(id);
   return !error || error.status === 404;

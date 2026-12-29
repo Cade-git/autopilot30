@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, RefreshCw, Store } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
 import { MealDetails } from "@/components/meals/MealDetails";
@@ -26,10 +26,12 @@ interface Props {
   onToggleEaten: () => void;
   onEatingOut: () => void;
   onUsePlanned: () => void;
+  /** Shown under the meal, above the buttons. */
+  note?: ReactNode;
 }
 
 /** The meal to act on now: one big action, two quiet ones. */
-export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, onUsePlanned }: Props) {
+export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, onUsePlanned, note }: Props) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const meal = getMeal(planned.mealId);
@@ -96,6 +98,7 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
           </motion.div>
         )}
       </AnimatePresence>
+      {note && <div className="mb-4">{note}</div>}
       <div className={`grid grid-cols-2 gap-2 ${order ? "mt-4" : ""}`}>
         <Button className="col-span-2" variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
           <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
@@ -112,7 +115,7 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
 }
 
 /** Every other meal of the day, one line each. */
-export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMeal; onOpen: () => void; onToggleEaten: () => void }) {
+export function MealRow({ planned, onOpen, onToggleEaten, note }: { planned: PlannedMeal; onOpen: () => void; onToggleEaten: () => void; note?: ReactNode }) {
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   const name = order ? order.chain : meal.name;
@@ -127,6 +130,7 @@ export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMe
         <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
           <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}{!order && isCustomRecipeId(meal.id) && <> · <span className="font-medium text-link">Your recipe</span></>}</span>
           <span className="block font-semibold leading-snug tracking-[-0.015em]">{name}</span>
+          {note}
         </span>
       </button>
       {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}

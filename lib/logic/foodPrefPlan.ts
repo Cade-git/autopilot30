@@ -71,9 +71,9 @@ export function clearFoodPrefPlanPending(store?: FoodPrefPlanMarkerStore | null)
   markerStore(store)?.removeItem(FOOD_PREF_PLAN_PENDING_KEY);
 }
 
-/** Clear the marker only after a 200 or a non-retryable plan_limit 403. */
+/** Clear the marker only after a 200 or an answer that trying again would not change. */
 export function shouldClearFoodPrefPlanMarker(failure: Failure | null): boolean {
-  return failure === null || failure === "limit";
+  return failure === null || failure === "limit" || failure === "needs_likes";
 }
 
 export interface FoodPrefPlanRegen {

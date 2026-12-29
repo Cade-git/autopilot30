@@ -81,7 +81,7 @@ describe("immediate future-day reweighting", () => {
       mealsPerDay: 3,
     }, "2027-01-12");
     expect(built).not.toBe("unhealthy");
-    if (built === "unhealthy") return;
+    if (typeof built === "string") return;
     const today = "2027-01-12";
     const todayMeals = built.plan.find((day) => day.date === today)!.meals.map((meal) => meal.mealId);
     const next = rebuildFuturePlan({ ...built, favoriteMealIds: FAVORITES }, today, { favoriteMealIds: FAVORITES });

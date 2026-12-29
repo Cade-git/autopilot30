@@ -20,6 +20,7 @@ import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as parseRecipe } from "@/app/api/recipes/parse/route";
 import { emptyRecipeDraft, normalizeRecipeDraft } from "@/lib/logic/customRecipes";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
+import { AGREED } from "./agreed";
 
 const PASSWORD = "long enough";
 const PASTE = "Greek yogurt bowl\n1 cup Greek yogurt\nTop with berries.";
@@ -60,7 +61,7 @@ describe("recipe parse consent gate", () => {
   });
 
   it("asks the AI for a signed-in account that has a consent row", async () => {
-    expect((await signup(post("/api/auth/signup", { email: "parse-ok@example.com", password: PASSWORD }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email: "parse-ok@example.com", password: PASSWORD }))).status).toBe(200);
     const res = await parseRecipe(post("/api/recipes/parse", { text: PASTE }));
     expect(res.status).toBe(200);
     expect(fromText).toHaveBeenCalledTimes(1);
@@ -87,7 +88,7 @@ describe("recipe parse consent gate", () => {
   });
 
   it("returns photo_disabled when recipe photo reading is off", async () => {
-    expect((await signup(post("/api/auth/signup", { email: "parse-off@example.com", password: PASSWORD }))).status).toBe(200);
+    expect((await signup(post("/api/auth/signup", { ...AGREED, email: "parse-off@example.com", password: PASSWORD }))).status).toBe(200);
     vi.stubEnv("RECIPE_PHOTO_ENABLED", "false");
     const res = await parseRecipe(post("/api/recipes/parse", { imageBase64: "abcd", mimeType: "image/jpeg" }));
     expect(res.status).toBe(403);

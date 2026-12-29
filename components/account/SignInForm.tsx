@@ -8,6 +8,7 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
+import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { APP_NAME, ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
@@ -20,10 +21,20 @@ const PROBLEMS: Record<string, string> = {
   bad_password: "That password is too short or too easy to guess. Use at least 8 characters.",
   email_taken: "This email already has an account. Sign in instead.",
   wrong_login: "That email and password don't match. If you've used Google with this email, continue with Google.",
+  not_agreed: "Check the box to agree before you create an account.",
+  consent_outdated: "The Terms of Service or Privacy Policy changed since this page loaded. Refresh this page, then try again.",
   slow_down: "Too many tries. Wait a while and try again.",
   not_open: "Accounts aren't open yet. Please try again in a little while.",
 };
-export const problemText = (error: unknown) => PROBLEMS[String(error)] ?? "That didn't work just now. Check your connection and try again.";
+export const problemText = (error: unknown) =>
+  Object.hasOwn(PROBLEMS, String(error)) ? PROBLEMS[String(error)] : "That didn't work just now. Check your connection and try again.";
+
+/** What `?problem=` may say. Only our own redirects set it, but anyone can write a link, so nothing else gets through. */
+export function linkProblemText(problem: string | null | undefined): string | null {
+  if (!problem?.trim()) return null;
+  if (problem === "google") return "Google sign-in didn't finish. Please try again.";
+  return problemText(problem === "consent_outdated" ? problem : null);
+}
 
 type Mode = "signup" | "signin" | "forgot";
 const TEXT: Record<Mode, { title: string; button: string }> = {
@@ -45,25 +56,29 @@ interface Props {
   returnTo?: string | null;
   google: boolean;
   googleFailed: boolean;
+  problem?: string | null;
   legal: boolean;
   start?: Mode;
 }
 
-export function SignInForm({ next, returnTo = null, google, googleFailed, legal, start }: Props) {
+export function SignInForm({ next, returnTo = null, google, googleFailed, problem = null, legal, start }: Props) {
   const [mode, setMode] = useState<Mode>(start ?? (next ? "signup" : "signin"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [error, setError] = useState<string | null>(googleFailed ? "Google sign-in didn't finish. Please try again." : null);
+  const [error, setError] = useState<string | null>(() => linkProblemText(googleFailed ? "google" : problem));
   const here = next ? `/signin?next=${next}` : returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin";
   const googleNext = next ?? returnTo;
   const needsAgreement = mode === "signup";
   const ready = !needsAgreement || clickwrapReady(agreed);
   const googleParams = new URLSearchParams();
   if (googleNext) googleParams.set("next", googleNext);
-  if (mode === "signup") googleParams.set("consent", "1");
+  if (mode === "signup") {
+    googleParams.set("consent", "1");
+    googleParams.set("consentVersion", CONSENT_VERSION);
+  }
   const [storedAttr, setStoredAttr] = useState({ ref: null as string | null, utm: null as string | null });
   useEffect(() => {
     setStoredAttr({ ref: readStoredRef(), utm: readStoredUtmSource() });
@@ -82,7 +97,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
     const utm = mode === "signup" ? readStoredUtmSource() : null;
     const { status, data } = await postJson(
       `/api/auth/${mode}`,
-      mode === "forgot" ? { email } : { email, password, ...(ref ? { ref } : {}), ...(utm ? { utm_source: utm } : {}) },
+      mode === "forgot" ? { email } : { email, password, ...(needsAgreement ? { agreed, consentVersion: CONSENT_VERSION } : {}), ...(ref ? { ref } : {}), ...(utm ? { utm_source: utm } : {}) },
     );
     if (status === 200 && mode !== "forgot") {
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.
@@ -130,7 +145,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
               aria-hidden={ready}
             >
               <p className="overflow-hidden text-center text-sm leading-5 text-muted">
-                Tick the box above to continue
+                Check the box above to continue.
               </p>
             </div>
           )}
@@ -147,7 +162,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
           aria-hidden={ready}
         >
           <p className="overflow-hidden text-center text-sm leading-5 text-muted">
-            Tick the box above to continue
+            Check the box above to continue.
           </p>
         </div>
       )}

@@ -8,6 +8,7 @@ EasyLean is a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. 
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # production build (also type-checks)
+npm run lint       # code checks (ESLint, as "prelint"), then types
 npm test           # formulas, plan, swaps, streaks, groceries, paid access
 ```
 
@@ -90,6 +91,10 @@ Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× 
 
 An approved change starts the next day, resizes portions and groceries from then on, and pauses check-ins for two weeks. "Not now" asks again after a week. The check-in shows when the app is opened; there are no push notifications.
 
+## Paying creators for sign-ups
+
+Count sign-ups from `signup_attribution`, not from `user_metadata`. **Rows with `method = 'backfill'` must be checked by hand before anyone is paid:** they were copied from data people could edit themselves.
+
 ## Recipe import from websites, photos, and videos
 
 On by default, with daily caps per person and for everyone. Every setting is in `.env.example`. To stop it at once, set `RECIPE_AI_KILL_SWITCH=true` and redeploy. Recipe websites that list their recipe in a standard form need no AI and keep working then; `RECIPE_LINK_ENABLED=false` turns those off too. It needs `supabase/migrations/094_recipe_ai_import.sql`, which also makes the private `recipe-imports` bucket, and at least one of `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`. Videos need the Gemini key. What each import cost is in the `recipe_ai_usage` table:
@@ -139,6 +144,7 @@ Nobody has to confirm an email address, whatever that setting says.
 
 - **Egg McMuffin (f03) is flagged as pork.** It has Canadian bacon, so no-pork users don't see it.
 - **Black Bean Burrito Bowl (m12) also fits dinner.** Otherwise vegetarians get the same dinner 30 days in a row with no swap.
+- **The calorie cut is moderate** (`lib/calc.ts`): 450 to 500 kcal a day (gentle 300, faster 550), never more than a fifth of what the body uses or 1% of body weight a week, and never below 1,350 (women) or 1,600 (men). Our outer limits are 1,200 and 1,500.
 - **Portions scale to the calorie target** (`lib/portions.ts`), in quarter servings, never landing below it. The blueprint used one serving of everything, which left many plans under the 1,350 / 1,600 kcal floor. A swapped meal is sized to the calories its slot was given. The ±75 kcal swap rule compares single servings.
 - **Nobody gets a plan below a healthy weight** (BMI 18.5), and someone already at their goal gets maintenance calories instead of a deficit.
 - **Every day meets the protein floor** (`lib/protein.ts`). Meals m25 to m28 were added because vegetarian plans could not reach it.

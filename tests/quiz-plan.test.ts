@@ -103,7 +103,7 @@ describe("quiz answers drive the plan", () => {
     const start = "2027-01-01";
     const today = "2027-01-30";
     const built = applyLocalQuiz(emptyState(), PROFILE_A, start, false, PROFILE_A.id, { foodDislikes: ["chicken"], workoutMode: "home" });
-    if (built === "unhealthy") throw new Error("unhealthy");
+    if (typeof built === "string") throw new Error("unhealthy");
     const withLogs = (endLb: number, checkIn: boolean): AppState => {
       const state: AppState = { ...built, access: "paid", cycleStartDate: start, logs: {} };
       for (const day of state.plan) {

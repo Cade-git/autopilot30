@@ -82,6 +82,8 @@ import {
   type WorkoutMode,
 } from "./logic/workouts";
 import type { AppState, DailyLog, Meal, MealSlot, PlannedMeal, UserProfile } from "./types";
+import { swapOutDisliked } from "./dislikedPlan";
+import { mustWipe, wipeDevice } from "./wipeDevice";
 
 /** Swap this one line to change where data is stored. */
 const storage = localStorageAdapter;
@@ -187,6 +189,15 @@ function useAppStore() {
     } else sample.current = null;
     storage.save({ state, sync: mark.current });
     stored.current = toEntries(ref.current);
+  }, []);
+  /** The account is gone: this page stops saving, and everything on the device goes. */
+  const forgetEverything = useCallback(async () => {
+    left.current = true;
+    mark.current = null;
+    window.clearTimeout(timer.current);
+    window.clearTimeout(retryTimer.current);
+    foodPrefPlanRef.current?.cancel();
+    await wipeDevice();
   }, []);
   const show = useCallback((next: AppState) => {
     // Each recipe is sized for this person's targets, whichever device or import it came from.
@@ -352,6 +363,7 @@ function useAppStore() {
     }
 
     let first = true;
+    let asked = 0;
     /** Asks who is signed in, then brings this device up to date. */
     const start = async () => {
       if (filming.current) {
@@ -374,7 +386,15 @@ function useAppStore() {
         sample.current = isDemo(ref.current) ? ref.current : null;
         setState(ref.current);
       }
-      const access = await fetchAccess();
+      if (left.current) return;
+      asked = Date.now();
+      const access = await fetchAccess(mark.current?.user);
+      if (mustWipe(access)) {
+        // Deleted on another device. Nothing of that account may stay here.
+        await forgetEverything();
+        window.location.assign("/");
+        return;
+      }
       if (access) {
         const { user, paid, email } = access;
         setSessionKnown(true);
@@ -477,6 +497,10 @@ function useAppStore() {
       }
     };
     const onPageHide = () => flushForHide();
+    // Coming back to a window that was never hidden. Not on every click into it.
+    const onFocus = () => {
+      if (document.visibilityState === "visible" && Date.now() - asked > 30_000) refresh();
+    };
     const stopWatching = storage.watch((other) => {
       if (filming.current || demoSession.current) return;
       // Signed out or switched accounts in another tab: nothing of the old account may stay here.
@@ -503,6 +527,7 @@ function useAppStore() {
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("online", refresh);
+    window.addEventListener("focus", onFocus);
     // The back button can bring a page back exactly as it was, with the old account still in memory.
     const revive = () => { if (left.current) window.location.reload(); };
     window.addEventListener("pageshow", revive);
@@ -516,10 +541,11 @@ function useAppStore() {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("pageshow", revive);
       stopWatching();
     };
-  }, [show, store, syncNow]);
+  }, [forgetEverything, show, store, syncNow]);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
     show(fn(ref.current));
@@ -540,7 +566,7 @@ function useAppStore() {
     const recipePlan = { ...recipePlanOf(s, todayKey()), turn };
     if (!ownAccount() || isFilming(s) || isDemo(s)) {
       const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { recipePlan });
-      if (made === "unhealthy") return "unhealthy";
+      if (typeof made === "string") return made;
       offered.current.clear();
       update(() => made);
       return null;
@@ -600,7 +626,7 @@ function useAppStore() {
       completeQuiz: async (answers: QuizAnswers, edit: boolean, prefs?: PlanBuildPrefs): Promise<Failure | null> => {
         if (demoSession.current) {
           const made = applyDemoQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, prefs);
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           return null;
@@ -608,7 +634,7 @@ function useAppStore() {
         // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
         if (ref.current.access !== "paid") {
           const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           return null;
@@ -679,7 +705,7 @@ function useAppStore() {
         };
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = applyFinishSetup(s, profile, now, prefs);
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           return null;
@@ -701,7 +727,7 @@ function useAppStore() {
             now,
             prefs,
           );
-          if (next === "unhealthy") return cur;
+          if (typeof next === "string") return cur;
           return {
             ...next,
             targets: made.targets,
@@ -788,6 +814,14 @@ function useAppStore() {
         if (!day || !planned || planned.mealId === mealId) return null;
         update((st) => patchMeal(st, date, slot, { mealId, swapCount: planned.swapCount + 1, fastFoodOrderId: undefined }));
         return getMeal(mealId);
+      },
+
+      /** Takes every disliked meal out of today and the days ahead. False when there is nothing to swap to. */
+      swapOutDisliked: (): boolean => {
+        const next = swapOutDisliked(ref.current, todayKey());
+        if (next === ref.current) return false;
+        update((s) => swapOutDisliked(s, todayKey()));
+        return true;
       },
 
       /** Restores the meal that was on this slot before the last swap. */
@@ -969,13 +1003,7 @@ function useAppStore() {
       },
 
       /** After the account was deleted. */
-      forgetDevice: () => {
-        left.current = true;
-        mark.current = null;
-        foodPrefPlanRef.current?.cancel();
-        storage.clear();
-        clearOnboardingDraft();
-      },
+      forgetDevice: () => forgetEverything(),
 
       forgiveMissedDays: () =>
         update((s) =>
@@ -1031,7 +1059,7 @@ function useAppStore() {
         const profile = { ...s.profile, ...patch };
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), profile);
-          if (made === "unhealthy") return "unhealthy";
+          if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made);
           await syncNow(true);
@@ -1188,7 +1216,7 @@ function useAppStore() {
         setChecked(true);
       },
     }),
-    [ownAccount, remake, show, syncNow, update],
+    [forgetEverything, ownAccount, remake, show, syncNow, update],
   );
   runFoodPrefPlanRef.current = async (next) => {
     const pending = {
@@ -1200,7 +1228,10 @@ function useAppStore() {
     if (!s.profile || !s.targets) return null;
     if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
       const made = rebuildUpcomingPlan(s, todayKey(), s.profile, pending);
-      if (made === "unhealthy") return "unhealthy";
+      if (typeof made === "string") {
+        show(swapOutDisliked({ ...s, ...pending }, todayKey()));
+        return made;
+      }
       offered.current.clear();
       show(made);
       await syncNow(true);
@@ -1213,6 +1244,8 @@ function useAppStore() {
     show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
     const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
     if (typeof made === "string") {
+      // No new plan. The meals they just ruled out still have to go.
+      update((cur) => swapOutDisliked(cur, todayKey()));
       if (shouldRetryFoodPrefPlan(made) && pendingFoodPrefs.current) {
         const retry = pendingFoodPrefs.current;
         window.clearTimeout(planRetryTimer.current);

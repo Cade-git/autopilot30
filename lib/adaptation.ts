@@ -245,6 +245,7 @@ export function applyCycleAdaptation(state: AppState, today: string, preview = p
     customRecipes: state.customRecipes,
     recipePlan: recipePlanOf(state),
   });
+  if (!plan.length) return null;
   return {
     ...state,
     planId: newPlanId(),
