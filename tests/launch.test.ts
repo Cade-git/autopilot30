@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CLICKWRAP_AGREEMENT, clickwrapReady, GET_STARTED_PATH, REFUND_PROMISE, SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/clickwrap";
+import { ELIGIBILITY_NOTE } from "@/lib/config";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -15,9 +16,10 @@ const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 describe("clickwrap", () => {
   it("keeps the exact agreement and refund lines", () => {
     expect(CLICKWRAP_AGREEMENT).toBe(
-      "I am 18 to 80 years old and agree to the Terms of Service and Privacy Policy, and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.",
+      "I am at least 18 years old and agree to the Terms of Service and Privacy Policy, and understand EasyLean is general wellness guidance—not medical advice—and individual weight-loss results are not guaranteed.",
     );
     expect(REFUND_PROMISE).toBe("Cancel anytime online · Easy refunds (support@easylean.app)");
+    expect(ELIGIBILITY_NOTE).toBe("For adults 18 and older.");
   });
 
   it("blocks continue, sign-up, and checkout until the box is checked", () => {

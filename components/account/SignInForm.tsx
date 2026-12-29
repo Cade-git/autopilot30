@@ -103,7 +103,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
       </p>
       {needsAgreement && (
         <div className="mb-3">
-          <p className="mb-2 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
+          <p className="mb-2 text-sm font-semibold">{ELIGIBILITY_NOTE}</p>
           <Clickwrap checked={agreed} onChange={setAgreed} />
         </div>
       )}

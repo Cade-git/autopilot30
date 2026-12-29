@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
+import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
@@ -224,7 +225,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   if (step > TITLES.length) return <Reveal />;
 
   // Errors wait until enough has been typed that they are not just noise.
-  const ageError = d.age.length >= 2 && !ageOk ? "Enter an age from 18 to 80." : null;
+  const ageError = d.age.length >= 2 && !ageOk ? "Enter an age of 18 or older." : null;
   const weightError = (text: string, ok: boolean) =>
     text.length >= (d.units === "imperial" ? 3 : 2) && !ok ? "That doesn't look right. Check the number and units." : null;
   const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm.length >= 3;
@@ -242,7 +243,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       {resumed && <p className="-mt-2 mb-4 text-sm text-muted">Picked up where you left off</p>}
       {step === 1 && (
         <div className="space-y-5">
-          <p className="text-sm text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone younger or older.</p>
+          <p className="text-sm text-muted">{ELIGIBILITY_NOTE} We can&apos;t make a plan for anyone under 18.</p>
           <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft((prev) => convertUnits(prev, u))} />
           <div>
             <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-3">
@@ -268,6 +269,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       )}
       {step === 2 && (
         <div className="space-y-4">
+          <DoctorCheckNote />
           <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={goalTooLow ? `That's below the healthy range for your height. Choose ${lowest} or more.` : weightError(d.goal, goalOk)} />
           {goalOk && weightOk && goalKg >= weightKg && (
             <p className="rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
