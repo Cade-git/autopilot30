@@ -21,7 +21,7 @@ import { currentDayNumber } from "@/lib/plan";
 import { shareOrCopy } from "@/lib/sharePlan";
 import { sundayPrepTips } from "@/lib/sundayPrep";
 import { useApp } from "@/lib/store";
-import { formatQty } from "@/lib/units";
+import { formatGroceryQty } from "@/lib/units";
 
 export default function GroceriesPage() {
   return <AppScreen>{(state) => <Groceries state={state} />}</AppScreen>;
@@ -37,7 +37,7 @@ function Groceries({ state }: { state: ReadyState }) {
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLButtonElement>(null);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
+  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget, (date) => targetsOn(state, date).proteinFloorG);
   const { mains, staples } = splitPantryStaples(items);
   const collected = items.filter((i) => i.checked);
   const checked = collected.length;
@@ -72,11 +72,11 @@ function Groceries({ state }: { state: ReadyState }) {
 
   async function copyList() {
     const aisleText = groups.map(({ label, items }) => {
-      const lines = items.map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
+      const lines = items.map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`);
       return lines.length ? [label, ...lines].join("\n") : "";
     }).filter(Boolean);
     const stapleText = visibleStaples.length
-      ? ["Pantry staples", ...visibleStaples.map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`)].join("\n")
+      ? ["Pantry staples", ...visibleStaples.map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`)].join("\n")
       : "";
     const text = [...aisleText, stapleText].filter(Boolean).join("\n\n");
     const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);
@@ -157,18 +157,20 @@ function Groceries({ state }: { state: ReadyState }) {
           </div>
           <div ref={listRef} className="space-y-4">
             <LayoutGroup key={week}>
-              {checked === items.length ? (
+              {hideChecked && checked === items.length ? (
                 <ListEmpty
                   icon={Check}
                   title="Everything is checked"
-                  body={hideChecked
-                    ? "Turn off Hide checked to see the full list, or reset this week’s checks."
-                    : "Open Got it to review your list or uncheck an item."}
+                  body="Nice work. The full list is still here if you need it."
                 >
-                  {hideChecked && (
-                    <Button variant="outline" size="md" className="w-full" onClick={() => setHideChecked(false)}>Show checked</Button>
-                  )}
+                  <Button variant="outline" size="md" className="w-full" onClick={() => setHideChecked(false)}>Show checked items</Button>
                 </ListEmpty>
+              ) : checked === items.length ? (
+                <ListEmpty
+                  icon={Check}
+                  title="Everything is checked"
+                  body="Open Got it to review your list or uncheck an item."
+                />
               ) : (
                 <>
                   {visibleMains.length > 0 && (
@@ -203,9 +205,9 @@ function Groceries({ state }: { state: ReadyState }) {
         <ListEmpty
           icon={ShoppingCart}
           title="Your list builds itself"
-          body="Meals from this week write the grocery list. Open Meals if you want to swap a dish first."
+          body="Meals from this week write the grocery list."
         >
-          <Link href="/meals" className={`${buttonClass("outline", "md")} w-full`}>Open Meals</Link>
+          <Link href="/meals" className={`${buttonClass("outline", "md")} w-full`}>See this week’s meals</Link>
         </ListEmpty>
       )}
 

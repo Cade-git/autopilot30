@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote } from "./api";
+import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
 import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
@@ -11,7 +11,9 @@ import { clearOnboardingDraft, reconcileOnboardingDraftOwner } from "./onboardin
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
 import { applyCycleAdaptation } from "./adaptation";
-import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, restartDemoPlan } from "./demoPlan";
+import { removeRecipe } from "./composePlan";
+import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, recipePlanOf, restartDemoPlan } from "./demoPlan";
+import { fitRecipes, type RecipePlanMode } from "./logic/recipePlan";
 import { createQuickDemoState } from "./demoSeed";
 import type { PlanBuildPrefs } from "./demoPlan";
 import {
@@ -113,6 +115,8 @@ function useAppStore() {
   const [accountUser, setAccountUser] = useState<string | null>(null);
   /** null until `/api/access` answers. false means this signed-in account has no consent row. */
   const [consented, setConsented] = useState<boolean | null>(null);
+  /** false when the stored consent row is for older Terms or Privacy versions. Import asks again. */
+  const [currentConsent, setCurrentConsent] = useState<boolean | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncPending, setSyncPending] = useState(false);
   const ref = useRef<AppState>(emptyState());
@@ -184,8 +188,11 @@ function useAppStore() {
     storage.save({ state, sync: mark.current });
     stored.current = toEntries(ref.current);
   }, []);
-  const show = useCallback((s: AppState) => {
-    setCustomMeals(s.customRecipes);
+  const show = useCallback((next: AppState) => {
+    // Each recipe is sized for this person's targets, whichever device or import it came from.
+    const fitted = next.targets ? fitRecipes(next.customRecipes, next.targets) : next.customRecipes;
+    const s = fitted?.some((recipe, i) => recipe.portionMultiplier !== next.customRecipes[i].portionMultiplier) ? { ...next, customRecipes: fitted } : next;
+    setCustomMeals(s.customRecipes, s.pastRecipes);
     ref.current = s;
     store();
     setState(s);
@@ -374,6 +381,7 @@ function useAppStore() {
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
         setConsented(user ? access.consented === true : null);
+        setCurrentConsent(user ? access.currentConsent === true : null);
         // A leftover quiz draft must never greet the next person on a shared phone.
         if (!filming.current && !demoSession.current) reconcileOnboardingDraftOwner(user ?? null);
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
@@ -407,17 +415,32 @@ function useAppStore() {
         if (ref.current.access !== level || before !== ref.current) show({ ...ref.current, access: level });
         if (user) await syncNow();
         if (user && paid) {
-          const remote = await fetchCustomRecipes();
-          if (remote) {
+          if (ref.current.recipePlanUnsent && ref.current.recipePlanMode) {
+            const mode = ref.current.recipePlanMode;
+            if (await saveRecipePlanMode(mode)) show({ ...ref.current, recipePlanUnsent: ref.current.recipePlanMode !== mode });
+          }
+          const account = await fetchCustomRecipes();
+          if (account) {
+            const remote = account.recipes;
+            if (account.planMode !== undefined && !ref.current.recipePlanUnsent && account.planMode !== ref.current.recipePlanMode) {
+              show({ ...ref.current, recipePlanMode: account.planMode });
+            }
             const local = ref.current.customRecipes ?? [];
             const localById = new Map(local.map((recipe) => [recipe.id, recipe]));
-            const merged = normalizeCustomRecipes([
-              ...remote.map((recipe) => ({ ...recipe, portionMultiplier: localById.get(recipe.id)?.portionMultiplier ?? recipe.portionMultiplier })),
+            const recipes = normalizeCustomRecipes([
+              // A change made here while offline is newer than the account's copy.
+              ...remote.map((recipe) => {
+                const mine = localById.get(recipe.id);
+                if (!mine || Date.parse(mine.updatedAt) <= Date.parse(recipe.updatedAt)) return recipe;
+                void saveCustomRecipeRemote({ ...mine, pinned: !!mine.pinned });
+                return mine;
+              }),
               ...local.filter((recipe) => !remote.some((row) => row.id === recipe.id)),
             ]);
+            const merged = ref.current.targets ? fitRecipes(recipes, ref.current.targets) : recipes;
             if (JSON.stringify(merged) !== JSON.stringify(ref.current.customRecipes ?? [])) {
               show({ ...ref.current, customRecipes: merged });
-            } else setCustomMeals(merged);
+            } else setCustomMeals(merged, ref.current.pastRecipes);
           }
         }
         refused.current = false;
@@ -507,6 +530,36 @@ function useAppStore() {
     }, 800);
   }, [show, syncNow]);
 
+  /** Signed in with a real account, so changes belong on the server too. */
+  const ownAccount = useCallback(() => ref.current.access === "paid" && !demoSession.current && !filming.current, []);
+  /** How often "Rebuild week" was tapped since the app was opened. */
+  const turns = useRef(0);
+  const remake = useCallback(async (turn: number): Promise<Failure | null> => {
+    const s = ref.current;
+    if (!s.profile || !s.targets) return null;
+    const recipePlan = { ...recipePlanOf(s, todayKey()), turn };
+    if (!ownAccount() || isFilming(s) || isDemo(s)) {
+      const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { recipePlan });
+      if (made === "unhealthy") return "unhealthy";
+      offered.current.clear();
+      update(() => made);
+      return null;
+    }
+    const made = await fetchPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlan);
+    if (typeof made === "string") return made;
+    offered.current.clear();
+    const now = todayKey();
+    update((cur) => ({
+      // The answers are the same, so the calories a check-in or a new cycle has set stay.
+      ...cur,
+      plan: keepLivedDays(cur.plan, made.plan, now),
+      groceryChecks: {},
+      recipesChanged: false,
+    }));
+    await syncNow(true);
+    return null;
+  }, [ownAccount, syncNow, update]);
+
   const actions = useMemo(
     () => ({
       /** Opens the sample user. Returns false when it could not be loaded. */
@@ -585,6 +638,7 @@ function useAppStore() {
           prefs?.foodDislikes ? [...prefs.foodDislikes] : ref.current.foodDislikes,
           prefs?.foodLikes ? [...prefs.foodLikes] : ref.current.foodLikes,
           ref.current.customRecipes,
+          recipePlanOf(ref.current, keep ? now : undefined),
         );
         if (typeof made === "string") return made;
         offered.current.clear();
@@ -594,7 +648,7 @@ function useAppStore() {
           planId: newPlanId(),
           profile,
           targets: made.targets,
-          plan: keep ? made.plan.map((d, i) => (d.date < now ? s.plan[i] : d)) : made.plan,
+          plan: keep ? keepLivedDays(s.plan, made.plan, now) : made.plan,
           logs: isDemo(s) ? {} : s.logs,
           groceryChecks: {},
           cycleNumber: keep ? (s.cycleNumber ?? 1) : 1,
@@ -636,6 +690,7 @@ function useAppStore() {
           prefs?.foodDislikes ? [...prefs.foodDislikes] : s.foodDislikes,
           prefs?.foodLikes ? [...prefs.foodLikes] : s.foodLikes,
           s.customRecipes,
+          recipePlanOf(s, now),
         );
         if (typeof made === "string") return made;
         offered.current.clear();
@@ -668,7 +723,7 @@ function useAppStore() {
           return null;
         }
         const profile = { ...s.profile, startDate: todayKey() };
-        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes);
+        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s));
         if (typeof made === "string") return made;
         offered.current.clear();
         // Whatever was working at the end of the last 30 days is the new starting point.
@@ -858,6 +913,12 @@ function useAppStore() {
       /** Marks consent locally so ConsentGate cannot bounce back to /agree during refresh. */
       markConsented: () => setConsented(true),
 
+      /** Marks the current Terms and Privacy versions locally after import re-consent. */
+      markCurrentConsented: () => {
+        setConsented(true);
+        setCurrentConsent(true);
+      },
+
       /** Push pending local changes now, used after Settings saves. */
       flushSync: async (opts?: { keepalive?: boolean }): Promise<void> => {
         store();
@@ -976,7 +1037,7 @@ function useAppStore() {
           await syncNow(true);
           return null;
         }
-        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes);
+        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
         if (typeof made === "string") return made;
         offered.current.clear();
         const now = todayKey();
@@ -995,68 +1056,51 @@ function useAppStore() {
       updateNotifications: (notifications: NotificationPrefs) =>
         update((s) => ({ ...s, settings: { ...s.settings, notifications } })),
 
+      /** Adds or changes a recipe. The week stays as it is until "Rebuild week". */
       saveCustomRecipe: async (recipe: CustomRecipe): Promise<Failure | null> => {
-        const recipes = normalizeCustomRecipes([recipe, ...(ref.current.customRecipes ?? []).filter((r) => r.id !== recipe.id)]);
-        setCustomMeals(recipes);
-        const s = { ...ref.current, customRecipes: recipes };
-        if (s.profile && s.targets) {
-          if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
-            const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { customRecipes: recipes });
-            if (made === "unhealthy") return "unhealthy";
-            offered.current.clear();
-            update(() => made);
-          } else {
-            const made = await fetchPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, recipes);
-            if (typeof made === "string") {
-              update(() => s);
-              return made;
-            }
-            offered.current.clear();
-            const now = todayKey();
-            update((cur) => ({
-              ...cur,
-              customRecipes: recipes,
-              targets: made.targets,
-              plan: keepLivedDays(cur.plan, made.plan, now),
-              groceryChecks: {},
-            }));
-          }
-        } else {
-          update(() => s);
-        }
-        if (ref.current.access === "paid" && !demoSession.current && !filming.current) void saveCustomRecipeRemote(recipe);
+        update((s) => ({
+          ...s,
+          customRecipes: normalizeCustomRecipes([recipe, ...(s.customRecipes ?? []).filter((r) => r.id !== recipe.id)]),
+          pastRecipes: (s.pastRecipes ?? []).filter((r) => r.id !== recipe.id),
+          recipesChanged: true,
+        }));
+        if (ownAccount()) void saveCustomRecipeRemote(recipe);
         return null;
       },
 
-      deleteCustomRecipe: async (id: string): Promise<void> => {
-        const recipes = (ref.current.customRecipes ?? []).filter((r) => r.id !== id);
-        setCustomMeals(recipes);
-        const s = { ...ref.current, customRecipes: recipes };
-        if (s.profile && s.targets) {
-          if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
-            const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { customRecipes: recipes });
-            if (made !== "unhealthy") {
-              offered.current.clear();
-              update(() => made);
-            } else update(() => s);
-          } else {
-            const made = await fetchPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, recipes);
-            if (typeof made === "string") update(() => s);
-            else {
-              offered.current.clear();
-              const now = todayKey();
-              update((cur) => ({
-                ...cur,
-                customRecipes: recipes,
-                targets: made.targets,
-                plan: keepLivedDays(cur.plan, made.plan, now),
-                groceryChecks: {},
-              }));
-            }
-          }
-        } else update(() => s);
-        if (ref.current.access === "paid" && !demoSession.current && !filming.current) void deleteCustomRecipeRemote(id);
+      /** Pinned recipes are on the plan every week. */
+      toggleRecipePin: (id: string) => {
+        const recipe = ref.current.customRecipes?.find((r) => r.id === id);
+        if (!recipe) return;
+        const { pinned, ...rest } = recipe;
+        const next: CustomRecipe = { ...rest, ...(pinned ? {} : { pinned: true }), updatedAt: new Date().toISOString() };
+        update((s) => ({ ...s, customRecipes: s.customRecipes.map((r) => (r.id === id ? next : r)), recipesChanged: true }));
+        if (ownAccount()) void saveCustomRecipeRemote({ ...next, pinned: !pinned });
       },
+
+      /** Removes a recipe. Meals already eaten keep their place; coming ones get an EasyLean meal instead. */
+      deleteCustomRecipe: async (id: string): Promise<void> => {
+        update((s) => removeRecipe(s, id, todayKey()));
+        if (ownAccount()) void deleteCustomRecipeRemote(id);
+      },
+
+      /** "Use My Recipes in my plan". Changing it makes the rest of the plan again. */
+      setRecipePlanMode: async (mode: RecipePlanMode): Promise<Failure | null> => {
+        const before = { recipePlanMode: ref.current.recipePlanMode, recipePlanUnsent: ref.current.recipePlanUnsent };
+        update((s) => ({ ...s, recipePlanMode: mode, recipePlanUnsent: true }));
+        const failure = await remake(0);
+        if (failure) {
+          update((s) => ({ ...s, ...before }));
+          return failure;
+        }
+        if (ownAccount() && (await saveRecipePlanMode(mode))) {
+          update((s) => (s.recipePlanMode === mode ? { ...s, recipePlanUnsent: false } : s));
+        }
+        return null;
+      },
+
+      /** Makes today's remaining meals and the days after again. Lived days and logs stay. */
+      rebuildWeek: async (): Promise<Failure | null> => remake((turns.current += 1)),
 
       logFood: (date: string, food: LoggedFood) =>
         update((s) => {
@@ -1144,7 +1188,7 @@ function useAppStore() {
         setChecked(true);
       },
     }),
-    [show, syncNow, update],
+    [ownAccount, remake, show, syncNow, update],
   );
   runFoodPrefPlanRef.current = async (next) => {
     const pending = {
@@ -1167,7 +1211,7 @@ function useAppStore() {
     // Persist the picks before the plan request so a reload during /api/plan cannot lose them.
     update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
     show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
-    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes);
+    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
     if (typeof made === "string") {
       if (shouldRetryFoodPrefPlan(made) && pendingFoodPrefs.current) {
         const retry = pendingFoodPrefs.current;
@@ -1200,7 +1244,7 @@ function useAppStore() {
     return (await resumeFoodPrefPlanRunRef.current?.()) ?? null;
   };
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, lastSyncedAt, syncPending, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

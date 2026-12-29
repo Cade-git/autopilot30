@@ -28,8 +28,9 @@ const MEALS_BY_ID = new Map(MEALS.map((m) => [m.id, m]));
 const CUSTOM_MEALS = new Map<string, Meal>();
 
 /** Keep custom recipes resolvable by getMeal on the client and during plan rebuilds. */
-export function setCustomMeals(recipes: readonly CustomRecipe[] | undefined): void {
+export function setCustomMeals(recipes: readonly CustomRecipe[] | undefined, past: readonly CustomRecipe[] | undefined = []): void {
   CUSTOM_MEALS.clear();
+  for (const meal of customRecipesToMeals(past)) CUSTOM_MEALS.set(meal.id, meal);
   for (const meal of customRecipesToMeals(recipes)) CUSTOM_MEALS.set(meal.id, meal);
 }
 
@@ -37,8 +38,13 @@ export function mealsForPlan(customRecipes: readonly CustomRecipe[] | undefined 
   return [...MEALS, ...customRecipesToMeals(customRecipes)];
 }
 
+/** Stands in for a recipe that was deleted, or that has not reached this device yet, so the plan still opens. */
+const MISSING_RECIPE = (id: string): Meal => ({
+  id, name: "Saved recipe", slot: "dinner", prepMinutes: 20, calories: 450, proteinG: 30, carbs: 45, fat: 15, fiber: 5, tags: [], ingredients: [], steps: [], emoji: "📝",
+});
+
 export function getMeal(id: string): Meal {
-  const meal = MEALS_BY_ID.get(id) ?? CUSTOM_MEALS.get(id);
+  const meal = MEALS_BY_ID.get(id) ?? CUSTOM_MEALS.get(id) ?? (isCustomRecipeId(id) ? MISSING_RECIPE(id) : undefined);
   if (!meal) throw new Error(`Unknown meal id: ${id}`);
   return meal;
 }
@@ -98,7 +104,7 @@ export function generatePlan(
   const favorites = new Set(prefs.favoriteMealIds ?? favoriteMealIds);
   const allowed = allMeals
     .filter((m) => passesDietFilter(m, profile.dietPreference))
-    .sort((a, b) => a.id.localeCompare(b.id));
+    .sort((a, b) => a.id.localeCompare(b.id) || a.name.localeCompare(b.name));
   const slots = slotsFor(profile.mealsPerDay);
   const candidates = slots.map((slot) => filterMealsForSlot(allowed, (m) => fitsSlot(m, slot), dislikes));
 
@@ -238,7 +244,10 @@ function pickWeighted(
 }
 
 export function currentDayNumber(startDate: string, today: string): number {
-  return clamp(daysBetween(startDate, today) + 1, 1, PLAN_DAYS);
+  if (!startDate || !today) return 1;
+  const elapsed = daysBetween(startDate, today);
+  if (!Number.isFinite(elapsed)) return 1;
+  return clamp(elapsed + 1, 1, PLAN_DAYS);
 }
 
 export const isPlanFinished = (startDate: string, today: string) =>

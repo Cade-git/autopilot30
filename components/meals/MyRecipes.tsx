@@ -1,92 +1,110 @@
 "use client";
 
-import { Camera, ClipboardPaste } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ClipboardPaste, CookingPot, Sparkles } from "lucide-react";
+import { useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
-import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
-import { compressRecipeImage } from "@/lib/compressImage";
+import { FavoriteMealButton } from "./FavoriteMealButton";
+import { ImportConsentPrompt } from "./ImportConsentPrompt";
+import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
+import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
+import { RecipePlanControl } from "./RecipePlanControl";
 import {
   emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
-  formatMultiplier,
-  newCustomRecipeId,
-  normalizeDraft,
+  markEstimatedServings,
   parseRecipeText,
-  recommendPortionMultiplier,
-  RECIPE_SLOTS,
   type CustomRecipe,
   type ParsedRecipeDraft,
+  type RecipeDraft,
   type RecipeSource,
 } from "@/lib/logic/customRecipes";
+import { recipesForPlan } from "@/lib/logic/recipePlan";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
-import { isRecipePhotoPublicEnabled } from "@/lib/recipePhoto";
+import { formatPortion } from "@/lib/portions";
 import { useApp } from "@/lib/store";
-import type { Aisle, MealSlot } from "@/lib/types";
-
-const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-[16px] text-ink";
 
 export function MyRecipes({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
-  const photoEnabled = isRecipePhotoPublicEnabled();
-  const [mode, setMode] = useState<"photo" | "paste" | "manual">(photoEnabled ? "photo" : "paste");
+  const { status, checked, refresh } = useImportStatus();
+  const canImport = canImportRecipes(status);
+  const [justSaved, setJustSaved] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [mode, setMode] = useState<"paste" | "manual">("paste");
   const [paste, setPaste] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const [draft, setDraft] = useState<ParsedRecipeDraft | null>(null);
+  const [draft, setDraft] = useState<ParsedRecipeDraft | RecipeDraft | CustomRecipe | null>(null);
   const [source, setSource] = useState<RecipeSource>("manual");
+  const [consentPrompt, setConsentPrompt] = useState<"import" | "paste" | null>(null);
   const recipes = state.customRecipes ?? [];
+  const fits = new Set(recipesForPlan(recipes, state.profile.dietPreference, state.foodDislikes).map((r) => r.id));
   const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
 
-  async function parse(payload: { text?: string; imageBase64?: string; mimeType?: string }, nextSource: RecipeSource) {
+  async function parsePaste(text: string) {
+    if (app.accountUser && app.currentConsent === false) {
+      setConsentPrompt("paste");
+      return;
+    }
     setBusy(true);
     setNote("");
     try {
       const res = await fetch("/api/recipes/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ text }),
       });
+      if (res.status === 403) {
+        const body = await res.json().catch(() => null) as { error?: string } | null;
+        if (body?.error === "consent_required") {
+          setConsentPrompt("paste");
+          return;
+        }
+      }
       const json = res.ok ? await res.json() as { recipe?: unknown; note?: string } : null;
-      setDraft(normalizeDraft(json?.recipe ?? emptyRecipeDraft()));
-      setSource(nextSource);
-      setNote(json?.note ?? "");
+      setDraft(json?.recipe ? (json.recipe as RecipeDraft) : markEstimatedServings(parseRecipeText(text), text));
+      setSource("paste");
+      setNote(json?.note ?? ESTIMATED_MACROS_NOTE);
+      refresh();
     } catch {
-      setDraft(payload.text ? parseRecipeText(payload.text) : emptyRecipeDraft());
-      setSource(nextSource);
-      setNote(payload.text ? ESTIMATED_MACROS_NOTE : "Could not reach the parser. Edit this draft and save it.");
+      setDraft(markEstimatedServings(parseRecipeText(text), text));
+      setSource("paste");
+      setNote(ESTIMATED_MACROS_NOTE);
     } finally {
       setBusy(false);
     }
   }
 
-  async function onPhoto(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    try {
-      const compressed = await compressRecipeImage(file);
-      await parse({ imageBase64: compressed.base64, mimeType: "image/jpeg" }, "photo");
-    } catch {
-      setBusy(false);
-      toast("Could not read that photo. Try another, or paste the recipe.");
+  const openImport = () => {
+    if (app.accountUser && app.currentConsent === false) {
+      setConsentPrompt("import");
+      return;
     }
-  }
+    refresh();
+    setJustSaved(false);
+    setImporting(true);
+  };
+  const startBlank = () => { setDraft(emptyRecipeDraft()); setSource("manual"); setNote(""); };
 
   return (
     <div className="space-y-3">
       <Card className="space-y-3 rounded-[22px]">
         <h2 className="font-serif text-lg font-medium">Add a recipe</h2>
-        <p className="text-sm text-muted">{photoEnabled ? "Photo, paste, or type it in." : "Paste or type it in."} You can edit everything before it joins your 30-day plan.</p>
-        <div className="grid gap-2">
-          {(photoEnabled
-            ? ([["photo", "Add by Photo"], ["paste", "Paste recipe text"], ["manual", "Manual entry"]] as const)
-            : ([["paste", "Paste recipe text"], ["manual", "Manual entry"]] as const)
-          ).map(([id, label]) => (
+        <p className="text-sm text-muted">{canImport ? "Bring it from a website, a video, or a photo, or type it in." : "Paste or type it in."} You can edit everything before you save.</p>
+        {!checked && <div role="status" aria-label="Loading" className="h-[52px] animate-pulse rounded-full bg-line" />}
+        {canImport && (
+          <Button onClick={openImport}>
+            <Sparkles size={18} aria-hidden />
+            Import recipe
+          </Button>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          {([["paste", "Paste text"], ["manual", "Type it in"]] as const).map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -99,20 +117,6 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           ))}
         </div>
 
-        {photoEnabled && mode === "photo" && (
-          <label className="glass relative flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-line px-4 py-5 text-center transition-transform duration-150 active:scale-[0.99]">
-            <Camera size={22} aria-hidden />
-            <span className="text-sm font-semibold">Take or choose a recipe photo</span>
-            <span className="text-xs text-muted">Camera or photo library</span>
-            <input
-              type="file"
-              accept="image/*"
-              className="absolute inset-0 cursor-pointer opacity-0"
-              onChange={(e) => void onPhoto(e.target.files?.[0])}
-            />
-          </label>
-        )}
-
         {mode === "paste" && (
           <div className="space-y-2">
             <textarea
@@ -121,35 +125,47 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               placeholder="Paste the recipe title, ingredients, and steps"
               className="min-h-[140px] w-full rounded-[18px] border border-line bg-surface px-3 py-3 text-[16px]"
             />
-            <Button data-keyboard-action="" disabled={busy || paste.trim().length < 3} onClick={() => void parse({ text: paste }, "paste")}>
+            <Button variant={canImport ? "outline" : "primary"} data-keyboard-action="" disabled={busy || paste.trim().length < 3} onClick={() => void parsePaste(paste)}>
               <ClipboardPaste size={18} aria-hidden />
               Read recipe text
             </Button>
+            <p className="text-[13px] leading-5 text-muted">If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude) to read it, or to Google (Gemini) if Anthropic is not set up or Gemini is selected instead. If your text goes to Google, Google currently receives it through its unpaid Gemini API service and may use it to improve its products, and human reviewers may read it. <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-link underline underline-offset-2">Privacy Policy</a></p>
           </div>
         )}
 
         {mode === "manual" && (
-          <Button onClick={() => { setDraft(emptyRecipeDraft()); setSource("manual"); setNote(""); }}>
+          <Button variant={canImport ? "outline" : "primary"} onClick={startBlank}>
             Start a blank recipe
           </Button>
         )}
-        {busy && <p className="text-sm text-muted">Reading recipe…</p>}
+        {busy && <p role="status" className="text-sm text-muted">Reading the recipe…</p>}
       </Card>
+
+      <RecipePlanControl state={state} />
 
       {!recipes.length && (
         <EmptyState
-          icon={<Camera size={22} />}
+          icon={<CookingPot size={22} />}
           title="No saved recipes yet"
-          body={photoEnabled ? "Add a photo, paste, or type a recipe. You can edit everything before it joins swaps and your 30-day plan." : "Paste or type a recipe. You can edit everything before it joins swaps and your 30-day plan."}
+          body="Save the meals you already love, and we can plan your week around them."
+          action={<Button variant="outline" size="md" className="w-full" onClick={canImport ? openImport : startBlank}>Add your first favorite recipe</Button>}
         />
       )}
       <ul className="space-y-2">
         {recipes.map((recipe) => (
           <li key={recipe.id}>
             <Card className="space-y-2 rounded-[22px]">
-              <p className="text-xs text-muted">{SLOT_LABEL[recipe.slot]} · {formatMultiplier(recipe.portionMultiplier)} plan fit</p>
-              <p className="card-title">{recipe.title}</p>
-              <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein · {recipe.prepMinutes} min</p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted">{SLOT_LABEL[recipe.slot]}, your portion is {formatPortion(1, recipe.portionMultiplier)}</p>
+                  <p className="card-title break-words">{recipe.title}</p>
+                </div>
+                <FavoriteMealButton mealId={recipe.id} name={recipe.title} />
+              </div>
+              {recipe.pinned && <p className="text-[13px] text-link">On your plan every week</p>}
+              {!fits.has(recipe.id) && <p className="text-[13px] text-streak-dark">Not planned for you: it doesn&apos;t match your diet or foods you avoid.</p>}
+              <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein a serving · {recipe.prepMinutes} min</p>
+              <RecipeCredit sourceUrl={recipe.sourceUrl} creatorHandle={recipe.creatorHandle} siteName={recipe.siteName} />
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="md"
@@ -176,137 +192,69 @@ export function MyRecipes({ state }: { state: ReadyState }) {
                   Use for today
                 </Button>
                 <Button size="md" variant="neutral" onClick={() => { setDraft(recipe); setSource(recipe.source); setNote(""); }}>Edit</Button>
-                <Button size="md" variant="neutral" onClick={() => void app.deleteCustomRecipe(recipe.id)}>Delete</Button>
+                <Button size="md" variant="neutral" onClick={() => {
+                  void app.deleteCustomRecipe(recipe.id);
+                  toast("Recipe deleted.", { actionLabel: "Undo", onAction: () => void app.saveCustomRecipe({ ...recipe, updatedAt: new Date().toISOString() }) });
+                }}>Delete</Button>
               </div>
             </Card>
           </li>
         ))}
       </ul>
 
+      {consentPrompt && (
+        <ImportConsentPrompt
+          onNotNow={() => setConsentPrompt(null)}
+          onAgreed={() => {
+            const next = consentPrompt;
+            setConsentPrompt(null);
+            if (next === "import") {
+              refresh();
+              setJustSaved(false);
+              setImporting(true);
+            } else {
+              void parsePaste(paste);
+            }
+          }}
+        />
+      )}
+
+      {importing && status && (
+        <Sheet title="Import recipe" onClose={() => setImporting(false)}>
+          <RecipeImportPanel
+            status={status}
+            savedCount={recipes.length}
+            justSaved={justSaved}
+            onDone={() => setImporting(false)}
+            onChecked={refresh}
+            onDraft={(recipe, from) => {
+              setImporting(false);
+              setDraft(recipe);
+              setSource(from);
+              setNote(ESTIMATED_MACROS_NOTE);
+            }}
+          />
+        </Sheet>
+      )}
+
       {draft && (
         <RecipeReview
+          state={state}
           draft={draft}
           note={note}
-          calorieTarget={state.targets.calorieTarget}
-          proteinFloorG={state.targets.proteinFloorG}
           onClose={() => setDraft(null)}
           onSave={async (recipe) => {
             const failure = await app.saveCustomRecipe(recipe);
             if (failure) toast("Saved on this device. Sign in to keep it on every device.");
-            else toast("Recipe saved and added to your plan options.");
+            else if (source === "manual" || source === "paste") toast("Recipe saved.");
+            const imported = !("id" in draft) && source !== "manual" && source !== "paste";
             setDraft(null);
+            // Someone adding their twenty favorites goes straight on to the next one.
+            if (imported) { setJustSaved(true); setImporting(true); }
           }}
           source={source}
         />
       )}
     </div>
-  );
-}
-
-function RecipeReview({
-  draft,
-  note,
-  calorieTarget,
-  proteinFloorG,
-  source,
-  onClose,
-  onSave,
-}: {
-  draft: ParsedRecipeDraft | CustomRecipe;
-  note: string;
-  calorieTarget: number;
-  proteinFloorG: number;
-  source: RecipeSource;
-  onClose: () => void;
-  onSave: (recipe: CustomRecipe) => Promise<void>;
-}) {
-  const [form, setForm] = useState(() => normalizeDraft(draft));
-  const multiplier = useMemo(
-    () => recommendPortionMultiplier(form, calorieTarget, proteinFloorG),
-    [calorieTarget, form, proteinFloorG],
-  );
-  const [busy, setBusy] = useState(false);
-
-  function set<K extends keyof ParsedRecipeDraft>(key: K, value: ParsedRecipeDraft[K]) {
-    setForm((cur) => ({ ...cur, [key]: value }));
-  }
-
-  return (
-    <Sheet title="Review recipe" onClose={onClose}>
-      <div className="space-y-3">
-        {(source === "paste" || note === ESTIMATED_MACROS_NOTE) && (
-          <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{ESTIMATED_MACROS_NOTE}</p>
-        )}
-        {note && note !== ESTIMATED_MACROS_NOTE && (
-          <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{note}</p>
-        )}
-        <label className="block text-sm font-medium">Title
-          <input className={`${field} mt-1`} value={form.title} onChange={(e) => set("title", e.target.value)} />
-        </label>
-        <label className="block text-sm font-medium">Meal slot
-          <select className={`${field} mt-1`} value={form.slot} onChange={(e) => set("slot", e.target.value as MealSlot)}>
-            {RECIPE_SLOTS.map((slot) => <option key={slot} value={slot}>{SLOT_LABEL[slot]}</option>)}
-          </select>
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block text-sm font-medium">Servings
-            <input className={`${field} mt-1`} inputMode="decimal" value={form.servings} onChange={(e) => set("servings", Number(e.target.value) || 1)} />
-          </label>
-          <label className="block text-sm font-medium">Prep minutes
-            <input className={`${field} mt-1`} inputMode="numeric" value={form.prepMinutes} onChange={(e) => set("prepMinutes", Number(e.target.value) || 1)} />
-          </label>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {([["calories", "Calories"], ["proteinG", "Protein g"], ["carbs", "Carbs g"], ["fat", "Fat g"], ["fiber", "Fiber g"]] as const).map(([key, label]) => (
-            <label key={key} className="block text-sm font-medium">{label}
-              <input className={`${field} mt-1`} inputMode="numeric" value={form[key]} onChange={(e) => set(key, Number(e.target.value) || 0)} />
-            </label>
-          ))}
-        </div>
-        <label className="block text-sm font-medium">Ingredients, one per line
-          <textarea
-            className="mt-1 min-h-[110px] w-full rounded-[18px] border border-line bg-surface px-3 py-3 text-[16px]"
-            value={form.ingredients.map((i) => `${i.qty} ${i.unit} ${i.name}`).join("\n")}
-            onChange={(e) => set("ingredients", e.target.value.split("\n").map((line) => {
-              const parts = line.trim().split(/\s+/);
-              const qty = Number(parts[0]);
-              if (Number.isFinite(qty) && parts.length >= 3) return { name: parts.slice(2).join(" "), qty, unit: parts[1], aisle: "pantry_frozen" as Aisle };
-              return { name: line.trim(), qty: 1, unit: "count", aisle: "pantry_frozen" as Aisle };
-            }).filter((i) => i.name))}
-          />
-        </label>
-        <label className="block text-sm font-medium">Steps, one per line
-          <textarea
-            className="mt-1 min-h-[110px] w-full rounded-[18px] border border-line bg-surface px-3 py-3 text-[16px]"
-            value={form.steps.join("\n")}
-            onChange={(e) => set("steps", e.target.value.split("\n").map((s) => s.trim()).filter(Boolean))}
-          />
-        </label>
-        <div className="rounded-[18px] bg-pale px-4 py-3">
-          <p className="text-sm font-semibold text-link">Fit to plan: {formatMultiplier(multiplier)}</p>
-          <p className="mt-1 text-xs text-muted">Recommended so this meal lands near your daily calories and 0.85 g/lb protein floor.</p>
-        </div>
-        <AllergenNote />
-        <Button
-          data-keyboard-action=""
-          disabled={busy || !form.title.trim()}
-          onClick={() => {
-            setBusy(true);
-            const now = new Date().toISOString();
-            const existing = "id" in draft && typeof draft.id === "string" ? draft.id : "";
-            void onSave({
-              id: existing.startsWith("cr-") ? existing : newCustomRecipeId(),
-              ...normalizeDraft(form),
-              source,
-              portionMultiplier: multiplier,
-              createdAt: "createdAt" in draft && typeof draft.createdAt === "string" ? draft.createdAt : now,
-              updatedAt: now,
-            }).finally(() => setBusy(false));
-          }}
-        >
-          Save recipe
-        </Button>
-      </div>
-    </Sheet>
   );
 }

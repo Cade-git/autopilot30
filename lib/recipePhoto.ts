@@ -1,9 +1,11 @@
-/** Recipe photo reading. Off unless RECIPE_PHOTO_ENABLED is exactly "true". */
-export function isRecipePhotoEnabled(): boolean {
-  return process.env.RECIPE_PHOTO_ENABLED === "true";
+/**
+ * Browser mirrors of the recipe import switches. They only hide buttons: the server decides on every request
+ * (lib/server/recipeAiConfig.ts). On unless the value is exactly "false".
+ */
+export function isRecipePhotoPublicEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_RECIPE_PHOTO_ENABLED !== "false";
 }
 
-/** Browser mirror of RECIPE_PHOTO_ENABLED. Off unless the public value is exactly "true". */
-export function isRecipePhotoPublicEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_RECIPE_PHOTO_ENABLED === "true";
+export function isRecipeVideoPublicEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_RECIPE_VIDEO_ENABLED !== "false";
 }

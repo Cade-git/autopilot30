@@ -12,6 +12,7 @@ import { failureText, useToast } from "@/components/ui/Toast";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
+import { FirstWeek } from "./FirstWeek";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions, formatPortion } from "@/lib/portions";
 import { useApp } from "@/lib/store";
@@ -34,7 +35,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   const [busy, setBusy] = useState(false);
   const dayNumber = preview || demo ? 1 : currentDayNumber(profile.startDate, today);
   const day = plan[dayNumber - 1];
-  const portions = dayPortions(day, targets.calorieTarget);
+  const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const stats = [
     { label: "Daily calories", value: targets.calorieTarget.toLocaleString("en-US") },
     { label: "Protein floor", value: `${targets.proteinFloorG} g` },
@@ -72,7 +73,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   return (
     <main className="mx-auto max-w-md animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
       <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">
-        {preview || demo ? "Your personalized Day-1 plan" : "Your 30-day EasyLean plan is ready."}
+        {dayNumber === 1 ? "Here's your first week" : "Your 30-day EasyLean plan is ready."}
       </h1>
       <div className="mt-6 grid grid-cols-3 gap-2">
         {stats.map((s) => (
@@ -82,13 +83,14 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           </div>
         ))}
       </div>
-      <p className="mt-4">No counting needed — your meals are already picked to fit. Walks are the daily movement; a gym session is optional.</p>
+      <p className="mt-4">No counting needed — your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
           Your target is set at the lowest number of calories we allow.
         </p>
       )}
-      <h2 className="card-title mb-3 mt-8">{preview || demo ? "Day 1 meals" : `Day ${dayNumber} meals`}</h2>
+      {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} /> : (<>
+      <h2 className="card-title mb-3 mt-8">Day {dayNumber} meals</h2>
       <div className="space-y-2">
         {day.meals.map((pm) => {
           const meal = getMeal(pm.mealId);
@@ -96,15 +98,17 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
             <Card key={pm.slot} className="flex items-center gap-3 !p-3">
               <Dish meal={meal} className="size-14" priority />
               <div>
-                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · {formatPortion(portions[pm.slot].portion)}</p>
+                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · {formatPortion(portions[pm.slot].portion, meal.servingScale)}</p>
                 <p className="font-semibold leading-snug">{meal.name}</p>
               </div>
             </Card>
           );
         })}
       </div>
+      </>)}
+      <div className="sticky bottom-[calc(12px+env(safe-area-inset-bottom))] z-10">
       {startPlan ? (
-        <button type="button" disabled={busy} onClick={() => void saveAndOpenToday()} className={`${buttonClass()} mb-6 mt-6`}>
+        <button type="button" disabled={busy} onClick={() => void saveAndOpenToday()} className={`${buttonClass()} mb-3 mt-6`}>
           {busy ? "Saving…" : "Start My Plan"}
         </button>
       ) : (
@@ -112,10 +116,14 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           <Link href={href} className={`${buttonClass()} mb-3 mt-6`}>
             {label}
           </Link>
-          {preview && !demo && !signedIn && !isPaywallEnabled() && (
-            <p className="mb-6 text-center text-sm text-muted">Create your free account to unlock your plan. Free account · No credit card.</p>
-          )}
         </>
+      )}
+      </div>
+      {preview && !demo && !signedIn && !isPaywallEnabled() && (
+        <p className="mb-6 text-center text-sm text-muted">Create your free account to unlock your plan. Free account · No credit card.</p>
+      )}
+      {!preview && !demo && dayNumber === 1 && (
+        <Link href="/meals?tab=recipes" className={`${buttonClass("neutral")} mb-3`}>Add your favorite recipes</Link>
       )}
       <div className="mb-4">
         <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} />

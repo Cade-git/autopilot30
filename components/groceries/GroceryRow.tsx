@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { checkSpring, softSpring } from "@/components/ui/springs";
 import { getMeal } from "@/lib/plan";
 import type { GroceryItem } from "@/lib/types";
-import { formatQty } from "@/lib/units";
+import { formatGroceryQty } from "@/lib/units";
 
 export interface GroceryListProps {
   items: GroceryItem[];
@@ -30,7 +30,7 @@ function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: () => voi
   const reduce = useReducedMotion();
   const present = useIsPresent();
   const detailsId = useId();
-  const quantity = formatQty(item.qty, item.unit);
+  const quantity = formatGroceryQty(item.qty, item.unit, item.name);
   // The store updates immediately. Let the departing row show the new check
   // while its neighbours stay in place for the short confirmation.
   const checked = present ? item.checked : !item.checked;
