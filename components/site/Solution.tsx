@@ -47,7 +47,7 @@ const FEATURES: { title: string; text: string; example?: string }[] = [
   { title: "Your own recipes, in a few taps", text: "Paste a recipe you already love, check the details, and it can join your plan and your grocery list." },
   { title: "A grocery list that keeps up", text: "It's written from your meals. Swap one, and the list changes with it." },
   { title: "Fast food, already figured out", text: "Stuck out? Pick an order that's written for you and it takes the place of that meal.", example: `${SAMPLE_ORDER.chain}: ${SAMPLE_ORDER.order}` },
-  { title: "Targets that adjust every month", text: "Every 30 days, your check-ins and weigh-ins shape your next targets. You see what changes before the new month starts." },
+  { title: "Targets that keep up with you", text: "Your check-ins and weigh-ins shape your next targets, and the app tells you what changed and why." },
 ];
 
 export function Solution() {

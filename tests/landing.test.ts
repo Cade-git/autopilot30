@@ -38,8 +38,20 @@ describe("landing page", () => {
     const order = ["<h1", 'id="problem"', 'id="how"', 'id="features"', 'id="price"', "Put the food diary down", "<footer"].map((mark) => html.indexOf(mark));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain("Tracking food burns people out. EasyLean plans the best meals for your goal, and you just follow along. No tracking, no scanning.");
+    expect(html).toContain("Tracking food burns people out. EasyLean plans meals for your goal, and you just follow along. No food diary to fill in.");
     expect(html).toContain("No gym required.");
+  });
+
+  it("uses Legal's wording for the study and the targets, and none of the old lines", () => {
+    const html = page();
+    expect(html).toContain("In two six-month studies with 124 adults, among those who finished, fewer than half were still tracking their food after week 10.");
+    expect(html).toContain("Your check-ins and weigh-ins shape your next targets, and the app tells you what changed and why.");
+    expect(html + read("app/page.tsx")).not.toMatch(/best meals|no scanning|every 30 days|before the new month/i);
+  });
+
+  it("keeps the old demo sections deleted, also after a merge", () => {
+    const files = readdirSync(path.join(root, "components/site"));
+    for (const gone of ["StallDemo.tsx", "InteractivePhone.tsx", "DriveThru.tsx"]) expect(files).not.toContain(gone);
   });
 
   it("keeps the footer's legal links and wellness disclaimer", () => {

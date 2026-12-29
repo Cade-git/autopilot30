@@ -11,7 +11,7 @@ import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/config";
 import { business } from "@/lib/server/business";
 import "@/components/site/site.css";
 
-const DESCRIPTION = "Tracking food burns people out. EasyLean plans the best meals for your goal, and you just follow along. No gym required.";
+const DESCRIPTION = "Tracking food burns people out. EasyLean plans meals for your goal, and you just follow along. No gym required.";
 
 export const metadata: Metadata = {
   description: DESCRIPTION,
