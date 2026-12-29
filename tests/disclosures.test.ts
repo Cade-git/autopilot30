@@ -43,7 +43,8 @@ describe("public disclosures", () => {
     expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeGreaterThan(-1);
     expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeLessThan(form.indexOf("Continue with Google"));
     expect(quiz).toContain("We can&apos;t make a plan for anyone under 18.");
-    expect(quiz).toContain("Enter an age of 18 or older.");
+    expect(quiz).toContain("quizAgeError");
+    expect(read("lib/logic/quizFieldErrors.ts")).toContain("Enter an age of 18 or older.");
     expect(quiz).toContain("DoctorCheckNote");
     expect(read("components/legal/DoctorCheckNote.tsx")).toContain(
       "If you are 65 or older or have a medical condition, check with your doctor before you start a new diet or exercise plan.",

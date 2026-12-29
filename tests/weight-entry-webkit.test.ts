@@ -8,6 +8,17 @@ interface WebKitLocator {
   waitFor: () => Promise<void>;
 }
 
+interface WeightTypeState {
+  value: string | null;
+  sameNode: boolean;
+  sameId: boolean;
+  stillInDom: boolean;
+  dialogs: number;
+  errors: (string | undefined)[];
+  fontSize: string | null;
+  h1: string | null;
+}
+
 interface WebKitPage {
   goto: (url: string, options?: { waitUntil?: string }) => Promise<unknown>;
   evaluate: <T>(fn: () => T) => Promise<T>;
@@ -17,7 +28,6 @@ interface WebKitPage {
   locator: (selector: string, options?: { hasText?: string | RegExp }) => { first: () => WebKitLocator };
   keyboard: { type: (text: string, options?: { delay?: number }) => Promise<void> };
   waitForTimeout: (ms: number) => Promise<void>;
-  screenshot: (options: { path: string }) => Promise<unknown>;
 }
 
 async function serverReady(): Promise<boolean> {
@@ -63,7 +73,10 @@ describe("weight entry WebKit typing", () => {
       await weight.tap();
       const start = await page.evaluate(() => {
         const input = document.activeElement as HTMLInputElement | null;
-        if (input) input.dataset.weightField = "1";
+        if (input) {
+          input.dataset.weightField = "1";
+          input.dataset.weightId = input.id;
+        }
         return {
           id: input?.id ?? null,
           dialogs: document.querySelectorAll("dialog[open], [role='dialog']").length,
@@ -74,20 +87,20 @@ describe("weight entry WebKit typing", () => {
       for (const digit of ["1", "8", "5"]) {
         await page.keyboard.type(digit, { delay: 40 });
         await page.waitForTimeout(120);
-        const state = await page.evaluate((expectedId) => {
+        const state = await page.evaluate((): WeightTypeState => {
           const marked = document.querySelector<HTMLInputElement>("[data-weight-field='1']");
           const active = document.activeElement as HTMLInputElement | null;
           return {
             value: marked?.value ?? null,
             sameNode: active === marked,
-            sameId: active?.id === expectedId,
+            sameId: !!marked && active?.id === marked.dataset.weightId,
             stillInDom: !!marked && document.contains(marked),
             dialogs: document.querySelectorAll("dialog[open], [role='dialog']").length,
             errors: [...document.querySelectorAll("[id$='-error']")].map((el) => el.textContent?.trim()).filter(Boolean),
             fontSize: active ? getComputedStyle(active).fontSize : null,
             h1: document.querySelector("h1")?.textContent ?? null,
           };
-        }, start.id);
+        });
         expect(state.sameNode).toBe(true);
         expect(state.sameId).toBe(true);
         expect(state.stillInDom).toBe(true);
