@@ -18,6 +18,7 @@ export function MealsModeTabs<T extends string>({
       ref={track}
       role="tablist"
       aria-label="Meals views"
+      data-no-tab-swipe=""
       className="pill-track relative flex w-full min-w-0 flex-wrap gap-1 p-[5px]"
     >
       <span className="sled nav-sled-pill" aria-hidden />

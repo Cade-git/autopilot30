@@ -32,7 +32,14 @@ export function OptionCard({ label, description, selected, onSelect, icon: Icon 
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block text-[17px] font-semibold leading-snug">{label}</span>
+        <span className="block text-[17px] font-semibold leading-snug">
+          {label.includes("microwave-only") ? (
+            <>
+              {label.slice(0, label.indexOf("microwave-only"))}
+              <span className="whitespace-nowrap">microwave-only</span>
+            </>
+          ) : label}
+        </span>
         {description && <span className="mt-0.5 block text-sm text-muted">{description}</span>}
       </span>
       <span

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { ConsentGate } from "@/components/layout/ConsentGate";
+import { TabShell } from "@/components/layout/TabShell";
 import { InstallProvider } from "@/components/pwa/InstallProvider";
 import { ReviewPromptHost } from "@/components/review/ReviewPromptHost";
 import { RefCapture } from "@/components/share/RefCapture";
@@ -17,7 +18,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <InstallProvider>
         <ToastProvider>
           <RefCapture />
-          <ConsentGate>{children}</ConsentGate>
+          <ConsentGate>
+            <TabShell>{children}</TabShell>
+          </ConsentGate>
           <BottomNav />
           <UpdateBanner />
           <ReviewPromptHost />

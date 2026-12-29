@@ -54,7 +54,8 @@ export function QuizStep({
         <span className="text-sm text-muted">Step {step} of {total}</span>
       </div>
       <ProgressBar value={step} max={total} label={`Step ${step} of ${total}`} className="h-1.5" />
-      <AnimatePresence mode="wait" initial={false}>
+      <div className="relative flex-1">
+      <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
           key={step}
           initial={reduce ? { opacity: 0 } : { opacity: 0, x: enterX }}
@@ -67,6 +68,7 @@ export function QuizStep({
           {children}
         </motion.div>
       </AnimatePresence>
+      </div>
       <div className="min-h-5">
         <p
           className={`text-center text-[13px] text-muted transition-opacity duration-[180ms] ${valid ? "opacity-0" : "opacity-100"}`}

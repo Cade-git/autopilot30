@@ -23,6 +23,7 @@ export function CountUp({
       node.textContent = format(value);
       return;
     }
+    node.style.willChange = "opacity";
     node.textContent = format(0);
     const controls = animate(0, value, {
       duration: 0.9,
@@ -32,7 +33,10 @@ export function CountUp({
         node.textContent = format(latest);
       },
     });
-    return () => controls.stop();
+    return () => {
+      controls.stop();
+      node.style.willChange = "";
+    };
   }, [delay, reduce, suffix, value]);
 
   return <span ref={ref}>{`${value.toLocaleString("en-US")}${suffix}`}</span>;

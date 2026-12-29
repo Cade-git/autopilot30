@@ -12,6 +12,7 @@ import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
+import { useTabPane } from "./TabPane";
 import { TopBar } from "./TopBar";
 
 export type ReadyState = AppState & { profile: UserProfile; targets: Targets };
@@ -31,6 +32,8 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   const { state, today, checked, sessionKnown, accountEmail, accountUser, commitOnboarding } = useApp();
   const router = useRouter();
   const pathname = usePathname();
+  const pane = useTabPane();
+  const screenPath = pane?.path ?? pathname;
 
   const demo = typeof window !== "undefined" && demoSessionActive();
   const filming = typeof window !== "undefined" && (filmingSessionActive() || isFilming(state));
@@ -82,11 +85,19 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   }, [checked, commitOnboarding, demo, filming, finishSetup, holdForQuiz, locked, needsProfile, pathname, router, sessionKnown, signedIn, state]);
 
   const waiting = !state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state);
+  const body = waiting || !isReady(state) ? <Skeleton pathname={screenPath} /> : children(state);
+  if (pane) {
+    return (
+      <main className="app-main mx-auto max-w-xl space-y-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-4 lg:max-w-6xl lg:px-10 lg:pb-16">
+        {body}
+      </main>
+    );
+  }
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />
       <main className="app-main mx-auto max-w-xl space-y-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-4 lg:max-w-6xl lg:px-10 lg:pb-16">
-        {waiting || !isReady(state) ? <Skeleton pathname={pathname} /> : children(state)}
+        {body}
       </main>
     </div>
   );

@@ -25,7 +25,7 @@ export function ScrollFade({ children, className = "" }: { children: ReactNode; 
   }, []);
 
   return (
-    <div ref={ref} className={`scroll-fade min-w-0 overflow-x-auto pr-4 ${className}`}>
+    <div ref={ref} data-no-tab-swipe="" className={`scroll-fade min-w-0 overflow-x-auto pr-4 ${className}`}>
       {children}
     </div>
   );

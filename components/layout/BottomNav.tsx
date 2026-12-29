@@ -2,14 +2,16 @@
 
 import { CalendarCheck, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { getCheckIn } from "@/lib/checkin";
 import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { useKeyboardOpen } from "@/lib/ui/useKeyboardOpen";
+import { isTabPath, TAB_PATHS } from "@/lib/ui/tabNav";
+import { getTabPreview, setTabPreview, subscribeTabPreview } from "@/lib/ui/tabPreview";
 import { isReady } from "./AppScreen";
 import { bendGlass } from "./bendGlass";
 
@@ -36,16 +38,24 @@ function useDesktopRail() {
 export function BottomNav() {
   const { state, today } = useApp();
   const pathname = usePathname();
+  const router = useRouter();
   const keyboardOpen = useKeyboardOpen();
+  const preview = useSyncExternalStore(subscribeTabPreview, getTabPreview, () => null);
+  useEffect(() => {
+    if (!isTabPath(pathname) && pathname !== "/settings") return;
+    for (const href of TAB_PATHS) router.prefetch(href);
+  }, [pathname, router]);
   const onAppChrome = TABS.some((t) => t.href === pathname) || pathname === "/settings";
   if (!onAppChrome) return null;
   if (state?.access === "none") return null;
   const ready = !!state && !!today && isReady(state);
-  return <Bar pathname={pathname} alertOnToday={ready ? getCheckIn(state, today) !== null : false} keyboardOpen={keyboardOpen} />;
+  const shown = preview && isTabPath(preview) ? preview : pathname;
+  return <Bar pathname={shown} alertOnToday={ready ? getCheckIn(state, today) !== null : false} keyboardOpen={keyboardOpen} />;
 }
 
 /** A floating glass bar on phones and tablets; a side rail on desktop. */
 function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alertOnToday: boolean; keyboardOpen: boolean }) {
+  const router = useRouter();
   const bar = useSlidingPill<HTMLDivElement>("[aria-current]", pathname);
   const rail = useDesktopRail();
   const hideForKeyboard = keyboardOpen && !rail;
@@ -88,6 +98,13 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
               href={href}
               draggable={false}
               aria-current={active ? "page" : undefined}
+              onPointerDown={() => {
+                setTabPreview(href);
+                if (window.location.pathname !== href) router.push(href);
+              }}
+              onClick={(event) => {
+                if (event.detail !== 0) event.preventDefault();
+              }}
               className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-[12px] font-semibold lg:min-h-12 lg:flex-none lg:text-[15px] ${active ? "text-action" : "text-ink/75 hover:text-action"}`}
             >
               <span className="flex flex-1 flex-col items-center justify-center gap-0.5 lg:flex-row lg:justify-start lg:gap-3 lg:px-4">

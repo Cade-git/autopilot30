@@ -18,11 +18,22 @@ export function TopBar() {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled((window.scrollY || document.documentElement.scrollTop) > 8);
+    const onScroll = (event?: Event) => {
+      const pane = document.querySelector<HTMLElement>("[data-tab-pane][data-active='true']");
+      const fromPane = event?.target instanceof HTMLElement && event.target.hasAttribute("data-tab-pane")
+        ? event.target.scrollTop
+        : pane?.scrollTop;
+      const y = fromPane ?? (window.scrollY || document.documentElement.scrollTop);
+      setScrolled(y > 8);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    document.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("scroll", onScroll, true);
+    };
+  }, [onToday]);
 
   const dayLabel = state?.profile && today ? `Day ${currentDayNumber(state.profile.startDate, today)} of 30` : null;
   return (

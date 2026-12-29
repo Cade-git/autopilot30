@@ -62,7 +62,7 @@ export function EatingOutRescue({ state }: { state: ReadyState }) {
           {budget.remainingProteinG > 0 ? ` · ${budget.remainingProteinG} g protein still to go` : ""}.
         </p>
       </div>
-      <div className="flex max-w-full gap-2 overflow-x-auto pb-1">
+      <div data-no-tab-swipe="" className="flex max-w-full gap-2 overflow-x-auto pb-1">
         <button
           type="button"
           onClick={() => setChain(null)}
