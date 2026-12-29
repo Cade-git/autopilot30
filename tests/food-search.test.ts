@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/foods/search/route";
 import { MEALS, mealPhotoSrc } from "@/lib/data/meals";
 import { searchCuratedFoods } from "@/lib/data/foods";
+import { mealSearchText } from "@/lib/logic/foodPrefs";
 import { clearFoodSearchCache, searchFoods } from "@/lib/foods/search";
 import { dedupeFoods, foodQueryScore, formatServingSize, normalizeOffFood, normalizeUsdaFood } from "@/lib/foods/normalize";
 import { computeEatenMacros } from "@/lib/logic";
-import { generatePlan } from "@/lib/plan";
+import { generatePlan, getMeal } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import { isAppState } from "@/lib/storage/validate";
 
@@ -85,6 +86,24 @@ describe("food search normalization", () => {
     const json = await res.json() as { foods: { name: string }[] };
     expect(json.foods.some((f) => /banana/i.test(f.name))).toBe(true);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("library meal photos in search", () => {
+  it("uses a thumb for library meals and leaves custom recipes on the emoji fallback", () => {
+    const meal = MEALS.find((row) => row.id === "el001")!;
+    expect(mealPhotoSrc(meal.id)).toBe("/meals/thumbs/el001.webp");
+    expect(mealPhotoSrc(meal.id, "full")).toBe("/meals/el001.webp");
+    expect(mealPhotoSrc("my-recipe")).toBeNull();
+  });
+
+  it("names el220 for chicken, with no turkey left in search text", () => {
+    const meal = getMeal("el220");
+    expect(meal.name).toBe("Chicken and Cheese Roll-Ups");
+    expect(meal.protein).toBe("chicken");
+    expect(meal.tags.join(" ")).not.toMatch(/turkey/i);
+    expect(mealSearchText(meal)).not.toMatch(/turkey/i);
+    expect(mealSearchText(meal)).toContain("chicken");
   });
 });
 

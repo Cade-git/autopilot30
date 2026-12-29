@@ -22245,10 +22245,10 @@ contains_pork: no
 beef_egg_rice: no
 ```
 
-### el220 · Turkey and Cheese Roll-Ups
+### el220 · Chicken and Cheese Roll-Ups
 
 ```yaml
-name: "Turkey and Cheese Roll-Ups"
+name: "Chicken and Cheese Roll-Ups"
 slot: snack
 main_protein: chicken
 servings: 1
@@ -22294,7 +22294,7 @@ per_serving:
   fat: 11.1
   fiber: 0.3
 steps:
-  - "Lay turkey slices flat."
+  - "Lay chicken slices flat."
   - "Add cheese and roll."
   - "Serve with cucumber."
 quick: yes

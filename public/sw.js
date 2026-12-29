@@ -1,9 +1,13 @@
 // Small app-shell cache. Bump CACHE to drop everything stored by older versions.
-const CACHE = "autopilot30-v7";
+const CACHE = "autopilot30-v8";
+// Meal photos are cached as they are viewed, not precached. Oldest entries drop first.
+const MEALS = "autopilot30-meals-v1";
+const MEAL_LIMIT = 80;
 // A photo or video sent from the phone's share menu waits here until the import screen picks it up and deletes it.
 // The name and paths are also in lib/recipeImport.ts.
 const SHARED = "easylean-shared";
 const SHELL = ["/", "/today", "/meals", "/groceries", "/progress", "/manifest.json"];
+const KEEP = new Set([CACHE, MEALS, SHARED]);
 
 self.addEventListener("install", (event) => {
   // Stay waiting until the page asks, so the update banner can offer a refresh.
@@ -18,7 +22,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SHARED).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -26,6 +30,15 @@ self.addEventListener("activate", (event) => {
 async function store(request, response) {
   // A redirected copy cannot be replayed for a page visit.
   if (response.ok && !response.redirected) (await caches.open(CACHE)).put(request, response.clone());
+  return response;
+}
+
+async function storeMeal(request, response) {
+  if (!(response.ok && !response.redirected)) return response;
+  const cache = await caches.open(MEALS);
+  await cache.put(request, response.clone());
+  const keys = await cache.keys();
+  if (keys.length > MEAL_LIMIT) await Promise.all(keys.slice(0, keys.length - MEAL_LIMIT).map((key) => cache.delete(key)));
   return response;
 }
 
@@ -54,8 +67,11 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname === "/version") return;
 
   // Hashed build files never change: cache first.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || /^\/meals\/[^/]+\.\w+$/.test(url.pathname)) {
-    event.respondWith(caches.match(request).then((hit) => hit || fetch(request).then((r) => store(request, r))));
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || /^\/meals\/(?:thumbs\/)?[^/]+\.\w+$/.test(url.pathname)) {
+    const meal = /^\/meals\/(?:thumbs\/)?[^/]+\.\w+$/.test(url.pathname);
+    event.respondWith(
+      caches.match(request).then((hit) => hit || fetch(request).then((r) => (meal ? storeMeal(request, r) : store(request, r)))),
+    );
     return;
   }
 

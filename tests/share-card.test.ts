@@ -75,8 +75,11 @@ describe("buildTodayShareData", () => {
     expect(data.meals.map((meal) => meal.name)).toEqual(day.meals.map((meal) => getMeal(meal.mealId).name));
     for (const meal of data.meals) {
       const planned = day.meals.find((row) => row.slot === meal.slot)!;
-      expect(meal.imageSrc).toBe(mealPhotoSrc(planned.mealId) ?? undefined);
-      if (meal.imageSrc) expect(meal.imageSrc.startsWith("/meals/")).toBe(true);
+      expect(meal.imageSrc).toBe(mealPhotoSrc(planned.mealId, "full") ?? undefined);
+      if (meal.imageSrc) {
+        expect(meal.imageSrc.startsWith("/meals/")).toBe(true);
+        expect(meal.imageSrc.includes("/thumbs/")).toBe(false);
+      }
     }
   });
 

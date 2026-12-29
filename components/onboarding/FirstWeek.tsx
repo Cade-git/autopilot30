@@ -52,7 +52,7 @@ export function FirstWeek({ plan, targets }: { plan: DailyPlan[]; targets: Targe
           const meal = getMeal(pm.mealId);
           return (
             <Card key={pm.slot} className="flex items-center gap-3 !p-3">
-              <Dish meal={meal} className="size-14" priority />
+              <Dish meal={meal} className="size-14" />
               <div className="min-w-0">
                 <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · {formatPortion(portions[pm.slot].portion, meal.servingScale)}</p>
                 <p className="font-semibold leading-snug">{meal.name}</p>

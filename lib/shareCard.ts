@@ -77,7 +77,7 @@ export function buildTodayShareData(state: AppState, today = todayKey()): TodayS
     const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
     if (order) return { slot: planned.slot, name: `${order.chain}: ${order.order}` };
     const meal = mealExists(planned.mealId) ? getMeal(planned.mealId) : null;
-    const imageSrc = sameOriginPath(meal ? mealPhotoSrc(meal.id) : null);
+    const imageSrc = sameOriginPath(meal ? mealPhotoSrc(meal.id, "full") : null);
     return imageSrc ? { slot: planned.slot, name: meal?.name ?? "Meal", imageSrc } : { slot: planned.slot, name: meal?.name ?? "Meal" };
   });
 
