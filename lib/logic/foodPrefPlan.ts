@@ -1,8 +1,6 @@
 import type { Failure } from "@/lib/api";
 import type { FoodPrefSnapshot } from "./foodPrefAutosave";
 
-/** Quiet period after the last chip change before `/api/plan` regenerates. */
-export const FOOD_PREF_PLAN_REGEN_MS = 1200;
 export const FOOD_PREF_PLAN_PENDING_KEY = "easylean:food-pref-plan-pending";
 
 export interface FoodPrefPlanMarkerStore {
@@ -82,7 +80,7 @@ export interface FoodPrefPlanRegen {
   schedule: (next: FoodPrefSnapshot) => void;
   flush: () => Promise<Failure | null>;
   wait: () => Promise<Failure | null>;
-  /** Stop the debounce timer without dropping the pending snapshot or marker. */
+  /** Leave a pending snapshot and marker in place without sending `/api/plan`. */
   pause: () => void;
   cancel: () => void;
   readonly pending: boolean;
@@ -90,15 +88,15 @@ export interface FoodPrefPlanRegen {
 }
 
 /**
- * Debounce paid plan regen after food-pref changes.
+ * Hold paid plan regen until the user finishes editing.
+ * Chip taps only record the latest picks. `/api/plan` runs from flush (leave / Done)
+ * or from the guarded resume path after reload or becoming visible.
  * A change during an in-flight request produces exactly one follow-up with the latest picks.
  */
 export function createFoodPrefPlanRegen(
   run: (next: FoodPrefSnapshot) => Promise<Failure | null>,
-  delayMs = FOOD_PREF_PLAN_REGEN_MS,
   getOwner: () => string | null = () => null,
 ): FoodPrefPlanRegen {
-  let timer: ReturnType<typeof setTimeout> | null = null;
   let pending: FoodPrefSnapshot | null = null;
   let inflight: Promise<Failure | null> | null = null;
   let trailing = false;
@@ -108,13 +106,6 @@ export function createFoodPrefPlanRegen(
     likes: [...next.likes],
     dislikes: [...next.dislikes],
   });
-
-  const clearTimer = () => {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
-  };
 
   const settle = (failure: Failure | null) => {
     const current = waiters;
@@ -152,18 +143,9 @@ export function createFoodPrefPlanRegen(
     schedule(next) {
       pending = snapshotOf(next);
       markFoodPrefPlanPending(pending, getOwner());
-      if (inflight) {
-        trailing = true;
-        return;
-      }
-      clearTimer();
-      timer = setTimeout(() => {
-        timer = null;
-        start();
-      }, delayMs);
+      if (inflight) trailing = true;
     },
     flush() {
-      clearTimer();
       if (inflight) {
         if (pending) trailing = true;
         return waitFor(inflight);
@@ -173,21 +155,17 @@ export function createFoodPrefPlanRegen(
     },
     wait() {
       if (inflight) return waitFor(inflight);
-      if (!pending && timer === null) return Promise.resolve(null);
-      return new Promise((resolve) => {
-        waiters.push(resolve);
-      });
+      return Promise.resolve(null);
     },
     pause() {
-      clearTimer();
+      // Hide keeps the pending snapshot and marker. Resume or leave sends the request.
     },
     cancel() {
       pending = null;
       trailing = false;
-      clearTimer();
     },
     get pending() {
-      return pending !== null || timer !== null;
+      return pending !== null;
     },
     get busy() {
       return inflight !== null;
