@@ -11,13 +11,14 @@ import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { APP_NAME, PRICES } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { CloseCtas } from "./Ctas";
+import { FinePrint } from "./FinePrint";
 import { Pricing } from "./Pricing";
 import { Reveal } from "./Reveal";
 import { spring } from "./springs";
 
 const FAQ: [string, string][] = [
   ["Who is it not for?", "Anyone under 18, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them. If you're pregnant or breastfeeding, have a medical condition, or have had an eating disorder, talk to a doctor first."],
-  ["Do I need a gym?", "No gym required. EasyLean works whether you walk at home or already lift. The daily plan is simple meals, a step goal, and optional workouts — with no calorie counting or macro math."],
+  ["Do I need a gym?", "No gym required. EasyLean works whether you walk at home or already lift. The daily plan is simple meals, a step goal, and optional workouts, with no calorie counting or macro math."],
   ["Do I have to count calories or log food?", "No. Your meals are already planned and sized, so there's no food diary to fill in. You tap a meal when you've eaten it, and the app shows the calories and protein it already worked out. You can also record your weight, steps and water, or search for an extra food and log it."],
   ["How is this different from tracking apps?", "Most of those apps wait for you to look up and enter what you ate. This one plans the meals first, and you tap each one when you've eaten it."],
   ["What if I eat out?", "Use the Stuck Out / Fast Food list. The order is already written. Pick it and it takes the place of that meal."],
@@ -70,18 +71,19 @@ export function Close({ legal }: { legal: boolean }) {
         </Reveal>
       </section>
 
-      <section className="bg-pine px-5 py-24 text-center text-white lg:py-36">
+      <section className="bg-pine px-5 py-20 text-center text-white lg:py-28">
         <Reveal>
-          <h2 className="mx-auto max-w-[14ch] text-balance font-serif text-[clamp(2.6rem,8vw,6.4rem)] font-medium leading-[0.94] tracking-[-0.045em]">Just follow the screen. You're good.</h2>
-          <CloseCtas className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch sm:max-w-none sm:items-center" />
+          <h2 className="mx-auto landing-h2 max-w-[15ch]">Put the food diary down. Dinner's planned.</h2>
+          <CloseCtas className="mx-auto mt-8 flex w-full max-w-lg flex-col items-center" />
         </Reveal>
       </section>
-      <footer className="bg-pine px-5 pb-[calc(112px+env(safe-area-inset-bottom))] lg:pb-[calc(32px+env(safe-area-inset-bottom))]">
+      <footer className="bg-pine px-5 pb-[calc(40px+env(safe-area-inset-bottom))] lg:pb-[calc(32px+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[1120px] border-t border-white/15 pt-8 text-white">
           <p className="mb-3 flex items-center gap-2 font-serif text-lg font-medium tracking-[-0.04em]">
             <BrandMark className="size-7" />
             {APP_NAME}
           </p>
+          <FinePrint className="mb-3 text-white/90" />
           <div className="max-w-3xl [&_p]:text-white/70">
             <Disclaimer />
           </div>

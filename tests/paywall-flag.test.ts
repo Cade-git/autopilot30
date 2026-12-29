@@ -173,8 +173,7 @@ describe("free access while the paywall is off", () => {
   });
 
   it("shows free launch CTAs and hides billing lockouts", () => {
-    expect(read("components/site/Ctas.tsx")).toContain("Start Free");
-    expect(read("components/site/Ctas.tsx")).toContain("Create Free Account");
+    expect(read("components/site/Ctas.tsx")).toContain("Free account · No credit card");
     expect(read("components/site/Pricing.tsx")).toContain("Start free. Follow the screen.");
     expect(read("components/site/Ctas.tsx")).toContain("Checkout isn't open yet");
     expect(read("app/settings/page.tsx")).toContain("Free access. Your plan and progress are saved to your account.");

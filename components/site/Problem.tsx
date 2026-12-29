@@ -1,40 +1,55 @@
-import { Calculator, ScanBarcode, Scale } from "lucide-react";
-import { APP_NAME } from "@/lib/config";
-import { Reveal, Stagger, StaggerItem } from "./Reveal";
+const TRACKED_DAY = [
+  ["7:40", "Scan the yogurt. Not found. Scan it again."],
+  ["8:05", "Weigh the oats while they go cold."],
+  ["12:30", "Guess what's in a sandwich someone else made."],
+  ["3:15", "Look up “one handful of almonds.”"],
+  ["6:50", "Type in the chili, one ingredient at a time."],
+  ["10:20", "Remember the thing you forgot to log."],
+] as const;
 
 const PAINS = [
-  { Icon: Scale, title: "Weighing food", text: "Every plate becomes a measuring task before you can eat." },
-  { Icon: ScanBarcode, title: "Scanning barcodes", text: "Logging turns meals into a checklist you have to keep up." },
-  { Icon: Calculator, title: "Macro math", text: "Calories and macros have to be added up again at every meal." },
+  ["Every bite is a form", "Miss one entry and the whole day looks wrong, so you stop opening the app."],
+  ["Done by February", "You meant it in January. A few busy weeks later, the diary is blank."],
+  ["Groceries with no plan", "You buy the spinach with good intentions. A week later you throw it out."],
 ] as const;
 
 export function Problem() {
   return (
-    <section id="problem" className="mx-auto max-w-[1200px] px-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-16 lg:px-10 lg:py-24">
-      <Reveal>
-        <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.15rem,5.2vw,4.2rem)] font-medium leading-[0.98] tracking-[-0.042em]">
-          Calorie counting works. Until you quit.
-        </h2>
-        <p className="mt-4 max-w-[40rem] text-lg leading-snug text-muted lg:text-xl">
-          Weighing food, scanning barcodes and doing macro math at every meal takes time, and it's easy to burn out. {APP_NAME} plans the meals first, so there's no food diary to fill in. You tell us what you like, and we show you what to eat and do each day. Tap a meal when you've eaten it.
-        </p>
-      </Reveal>
+    <section id="problem" className="bg-surface px-5 py-16 lg:px-10 lg:py-28">
+      <div className="mx-auto max-w-[1120px]">
+        <div className="grid items-start gap-9 lg:grid-cols-2 lg:gap-20">
+          <div>
+            <h2 className="landing-h2 max-w-[14ch]">It&apos;s not the food that wears you out. It&apos;s the homework.</h2>
+            <p className="mt-4 max-w-[34rem] text-[17px] leading-normal text-muted lg:text-lg">
+              Calorie counting turns eating into a second job. This is one normal Tuesday.
+            </p>
+          </div>
+          <ol className="tracked-day" aria-label="A day of tracking food">
+            {TRACKED_DAY.map(([time, task]) => (
+              <li key={time} className="flex gap-4 border-b border-line py-3.5 text-[17px] leading-snug">
+                <span className="w-12 shrink-0 text-muted">{time}</span>
+                <span><span className="tracked-task">{task}</span></span>
+              </li>
+            ))}
+            <li className="pt-4 text-[17px] font-semibold text-link">With EasyLean, none of this is on your list.</li>
+          </ol>
+        </div>
 
-      <Stagger className="mt-10 grid gap-3 sm:grid-cols-3 lg:mt-12 lg:gap-4">
-        {PAINS.map(({ Icon, title, text }) => (
-          <StaggerItem key={title}>
-            <div className="surface-card flex h-full items-start gap-3 rounded-card p-4 lg:p-5">
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-pale text-action">
-                <Icon size={20} aria-hidden />
-              </span>
-              <div className="min-w-0">
-                <h3 className="font-serif text-lg font-medium tracking-[-0.03em]">{title}</h3>
-                <p className="mt-1 text-[15px] leading-snug text-muted">{text}</p>
-              </div>
+        <dl className="mt-14 grid gap-7 lg:mt-20 lg:grid-cols-3 lg:gap-12">
+          {PAINS.map(([title, text]) => (
+            <div key={title}>
+              <dt className="font-serif text-[22px] font-medium tracking-[-0.035em]">{title}</dt>
+              <dd className="mt-1.5 max-w-[34rem] text-[17px] leading-normal text-muted">{text}</dd>
             </div>
-          </StaggerItem>
-        ))}
-      </Stagger>
+          ))}
+        </dl>
+        <p className="mt-10 max-w-[44rem] text-[15px] leading-normal text-muted">
+          You&apos;re in good company. In two six-month studies with 124 adults, fewer than half were still tracking their food after week 10.{" "}
+          <a href="https://pubmed.ncbi.nlm.nih.gov/31155473/" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">
+            Read the study<span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </p>
+      </div>
     </section>
   );
 }
