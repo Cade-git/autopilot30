@@ -5,7 +5,7 @@ import { supabaseKey, supabaseUrl } from "../env";
 export const IMPORT_BUCKET = "recipe-imports";
 export const VIDEO_TYPES: Record<string, string> = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
 
-/** With the secret key and a longer time limit than other database calls: a video can be 100 MB. */
+/** With the secret key and a longer time limit than other database calls: a video can be 50 MB. */
 function bucket() {
   const url = supabaseUrl();
   const key = supabaseKey();

@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   if (typeof size !== "number" || !(size > 0)) return fail(400, "bad_request");
   if (size > videoMaxMb() * 1024 * 1024) return refuse(413, "too_large", `That video is over ${videoMaxMb()} MB. Try a shorter one.`);
   try {
-    // Said before the upload, so nobody sends 100 MB for nothing. The place itself is taken when the video is read.
+    // Said before the upload, so nobody sends 50 MB for nothing. The place itself is taken when the video is read.
     if ((await placesLeft(gate.account.user_id)).video < 1) {
       return refuse(429, "daily_limit", capMessage("video", "user", recipeAiLimits("video").perUser));
     }

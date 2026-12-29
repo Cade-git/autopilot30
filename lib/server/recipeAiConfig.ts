@@ -47,7 +47,7 @@ export function recipeAiLimits(kind: RecipeAiKind): { perUser: number; global: n
 
 /** Never zero: that would switch the video length and size checks off or refuse every video. */
 export const videoMaxSeconds = () => wholeNumber("RECIPE_VIDEO_MAX_SECONDS", 180) || 180;
-export const videoMaxMb = () => wholeNumber("RECIPE_VIDEO_MAX_MB", 100) || 100;
+export const videoMaxMb = () => wholeNumber("RECIPE_VIDEO_MAX_MB", 50) || 50;
 
 /** The chosen provider, or the other one when its key is missing. Only Gemini can watch and listen to a video. */
 export function recipeProvider(kind: RecipeAiKind): RecipeProviderName | null {

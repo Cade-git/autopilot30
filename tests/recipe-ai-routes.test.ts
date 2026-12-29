@@ -270,7 +270,7 @@ describe("recipe import routes", () => {
     expect(row).toMatchObject({ kind: "photo", provider: "claude", model: "claude-haiku-5-5", status: "ok", input_tokens: 3000, output_tokens: 500 });
     expect(Number(row.est_cost_usd)).toBeCloseTo(0.00055);
     expect(JSON.stringify(row)).not.toContain("QUJD");
-    expect(await (await status()).json()).toMatchObject({ photo: { enabled: true, remainingToday: 9, dailyLimit: 10 }, video: { enabled: true, remainingToday: 3, maxSeconds: 180, maxMb: 100 } });
+    expect(await (await status()).json()).toMatchObject({ photo: { enabled: true, remainingToday: 9, dailyLimit: 10 }, video: { enabled: true, remainingToday: 3, maxSeconds: 180, maxMb: 50 } });
     expect((await parse(post("/p", { images: Array(5).fill(PHOTO.images[0]) }))).status).toBe(400);
     expect((await parse(post("/p", { images: [{ base64: "QUJD", mimeType: "image/svg+xml" }] }))).status).toBe(400);
   });
@@ -328,7 +328,7 @@ describe("recipe import routes", () => {
     const made = await res.json();
     expect(made.path).toMatch(new RegExp(`^${userId}/[0-9a-f-]{36}\\.mov$`));
     expect(made.uploadUrl).toContain(`${SUPABASE}/storage/v1/object/upload/sign/recipe-imports/`);
-    expect((await uploadUrl(post("/u", { mimeType: "video/mp4", size: 101 * 1024 * 1024 }))).status).toBe(413);
+    expect((await uploadUrl(post("/u", { mimeType: "video/mp4", size: 51 * 1024 * 1024 }))).status).toBe(413);
     expect((await uploadUrl(post("/u", { mimeType: "text/html", size: 5 }))).status).toBe(400);
     expect(await usage()).toEqual([]);
   });
@@ -354,7 +354,7 @@ describe("recipe import routes", () => {
   });
 
   it("deletes a video that is too large without reading it, and never touches someone else's", async () => {
-    const path = uploaded(101 * 1024 * 1024);
+    const path = uploaded(51 * 1024 * 1024);
     expect((await video(post("/v", { path }))).status).toBe(413);
     expect(files.size).toBe(0);
     const theirs = uploaded(1000, "44444444-4444-4444-8444-444444444444");
@@ -487,7 +487,7 @@ describe("the migration with Supabase Storage", () => {
       grant usage on schema storage to authenticated; grant all on storage.objects to authenticated;`);
     const { readFileSync } = await import("node:fs");
     await supabase.pg.exec(readFileSync("supabase/migrations/094_recipe_ai_import.sql", "utf8"));
-    expect((await supabase.pg.query("select id, public, file_size_limit::int as size from storage.buckets")).rows).toEqual([{ id: "recipe-imports", public: false, size: 104857600 }]);
+    expect((await supabase.pg.query("select id, public, file_size_limit::int as size from storage.buckets")).rows).toEqual([{ id: "recipe-imports", public: false, size: 52428800 }]);
     const me = "11111111-1111-4111-8111-111111111111";
     const token = `x.${Buffer.from(JSON.stringify({ sub: me })).toString("base64url")}.x`;
     const add = (path: string) => supabase.as(token, "insert into storage.objects (bucket_id, name) values ('recipe-imports', $1)", [path]);

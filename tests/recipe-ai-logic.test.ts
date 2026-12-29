@@ -43,7 +43,7 @@ describe("recipe import settings", () => {
     expect([recipeAiEnabled("photo"), recipeAiEnabled("video")]).toEqual([true, true]);
     expect(recipeAiLimits("photo")).toEqual({ perUser: 10, global: 3000 });
     expect(recipeAiLimits("video")).toEqual({ perUser: 3, global: 1000 });
-    expect([videoMaxSeconds(), videoMaxMb(), claudeModel(), geminiModel()]).toEqual([180, 100, "claude-haiku-5-5", "gemini-3.5-flash-lite"]);
+    expect([videoMaxSeconds(), videoMaxMb(), claudeModel(), geminiModel()]).toEqual([180, 50, "claude-haiku-5-5", "gemini-3.5-flash-lite"]);
   });
 
   it('turns off only for exactly "false"', () => {
