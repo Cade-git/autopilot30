@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ESTIMATED_MACROS_NOTE, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
 import { takeOfferedLink, takeSharedRecipe, type SharedRecipe } from "@/lib/recipeImport";
 import { useApp } from "@/lib/store";
-import { useAddToWeek } from "@/components/meals/useAddToWeek";
+import { dayName, useAddToWeek } from "@/components/meals/useAddToWeek";
 import Link from "next/link";
 
 export default function ImportPage() {
@@ -92,9 +92,9 @@ function Import({ state }: { state: ReadyState }) {
           note={ESTIMATED_MACROS_NOTE}
           onClose={() => setFound(null)}
           onSave={async (recipe, addToWeek) => {
-            const failure = await app.saveCustomRecipe(recipe);
+            const planned = await app.saveCustomRecipe(recipe, { plan: !addToWeek });
             if (addToWeek) addToWeekNow(recipe.id);
-            else if (failure) toast("Saved on this device. Sign in to keep it on every device.");
+            else if (planned) toast(`Saved, and on your plan for ${dayName(planned, app.today)}. Your grocery list is updated.`);
             setFound(null);
             setSaves((n) => n + 1);
           }}

@@ -37,7 +37,7 @@ import {
   stopFilmingSession,
   stripFilmingQuery,
 } from "./filming";
-import { addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem } from "./kitchen";
+import { addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
@@ -1139,16 +1139,26 @@ function useAppStore() {
       updateNotifications: (notifications: NotificationPrefs) =>
         update((s) => ({ ...s, settings: { ...s.settings, notifications } })),
 
-      /** Adds or changes a recipe. The week stays as it is until "Rebuild week". */
-      saveCustomRecipe: async (recipe: CustomRecipe): Promise<Failure | null> => {
-        update((s) => ({
-          ...s,
-          customRecipes: normalizeCustomRecipes([recipe, ...(s.customRecipes ?? []).filter((r) => r.id !== recipe.id)]),
-          pastRecipes: (s.pastRecipes ?? []).filter((r) => r.id !== recipe.id),
-          recipesChanged: true,
-        }));
+      /**
+       * Adds or changes a recipe. With My Recipes in the plan, a new one is planned at once, and the answer is its date.
+       * `plan: false` leaves that to the caller. A changed one waits for "Rebuild week".
+       */
+      saveCustomRecipe: async (recipe: CustomRecipe, { plan = true } = {}): Promise<string | null> => {
+        let date: string | null = null;
+        update((s) => {
+          const isNew = !(s.customRecipes ?? []).some((r) => r.id === recipe.id);
+          const saved: AppState = {
+            ...s,
+            customRecipes: normalizeCustomRecipes([recipe, ...(s.customRecipes ?? []).filter((r) => r.id !== recipe.id)]),
+            pastRecipes: (s.pastRecipes ?? []).filter((r) => r.id !== recipe.id),
+          };
+          setCustomMeals(saved.customRecipes, saved.pastRecipes);
+          const planned = plan && isNew ? planNewRecipe(saved, recipe.id, todayKey()) : null;
+          date = planned?.date ?? null;
+          return planned?.state ?? { ...saved, recipesChanged: true };
+        });
         if (ownAccount()) void saveCustomRecipeRemote(recipe);
-        return null;
+        return date;
       },
 
       /** Pinned recipes are on the plan every week. */

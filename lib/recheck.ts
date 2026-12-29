@@ -74,6 +74,9 @@ function fourteenDays(state: AppState & { profile: UserProfile; targets: Targets
   };
 }
 
+/** The biggest step the scale alone explains. More than this comes from an account that still had an older formula. */
+const BIG_CHANGE = 150;
+
 const WHY: Record<CalorieDecision, NewTargetsWhy> = {
   plateau_cut: "held_steady", rapid_relief: "losing_fast", maintenance: "reached_goal", on_pace: "new_weight", hold: "new_weight",
 };
@@ -86,7 +89,8 @@ function thirtyDays(state: AppState & { profile: UserProfile; targets: Targets }
   const kg = preview.progress.latestWeightKg;
   const stuck = preview.calorieDecision === "plateau_cut" && preview.calorieDelta >= 0;
   const why = kg === null ? "no_weigh_in" : goalOf(state.profile) === "maintain" ? "new_weight"
-    : stuck ? (preview.stepDelta > 0 ? "more_steps" : "new_weight") : WHY[preview.calorieDecision];
+    : stuck ? (preview.stepDelta > 0 ? "more_steps" : "new_weight")
+    : preview.calorieDecision === "plateau_cut" && preview.calorieDelta < -BIG_CHANGE ? "new_weight" : WHY[preview.calorieDecision];
   const newTargets: NewTargets = { on: today, why, ...(kg === null ? {} : { kg }), before: pick(targetsOn(state, today)), after: pick(next.targets), month: cycleNumberOf(next) };
   return { ...next, settings: { ...next.settings, newTargets } };
 }
@@ -117,9 +121,11 @@ export function whyNewTargets(t: NewTargets, units: UserProfile["units"]): strin
     case "reached_goal":
       return `You're at your goal weight. We set your day to about what you use, so you can hold steady at ${at}.`;
     case "no_weigh_in":
+      if (Math.abs(change) >= 50) return "A new 30 days starts today. There was no weigh-in last month, so we worked out your targets again from your last known weight. Weigh in when you can and we'll adjust.";
       return "A new 30 days starts today. There was no weigh-in last month, so your targets stay close to where they were. Weigh in when you can and we'll adjust.";
     default:
       if (Math.abs(change) < 20) return `Your latest weigh-ins average ${at}. Your calories are still right for you.`;
+      if (Math.abs(change) > BIG_CHANGE) return `Your latest weigh-ins average ${at}, so we worked out your calories again from there.`;
       return `Your latest weigh-ins average ${at}, so your body needs a little ${change < 0 ? "less" : "more"} energy than before.`;
   }
 }

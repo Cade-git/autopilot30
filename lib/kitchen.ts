@@ -9,6 +9,7 @@ import { isStapleName, type FoodAmount } from "./logic/storeFoods";
 import { getMeal, listSwapOptions, mealsForPlan, recentMealIds, targetSlot } from "./plan";
 import { dayPortions, portionFor, slotBudget } from "./portions";
 import { rebalanceDay, type RebalanceContext } from "./rebalance";
+import { MIX_DAYS, recipePlanMode, recipesForPlan } from "./logic/recipePlan";
 import type { AppState, DailyPlan, GroceryItem, Meal, MealSlot, PlannedMeal, Targets, UserProfile } from "./types";
 
 /**
@@ -128,6 +129,34 @@ export function addToThisWeek(s: AppState, mealId: string, today: string): { sta
   if (!day) return null;
   const { slot } = open(day)!;
   return { state: putMeal(s, day.date, slot, mealId), date: day.date, slot };
+}
+
+/**
+ * A recipe that was just saved goes on the plan at once when plans use My Recipes: this week, and one day of each week
+ * after it. The rest of the plan and everything checked on the grocery list stay as they are.
+ */
+export function planNewRecipe(s: AppState, id: string, today: string): { state: AppState; date: string } | null {
+  const recipes = s.customRecipes ?? [];
+  const recipe = recipes.find((r) => r.id === id);
+  const mode = recipePlanMode(s.recipePlanMode, recipes.length);
+  if (!recipe || !s.profile || mode === "off" || !recipesForPlan([recipe], s.profile.dietPreference, s.foodDislikes).length) return null;
+  const mealOn = (day: DailyPlan) => day.meals.find((m) => m.slot === recipe.slot);
+  const isOwn = (day: DailyPlan) => isCustomRecipeId(mealOn(day)?.mealId);
+  if (!s.plan.some(mealOn)) return null;
+  // A mixed week has room for some recipes, with EasyLean meals around them.
+  const room = (days: DailyPlan[]) => mode === "only" || days.filter(isOwn).length < MIX_DAYS;
+  if (!room(s.plan.filter((d) => daysBetween(today, d.date) >= 0 && daysBetween(today, d.date) < 7))) return null;
+  const added = addToThisWeek(s, id, today);
+  if (!added || "already" in added) return null;
+  const plan = [...added.state.plan];
+  const first = plan.findIndex((d) => d.date === added.date);
+  for (let start = first + 7; start < plan.length; start += 7) {
+    const week = plan.slice(start, start + 7);
+    if (!room(week) || week.some((d) => d.meals.some((m) => m.mealId === id))) continue;
+    const open = week.find((d) => !isOwn(d) && !mealOn(d)!.eaten && !mealOn(d)!.fastFoodOrderId && !mealOn(d)!.swapCount);
+    if (open) plan[plan.indexOf(open)] = { ...open, meals: open.meals.map((m) => (m.slot === recipe.slot ? { ...m, mealId: id, originalMealId: id } : m)) };
+  }
+  return { state: { ...added.state, plan }, date: added.date };
 }
 
 /** Puts a day back exactly as it was, with the food that belonged to it. */

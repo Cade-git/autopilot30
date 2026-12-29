@@ -18,7 +18,8 @@ import { AGREED } from "./agreed";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 
 let ip = "203.0.113.50";
-const headers = () => ({ host: "site.test", "Content-Type": "application/json", "x-ip": ip, "user-agent": "Test Browser 1" });
+let visit = "";
+const headers = () => ({ host: "site.test", "Content-Type": "application/json", "x-ip": ip, "user-agent": "Test Browser 1", ...(visit ? { "x-visit": visit } : {}) });
 const post = (path: string, body: unknown = {}) =>
   new Request(`http://site.test${path}`, { method: "POST", body: JSON.stringify(body), headers: headers() });
 
@@ -36,6 +37,7 @@ describe("recipe per-minute limits", () => {
   });
   beforeEach(async () => {
     jar = new Map();
+    visit = "";
     ip = `203.0.113.${50 + Math.floor(Math.random() * 150)}`;
     await supabase.clear();
     vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => supabase.fetch(url, init)));
@@ -72,7 +74,25 @@ describe("recipe per-minute limits", () => {
     expect((await planMode(post("/api/recipes/plan-mode", { mode: "mix" }))).status).toBe(429);
   });
 
-  it("keeps signed-out pasting on the per-address limit", async () => {
+  it("counts signed-out pasting per device, so a family or an office doesn't share one minute", async () => {
+    const paste = async () => (await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" }))).status;
+    ip = "198.51.100.77";
+    visit = "aaaaaaaa-1111-4111-8111-111111111111";
+    for (let i = 0; i < 20; i++) expect(await paste()).toBe(200);
+    expect(await paste()).toBe(429);
+    visit = "bbbbbbbb-2222-4222-8222-222222222222";
+    for (let i = 0; i < 20; i++) expect(await paste()).toBe(200);
+    // Inventing device names still runs into the ceiling for the whole address.
+    const answers: number[] = [];
+    for (let i = 0; i < 400; i++) {
+      visit = `cccccccc-${String(i).padStart(12, "0")}`;
+      answers.push(await paste());
+    }
+    expect(answers[0]).toBe(200);
+    expect(answers.at(-1)).toBe(429);
+  });
+
+  it("falls back to the browser and address when a device sends no name", async () => {
     for (let i = 0; i < 20; i++) expect((await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" }))).status).toBe(200);
     expect((await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" }))).status).toBe(429);
     ip = "198.51.100.20";

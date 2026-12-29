@@ -6,7 +6,7 @@ import { PHOTO_TIMEOUT_MS, recipeAiKilled, recipeProvider } from "@/lib/server/r
 import { importGate, readAccess } from "@/lib/server/recipeAi/gate";
 import { extractWithinQuota, NOT_A_RECIPE, refuse, refuseExtract } from "@/lib/server/recipeAi/quota";
 import type { RecipeImage } from "@/lib/server/recipeAi/types";
-import { fail, flooded, fromOurSite, limited, overLimit, readFields, tooFast } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, overLimit, readFields, tooFast, tooFastDevice } from "@/lib/server/request";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -41,9 +41,9 @@ export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
   const access = await readAccess();
   const signedIn = access !== "unreachable" && !!access.account;
-  // Signed-in people are counted by user ID. Signed-out pasting stays per address.
-  if (signedIn ? flooded(req, "recipe-parse", 20) : limited(req, "recipe-parse", 20)) return fail(429, "slow_down");
-  if (signedIn && tooFast("recipe-parse", access.account!.user_id, 20)) return fail(429, "slow_down");
+  // Signed-in people are counted by user ID, everyone else by device.
+  if (flooded(req, "recipe-parse", 20)) return fail(429, "slow_down");
+  if (signedIn ? tooFast("recipe-parse", access.account!.user_id, 20) : tooFastDevice(req, "recipe-parse", 20)) return fail(429, "slow_down");
   // Strangers may only paste text, so they can't make us hold large bodies.
   const body = await readFields(req, signedIn ? 45_000_000 : 200_000);
   if (body instanceof Response) return body.status === 413 && access !== "unreachable" && !signedIn ? fail(401, "signed_out") : body;

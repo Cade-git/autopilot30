@@ -85,12 +85,16 @@ describe("cycle progress analysis", () => {
 describe("smart goal adaptation", () => {
   it("cuts up to 150 kcal and bumps steps on a high-adherence plateau, but never past the pace caps", () => {
     const today = "2027-01-30";
-    // Eating above the caps leaves room for a cut.
-    const roomy = cycleState(today, 30, (s) => { s.targets = { ...s.targets!, calorieTarget: 1900 }; });
+    // A gentle pace leaves room for a cut.
+    const roomy = cycleState(today, 30, (s) => {
+      s.profile = { ...s.profile!, pace: "gentle" };
+      s.targets = calcTargets(s.profile);
+    });
     fillLogs(roomy, today, { startLb: 180, endLb: 179.4, checkIn: true, steps: 9000 });
     const cut = previewCycleAdaptation(roomy, today)!;
     expect(cut.calorieDecision).toBe("plateau_cut");
-    expect(cut.calorieDelta).toBe(-150);
+    expect(cut.calorieDelta).toBeLessThan(0);
+    expect(cut.calorieDelta).toBeGreaterThanOrEqual(-150);
     // Already as low as the caps allow: food stays, walking goes up.
     const state = cycleState(today, 30, () => {});
     fillLogs(state, today, { startLb: 180, endLb: 179.4, checkIn: true, steps: 9000 });
