@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
+import { AllergenNote } from "@/components/legal/AllergenNote";
 import { EatingOutRescue } from "@/components/meals/EatingOutRescue";
 import { FilterPills } from "@/components/meals/FilterPills";
 import type { MealFilter } from "@/components/meals/FilterPills";
@@ -47,6 +48,7 @@ function Meals({ state }: { state: ReadyState }) {
   return (
     <>
       <h1 className="screen-title">Meals</h1>
+      <AllergenNote />
       {tab === "plan" && !fastFood && <CycleCompleteBanner state={state} today={app.today} />}
       <SlidingPills
         items={MODE_PILLS.map((item) => ({ id: item.id, label: item.label }))}
