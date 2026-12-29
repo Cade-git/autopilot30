@@ -41,6 +41,64 @@ export function formatQty(qty: number, unit: string): string {
   return `${n} ${unit}${unit === "pouch" ? "es" : "s"}`;
 }
 
+const IRREGULAR_PLURAL: Record<string, string> = {
+  potato: "potatoes",
+  tomato: "tomatoes",
+  loaf: "loaves",
+  leaf: "leaves",
+  knife: "knives",
+};
+
+function pluralizeNoun(noun: string, qty: number): string {
+  if (qty <= 1) return noun;
+  const lower = noun.toLowerCase();
+  if (IRREGULAR_PLURAL[lower]) {
+    const plural = IRREGULAR_PLURAL[lower];
+    return noun[0] === noun[0].toUpperCase() ? plural[0].toUpperCase() + plural.slice(1) : plural;
+  }
+  if (/(s|x|z|ch|sh)$/i.test(noun)) return noun;
+  if (/[^aeiou]y$/i.test(noun)) return `${noun.slice(0, -1)}ies`;
+  return `${noun}s`;
+}
+
+function groceryCountNoun(name: string): string | null {
+  const trimmed = name.trim();
+  if (!trimmed || /\([^)]*\)/.test(trimmed)) return null;
+  const words = trimmed.split(/\s+/);
+  const last = words.at(-1) ?? trimmed;
+  const prev = words.at(-2) ?? "";
+  if (/^(cakes?|potatoes?|potato)$/i.test(last) && prev) return `${prev} ${last}`;
+  return last;
+}
+
+function singularizeNoun(noun: string): string {
+  const lower = noun.toLowerCase();
+  if (lower === "potatoes") return noun.slice(0, -2);
+  if (lower === "tomatoes") return noun.slice(0, -2);
+  if (/ies$/i.test(noun)) return `${noun.slice(0, -3)}y`;
+  if (/s$/i.test(noun) && !/ss$/i.test(noun)) return noun.slice(0, -1);
+  return noun;
+}
+
+/** Grocery list amounts always carry a unit or count noun, e.g. "7 links", "2 bananas". */
+export function formatGroceryQty(qty: number, unit: string, name: string): string {
+  if (unit !== "count") return formatQty(qty, unit);
+  const noun = groceryCountNoun(name);
+  const amount = formatQty(qty, "count");
+  if (!noun) return amount;
+  if (noun.includes(" ")) {
+    const parts = noun.split(/\s+/);
+    const last = parts.at(-1)!;
+    const head = parts.slice(0, -1).join(" ");
+    const singular = singularizeNoun(last);
+    const word = qty === 1 ? singular : pluralizeNoun(singular, qty);
+    return `${amount} ${head} ${word}`.toLowerCase();
+  }
+  const singular = singularizeNoun(noun);
+  const word = qty === 1 ? singular : pluralizeNoun(singular, qty);
+  return `${amount} ${word}`.toLowerCase();
+}
+
 /** Accepts "178.6" or "178,6"; anything else is null. */
 export function parseNumber(text: string): number | null {
   const t = text.trim().replace(",", ".");

@@ -70,18 +70,19 @@ export function raiseProtein(
         Number(favorites.has(a.out)) - Number(favorites.has(b.out)) ||
         mealLikeScore(getMeal(b.in), foodLikes) - mealLikeScore(getMeal(a.in), foodLikes);
       const byUses = (a: { in: string }, b: { in: string }) => (uses.get(a.in) ?? 0) - (uses.get(b.in) ?? 0);
+      const byId = (a: { in: string; out: string }, b: { in: string; out: string }) => a.in.localeCompare(b.in) || a.out.localeCompare(b.out);
       const underCap = (o: { in: string }) => (uses.get(o.in) ?? 0) < MAX_MEAL_USES;
       const enough = options.filter((o) => o.protein >= targets.proteinFloorG);
       const improving = options.filter((o) => o.protein > protein);
       const finish = enough.filter(underCap);
       const climb = improving.filter(underCap);
       const pick = finish.length
-        ? finish.sort((a, b) => preferFavorite(a, b) || byUses(a, b) || b.protein - a.protein)[0]
+        ? finish.sort((a, b) => preferFavorite(a, b) || byUses(a, b) || b.protein - a.protein || byId(a, b))[0]
         : enough.length
-          ? enough.sort((a, b) => preferFavorite(a, b) || byUses(a, b) || b.protein - a.protein)[0]
+          ? enough.sort((a, b) => preferFavorite(a, b) || byUses(a, b) || b.protein - a.protein || byId(a, b))[0]
           : climb.length
-            ? climb.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein || byUses(a, b))[0]
-            : improving.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein || byUses(a, b))[0];
+            ? climb.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein || byUses(a, b) || byId(a, b))[0]
+            : improving.sort((a, b) => preferFavorite(a, b) || b.protein - a.protein || byUses(a, b) || byId(a, b))[0];
       if (!pick || pick.protein <= protein) break;
       count(pick.out, -1);
       count(pick.in, 1);
@@ -121,7 +122,7 @@ function rebalanceUses(
           return { meal: m, next: { ...best, meals }, protein: lowest({ ...best, meals }) };
         })
         .filter((o) => o.protein >= proteinFloorG)
-        .sort((a, b) => (uses.get(a.meal.id) ?? 0) - (uses.get(b.meal.id) ?? 0) || b.meal.proteinG - a.meal.proteinG)[0];
+        .sort((a, b) => (uses.get(a.meal.id) ?? 0) - (uses.get(b.meal.id) ?? 0) || b.meal.proteinG - a.meal.proteinG || a.meal.id.localeCompare(b.meal.id))[0];
       if (!replacement) continue;
       count(planned.mealId, -1);
       count(replacement.meal.id, 1);

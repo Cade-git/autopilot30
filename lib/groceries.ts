@@ -1,4 +1,5 @@
 import { PLAN_DAYS } from "./config";
+import { looksLikeRecipeInstruction } from "./logic/customRecipes";
 import { getMeal } from "./plan";
 import { dayPortions } from "./portions";
 import type { Aisle, DailyPlan, GroceryItem } from "./types";
@@ -52,6 +53,15 @@ export function tbspToCups(item: GroceryItem): GroceryItem {
 export function isPantryStaple(item: GroceryItem): boolean {
   if (STAPLE_NAME.test(item.name)) return true;
   return item.unit === "tsp" && item.qty <= 1 && SMALL_STAPLE.test(item.name);
+}
+
+/** Drop instruction lines and other non-food rows that leaked into saved recipes. */
+export function isShopableGroceryName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 48) return false;
+  if (looksLikeRecipeInstruction(trimmed)) return false;
+  if (/[.!?](?:\s|$)/.test(trimmed) && trimmed.split(/\s+/).length >= 5) return false;
+  return true;
 }
 
 export function splitPantryStaples(items: GroceryItem[]): { mains: GroceryItem[]; staples: GroceryItem[] } {
@@ -117,6 +127,7 @@ export function buildGroceryList(
       if (planned.fastFoodOrderId) continue;
       const { portion } = portions[planned.slot];
       for (const ing of getMeal(planned.mealId).ingredients) {
+        if (!isShopableGroceryName(ing.name)) continue;
         const key = `${ing.name.trim().toLowerCase()}|${ing.unit}`;
         const item = items.get(key);
         if (item) {
