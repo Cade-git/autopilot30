@@ -182,7 +182,7 @@ describe("proof of consent", () => {
     expect(html).toContain("The Terms of Service or Privacy Policy changed since this page loaded. Refresh this page, then try again.");
     expect(html).not.toContain("Google sign-in didn't finish. Please try again.");
     expect(readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8")).toContain("redirect(search ? `/signin?${search}` : \"/signin\")");
-    expect(readFileSync(new URL("../app/signin/page.tsx", import.meta.url), "utf8")).toContain('problem={typeof params.problem === "string" ? params.problem : null}');
+    expect(readFileSync(new URL("../app/signin/page.tsx", import.meta.url), "utf8")).toContain('problem={typeof params.problem === "string" && params.problem.trim() ? params.problem : null}');
   });
 
   it("never shows what a link put in ?problem=, only our own messages", () => {
@@ -192,6 +192,8 @@ describe("proof of consent", () => {
     };
     const generic = "That didn't work just now. Check your connection and try again.";
     expect(shown(null)).toBeNull();
+    expect(shown("")).toBeNull();
+    expect(shown("   ")).toBeNull();
     expect(shown("google")).toBe("Google sign-in didn't finish. Please try again.");
     // The last ones are words every JavaScript object knows, and messages that only the form itself may show.
     for (const problem of ["Call 555-0100 to unlock your account", "<b>hi</b>", "constructor", "toString", "__proto__", "email_taken"]) expect(shown(problem), problem).toBe(generic);

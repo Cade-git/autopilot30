@@ -31,6 +31,7 @@ const ANSWERS: OnboardingDraftAnswers = {
   gym: false,
   diet: "standard",
   meals: 3,
+  pace: "steady",
   foodDislikes: ["cilantro"],
   foodLikes: ["chicken"],
 };

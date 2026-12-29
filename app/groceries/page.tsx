@@ -1,13 +1,14 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Share2, ShoppingCart } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Sheet } from "@/components/ui/Sheet";
@@ -19,7 +20,7 @@ import { currentDayNumber } from "@/lib/plan";
 import { shareOrCopy } from "@/lib/sharePlan";
 import { sundayPrepTips } from "@/lib/sundayPrep";
 import { useApp } from "@/lib/store";
-import { formatQty } from "@/lib/units";
+import { formatGroceryQty } from "@/lib/units";
 
 export default function GroceriesPage() {
   return <AppScreen>{(state) => <Groceries state={state} />}</AppScreen>;
@@ -33,7 +34,7 @@ function Groceries({ state }: { state: ReadyState }) {
   const [hideChecked, setHideChecked] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
+  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget, (date) => targetsOn(state, date).proteinFloorG);
   const { mains, staples } = splitPantryStaples(items);
   const checked = items.filter((i) => i.checked).length;
   const visibleMains = hideChecked ? mains.filter((i) => !i.checked) : mains;
@@ -46,11 +47,11 @@ function Groceries({ state }: { state: ReadyState }) {
     const sourceMains = hideChecked ? visibleMains : mains;
     const sourceStaples = hideChecked ? visibleStaples : staples;
     const aisleText = AISLES.map(({ id, label }) => {
-      const lines = sourceMains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
+      const lines = sourceMains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`);
       return lines.length ? [label, ...lines].join("\n") : "";
     }).filter(Boolean);
     const stapleText = sourceStaples.length
-      ? ["Pantry staples", ...sourceStaples.map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`)].join("\n")
+      ? ["Pantry staples", ...sourceStaples.map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`)].join("\n")
       : "";
     const text = [...aisleText, stapleText].filter(Boolean).join("\n\n");
     const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);
@@ -111,7 +112,8 @@ function Groceries({ state }: { state: ReadyState }) {
             <EmptyState
               icon={<ShoppingCart size={22} />}
               title="Everything is checked"
-              body="Turn off Hide checked to see the full list, or reset this week’s checks."
+              body="Nice work. The full list is still here if you need it."
+              action={<Button variant="outline" size="md" className="w-full" onClick={() => setHideChecked(false)}>Show checked items</Button>}
             />
           ) : (
             <>
@@ -141,7 +143,8 @@ function Groceries({ state }: { state: ReadyState }) {
         <EmptyState
           icon={<ShoppingCart size={22} />}
           title="Your list builds itself"
-          body="Meals from this week write the grocery list. Open Meals if you want to swap a dish first."
+          body="Meals from this week write the grocery list."
+          action={<Link href="/meals" className={`${buttonClass("outline", "md")} w-full`}>See this week’s meals</Link>}
         />
       )}
 

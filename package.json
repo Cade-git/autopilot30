@@ -16,6 +16,7 @@
     "check:launch": "node --env-file=.env.launch scripts/check-launch.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
     "html-to-image": "^2.3.67",
@@ -26,7 +27,8 @@
     "react-dom": "^19.3.1",
     "react-is": "^19.3.1",
     "recharts": "^3.11.3",
-    "web-push": "^4.0.0"
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

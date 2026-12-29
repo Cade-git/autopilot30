@@ -8,13 +8,24 @@ import { AllergenNote } from "@/components/legal/AllergenNote";
 import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
+import { PacePicker } from "@/components/plan/PacePicker";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
 import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
-import { minHealthyKg } from "@/lib/calc";
+import {
+  quizAgeAllowed,
+  quizAgeError,
+  quizGoalContinueEnabled,
+  quizHeightError,
+  quizStatsContinueEnabled,
+  quizWeightAllowed,
+  quizWeightError,
+  quizWeightTooLowError,
+  showCommittedError,
+} from "@/lib/logic/quizFieldErrors";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
-import { ELIGIBILITY_NOTE, MAX_PLAUSIBLE_AGE } from "@/lib/config";
+import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
@@ -29,13 +40,12 @@ import {
 import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
-import type { ActivityLevel, DietPreference, UnitSystem, UserProfile } from "@/lib/types";
+import type { ActivityLevel, DietPreference, Pace, UnitSystem, UserProfile } from "@/lib/types";
 import type { WorkoutMode } from "@/lib/logic/workouts";
 import {
   cmToIn,
   fromDisplayWeight,
   inToCm,
-  isPlausibleWeightKg,
   parseNumber,
   toDisplayWeight,
   weightUnit,
@@ -68,7 +78,7 @@ type Draft = OnboardingDraftAnswers;
 
 const EMPTY: Draft = {
   units: "imperial", sex: null, age: "", feet: "", inches: "", cm: "", weight: "", goal: "",
-  activity: null, gym: null, diet: null, meals: null, foodDislikes: [], foodLikes: [],
+  activity: null, gym: null, diet: null, meals: null, pace: "steady", foodDislikes: [], foodLikes: [],
 };
 
 /** kg keeps two decimals so switching units back and forth returns the same lb value. */
@@ -86,6 +96,7 @@ function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: strin
     weight: weightText(p.startWeightKg, p.units),
     goal: weightText(p.goalWeightKg, p.units),
     activity: p.activityLevel, gym: workoutMode === "gym", diet: p.dietPreference, meals: p.mealsPerDay,
+    pace: p.pace ?? "steady",
     foodDislikes, foodLikes,
   };
 }
@@ -119,6 +130,9 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
+  const [touched, setTouched] = useState({ age: false, height: false, weight: false, goal: false });
+  const [weightFocused, setWeightFocused] = useState(false);
+  const [goalFocused, setGoalFocused] = useState(false);
   const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY));
   const [resumed, setResumed] = useState(false);
   const restored = useRef(false);
@@ -139,16 +153,20 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   const weightKg = readWeightKg(d.weight, d.units);
   const goalKg = readWeightKg(d.goal, d.units);
 
-  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
+  const ageOk = quizAgeAllowed(d.age);
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
-  const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
-  const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);
-  // The server refuses these too (see app/api/plan).
-  const tooLow = (kg: number | null) => heightOk && kg !== null && kg < minHealthyKg(heightCm);
-  const weightTooLow = weightOk && tooLow(weightKg);
-  const goalTooLow = goalOk && tooLow(goalKg);
-  const lowest = heightOk ? `${Math.ceil(toDisplayWeight(minHealthyKg(heightCm), d.units))} ${weightUnit(d.units)}` : "";
-  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, d.gym !== null, !!d.diet, !!d.meals, true][step - 1];
+  const weightOk = quizWeightAllowed(d.weight, d.units);
+  const goalOk = quizWeightAllowed(d.goal, d.units);
+  // The server refuses these too (see app/api/plan). Continue stays blocked even while the field is focused.
+  const valid = [
+    quizStatsContinueEnabled({ sexSelected: !!d.sex, age: d.age, heightOk, heightCm, weight: d.weight, units: d.units }),
+    quizGoalContinueEnabled({ goal: d.goal, units: d.units, heightOk, heightCm }),
+    !!d.activity,
+    d.gym !== null,
+    !!d.diet,
+    !!d.meals,
+    true,
+  ][step - 1];
 
   const goTo = (n: number) => {
     setStep(n);
@@ -195,11 +213,12 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   async function next() {
     if (step < TITLES.length) return goTo(step + 1);
     if (!d.sex || !d.activity || d.gym === null || !d.diet || !d.meals || !ageOk || !heightOk || !weightOk || !goalOk) return;
+    if (age === null || heightCm === null || weightKg === null || goalKg === null) return;
     setBusy(true);
     const failure = await completeQuiz(
       {
         units: d.units, sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg,
-        activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals,
+        activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals, pace: d.pace,
       },
       !!existing,
       { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, workoutMode: d.gym ? "gym" : "home" },
@@ -224,16 +243,13 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
 
   if (step > TITLES.length) return <Reveal />;
 
-  // Errors wait until enough has been typed that they are not just noise.
-  const ageError =
-    d.age.length >= 2 && !ageOk
-      ? age !== null && age > MAX_PLAUSIBLE_AGE
-        ? "Please check your age."
-        : "Enter an age of 18 or older."
-      : null;
-  const weightError = (text: string, ok: boolean) =>
-    text.length >= (d.units === "imperial" ? 3 : 2) && !ok ? "That doesn't look right. Check the number and units." : null;
-  const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm.length >= 3;
+  const ageError = quizAgeError(d.age, showCommittedError(touched.age, false));
+  const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm !== "";
+  const heightError = quizHeightError(heightOk, heightTyped, showCommittedError(touched.height, false));
+  const weightError = quizWeightTooLowError(d.weight, d.units, heightOk ? heightCm : null, showCommittedError(touched.weight, false) && !weightFocused, "current")
+    ?? quizWeightError(d.weight, d.units, showCommittedError(touched.weight, false) && !weightFocused);
+  const goalError = quizWeightTooLowError(d.goal, d.units, heightOk ? heightCm : null, showCommittedError(touched.goal, false) && !goalFocused, "goal")
+    ?? quizWeightError(d.goal, d.units, showCommittedError(touched.goal, false) && !goalFocused);
 
   return (
     <QuizStep
@@ -257,26 +273,46 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
             </div>
             <p className="mt-2 text-sm text-muted">Used only to estimate your calorie needs</p>
           </div>
-          <NumberField label="Age" unit="years" value={d.age} onChange={(v) => set({ age: v })} error={ageError} />
+          <NumberField label="Age" unit="years" value={d.age} onChange={(v) => set({ age: v })} onBlur={() => setTouched((prev) => ({ ...prev, age: true }))} error={ageError} />
           <div>
             {d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" value={d.feet} onChange={(v) => set({ feet: v })} />
-                <NumberField label="Inches" unit="in" value={d.inches} onChange={(v) => set({ inches: v })} />
+                <NumberField label="Height" unit="ft" value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Inches" unit="in" value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
               </div>
             ) : (
-              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} />
+              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
             )}
-            {heightTyped && !heightOk && <p className="mt-1.5 text-sm text-streak-dark">Check your height.</p>}
+            {heightError && <p className="mt-1.5 text-sm text-streak-dark">{heightError}</p>}
           </div>
-          <NumberField label="Current weight" unit={weightUnit(d.units)} value={d.weight} onChange={(v) => set({ weight: v })} error={weightTooLow ? "You're already below the healthy range for your height, so a weight-loss plan isn't right for you. Please talk to a doctor." : weightError(d.weight, weightOk)} />
+          <div
+            onFocus={() => setWeightFocused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setWeightFocused(false);
+                setTouched((prev) => ({ ...prev, weight: true }));
+              }
+            }}
+          >
+            <NumberField label="Current weight" unit={weightUnit(d.units)} value={d.weight} onChange={(v) => set({ weight: v })} error={weightError} />
+          </div>
         </div>
       )}
       {step === 2 && (
         <div className="space-y-4">
           <DoctorCheckNote />
-          <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={goalTooLow ? `That's below the healthy range for your height. Choose ${lowest} or more.` : weightError(d.goal, goalOk)} />
-          {goalOk && weightOk && goalKg >= weightKg && (
+          <div
+            onFocus={() => setGoalFocused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setGoalFocused(false);
+                setTouched((prev) => ({ ...prev, goal: true }));
+              }
+            }}
+          >
+            <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={goalError} />
+          </div>
+          {!goalFocused && goalOk && weightOk && goalKg !== null && weightKg !== null && goalKg >= weightKg && (
             <p className="rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
           )}
         </div>
@@ -287,6 +323,13 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
           <div role="radiogroup" aria-label={TITLES[2]} className="space-y-3">
             {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
           </div>
+          {d.sex && d.activity && age !== null && heightCm !== null && weightKg !== null && goalKg !== null && (
+            <PacePicker
+              value={d.pace}
+              onChange={(pace: Pace) => set({ pace })}
+              body={{ sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg, activityLevel: d.activity }}
+            />
+          )}
         </div>
       )}
       {step === 4 && (

@@ -15,10 +15,12 @@ type ShowToast = (message: string, action?: ToastAction, options?: { durationMs?
 
 const ToastContext = createContext<ShowToast>(() => {});
 export const NO_CONNECTION = "That needs a connection. Check yours and try again.";
+export const INVALID_WEIGHT = "That doesn't look right. Check the number and units.";
 const UNHEALTHY_GOAL = "That weight or goal is below the healthy range for your height. Change it in Edit my stats.";
 const PLAN_LIMIT = "You have reached this month's limit of 30 new plans.";
 export const NEEDS_LIKES = "Your disliked foods and diet rule out every meal we can plan. Remove a few disliked foods, or change your diet preference, and try again.";
-export const failureText = (f: Failure) => (f === "limit" ? PLAN_LIMIT : f === "unhealthy" ? UNHEALTHY_GOAL : f === "needs_likes" ? NEEDS_LIKES : NO_CONNECTION);
+export const failureText = (f: Failure) =>
+  f === "limit" ? PLAN_LIMIT : f === "unhealthy" ? UNHEALTHY_GOAL : f === "needs_likes" ? NEEDS_LIKES : f === "invalid" ? INVALID_WEIGHT : NO_CONNECTION;
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {

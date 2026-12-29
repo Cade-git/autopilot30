@@ -12,10 +12,11 @@ import { targetsOn } from "@/lib/checkin";
 import { getFastFood } from "@/lib/data/fastFood";
 import { WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { computeDayMacros, scaleMealMacros } from "@/lib/logic";
+import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { canSwapPlanDay, defaultPlanDay } from "@/lib/planView";
-import { dayPortions, formatPortion } from "@/lib/portions";
+import { dayPortions, formatPortion, swapDayNote } from "@/lib/portions";
 import { useApp } from "@/lib/store";
 import type { MealSlot, PlannedMeal } from "@/lib/types";
 import { Dish } from "./Dish";
@@ -23,6 +24,7 @@ import { DislikedMealNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { formatKcal, formatMealMacroLine, roundMacro } from "./macroFormat";
 import { MealDetails } from "./MealDetails";
+import { RecipePlanControl, YourRecipeBadge } from "./RecipePlanControl";
 import { SwapMealSheet } from "./SwapMealSheet";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
@@ -34,8 +36,8 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const { from, to } = weekRange(week);
   const day = state.plan[dayNumber - 1];
   const targets = targetsOn(state, day.date);
-  const portions = dayPortions(day, targets.calorieTarget);
-  const macros = computeDayMacros(day, targets.calorieTarget);
+  const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
+  const macros = computeDayMacros(day, targets.calorieTarget, targets.proteinFloorG);
   const canSwap = canSwapPlanDay(dayNumber, currentDay);
 
   function selectWeek(nextWeek: number) {
@@ -51,6 +53,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
 
   return (
     <div className="space-y-3">
+      <RecipePlanControl state={state} />
       <SlidingPills
         items={Array.from({ length: WEEK_COUNT }, (_, i) => ({ id: String(i), label: `Week ${i + 1}` }))}
         value={String(week)}
@@ -88,6 +91,9 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
         <p className="text-sm tabular-nums text-muted">
           {roundMacro(macros.proteinG)}g protein · floor {targets.proteinFloorG} g
         </p>
+        {swapDayNote(day, targets.calorieTarget, targets.proteinFloorG) && (
+          <p className="text-sm text-muted">{swapDayNote(day, targets.calorieTarget, targets.proteinFloorG)}</p>
+        )}
       </Card>
 
       <ul className="space-y-3">
@@ -138,8 +144,9 @@ function PlanMealCard({
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted">
               {SLOT_LABEL[planned.slot]}
-              {!order && ` · ${formatPortion(portion)}`}
+              {!order && ` · ${formatPortion(portion, meal.servingScale)}`}
             </p>
+            {!order && isCustomRecipeId(meal.id) && <p className="mb-1 mt-0.5"><YourRecipeBadge mealId={meal.id} /></p>}
             <h3 className="card-title">{order ? order.chain : meal.name}</h3>
             <p className="mt-1 text-[13px] tabular-nums text-muted">
               {order

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { accountIsGone } from "@/lib/server/account";
-import { hasConsent } from "@/lib/server/consent";
+import { hasConsent, hasCurrentConsent } from "@/lib/server/consent";
 import { fail, flooded, limited, tooFast } from "@/lib/server/request";
 
 const USER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -17,10 +17,11 @@ export async function GET(req: Request) {
   const user = access.account?.user_id ?? null;
   if (tooFast("access", user, 120)) return fail(429, "slow_down");
   const consented = user ? await hasConsent(user) : false;
+  const currentConsent = user ? await hasCurrentConsent(user) : false;
   const device = req.headers.get("x-device-user") ?? "";
   const deleted = !user && USER_ID.test(device) && !limited(req, "access-device", 240) && (await accountIsGone(device));
   return NextResponse.json(
-    { paid: access.paid, user, email: access.account?.email ?? null, consented, ...(deleted ? { deleted } : {}) },
+    { paid: access.paid, user, email: access.account?.email ?? null, consented, currentConsent, ...(deleted ? { deleted } : {}) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

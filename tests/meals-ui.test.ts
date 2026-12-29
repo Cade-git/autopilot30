@@ -38,9 +38,9 @@ describe("meal photos", () => {
 });
 
 describe("service worker cache", () => {
-  it("bumps the cache name to autopilot30-v6", () => {
-    expect(read("public/sw.js")).toContain('const CACHE = "autopilot30-v6"');
-    expect(read("public/sw.js")).not.toContain("autopilot30-v5");
+  it("bumps the cache name to autopilot30-v7", () => {
+    expect(read("public/sw.js")).toContain('const CACHE = "autopilot30-v7"');
+    expect(read("public/sw.js")).not.toContain("autopilot30-v6");
   });
 });
 

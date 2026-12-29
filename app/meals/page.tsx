@@ -43,7 +43,9 @@ function Meals({ state }: { state: ReadyState }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("plan");
   const [fastFood, setFastFood] = useState(false);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("eatingOut") === "1") setFastFood(true);
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("eatingOut") === "1") setFastFood(true);
+    if (params.get("tab") === "recipes") setTab("recipes");
   }, []);
   return (
     <>

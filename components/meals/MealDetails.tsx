@@ -10,10 +10,10 @@ export function MealDetails({ meal, portion = 1 }: { meal: Meal; portion?: numbe
     <div className="animate-fade space-y-4 border-t border-line pt-3 text-[15px]">
       <p className="text-[13px] tabular-nums text-muted">{formatMealMacroLine(scaleMealMacros(meal, portion))}</p>
       <div>
-        <h4 className="mb-1 text-sm font-semibold">Ingredients ({formatPortion(portion)})</h4>
+        <h4 className="mb-1 text-sm font-semibold">Ingredients ({formatPortion(portion, meal.servingScale)})</h4>
         <ul className="divide-y divide-line">
-          {meal.ingredients.map((i) => (
-            <li key={i.name} className="flex justify-between gap-4 py-1.5">
+          {meal.ingredients.map((i, n) => (
+            <li key={n} className="flex justify-between gap-4 py-1.5">
               <span>{i.name}</span>
               <span className="shrink-0 tabular-nums text-muted">{formatQty(scaleIngredient(i, portion), i.unit)}</span>
             </li>
@@ -23,7 +23,7 @@ export function MealDetails({ meal, portion = 1 }: { meal: Meal; portion?: numbe
       <div>
         <h4 className="mb-1 text-sm font-semibold">Steps</h4>
         <ol className="list-decimal space-y-1 pl-5 marker:text-muted">
-          {meal.steps.map((s) => <li key={s}>{s}</li>)}
+          {meal.steps.map((s, n) => <li key={n}>{s}</li>)}
         </ol>
       </div>
     </div>

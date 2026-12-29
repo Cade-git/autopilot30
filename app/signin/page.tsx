@@ -45,7 +45,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             returnTo={returnTo}
             google={await googleOn()}
             googleFailed={params.problem === "google"}
-            problem={typeof params.problem === "string" ? params.problem : null}
+            problem={typeof params.problem === "string" && params.problem.trim() ? params.problem : null}
             legal={business() !== null}
             start={params.mode === "signup" || next ? "signup" : "signin"}
           />

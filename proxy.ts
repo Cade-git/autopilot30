@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { accountsReady } from "@/lib/server/env";
+import { accountsReady, supabaseUrl } from "@/lib/server/env";
 import {
   ACCESS_COOKIE_OPTIONS,
   cookieMatches,
@@ -114,18 +114,23 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isAppPath(pathname) && !demoOk && !filmOk && !(await hasRealSession(request))) {
-    return applyCookies(NextResponse.redirect(new URL(signInRedirect(pathname, request.nextUrl.search), request.url)), cookies);
+    // 303 turns a post (the phone's share menu) into a normal visit to the sign-in page.
+    const status = request.method === "POST" ? 303 : 307;
+    return applyCookies(NextResponse.redirect(new URL(signInRedirect(pathname, request.nextUrl.search), request.url), status), cookies);
   }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+  const storage = supabaseUrl();
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev}`,
     "style-src 'self' 'unsafe-inline'", // React and the chart set style attributes
     "img-src 'self' data:",
+    "media-src 'self' blob:", // reads the length of a chosen video before it is uploaded
     "font-src 'self'",
-    "connect-src 'self'", // the browser never talks to Supabase itself
+    // Only for uploading a recipe video to a one-time address. Everything else goes through our own server.
+    `connect-src 'self'${storage ? ` ${storage}` : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -1,11 +1,10 @@
 import { calcTargets, isHealthyPlan } from "./calc";
-import type { CustomRecipe } from "./logic/customRecipes";
+import { composePlan, type ComposePrefs } from "./composePlan";
+import { livedRecipes, recipePlanMode, type RecipePlan } from "./logic/recipePlan";
 import { normalizeWorkoutMode, type WorkoutMode } from "./logic/workouts";
 import { keepLivedDays } from "./livedPlan";
-import { generatePlan, mealsForPlan, setCustomMeals } from "./plan";
-import { raiseProtein } from "./protein";
 import { emptyState } from "./state";
-import type { AppState, UserProfile } from "./types";
+import type { AppState, Targets, UserProfile } from "./types";
 
 export type DemoQuizAnswers = Omit<UserProfile, "id" | "startDate" | "createdAt">;
 
@@ -14,36 +13,25 @@ const newPlanId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? cr
 /** Why no plan was made. needs_likes: the dislikes leave nothing to eat. */
 export type PlanProblem = "unhealthy" | "needs_likes";
 
-export interface PlanBuildPrefs {
-  favoriteMealIds?: readonly string[];
-  foodDislikes?: readonly string[];
-  foodLikes?: readonly string[];
-  customRecipes?: readonly CustomRecipe[];
+export interface PlanBuildPrefs extends ComposePrefs {
   workoutMode?: WorkoutMode;
 }
 
 /** Same targets and meals the paid `/api/plan` route would build, without an account. */
-export function buildPersonalizedPlan(profile: UserProfile, prefs: PlanBuildPrefs = {}) {
-  const favoriteMealIds = prefs.favoriteMealIds ?? [];
-  const foodDislikes = prefs.foodDislikes ?? [];
-  const foodLikes = prefs.foodLikes ?? [];
-  const customRecipes = prefs.customRecipes ?? [];
-  setCustomMeals(customRecipes);
-  const targets = calcTargets(profile);
-  const plan = raiseProtein(
-    generatePlan(profile, mealsForPlan(customRecipes), favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }),
-    profile,
-    targets,
-    favoriteMealIds,
-    foodDislikes,
-    foodLikes,
-    customRecipes,
-  );
+export function buildPersonalizedPlan(profile: UserProfile, prefs: PlanBuildPrefs = {}, targets: Targets = calcTargets(profile)) {
+  const { plan } = composePlan(profile, targets, prefs);
   return { targets, plan };
 }
 
-function prefsOf(state: AppState, extra?: PlanBuildPrefs): PlanBuildPrefs {
+/** How a person's recipes go into a new plan. With `today`, days already lived count and stay. */
+export const recipePlanOf = (state: AppState, today?: string, keepToday = false): RecipePlan => ({
+  mode: recipePlanMode(state.recipePlanMode, (state.customRecipes ?? []).length),
+  ...(today ? livedRecipes(state.plan, today, keepToday) : {}),
+});
+
+function prefsOf(state: AppState, extra?: PlanBuildPrefs, today?: string): PlanBuildPrefs {
   return {
+    recipePlan: extra?.recipePlan ?? recipePlanOf(state, today),
     favoriteMealIds: extra?.favoriteMealIds ?? state.favoriteMealIds,
     foodDislikes: extra?.foodDislikes ?? state.foodDislikes,
     foodLikes: extra?.foodLikes ?? state.foodLikes,
@@ -69,7 +57,7 @@ export function applyLocalQuiz(
     createdAt: keep?.createdAt ?? new Date().toISOString(),
   };
   if (!isHealthyPlan(profile)) return "unhealthy";
-  const nextPrefs = prefsOf(state, prefs);
+  const nextPrefs = prefsOf(state, prefs, keep ? today : undefined);
   const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
   if (!plan.length) return "needs_likes";
   const unlocked = !!keep && state.access === "paid";
@@ -79,7 +67,7 @@ export function applyLocalQuiz(
     planId: newPlanId(),
     profile,
     targets,
-    plan: keep ? plan.map((d, i) => (d.date < today ? state.plan[i] ?? d : d)) : plan,
+    plan: keep ? keepLivedDays(state.plan, plan, today) : plan,
     logs: keep ? state.logs : {},
     groceryChecks: keep ? state.groceryChecks : {},
     adjustments: keep && state.targets?.calorieTarget === targets.calorieTarget ? state.adjustments : [],
@@ -87,6 +75,9 @@ export function applyLocalQuiz(
     foodDislikes: [...(nextPrefs.foodDislikes ?? [])],
     foodLikes: [...(nextPrefs.foodLikes ?? [])],
     customRecipes: [...(nextPrefs.customRecipes ?? state.customRecipes ?? [])],
+    pastRecipes: keep ? state.pastRecipes : [],
+    recipePlanMode: state.recipePlanMode ?? null,
+    recipePlanUnsent: state.recipePlanUnsent,
     cycleNumber: keep ? (state.cycleNumber ?? 1) : 1,
     cycleStartDate: keep ? (state.cycleStartDate || profile.startDate) : profile.startDate,
     workoutMode: nextPrefs.workoutMode ? normalizeWorkoutMode(nextPrefs.workoutMode) : keep ? state.workoutMode : "home",
@@ -113,7 +104,7 @@ export function applyFinishSetup(
   prefs?: PlanBuildPrefs,
 ): AppState | PlanProblem {
   if (!isHealthyPlan(profile)) return "unhealthy";
-  const nextPrefs = prefsOf(state, prefs);
+  const nextPrefs = prefsOf(state, prefs, today);
   const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
   if (!plan.length) return "needs_likes";
   const rebuilt = state.plan.length === plan.length ? keepLivedDays(state.plan, plan, today) : plan;
@@ -161,11 +152,14 @@ export function restartDemoPlan(state: AppState, today: string): AppState | null
 /** Recalculate targets and rebuild today + upcoming days, keeping meals already lived. */
 export function rebuildUpcomingPlan(state: AppState, today: string, profile: UserProfile, prefs?: PlanBuildPrefs): AppState | PlanProblem {
   if (!isHealthyPlan(profile)) return "unhealthy";
-  const nextPrefs = prefsOf(state, prefs);
-  const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
+  const nextPrefs = prefsOf(state, prefs, today);
+  // The same answers keep the calories a check-in or a new cycle has set since.
+  const kept = state.profile && state.targets && JSON.stringify(calcTargets(state.profile)) === JSON.stringify(calcTargets(profile)) ? state.targets : undefined;
+  const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs, kept);
   if (!plan.length) return "needs_likes";
   return {
     ...state,
+    recipesChanged: false,
     profile,
     targets,
     plan: keepLivedDays(state.plan, plan, today),
@@ -185,10 +179,11 @@ export function rebuildFuturePlan(state: AppState, today: string, prefs?: PlanBu
       favoriteMealIds: [...(prefs?.favoriteMealIds ?? state.favoriteMealIds)],
     };
   }
-  const nextPrefs = prefsOf(state, prefs);
-  const { plan } = buildPersonalizedPlan(state.profile, nextPrefs);
+  const nextPrefs = prefsOf(state, { ...prefs, recipePlan: prefs?.recipePlan ?? recipePlanOf(state, today, true) }, today);
+  const { plan } = buildPersonalizedPlan(state.profile, nextPrefs, state.targets);
   return {
     ...state,
+    recipesChanged: false,
     plan: plan.length ? plan.map((d, i) => (d.date <= today ? state.plan[i] ?? d : d)) : state.plan,
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
     foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],

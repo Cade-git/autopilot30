@@ -93,6 +93,7 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.foodDislikes, isFoodPrefList) &&
     optional(v.foodLikes, isFoodPrefList) &&
     optional(v.customRecipes, isCustomRecipeList) &&
+    optional(v.pastRecipes, isCustomRecipeList) &&
     optional(v.cycleNumber, (n) => Number.isInteger(n) && within(n, 1, 10_000)) &&
     optional(v.cycleStartDate, (d) => d === "" || isDateKey(d)) &&
     optional(v.waterTargetOz, (n) => n === null || (Number.isInteger(n) && within(n, WATER_TARGET_MIN_OZ, WATER_TARGET_MAX_OZ))) &&

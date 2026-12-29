@@ -55,12 +55,12 @@ export function calcBmr(p: Pick<BodyInput, "sex" | "age" | "heightCm" | "startWe
   return 10 * p.startWeightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === "female" ? -161 : 5);
 }
 
-export function calcTargets(p: BodyInput): Targets {
+function targetsForPace(p: BodyInput, pace: Pace | undefined): Targets {
   const bmr = calcBmr(p);
   const tdee = bmr * ACTIVITY_MULTIPLIER[p.activityLevel];
   // Already at (or below) the goal: hold steady instead of cutting.
   const maintaining = p.goalWeightKg >= p.startWeightKg;
-  const paceDeficit = p.pace ? PACE_DEFICIT[p.pace] : null;
+  const paceDeficit = pace ? PACE_DEFICIT[pace] : null;
   const wanted = paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
   const deficit = maintaining ? 0 : Math.min(wanted, tdee * MAX_CUT_SHARE, (p.startWeightKg * MAX_WEEKLY_LOSS * KCAL_PER_KG) / 7);
   const floor = CALORIE_FLOOR[p.sex];
@@ -75,6 +75,23 @@ export function calcTargets(p: BodyInput): Targets {
     stepTarget: steps,
     floorApplied: tdee - deficit < floor,
   };
+}
+
+/** True when Faster still lowers the calorie target below Steady after the safety caps. */
+export function fasterPaceAvailable(p: BodyInput): boolean {
+  return targetsForPace(p, "faster").calorieTarget !== targetsForPace(p, "steady").calorieTarget;
+}
+
+/** Saved Faster is treated as Steady when the safety caps make the two targets the same. */
+export function effectivePace(p: BodyInput): Pace {
+  const pace = p.pace ?? "steady";
+  return pace === "faster" && !fasterPaceAvailable(p) ? "steady" : pace;
+}
+
+export const FASTEST_SAFE_PACE = "You're already at the fastest safe pace for your body.";
+
+export function calcTargets(p: BodyInput): Targets {
+  return targetsForPace(p, effectivePace(p));
 }
 
 /** Approved floor: 0.85 g per lb of the lower of start and goal, clamped 90–210 g, rounded to 5 g. */

@@ -9,6 +9,7 @@ import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { CycleAdaptSheet } from "@/components/plan/CycleAdaptSheet";
+import { PacePicker } from "@/components/plan/PacePicker";
 import { PushNotifications } from "@/components/settings/PushNotifications";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
@@ -19,7 +20,7 @@ import { Disclaimer } from "@/components/ui/Disclaimer";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { failureText, NEEDS_LIKES, useToast } from "@/components/ui/Toast";
-import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
+import { calcTargets, effectivePace, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { latestWeightKg, resolveWaterTargetOz, roundWaterTargetOz, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "@/lib/logic/water";
 import { WORKOUT_MODE_LABELS, WORKOUT_MODES } from "@/lib/logic/workouts";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
@@ -31,6 +32,7 @@ import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
 import { formatSyncAge } from "@/lib/syncLabel";
 import type { DietPreference, Pace } from "@/lib/types";
+import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
 import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
 
 const DIETS: { id: DietPreference; label: string }[] = [
@@ -92,7 +94,11 @@ function Settings({ state }: { state: ReadyState }) {
 
   const [weight, setWeight] = useState(String(Number(toDisplayWeight(profile.startWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
   const [goal, setGoal] = useState(String(Number(toDisplayWeight(profile.goalWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
-  const [pace, setPace] = useState<Pace>(profile.pace ?? "steady");
+  const [weightFocused, setWeightFocused] = useState(false);
+  const [goalFocused, setGoalFocused] = useState(false);
+  const [weightTouched, setWeightTouched] = useState(false);
+  const [goalTouched, setGoalTouched] = useState(false);
+  const [pace, setPace] = useState<Pace>(effectivePace(profile));
   const [meals, setMeals] = useState<"2" | "3">(profile.mealsPerDay === 2 ? "2" : "3");
   const [diet, setDiet] = useState<DietPreference>(profile.dietPreference);
   const [steps, setSteps] = useState(String(profile.dailyStepTarget ?? state.targets.stepTarget));
@@ -121,10 +127,21 @@ function Settings({ state }: { state: ReadyState }) {
     });
   }, [diet, goal, meals, pace, profile, state.targets.stepTarget, steps, units, weight]);
 
+  const weightLiveError =
+    quizWeightTooLowError(weight, units, profile.heightCm, true, "current") ?? quizWeightError(weight, units, true);
+  const goalLiveError =
+    quizWeightTooLowError(goal, units, profile.heightCm, true, "goal") ?? quizWeightError(goal, units, true);
+  const weightError = !weightFocused && weightTouched ? weightLiveError : null;
+  const goalError = !goalFocused && goalTouched ? goalLiveError : null;
+  const planWeightsOk = !weightLiveError && !goalLiveError && parseNumber(weight) !== null && parseNumber(goal) !== null;
+
   async function savePlan() {
     const start = parseNumber(weight);
     const nextGoal = parseNumber(goal);
     const stepTarget = parseNumber(steps);
+    setWeightTouched(true);
+    setGoalTouched(true);
+    if (!planWeightsOk) return;
     if (start === null || nextGoal === null || stepTarget === null) return toast("Check the numbers and try again.");
     setBusy(true);
     const failure = await app.updatePlanSettings({
@@ -434,10 +451,41 @@ function Settings({ state }: { state: ReadyState }) {
         <Sheet title="Edit your plan" onClose={() => setPlanOpen(false)}>
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} />
-              <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} />
+              <div
+                onFocus={() => setWeightFocused(true)}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setWeightFocused(false);
+                    setWeightTouched(true);
+                  }
+                }}
+              >
+                <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} error={weightError} />
+              </div>
+              <div
+                onFocus={() => setGoalFocused(true)}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setGoalFocused(false);
+                    setGoalTouched(true);
+                  }
+                }}
+              >
+                <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} error={goalError} />
+              </div>
             </div>
-            <Segmented label="Pace" options={[["gentle", "Gentle"], ["steady", "Steady"], ["faster", "Faster"]]} value={pace} onChange={setPace} />
+            <PacePicker
+              value={pace}
+              onChange={setPace}
+              body={{
+                sex: profile.sex,
+                age: profile.age,
+                heightCm: profile.heightCm,
+                startWeightKg: parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units),
+                goalWeightKg: parseNumber(goal) === null ? profile.goalWeightKg : fromDisplayWeight(parseNumber(goal)!, units),
+                activityLevel: profile.activityLevel,
+              }}
+            />
             <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
             <div>
               <p className="mb-1.5 text-sm font-medium">Diet</p>
@@ -463,7 +511,7 @@ function Settings({ state }: { state: ReadyState }) {
               </p>
               <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of start and goal, clamped 90–210 g.</p>
             </div>
-            <Button data-keyboard-action="" disabled={busy} onClick={savePlan}>Save plan</Button>
+            <Button data-keyboard-action="" disabled={busy || !planWeightsOk} onClick={savePlan}>Save plan</Button>
           </div>
         </Sheet>
       )}

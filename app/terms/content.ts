@@ -24,7 +24,7 @@ EasyLean provides general wellness information and estimates, including meal pla
 
 Talk to a physician or other qualified health professional before starting a new diet or exercise routine, especially if you are 65 or older, are pregnant or breastfeeding, have a medical condition, take medication, or have or have had an eating disorder. Stop using the Service and seek medical help if you feel unwell.
 
-Foods you mark as liked or avoided are preferences used to choose meals. They are not an allergy screening, and the Service does not guarantee that a meal, recipe, grocery item, or restaurant order is free of any allergen. Recipes and nutrition details filled in from a photo or pasted text are produced with AI and can omit ingredients, allergens, quantities, or cooking steps, or can state them incorrectly. Food labels, packaging, and restaurant information can also be incomplete. Before you eat a food, check the label, the ingredients, and how it was prepared, and ask the restaurant about allergens if that matters to you. Cook and store food safely, including cooking meat, poultry, eggs, and leftovers to a safe temperature. Do not rely on the Service to decide whether a food is safe for you.
+Foods you mark as liked or avoided are preferences used to choose meals. They are not an allergy screening, and the Service does not guarantee that a meal, recipe, grocery item, or restaurant order is free of any allergen. Recipes and nutrition details filled in from a photo, video, link, caption, or pasted text are produced with AI and can omit ingredients, allergens, quantities, or cooking steps, or can state them incorrectly. Food labels, packaging, and restaurant information can also be incomplete. Before you eat a food, check the label, the ingredients, and how it was prepared, and ask the restaurant about allergens if that matters to you. Cook and store food safely, including cooking meat, poultry, eggs, and leftovers to a safe temperature. Do not rely on the Service to decide whether a food is safe for you.
 
 Walking and optional workouts involve physical activity. Physical activity carries a risk of injury. You choose whether to walk or exercise, and you agree to stop if you feel pain, dizziness, chest pain, or shortness of breath, and to seek medical help if needed. Use equipment and surroundings that are safe for you.
 
@@ -50,13 +50,14 @@ You agree not to:
 - interfere with or disrupt the Service, probe or test its security, attempt to access accounts or data that are not yours, or bypass usage limits or access controls;
 - reverse engineer, decompile, or attempt to derive the source code of the Service, except to the extent applicable law permits;
 - upload or submit content that is unlawful, harmful, infringing, or that contains another person's personal information without permission;
-- upload medical records, lab results, or other sensitive health documents, or photos of people, including when using the recipe photo or text feature;
+- upload medical records, lab results, or other sensitive health documents, or photos or videos of people who have not agreed to it, including when using the recipe import feature;
+- import a recipe, video, photo, web page, or text that you do not have the right to use;
 - impersonate any person or misrepresent your affiliation with any person or entity; or
 - use the Service to send unsolicited communications or to introduce malware or other harmful code.
 
 ## 6. User Content and License
 
-You may enter or upload information to the Service, such as quiz answers, meal and food logs, weigh-ins, custom recipes, recipe photos or pasted recipe text, and reviews (together, "User Content"). You keep ownership of your User Content.
+You may enter or upload information to the Service, such as quiz answers, meal and food logs, weigh-ins, custom recipes, recipe photos, videos, links, captions, or pasted recipe text, and reviews (together, "User Content"). You keep ownership of your User Content.
 
 You grant EasyLean a limited, non-exclusive, worldwide, royalty-free license to host, store, reproduce, process, transmit, and display your User Content only as needed to operate, provide, secure, and improve the Service for you, and to share it with the service providers described in the Privacy Policy. If you submit a review and choose to allow it to be featured, you also permit EasyLean to display that review, without identifying you by name or email address, to promote the Service.
 
@@ -74,9 +75,9 @@ If you believe content on the Service infringes your copyright, write to support
 
 ## 8. Third-Party Services
 
-The Service relies on third-party services, which may include Supabase for accounts and data storage, Vercel for hosting, Google for "Continue with Google" sign-in and for the Gemini AI service used to read recipe photos and pasted recipe text, Stripe for payments if paid subscriptions are offered, USDA FoodData Central and Open Food Facts for food search, and your browser's or device's push notification service if you turn on reminders. Your use of a third-party service may also be subject to that provider's own terms and privacy policy.
+The Service relies on third-party services, which may include Supabase for accounts and data storage, Vercel for hosting, Google for "Continue with Google" sign-in and for the Gemini AI service used to read recipe photos, videos, links, and text, Anthropic for the Claude AI service used to read recipe photos and text, recipe websites you link to, YouTube, TikTok, and Instagram for videos you link to, Stripe for payments if paid subscriptions are offered, USDA FoodData Central and Open Food Facts for food search, and your browser's or device's push notification service if you turn on reminders. Your use of a third-party service may also be subject to that provider's own terms and privacy policy.
 
-Content produced with AI, such as recipe details and estimated nutrition filled in from a photo or pasted text, can be inaccurate or incomplete. Review and edit it before saving or relying on it. EasyLean is not responsible for third-party services or for third-party websites linked from the Service.
+Content produced with AI, such as recipe details and estimated nutrition filled in from a photo, video, link, caption, or pasted text, can be inaccurate or incomplete. Review and edit it before saving or relying on it. EasyLean is not responsible for third-party services or for third-party websites linked from the Service.
 
 ## 9. Termination and Account Deletion
 

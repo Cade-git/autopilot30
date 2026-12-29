@@ -4,7 +4,7 @@ import { checkAccess } from "@/lib/server/access";
 import { consentMethodFor, consentProof, recordConsentEventRequired } from "@/lib/server/consent";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 
-/** Records the agreement for a signed-in account that has no consent row yet. */
+/** Records the current Terms and Privacy versions. Inserts a new row when an older version is already stored. */
 export async function POST(req: Request) {
   const body = await readFields(req, 200);
   if (body instanceof Response) return body;
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (problem) return fail(problem === "not_agreed" ? 400 : 409, problem);
   try {
     const method = await consentMethodFor(access.account.user_id);
-    await recordConsentEventRequired(access.account.user_id, method, consentProof(req), { skipIfPresent: true });
+    await recordConsentEventRequired(access.account.user_id, method, consentProof(req), { skipIfCurrent: true });
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Could not record consent");

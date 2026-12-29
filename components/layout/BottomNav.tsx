@@ -85,6 +85,12 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
               href={href}
               draggable={false}
               aria-current={active ? "page" : undefined}
+              onClick={(event) => {
+                if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                  event.preventDefault();
+                  window.location.assign(href);
+                }
+              }}
               className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-[12px] font-semibold lg:min-h-12 lg:flex-none lg:text-[15px] ${active ? "text-action" : "text-ink/75 hover:text-action"}`}
             >
               <span className="flex flex-1 flex-col items-center justify-center gap-0.5 lg:flex-row lg:justify-start lg:gap-3 lg:px-4">

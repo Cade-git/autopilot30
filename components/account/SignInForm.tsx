@@ -31,7 +31,7 @@ export const problemText = (error: unknown) =>
 
 /** What `?problem=` may say. Only our own redirects set it, but anyone can write a link, so nothing else gets through. */
 export function linkProblemText(problem: string | null | undefined): string | null {
-  if (!problem) return null;
+  if (!problem?.trim()) return null;
   if (problem === "google") return "Google sign-in didn't finish. Please try again.";
   return problemText(problem === "consent_outdated" ? problem : null);
 }
