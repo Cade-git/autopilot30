@@ -178,3 +178,39 @@
     border-color: #1d1d1f;
   }
 }
+
+/* Keyboard open: drop the tab-bar reserve, keep the focused card above the keys, lift sheets. */
+@media (max-width: 1023px) {
+  html[data-keyboard-open="true"] {
+    scroll-padding-bottom: calc(16px + var(--keyboard-inset, 0px));
+  }
+  html[data-keyboard-open="true"] .app-main {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px)) !important;
+  }
+  html[data-keyboard-open="true"] input,
+  html[data-keyboard-open="true"] textarea,
+  html[data-keyboard-open="true"] select {
+    scroll-margin-top: calc(80px + env(safe-area-inset-top, 0px));
+    scroll-margin-bottom: calc(24px + var(--keyboard-inset, 0px));
+  }
+  html[data-keyboard-open="true"] dialog[open] {
+    max-height: min(88dvh, calc(var(--vv-height, 88dvh) - 8px));
+    margin-bottom: var(--keyboard-inset, 0px) !important;
+  }
+  [data-keyboard-sticky="true"] {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    box-shadow:
+      0 -10px 0 10px rgb(var(--surface)),
+      0 12px 0 12px rgb(var(--surface));
+  }
+  html[data-keyboard-open="true"] .review-prompt-scrim {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
+    align-items: flex-end;
+  }
+  html[data-keyboard-open="true"] .review-prompt-card {
+    max-height: calc(var(--vv-height, 100dvh) - 24px);
+    overflow-y: auto;
+  }
+}

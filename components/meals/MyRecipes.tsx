@@ -121,7 +121,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               placeholder="Paste the recipe title, ingredients, and steps"
               className="min-h-[140px] w-full rounded-[18px] border border-line bg-surface px-3 py-3 text-[16px]"
             />
-            <Button disabled={busy || paste.trim().length < 3} onClick={() => void parse({ text: paste }, "paste")}>
+            <Button data-keyboard-action="" disabled={busy || paste.trim().length < 3} onClick={() => void parse({ text: paste }, "paste")}>
               <ClipboardPaste size={18} aria-hidden />
               Read recipe text
             </Button>
@@ -288,6 +288,7 @@ function RecipeReview({
         </div>
         <AllergenNote />
         <Button
+          data-keyboard-action=""
           disabled={busy || !form.title.trim()}
           onClick={() => {
             setBusy(true);

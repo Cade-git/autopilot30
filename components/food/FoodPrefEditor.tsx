@@ -217,6 +217,7 @@ function FoodSection({
         <button
           type="button"
           disabled={!typed}
+          data-keyboard-action=""
           aria-label={field === "likes" ? "Save favorite" : "Save dislike"}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {

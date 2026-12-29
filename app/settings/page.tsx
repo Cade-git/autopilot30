@@ -249,6 +249,7 @@ function Settings({ state }: { state: ReadyState }) {
           />
           <div className="grid grid-cols-2 gap-2">
             <Button
+              data-keyboard-action=""
               variant="outline"
               size="md"
               onClick={() => {
@@ -452,7 +453,7 @@ function Settings({ state }: { state: ReadyState }) {
               </p>
               <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of start and goal, clamped 90–210 g.</p>
             </div>
-            <Button disabled={busy} onClick={savePlan}>Save plan</Button>
+            <Button data-keyboard-action="" disabled={busy} onClick={savePlan}>Save plan</Button>
           </div>
         </Sheet>
       )}
