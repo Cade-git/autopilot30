@@ -1,12 +1,13 @@
 import { markBatches } from "./batch";
 import { targetsOn } from "./checkin";
 import { getFastFood } from "./data/library";
+import { settlePlan } from "./kitchen";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { mealLikeScore } from "./logic/foodPrefs";
 import { mealsForSlot, proteinOf } from "./mealPool";
 import { getMeal } from "./plan";
-import { dayPortions, SWAP_DAY_KCAL_TOLERANCE } from "./portions";
-import type { AppState, DailyPlan, Meal, PlannedMeal } from "./types";
+import { dayPortions, portionFor, SWAP_DAY_KCAL_TOLERANCE } from "./portions";
+import type { AppState, DailyPlan, Meal, MealSlot, PlannedMeal } from "./types";
 
 function dayKcal(day: DailyPlan, calorieTarget: number, proteinFloorG: number): number {
   const portions = dayPortions(day, calorieTarget, proteinFloorG);
@@ -16,47 +17,59 @@ function dayKcal(day: DailyPlan, calorieTarget: number, proteinFloorG: number): 
 /**
  * Checks every meal still to come against "Quick meals only", also one that was swapped in or kept from an older plan.
  * A slow meal makes way for a quick one of about the same calories, with the same kind of protein when there is one.
- * Eaten meals, meals out and the person's own recipes stay.
+ * What was eaten stays, because it is a record of what happened. So do meals out and the person's own recipes. The
+ * planned meal behind "I ate something else" does change, or undoing that would bring the slow one back.
  */
 export function swapOutSlow(s: AppState, today: string): AppState {
   const { profile, targets } = s;
   if (!profile?.quickMeals || !targets) return s;
   const pools = new Map<string, Meal[]>();
-  const poolFor = (slot: PlannedMeal["slot"]) => {
+  const poolFor = (slot: MealSlot) => {
     if (!pools.has(slot)) pools.set(slot, mealsForSlot(slot, profile, s.foodDislikes));
     return pools.get(slot)!;
   };
-  const isSlow = (m: PlannedMeal) => !m.eaten && !m.fastFoodOrderId && !isCustomRecipeId(m.mealId) && !poolFor(m.slot).some((meal) => meal.id === m.mealId);
-  if (!s.plan.some((day) => day.date >= today && day.meals.some(isSlow))) return s;
+  const isSlow = (m: PlannedMeal) => (!m.eaten || !!m.fastFoodOrderId) && !isCustomRecipeId(m.mealId) && !poolFor(m.slot).some((meal) => meal.id === m.mealId);
 
-  const plan = [...s.plan];
-  plan.forEach((day: DailyPlan, i) => {
-    if (day.date < today || !day.meals.some(isSlow)) return;
+  /** The day with the slow meals of these slots traded for quick ones. */
+  const quicken = (day: DailyPlan, near: ReadonlySet<string>, slots?: ReadonlySet<MealSlot>): DailyPlan => {
+    const slow = day.meals.filter((m) => isSlow(m) && (!slots || slots.has(m.slot)));
+    if (!slow.length) return day;
     const { calorieTarget, proteinFloorG } = targetsOn({ ...s, targets }, day.date);
     const portions = dayPortions(day, calorieTarget, proteinFloorG);
-    const near = new Set([plan[i - 1], plan[i + 1]].flatMap((d) => d?.meals.map((m) => m.mealId) ?? []));
     const used = new Set(day.meals.map((m) => m.mealId));
+    const off = (d: DailyPlan) => Math.abs(dayKcal(d, calorieTarget, proteinFloorG) - calorieTarget);
     let next = day;
-    for (const m of day.meals) {
-        if (!isSlow(m)) continue;
-        const old = getMeal(m.mealId);
-        const kcal = old.calories * portions[m.slot].portion;
-        const cost = (meal: Meal) => Math.abs(meal.calories - old.calories) + (proteinOf(meal) === proteinOf(old) ? 0 : 80) + (near.has(meal.id) ? 150 : 0)
-          + 2 * Math.max(0, old.proteinG - meal.proteinG) - 20 * mealLikeScore(meal, s.foodLikes);
-        const options = poolFor(m.slot).filter((meal) => !used.has(meal.id)).sort((a, b) => cost(a) - cost(b) || a.id.localeCompare(b.id));
-        const before = next;
-        const withMeal = (meal: Meal): DailyPlan => ({
-          ...before,
-          meals: before.meals.map((x) => (x.slot !== m.slot ? x : { ...x, mealId: meal.id, swapCount: x.swapCount + 1, ...(x.portion === undefined ? {} : { portion: Math.max(0.5, Math.round((kcal / meal.calories) * 4) / 4) }) })),
-        });
-        const off = (d: DailyPlan) => Math.abs(dayKcal(d, calorieTarget, proteinFloorG) - calorieTarget);
-        const most = Math.max(SWAP_DAY_KCAL_TOLERANCE, off(before));
-        const pick = options.find((meal) => off(withMeal(meal)) <= most) ?? options[0];
-        if (!pick) continue;
-        used.add(pick.id);
-        next = withMeal(pick);
+    for (const m of slow) {
+      const old = getMeal(m.mealId);
+      const kcal = old.calories * portions[m.slot].portion;
+      const cost = (meal: Meal) => Math.abs(meal.calories - old.calories) + (proteinOf(meal) === proteinOf(old) ? 0 : 80) + (near.has(meal.id) ? 150 : 0)
+        + 2 * Math.max(0, old.proteinG - meal.proteinG) - 20 * mealLikeScore(meal, s.foodLikes);
+      const options = poolFor(m.slot).filter((meal) => !used.has(meal.id)).sort((a, b) => cost(a) - cost(b) || a.id.localeCompare(b.id));
+      const before = next;
+      const withMeal = (meal: Meal): DailyPlan => ({
+        ...before,
+        meals: before.meals.map((x) => (x.slot !== m.slot ? x : { ...x, mealId: meal.id, swapCount: x.swapCount + 1, ...(x.portion === undefined ? {} : { portion: portionFor(meal, kcal) }) })),
+      });
+      const most = Math.max(SWAP_DAY_KCAL_TOLERANCE, off(before));
+      const pick = options.find((meal) => off(withMeal(meal)) <= most) ?? options[0];
+      if (!pick) continue;
+      used.add(pick.id);
+      next = withMeal(pick);
     }
-    plan[i] = next;
+    return next;
+  };
+
+  const plan = [...s.plan];
+  plan.forEach((day, i) => {
+    if (day.date >= today) plan[i] = quicken(day, new Set([plan[i - 1], plan[i + 1]].flatMap((d) => d?.meals.map((m) => m.mealId) ?? [])));
   });
-  return { ...s, plan: markBatches(plan), groceryChecks: {} };
+  const offPlan = Object.fromEntries(Object.entries(s.offPlan ?? {}).map(([date, saved]) => {
+    // A meal of that day they really ate comes back as it was.
+    const before = date < today ? saved.before : quicken(saved.before, new Set(), new Set(saved.eats.map((eat) => eat.slot)));
+    return [date, before === saved.before ? saved : { ...saved, before }];
+  }));
+  const planChanged = plan.some((day, i) => day !== s.plan[i]);
+  const savedChanged = Object.entries(offPlan).some(([date, saved]) => saved !== s.offPlan![date]);
+  if (!planChanged && !savedChanged) return settlePlan(s, today);
+  return settlePlan({ ...s, ...(planChanged ? { plan: markBatches(plan), groceryChecks: {} } : {}), ...(savedChanged ? { offPlan } : {}) }, today);
 }

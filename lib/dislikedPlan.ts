@@ -1,8 +1,10 @@
 import { markBatches } from "./batch";
 import { STAPLES } from "./data/staples";
 import { buildPersonalizedPlan } from "./demoPlan";
+import { settlePlan } from "./kitchen";
 import { dislikesIn, mealIsPlannable } from "./logic/foodPrefs";
 import { getMeal, mealExists, mealsForPlan, passesDietFilter } from "./plan";
+import { portionFor } from "./portions";
 import type { AppState, PlannedMeal } from "./types";
 
 /** The dislikes a planned meal goes against. None once it is eaten, or when they are eating out instead. */
@@ -29,7 +31,7 @@ export function swapOutDisliked(state: AppState, today: string): AppState {
   if (!profile || !state.plan.some((day) => day.date >= today && day.meals.some(stuck))) return state;
   const { plan: fresh } = buildPersonalizedPlan(profile, state);
   if (!fresh.length) return state;
-  return {
+  return settlePlan({
     ...state,
     groceryChecks: {},
     plan: markBatches(state.plan.map((day, i) => {
@@ -44,9 +46,9 @@ export function swapOutDisliked(state: AppState, today: string): AppState {
           const mealId = options.find((id) => !used.has(id)) ?? options[0];
           if (!mealId) return planned;
           used.add(mealId);
-          return { ...planned, mealId, swapCount: planned.swapCount + 1 };
+          return { ...planned, mealId, swapCount: planned.swapCount + 1, ...(planned.portion === undefined ? {} : { portion: portionFor(getMeal(mealId), planned.portion * getMeal(planned.mealId).calories) }) };
         }),
       };
     })),
-  };
+  }, today);
 }

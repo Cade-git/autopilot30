@@ -1,6 +1,7 @@
 import { markBatches } from "./batch";
 import { calcTargets, isHealthyPlan } from "./calc";
 import { composePlan, type ComposePrefs } from "./composePlan";
+import { settlePlan } from "./kitchen";
 import { livedRecipes, recipePlanMode, type RecipePlan } from "./logic/recipePlan";
 import { normalizeWorkoutMode, type WorkoutMode } from "./logic/workouts";
 import { keepLivedDays } from "./livedPlan";
@@ -62,7 +63,7 @@ export function applyLocalQuiz(
   const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
   if (!plan.length) return "needs_likes";
   const unlocked = !!keep && state.access === "paid";
-  return {
+  const made: AppState = {
     ...emptyState(),
     access: unlocked || state.access === "paid" ? "paid" : state.access === "demo" ? "demo" : "none",
     planId: newPlanId(),
@@ -91,6 +92,7 @@ export function applyLocalQuiz(
     reviewSubmittedAt: keep ? state.reviewSubmittedAt : null,
     settings: state.settings,
   };
+  return keep ? settlePlan(made, today) : made;
 }
 
 /**
@@ -109,7 +111,7 @@ export function applyFinishSetup(
   const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
   if (!plan.length) return "needs_likes";
   const rebuilt = state.plan.length === plan.length ? keepLivedDays(state.plan, plan, today) : plan;
-  return {
+  return settlePlan({
     ...state,
     profile,
     targets,
@@ -122,7 +124,7 @@ export function applyFinishSetup(
     workoutMode: nextPrefs.workoutMode ? normalizeWorkoutMode(nextPrefs.workoutMode) : state.workoutMode,
     cycleNumber: state.cycleNumber ?? 1,
     cycleStartDate: state.cycleStartDate || profile.startDate,
-  };
+  }, today);
 }
 
 /** Turns quiz answers into a Day-1 plan that stays locked until the demo paywall is skipped. */
@@ -158,7 +160,7 @@ export function rebuildUpcomingPlan(state: AppState, today: string, profile: Use
   const kept = state.profile && state.targets && JSON.stringify(calcTargets(state.profile)) === JSON.stringify(calcTargets(profile)) ? state.targets : undefined;
   const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs, kept);
   if (!plan.length) return "needs_likes";
-  return {
+  return settlePlan({
     ...state,
     recipesChanged: false,
     profile,
@@ -169,7 +171,7 @@ export function rebuildUpcomingPlan(state: AppState, today: string, profile: Use
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
     foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],
     foodLikes: [...(nextPrefs.foodLikes ?? state.foodLikes)],
-  };
+  }, today);
 }
 
 /** Re-weight tomorrow onward after a heart tap. Today and logged days stay exactly as they are. */

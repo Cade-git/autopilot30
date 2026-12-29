@@ -1,9 +1,11 @@
 import { markBatches } from "./batch";
 import type { CustomRecipe } from "./logic/customRecipes";
+import { settlePlan } from "./kitchen";
 import { fitRecipes, placeRecipes, recipesForPlan, type RecipePlan } from "./logic/recipePlan";
 import { MEALS } from "./data/meals";
 import { findSwap, fitsSlot, generatePlan, getMeal, passesDietFilter, recentMealIds, setCustomMeals } from "./plan";
-import { raiseProtein } from "./protein";
+import { portionFor } from "./portions";
+import { fitCalories, raiseProtein } from "./protein";
 import type { AppState, DailyPlan, Targets } from "./types";
 
 export interface ComposePrefs {
@@ -25,7 +27,8 @@ export function composePlan(profile: Parameters<typeof generatePlan>[0] & Parame
   const recipePlan = prefs.recipePlan ?? { mode: "off" };
   const placed = placeRecipes(library, recipesForPlan(customRecipes, profile.dietPreference, foodDislikes), recipePlan);
   // A recipe of their own on either half ends that pair.
-  return { plan: markBatches(raiseProtein(markBatches(placed), profile, targets, favoriteMealIds, foodDislikes, foodLikes)), customRecipes };
+  const raised = raiseProtein(markBatches(placed), profile, targets, favoriteMealIds, foodDislikes, foodLikes);
+  return { plan: markBatches(fitCalories(raised, profile, targets, favoriteMealIds, foodDislikes, foodLikes)), customRecipes };
 }
 
 /**
@@ -59,8 +62,8 @@ export function replaceMeal(state: AppState, id: string, today: string): AppStat
         recentMealIds: recentMealIds(plan, day.dayNumber), favoriteMealIds: state.favoriteMealIds, foodDislikes: state.foodDislikes, foodLikes: state.foodLikes,
       }) ?? near();
       if (!swap) continue;
-      plan[i] = { ...plan[i], meals: plan[i].meals.map((m) => (m.slot === meal.slot ? { ...m, mealId: swap.id, originalMealId: swap.id } : m)) };
+      plan[i] = { ...plan[i], meals: plan[i].meals.map((m) => (m.slot === meal.slot ? { ...m, mealId: swap.id, originalMealId: swap.id, ...(m.portion === undefined ? {} : { portion: portionFor(swap, m.portion * getMeal(id).calories) }) } : m)) };
     }
   });
-  return { ...state, plan: markBatches(plan) };
+  return settlePlan({ ...state, plan: markBatches(plan) }, today);
 }

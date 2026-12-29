@@ -6,13 +6,41 @@ import { mealLikeScore } from "./logic/foodPrefs";
 import { isTreat, mealsForSlot, proteinOf, treatsPerWeek, type PoolProfile } from "./mealPool";
 import { getMeal } from "./plan";
 import { MAX_PER_WEEK } from "./planner";
-import { dayPortions } from "./portions";
+import { dayPortions, SWAP_DAY_KCAL_TOLERANCE } from "./portions";
 import type { DailyPlan, Targets, UserProfile } from "./types";
 
 /** Protein in a day's planned meals at their portions. */
 export function dayProteinG(day: DailyPlan, calorieTarget: number): number {
   const portions = dayPortions(day, calorieTarget);
   return day.meals.reduce((sum, m) => sum + getMeal(m.mealId).proteinG * portions[m.slot].portion, 0);
+}
+
+const kcalOff = (day: DailyPlan, calorieTarget: number): number => {
+  const portions = dayPortions(day, calorieTarget);
+  return Math.abs(day.meals.reduce((sum, m) => sum + getMeal(m.mealId).calories * portions[m.slot].portion, 0) - calorieTarget);
+};
+
+/**
+ * With only three plates of about the same size, now and then no set of quarter servings lands within 75 calories of
+ * the target. That day gets another snack, or another breakfast, with which it does.
+ */
+export function fitCalories(plan: DailyPlan[], profile: PoolProfile, targets: Targets, favoriteMealIds: readonly string[] = [], foodDislikes: readonly string[] = [], foodLikes: readonly string[] = []): DailyPlan[] {
+  const next = [...plan];
+  next.forEach((day, index) => {
+    if (kcalOff(day, targets.calorieTarget) <= SWAP_DAY_KCAL_TOLERANCE) return;
+    const week = next.filter((d) => weekOf(d.dayNumber) === weekOf(day.dayNumber)).flatMap((d) => d.meals.map((m) => m.mealId));
+    const near = new Set([next[index - 1], day, next[index + 1]].flatMap((d) => d?.meals.map((m) => m.mealId) ?? []));
+    const protein = Math.min(targets.proteinFloorG, dayProteinG(day, targets.calorieTarget));
+    const options = day.meals.filter((m) => (m.slot === "snack" || m.slot === "breakfast") && !isCustomRecipeId(m.mealId) && !favoriteMealIds.includes(m.mealId)).flatMap((m) =>
+      mealsForSlot(m.slot, profile, foodDislikes, MEALS)
+        .filter((meal) => !near.has(meal.id) && !isTreat(meal) && week.filter((id) => id === meal.id).length < MAX_PER_WEEK)
+        .map((meal) => ({ meal, day: { ...day, meals: day.meals.map((x) => (x === m ? { ...x, mealId: meal.id, originalMealId: meal.id } : x)) } })))
+      .filter((option) => kcalOff(option.day, targets.calorieTarget) <= SWAP_DAY_KCAL_TOLERANCE)
+      .map((option) => ({ ...option, short: Math.max(0, protein - dayProteinG(option.day, targets.calorieTarget)), liked: mealLikeScore(option.meal, foodLikes) }))
+      .sort((a, b) => a.short - b.short || b.liked - a.liked || a.meal.id.localeCompare(b.meal.id));
+    if (options.length) next[index] = options[0].day;
+  });
+  return next;
 }
 
 const weekOf = (dayNumber: number) => Math.floor((dayNumber - 1) / 7);

@@ -37,7 +37,7 @@ import {
   stopFilmingSession,
   stripFilmingQuery,
 } from "./filming";
-import { addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem, undoOffPlan } from "./kitchen";
+import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem, undoOffPlan } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
@@ -637,13 +637,13 @@ function useAppStore() {
     if (typeof made === "string") return made;
     offered.current.clear();
     const now = todayKey();
-    update((cur) => ({
+    update((cur) => settlePlan({
       // The answers are the same, so the calories a check-in or a new cycle has set stay.
       ...cur,
       plan: keepLivedDays(cur.plan, made.plan, now),
       groceryChecks: {},
       recipesChanged: false,
-    }));
+    }, now));
     await syncNow(true);
     return null;
   }, [ownAccount, syncNow, update]);
@@ -730,7 +730,7 @@ function useAppStore() {
         );
         if (typeof made === "string") return made;
         offered.current.clear();
-        update((s) => ({
+        update((s) => settlePlan({
           ...s,
           access: "paid",
           planId: newPlanId(),
@@ -746,7 +746,7 @@ function useAppStore() {
           workoutMode: prefs?.workoutMode ? normalizeWorkoutMode(prefs.workoutMode) : s.workoutMode,
           // Approved changes still hold unless the new answers lead to a new target.
           adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
-        }));
+        }, now));
         return null;
       },
 
@@ -790,11 +790,11 @@ function useAppStore() {
             prefs,
           );
           if (typeof next === "string") return cur;
-          return {
+          return settlePlan({
             ...next,
             targets: made.targets,
             plan: keepLivedDays(cur.plan, made.plan, now),
-          };
+          }, now);
         });
         await syncNow(true);
         return null;
@@ -1154,7 +1154,7 @@ function useAppStore() {
             groceryChecks: {},
             adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
           };
-          return quickTurnedOn ? swapOutSlow(next, now) : next;
+          return quickTurnedOn ? swapOutSlow(next, now) : settlePlan(next, now);
         });
         await syncNow(true);
         return null;
@@ -1349,14 +1349,14 @@ function useAppStore() {
     rateLimitRetries.current = 0;
     offered.current.clear();
     const now = todayKey();
-    show({
+    show(settlePlan({
       ...ref.current,
       foodDislikes: pending.foodDislikes,
       foodLikes: pending.foodLikes,
       targets: made.targets,
       plan: keepLivedDays(ref.current.plan, made.plan, now),
       groceryChecks: {},
-    });
+    }, now));
     await syncNow(true);
     return null;
   };
