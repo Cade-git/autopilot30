@@ -5,7 +5,7 @@ import { parseDateKey } from "@/lib/dates";
 import { SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 
-const dayName = (date: string, today: string) => (date === today ? "today" : parseDateKey(date).toLocaleDateString("en-US", { weekday: "long" }));
+export const dayName = (date: string, today: string) => (date === today ? "today" : parseDateKey(date).toLocaleDateString("en-US", { weekday: "long" }));
 
 /** Adds a recipe to the coming week and says where it went. */
 export function useAddToWeek() {

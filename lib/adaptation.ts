@@ -163,7 +163,7 @@ function buildSummary(progress: CycleProgress, before: Targets, after: Targets, 
           ? `Loss ran faster than 2.0 lb/week, so calories rise by ${after.calorieTarget - before.calorieTarget} kcal to ${after.calorieTarget.toLocaleString("en-US")} for a steadier pace.`
           : calorie === "on_pace"
             ? `Your pace is healthy, so calories stay near ${after.calorieTarget.toLocaleString("en-US")} kcal for the new weight.`
-            : `Calories hold at ${after.calorieTarget.toLocaleString("en-US")} kcal.`;
+            : `Calories ${after.calorieTarget === before.calorieTarget ? "hold at" : "are now"} ${after.calorieTarget.toLocaleString("en-US")} kcal.`;
   const stepLine =
     steps === "raise"
       ? `Daily steps rise from ${before.stepTarget.toLocaleString("en-US")} to ${after.stepTarget.toLocaleString("en-US")}.`
@@ -209,14 +209,11 @@ export function previewCycleAdaptation(state: AppState, today: string): CycleAda
   // Losing also never goes past the pace caps. Holding steady and gaining stay at or above the floor.
   const lowest = goalOf(state.profile) === "lose" && !maintaining ? lowestCalories(nextProfile) : floor;
   let calorieTarget = base.calorieTarget;
+  // Every new month starts from today's formula. An account made with an older one moves to it here, whatever the scale did.
   if (calorie.decision === "plateau_cut") {
-    calorieTarget = roundTo(Math.max(lowest, state.targets.calorieTarget + calorie.delta), 10);
+    calorieTarget = roundTo(Math.max(lowest, Math.min(base.calorieTarget, state.targets.calorieTarget + calorie.delta)), 10);
   } else if (calorie.decision === "rapid_relief") {
-    calorieTarget = roundTo(Math.max(lowest, state.targets.calorieTarget + calorie.delta), 10);
-  } else if (calorie.decision === "on_pace" || calorie.decision === "hold") {
-    calorieTarget = roundTo(Math.max(lowest, calorie.decision === "on_pace" ? base.calorieTarget : state.targets.calorieTarget), 10);
-  } else if (calorie.decision === "maintenance") {
-    calorieTarget = roundTo(Math.max(lowest, base.calorieTarget), 10);
+    calorieTarget = roundTo(Math.max(lowest, base.calorieTarget, state.targets.calorieTarget + calorie.delta), 10);
   }
   const after: Targets = {
     ...base,

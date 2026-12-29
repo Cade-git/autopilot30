@@ -1,5 +1,6 @@
 import { fromLibrary, MEALS } from "../data/library";
 import type { Aisle, Ingredient } from "../types";
+import { naturalUnit } from "../units";
 import { foodKey } from "./groceryMerge";
 import { canonicalRecipeUnit } from "./ingredientLine";
 
@@ -185,6 +186,8 @@ export function storeFood(name: string): StoreFood | undefined {
 const SPOONS: Record<string, number> = { tsp: 1, tbsp: 3, "fl oz": 6, cup: 48, pint: 96, quart: 192, ml: 0.2029, liter: 202.9 };
 const WEIGHT: Record<string, number> = { oz: OZ, lb: LB, g: 1, kg: 1000 };
 const ML_PER_TSP = 4.93;
+/** A cup of most foods. */
+const CUP_G = 240;
 
 /** What one unit of each food weighs, learned from the library's own recipes. */
 const weights = fromLibrary(() => {
@@ -208,7 +211,12 @@ function gramsOf(known: StoreFood, qty: number, unit: string): number | null {
     // Without a measured cup, a spoonful of food weighs about what water does.
     return measured ? (qty * SPOONS[unit] * units[measured]) / SPOONS[measured] : qty * SPOONS[unit] * ML_PER_TSP;
   }
-  if (["count", "piece", "slice", "stalk", "whole"].includes(unit)) return known.each ? qty * known.each : known.size.unit === "count" ? qty * known.size.g : units.count ? qty * units.count : null;
+  if (["count", "piece", "slice", "stalk", "whole"].includes(unit)) {
+    if (known.each) return qty * known.each;
+    if (known.size.unit === "count") return qty * known.size.g;
+    // "2 Greek yogurt" says no unit: about a cup each, or one package of something smaller.
+    return qty * (units.count ?? (unit === "slice" ? OZ : Math.min(known.size.g, CUP_G)));
+  }
   if (unit === "stick" && known.key === "butter") return qty * 113;
   if (unit === "clove") return qty * 3;
   // "1 can", "2 packages": that many of what the store sells.
@@ -234,6 +242,12 @@ export function foodAmount(i: Pick<Ingredient, "name" | "qty" | "unit" | "aisle"
   if (known && grams !== null) {
     const raw = known.raw && COOKED.test(i.name) && !RAW_ALREADY.test(i.name) ? known.raw : 1;
     return { key: known.key, name: known.name, aisle: known.aisle, qty: grams * raw, unit: "g" };
+  }
+  const natural = unit === "count" || (unit === "slice" && /bread$/i.test(i.name.trim())) ? naturalUnit(i.name) : null;
+  if (natural) {
+    const key = foodKey(i.name).slice(0, 60);
+    if (natural.unit === "cup") return { key: `${key}|ml`, name: i.name.trim(), aisle: i.aisle, qty: (i.qty / natural.per) * SPOONS.cup * ML_PER_TSP, unit: "ml" };
+    return { key: `${key}|${natural.unit}`, name: i.name.trim(), aisle: i.aisle, qty: i.qty / natural.per, unit: natural.unit };
   }
   const base = unit in WEIGHT ? "g" : unit in SPOONS ? "ml" : unit;
   const qty = unit in WEIGHT ? i.qty * WEIGHT[unit] : unit in SPOONS ? i.qty * SPOONS[unit] * ML_PER_TSP : i.qty;

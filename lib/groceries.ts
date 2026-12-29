@@ -1,5 +1,6 @@
 import { PLAN_DAYS } from "./config";
 import { isCustomRecipeId, looksLikeRecipeInstruction } from "./logic/customRecipes";
+import { isVagueFood } from "./logic/ingredientLine";
 import { NOT_BOUGHT, TO_TASTE, foodKey } from "./logic/groceryMerge";
 import { enough, onHand, type Stock } from "./logic/inventory";
 import { foodAmount, isStapleName, storeAmount, type FoodAmount } from "./logic/storeFoods";
@@ -30,7 +31,7 @@ export const isPantryStaple = (item: Pick<GroceryItem, "name">): boolean => isSt
 export function isShopableGroceryName(name: string): boolean {
   const trimmed = name.trim();
   if (!trimmed || trimmed.length > 48) return false;
-  if (looksLikeRecipeInstruction(trimmed)) return false;
+  if (looksLikeRecipeInstruction(trimmed) || isVagueFood(trimmed)) return false;
   if (/[.!?](?:\s|$)/.test(trimmed) && trimmed.split(/\s+/).length >= 5) return false;
   return true;
 }
@@ -94,6 +95,17 @@ function weekNeeds(plan: DailyPlan[], weekIndex: number, kcalOn: TargetOn, today
     }
   }
   return needs;
+}
+
+/** The person's own recipes of a week with something on them nobody could buy, such as "Liquid". */
+export function recipesToCheck(plan: DailyPlan[], weekIndex: number): { id: string; title: string; foods: string[] }[] {
+  const { from, to } = weekRange(weekIndex);
+  const ids = new Set(plan.filter((d) => d.dayNumber >= from && d.dayNumber <= to).flatMap((d) => d.meals.filter((m) => !m.fastFoodOrderId).map((m) => m.mealId)).filter(isCustomRecipeId));
+  return [...ids].flatMap((id) => {
+    const meal = getMeal(id);
+    const foods = [...new Set(meal.ingredients.map((i) => i.name).filter(isVagueFood).map((name) => name.toLowerCase()))];
+    return foods.length ? [{ id, title: meal.name, foods }] : [];
+  });
 }
 
 /** What the uneaten meals from `today` to the end of a week still need, by food. */

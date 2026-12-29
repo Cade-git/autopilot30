@@ -15,7 +15,7 @@ import { ImportConsentPrompt } from "./ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
 import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
 import { RecipePlanControl } from "./RecipePlanControl";
-import { useAddToWeek } from "./useAddToWeek";
+import { dayName, useAddToWeek } from "./useAddToWeek";
 import {
   emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
@@ -27,6 +27,7 @@ import {
   type RecipeSource,
 } from "@/lib/logic/customRecipes";
 import { recipesForPlan } from "@/lib/logic/recipePlan";
+import { VISIT_HEADER, visitId } from "@/lib/visitId";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
 import { formatPortion } from "@/lib/portions";
 import { useApp } from "@/lib/store";
@@ -47,7 +48,8 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   const [consentPrompt, setConsentPrompt] = useState<"import" | "paste" | null>(null);
   const addToWeek = useAddToWeek();
   const recipes = state.customRecipes ?? [];
-  const fits = new Set(recipesForPlan(recipes, state.profile.dietPreference, state.foodDislikes).map((r) => r.id));
+  // Disliked foods have their own note, so this is only about the eating style.
+  const fitsStyle = new Set(recipesForPlan(recipes, state.profile.dietPreference, []).map((r) => r.id));
   const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
 
   async function parsePaste(text: string) {
@@ -60,7 +62,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
     try {
       const res = await fetch("/api/recipes/parse", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [VISIT_HEADER]: visitId() },
         body: JSON.stringify({ text }),
       });
       if (res.status === 403) {
@@ -168,7 +170,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
                 <FavoriteMealButton mealId={recipe.id} name={recipe.title} />
               </div>
               {recipe.pinned && <p className="text-[13px] text-link">On your plan every week</p>}
-              {!fits.has(recipe.id) && <p className="text-[13px] text-streak-dark">Not planned for you: it doesn&apos;t match your eating style or foods you avoid.</p>}
+              {!fitsStyle.has(recipe.id) && <p className="text-[13px] text-streak-dark">Not planned for you: it doesn&apos;t match your eating style.</p>}
               <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein a serving · {recipe.prepMinutes} min</p>
               <RecipeCredit sourceUrl={recipe.sourceUrl} creatorHandle={recipe.creatorHandle} siteName={recipe.siteName} />
               <RecipeDislikeNote recipe={recipe} state={state} />
@@ -239,9 +241,9 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           note={note}
           onClose={() => setDraft(null)}
           onSave={async (recipe, addNow) => {
-            const failure = await app.saveCustomRecipe(recipe);
+            const planned = await app.saveCustomRecipe(recipe, { plan: !addNow });
             if (addNow) addToWeek(recipe.id);
-            else if (failure) toast("Saved on this device. Sign in to keep it on every device.");
+            else if (planned) toast(`Saved, and on your plan for ${dayName(planned, app.today)}. Your grocery list is updated.`);
             else if (source === "manual" || source === "paste") toast("Recipe saved.");
             const imported = !("id" in draft) && source !== "manual" && source !== "paste";
             setDraft(null);
