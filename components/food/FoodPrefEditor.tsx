@@ -133,6 +133,7 @@ function FoodSection({
         <button
           type="button"
           disabled={!query.trim()}
+          data-keyboard-action=""
           aria-label={field === "likes" ? "Save favorite" : "Save dislike"}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => add(highlight >= 0 ? suggestions[highlight] ?? query : query)}

@@ -36,7 +36,7 @@ export function WeighInCard({ weightKg, units, onSave }: Props) {
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <h2 className="card-title flex items-center gap-2"><Scale size={20} className="text-brand" aria-hidden /> Morning weigh-in</h2>
         <NumberField label="Weight" unit={weightUnit(units)} value={text} error={error} onChange={(v) => { setText(v); setError(null); }} />
-        <Button type="submit" variant="outline" size="md" className="w-full" disabled={!text}>{saved ? "Update" : "Save"}</Button>
+        <Button data-keyboard-action="" type="submit" variant="outline" size="md" className="w-full" disabled={!text}>{saved ? "Update" : "Save"}</Button>
         {saved && (
           <p className="text-sm text-muted">
             Logged. Daily jumps are normal — trust the 7-day trend.{" "}
