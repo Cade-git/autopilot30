@@ -19,7 +19,7 @@ import { currentDayNumber } from "@/lib/plan";
 import { shareOrCopy } from "@/lib/sharePlan";
 import { sundayPrepTips } from "@/lib/sundayPrep";
 import { useApp } from "@/lib/store";
-import { formatQty } from "@/lib/units";
+import { formatGroceryQty } from "@/lib/units";
 
 export default function GroceriesPage() {
   return <AppScreen>{(state) => <Groceries state={state} />}</AppScreen>;
@@ -33,7 +33,7 @@ function Groceries({ state }: { state: ReadyState }) {
   const [hideChecked, setHideChecked] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget);
+  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date).calorieTarget, (date) => targetsOn(state, date).proteinFloorG);
   const { mains, staples } = splitPantryStaples(items);
   const checked = items.filter((i) => i.checked).length;
   const visibleMains = hideChecked ? mains.filter((i) => !i.checked) : mains;
@@ -46,11 +46,11 @@ function Groceries({ state }: { state: ReadyState }) {
     const sourceMains = hideChecked ? visibleMains : mains;
     const sourceStaples = hideChecked ? visibleStaples : staples;
     const aisleText = AISLES.map(({ id, label }) => {
-      const lines = sourceMains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`);
+      const lines = sourceMains.filter((i) => i.aisle === id).map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`);
       return lines.length ? [label, ...lines].join("\n") : "";
     }).filter(Boolean);
     const stapleText = sourceStaples.length
-      ? ["Pantry staples", ...sourceStaples.map((i) => `- ${i.name} — ${formatQty(i.qty, i.unit)}`)].join("\n")
+      ? ["Pantry staples", ...sourceStaples.map((i) => `- ${i.name} — ${formatGroceryQty(i.qty, i.unit, i.name)}`)].join("\n")
       : "";
     const text = [...aisleText, stapleText].filter(Boolean).join("\n\n");
     const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);

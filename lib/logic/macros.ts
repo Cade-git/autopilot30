@@ -43,8 +43,8 @@ function mealMacros(mealId: string, portion: number, fastFoodOrderId?: string): 
   return scaleMealMacros(getMeal(mealId), portion);
 }
 
-function sumDay(day: DailyPlan, calorieTarget: number, eatenOnly: boolean): MacroTotals {
-  const portions = dayPortions(day, calorieTarget);
+function sumDay(day: DailyPlan, calorieTarget: number, eatenOnly: boolean, proteinFloorG = 0): MacroTotals {
+  const portions = dayPortions(day, calorieTarget, proteinFloorG);
   return day.meals.reduce((sum, planned) => {
     if (eatenOnly && !planned.eaten) return sum;
     return add(sum, mealMacros(planned.mealId, portions[planned.slot].portion, planned.fastFoodOrderId));
@@ -52,11 +52,11 @@ function sumDay(day: DailyPlan, calorieTarget: number, eatenOnly: boolean): Macr
 }
 
 /** Full planned-day totals, including serving/portion multipliers. */
-export function computeDayMacros(day: DailyPlan, calorieTarget: number): MacroTotals {
-  return sumDay(day, calorieTarget, false);
+export function computeDayMacros(day: DailyPlan, calorieTarget: number, proteinFloorG = 0): MacroTotals {
+  return sumDay(day, calorieTarget, false, proteinFloorG);
 }
 
 /** Totals for meals marked eaten on that day, including serving/portion multipliers. */
-export function computeEatenMacros(day: DailyPlan, calorieTarget: number, extraFoods?: DailyLog["extraFoods"]): MacroTotals {
-  return add(sumDay(day, calorieTarget, true), extraFoods ? sumLoggedFoods(extraFoods) : EMPTY_MACROS);
+export function computeEatenMacros(day: DailyPlan, calorieTarget: number, extraFoods?: DailyLog["extraFoods"], proteinFloorG = 0): MacroTotals {
+  return add(sumDay(day, calorieTarget, true, proteinFloorG), extraFoods ? sumLoggedFoods(extraFoods) : EMPTY_MACROS);
 }

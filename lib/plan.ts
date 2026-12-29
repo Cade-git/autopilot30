@@ -98,7 +98,7 @@ export function generatePlan(
   const favorites = new Set(prefs.favoriteMealIds ?? favoriteMealIds);
   const allowed = allMeals
     .filter((m) => passesDietFilter(m, profile.dietPreference))
-    .sort((a, b) => a.id.localeCompare(b.id));
+    .sort((a, b) => a.id.localeCompare(b.id) || a.name.localeCompare(b.name));
   const slots = slotsFor(profile.mealsPerDay);
   const candidates = slots.map((slot) => filterMealsForSlot(allowed, (m) => fitsSlot(m, slot), dislikes));
 
@@ -238,7 +238,10 @@ function pickWeighted(
 }
 
 export function currentDayNumber(startDate: string, today: string): number {
-  return clamp(daysBetween(startDate, today) + 1, 1, PLAN_DAYS);
+  if (!startDate || !today) return 1;
+  const elapsed = daysBetween(startDate, today);
+  if (!Number.isFinite(elapsed)) return 1;
+  return clamp(elapsed + 1, 1, PLAN_DAYS);
 }
 
 export const isPlanFinished = (startDate: string, today: string) =>

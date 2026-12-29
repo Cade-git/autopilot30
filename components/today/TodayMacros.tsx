@@ -17,11 +17,11 @@ const ROWS = [
 ] as const;
 
 /** Low-noise daily totals. Collapsed by default so Today stays calm. */
-export function TodayMacros({ day, calorieTarget, extraFoods }: { day: DailyPlan; calorieTarget: number; extraFoods?: DailyLog["extraFoods"] }) {
+export function TodayMacros({ day, calorieTarget, proteinFloorG = 0, extraFoods }: { day: DailyPlan; calorieTarget: number; proteinFloorG?: number; extraFoods?: DailyLog["extraFoods"] }) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
-  const eaten = computeEatenMacros(day, calorieTarget, extraFoods);
-  const planned = computeDayMacros(day, calorieTarget);
+  const eaten = computeEatenMacros(day, calorieTarget, extraFoods, proteinFloorG);
+  const planned = computeDayMacros(day, calorieTarget, proteinFloorG);
 
   return (
     <div className="glass overflow-hidden rounded-[22px]">

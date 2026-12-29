@@ -13,9 +13,13 @@ import { compressRecipeImage } from "@/lib/compressImage";
 import {
   emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
+  ESTIMATED_SERVINGS_NOTE,
   formatMultiplier,
+  formatRecipeIngredient,
   newCustomRecipeId,
   normalizeDraft,
+  parseRecipeIngredientDraftLine,
+  markEstimatedServings,
   parseRecipeText,
   recommendPortionMultiplier,
   RECIPE_SLOTS,
@@ -26,7 +30,7 @@ import {
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
 import { isRecipePhotoPublicEnabled } from "@/lib/recipePhoto";
 import { useApp } from "@/lib/store";
-import type { Aisle, MealSlot } from "@/lib/types";
+import type { MealSlot } from "@/lib/types";
 
 const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-[16px] text-ink";
 
@@ -53,7 +57,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         body: JSON.stringify(payload),
       });
       const json = res.ok ? await res.json() as { recipe?: unknown; note?: string } : null;
-      setDraft(normalizeDraft(json?.recipe ?? emptyRecipeDraft()));
+      setDraft(normalizeDraft(payload.text ? markEstimatedServings(normalizeDraft(json?.recipe ?? emptyRecipeDraft()), payload.text) : (json?.recipe ?? emptyRecipeDraft())));
       setSource(nextSource);
       setNote(json?.note ?? "");
     } catch {
@@ -237,6 +241,12 @@ function RecipeReview({
         {(source === "paste" || note === ESTIMATED_MACROS_NOTE) && (
           <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{ESTIMATED_MACROS_NOTE}</p>
         )}
+        {(form.servingsEstimated || form.reviewNotes?.includes(ESTIMATED_SERVINGS_NOTE)) && (
+          <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{ESTIMATED_SERVINGS_NOTE}</p>
+        )}
+        {(form.reviewNotes ?? []).filter((item) => item !== ESTIMATED_MACROS_NOTE && item !== ESTIMATED_SERVINGS_NOTE).map((item) => (
+          <p key={item} className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{item}</p>
+        ))}
         {note && note !== ESTIMATED_MACROS_NOTE && (
           <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{note}</p>
         )}
@@ -266,13 +276,8 @@ function RecipeReview({
         <label className="block text-sm font-medium">Ingredients, one per line
           <textarea
             className="mt-1 min-h-[110px] w-full rounded-[18px] border border-line bg-surface px-3 py-3 text-[16px]"
-            value={form.ingredients.map((i) => `${i.qty} ${i.unit} ${i.name}`).join("\n")}
-            onChange={(e) => set("ingredients", e.target.value.split("\n").map((line) => {
-              const parts = line.trim().split(/\s+/);
-              const qty = Number(parts[0]);
-              if (Number.isFinite(qty) && parts.length >= 3) return { name: parts.slice(2).join(" "), qty, unit: parts[1], aisle: "pantry_frozen" as Aisle };
-              return { name: line.trim(), qty: 1, unit: "count", aisle: "pantry_frozen" as Aisle };
-            }).filter((i) => i.name))}
+            value={form.ingredients.map((i) => formatRecipeIngredient(i)).join("\n")}
+            onChange={(e) => set("ingredients", e.target.value.split("\n").map((line) => parseRecipeIngredientDraftLine(line)).filter((i): i is NonNullable<typeof i> => !!i))}
           />
         </label>
         <label className="block text-sm font-medium">Steps, one per line

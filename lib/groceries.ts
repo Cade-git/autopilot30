@@ -1,4 +1,5 @@
 import { PLAN_DAYS } from "./config";
+import { looksLikeRecipeInstruction } from "./logic/customRecipes";
 import { getMeal } from "./plan";
 import { dayPortions } from "./portions";
 import type { Aisle, DailyPlan, GroceryItem } from "./types";
@@ -54,6 +55,15 @@ export function isPantryStaple(item: GroceryItem): boolean {
   return item.unit === "tsp" && item.qty <= 1 && SMALL_STAPLE.test(item.name);
 }
 
+/** Drop instruction lines and other non-food rows that leaked into saved recipes. */
+export function isShopableGroceryName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 48) return false;
+  if (looksLikeRecipeInstruction(trimmed)) return false;
+  if (/[.!?](?:\s|$)/.test(trimmed) && trimmed.split(/\s+/).length >= 5) return false;
+  return true;
+}
+
 export function splitPantryStaples(items: GroceryItem[]): { mains: GroceryItem[]; staples: GroceryItem[] } {
   const staples = items.filter(isPantryStaple);
   const mains = items.filter((item) => !isPantryStaple(item));
@@ -106,17 +116,19 @@ export function buildGroceryList(
   weekIndex: number,
   checks: Record<string, boolean>,
   calorieTargetOn: (date: string) => number,
+  proteinFloorOn: (date: string) => number = () => 0,
 ): GroceryItem[] {
   const { from, to } = weekRange(weekIndex);
   const items = new Map<string, GroceryItem>();
 
   for (const day of plan) {
     if (day.dayNumber < from || day.dayNumber > to) continue;
-    const portions = dayPortions(day, calorieTargetOn(day.date));
+    const portions = dayPortions(day, calorieTargetOn(day.date), proteinFloorOn(day.date));
     for (const planned of day.meals) {
       if (planned.fastFoodOrderId) continue;
       const { portion } = portions[planned.slot];
       for (const ing of getMeal(planned.mealId).ingredients) {
+        if (!isShopableGroceryName(ing.name)) continue;
         const key = `${ing.name.trim().toLowerCase()}|${ing.unit}`;
         const item = items.get(key);
         if (item) {
