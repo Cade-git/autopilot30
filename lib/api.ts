@@ -36,13 +36,24 @@ export interface SyncAnswer {
   rev: number;
   entries: Entries;
 }
+export interface SyncLater {
+  later: true;
+  status: number;
+  retryAfter: string | null;
+}
 /** Sends this device's changes and gets everyone else's. "stop" when trying again would not help. */
-export async function postSync(user: string, since: number, changes: Entries): Promise<SyncAnswer | "stop" | "later" | "consent" | { badKey: string }> {
+export async function postSync(
+  user: string,
+  since: number,
+  changes: Entries,
+  opts?: { keepalive?: boolean },
+): Promise<SyncAnswer | "stop" | SyncLater | "consent" | { badKey: string }> {
   try {
     const res = await fetch("/api/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user, since, changes }),
+      keepalive: !!opts?.keepalive,
     });
     if (await consentRequired(res)) return "consent";
     if (res.ok) return (await res.json()) as SyncAnswer;
@@ -50,9 +61,12 @@ export async function postSync(user: string, since: number, changes: Entries): P
       const data = (await res.json().catch(() => null)) as { error?: string; key?: string } | null;
       if (data?.error === "bad_entry" && typeof data.key === "string" && data.key) return { badKey: data.key };
     }
-    return res.status === 429 || res.status >= 500 ? "later" : "stop";
+    if (res.status === 429 || res.status >= 500) {
+      return { later: true, status: res.status, retryAfter: res.headers.get("Retry-After") };
+    }
+    return "stop";
   } catch {
-    return "later";
+    return { later: true, status: 0, retryAfter: null };
   }
 }
 

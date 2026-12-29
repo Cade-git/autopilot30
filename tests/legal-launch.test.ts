@@ -55,8 +55,11 @@ describe("legal launch pages", () => {
     expect(terms).toContain("If you do not agree, do not create an account and do not use the Service.");
     expect(read("app/terms/terms.md")).toContain("By creating an account and checking the agreement box, you agree to these Terms and acknowledge the Privacy Policy at https://easylean.app/privacy. If you do not agree, do not create an account and do not use the Service. Questions about these Terms can be sent to support@easylean.app.");
     expect(terms).not.toContain("otherwise using");
-    expect(terms).toContain("adults aged 18 to 80");
+    expect(terms).toContain("The Service is intended only for adults aged 18 or older. By using the Service, you represent that you are at least 18 years old and that you have the legal capacity to enter into these Terms. The Service will not create a plan for anyone younger than 18, and permission from a parent or guardian does not change this requirement. The Service also will not create a plan for anyone whose current weight is already below a healthy weight for their height (a body mass index under 18.5).");
     expect(terms).toContain("By checking the agreement box, you confirm that you meet these eligibility requirements.");
+    expect(terms).toContain("Talk to a physician or other qualified health professional before starting a new diet or exercise routine, especially if you are 65 or older, are pregnant or breastfeeding, have a medical condition, take medication, or have or have had an eating disorder. Stop using the Service and seek medical help if you feel unwell.");
+    expect(terms).not.toContain("18 to 80");
+    expect(terms).not.toContain("older than 80");
     expect(terms).toContain("Wellness Information Only; Not Medical Advice; Food Safety; Exercise; No Guaranteed Results");
     expect(terms).toContain("They are not an allergy screening");
     expect(terms).toContain("Physical activity carries a risk of injury.");
@@ -86,8 +89,12 @@ describe("legal launch pages", () => {
     expect(read("app/privacy/privacy.md")).toContain("If you are a Washington or Nevada consumer, also read the Consumer Health Data Privacy Policy at https://easylean.app/consumer-health-data.");
     expect(renderToStaticMarkup(privacyNode)).toContain('href="/consumer-health-data"');
     expect(PRIVACY_MARKDOWN.trim()).toBe(read("app/privacy/privacy.md").trim());
+    expect(privacy).toContain("The Service is intended only for adults aged 18 or older and is not directed to anyone under 18.");
+    expect(privacy).toContain("We do not knowingly collect personal information from anyone under 18.");
+    expect(privacy).not.toContain("18 to 80");
     expect(CONSUMER_HEALTH_DATA_MARKDOWN.trim()).toBe(read("app/consumer-health-data/consumer-health-data.md").trim());
     expect(PRIVACY_VERSION).toBe("2026-12-28.3");
+    expect(read("app/privacy/privacy.md")).toContain("Last Updated: December 28, 2026");
     expect(sitemap().some((entry) => entry.url.endsWith("/consumer-health-data"))).toBe(true);
   });
 
