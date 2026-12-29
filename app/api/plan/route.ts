@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { calcTargets, isHealthyPlan } from "@/lib/calc";
+import { composePlan } from "@/lib/composePlan";
 import { MEALS } from "@/lib/data/meals";
 import { normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { normalizeFavoriteMealIds } from "@/lib/logic/favorites";
 import { isFoodPrefList, normalizeFoodPrefList } from "@/lib/logic/foodPrefs";
-import { generatePlan, mealsForPlan, setCustomMeals } from "@/lib/plan";
+import { readRecipePlan } from "@/lib/logic/recipePlan";
 import { readPlanInput } from "@/lib/planRequest";
-import { raiseProtein } from "@/lib/protein";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { fail, fromOurSite, limited, overLimit, readBody } from "@/lib/server/request";
@@ -14,6 +14,9 @@ import { db } from "@/lib/server/supabase";
 
 /** New plans one account can make each month. Far more than one person needs. */
 const MAX_PLANS = 30;
+
+/** Room for 40 saved recipes, each with up to 40 ingredients. The app leaves out their steps. */
+const MAX_BODY = 300_000;
 
 /** Optional hearted meals. Missing means none; anything malformed is rejected. */
 function readFavoriteMealIds(v: unknown): string[] | null {
@@ -44,7 +47,7 @@ export async function POST(req: Request) {
   if (denied) return denied;
   if (limited(req, "plan", 30)) return fail(429, "slow_down");
 
-  const body = await readBody(req, 80_000);
+  const body = await readBody(req, MAX_BODY);
   if (body === null) return fail(413, "too_large");
   let json: unknown;
   try {
@@ -69,10 +72,9 @@ export async function POST(req: Request) {
     return fail(503, "try_again");
   }
   const targets = calcTargets(input);
-  setCustomMeals(customRecipes);
-  const meals = mealsForPlan(customRecipes);
+  const { plan } = composePlan(input, targets, { favoriteMealIds, foodDislikes, foodLikes, customRecipes, recipePlan: readRecipePlan((json as { recipePlan?: unknown }).recipePlan) });
   return NextResponse.json(
-    { targets, plan: raiseProtein(generatePlan(input, meals, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes }), input, targets, favoriteMealIds, foodDislikes, foodLikes, customRecipes) },
+    { targets, plan },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

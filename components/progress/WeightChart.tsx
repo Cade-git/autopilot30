@@ -28,15 +28,33 @@ interface Row {
 /** Beyond this distance the goal line would squash the trend flat, so it is written out instead. */
 const GOAL_LINE_MAX_GAP_KG = 3;
 
+export function weightChartCopy(weighInCount: number): { title: string; body: string | null; showPoint: boolean } {
+  if (weighInCount <= 0) {
+    return {
+      title: "Your trend starts with a weigh-in",
+      body: "Log this morning’s weight on Today. After a few mornings, the 7-day line appears here.",
+      showPoint: false,
+    };
+  }
+  if (weighInCount === 1) {
+    return {
+      title: "Your trend starts here",
+      body: "Add tomorrow's weigh-in to see the line.",
+      showPoint: true,
+    };
+  }
+  return { title: "Weight trend", body: null, showPoint: true };
+}
+
 export function WeightChart({ points, goalKg, units }: Props) {
   const reduce = useReducedMotion();
   const weighIns = points.flatMap((p) => (p.weightKg === null ? [] : [p.weightKg]));
-  if (weighIns.length < 2) {
+  if (weighIns.length === 0) {
     return (
       <EmptyState
         icon={<Scale size={24} strokeWidth={1.75} />}
         title="Your trend starts with a weigh-in"
-        body={weighIns.length === 0 ? "Log this morning’s weight on Today. After a few mornings, the 7-day line appears here." : "One weigh-in is saved. Log another morning and the trend line will show up."}
+        body="Log this morning’s weight on Today. After a few mornings, the 7-day line appears here."
         action={<Link href="/today#weigh-in" className={`${buttonClass("outline", "md")} w-full`}>Log a weigh-in</Link>}
       />
     );
@@ -50,10 +68,13 @@ export function WeightChart({ points, goalKg, units }: Props) {
 
   return (
     <Card>
-      <h2 className="card-title">Weight trend ({weightUnit(units)})</h2>
+      <h2 className="card-title">{weighIns.length === 1 ? "Your trend starts here" : `Weight trend (${weightUnit(units)})`}</h2>
+      {weighIns.length === 1 && (
+        <p className="mt-1 text-sm text-muted">Add tomorrow&apos;s weigh-in to see the line.</p>
+      )}
       <div className="mb-3 mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-dot" /> Daily weigh-in</span>
-        <span className="flex items-center gap-1.5"><span className="h-[3px] w-4 rounded-full bg-brand" /> 7-day average</span>
+        {weighIns.length > 1 && <span className="flex items-center gap-1.5"><span className="h-[3px] w-4 rounded-full bg-brand" /> 7-day average</span>}
         <span className="flex items-center gap-1.5">
           {goalNear && <span className="w-4 border-t-2 border-dashed border-streak" />} Goal {formatWeight(goalKg, units)}
         </span>

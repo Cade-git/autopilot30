@@ -48,7 +48,7 @@ export function BottomNav() {
     if (!isTabPath(pathname) && pathname !== "/settings") return;
     for (const href of TAB_PATHS) router.prefetch(href);
   }, [pathname, router]);
-  const routeTab = localTab && isTabPath(localTab) ? localTab : pathname;
+  const routeTab = isTabPath(pathname) && localTab && isTabPath(localTab) ? localTab : pathname;
   const onAppChrome = TABS.some((t) => t.href === routeTab) || pathname === "/settings";
   if (!onAppChrome) return null;
   if (state?.access === "none") return null;
@@ -132,6 +132,10 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
                 }
                 commitTab(href);
                 activateTab(href);
+                if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                  window.location.assign(href);
+                  return;
+                }
                 if (window.location.pathname !== href) router.push(href);
               }}
               onPointerCancel={cancelPress}
@@ -142,6 +146,10 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
                   return;
                 }
                 activateTab(href);
+                if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                  event.preventDefault();
+                  window.location.assign(href);
+                }
               }}
               className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-[12px] font-semibold lg:min-h-12 lg:flex-none lg:text-[15px] ${active ? "text-action" : "text-ink/75 hover:text-action"}`}
             >

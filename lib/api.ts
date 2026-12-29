@@ -1,4 +1,5 @@
 import type { CustomRecipe } from "./logic/customRecipes";
+import { recipesForPlan, type RecipePlan, type RecipePlanMode } from "./logic/recipePlan";
 import type { PlanInput } from "./planRequest";
 import type { Entries } from "./sync";
 import type { AppState, DailyPlan, Targets } from "./types";
@@ -22,10 +23,10 @@ async function consentRequired(res: Response): Promise<boolean> {
 }
 
 /** Who is signed in (null: nobody) and whether they subscribe. null when the server cannot be reached. */
-export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null; consented?: boolean } | null> {
+export async function fetchAccess(): Promise<{ paid: boolean; user: string | null; email?: string | null; consented?: boolean; currentConsent?: boolean } | null> {
   try {
     const res = await fetch("/api/access", { cache: "no-store" });
-    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null; email?: string | null; consented?: boolean }) : null;
+    return res.ok ? ((await res.json()) as { paid: boolean; user: string | null; email?: string | null; consented?: boolean; currentConsent?: boolean }) : null;
   } catch {
     return null;
   }
@@ -94,12 +95,15 @@ export async function fetchPlan(
   foodDislikes: string[] = [],
   foodLikes: string[] = [],
   customRecipes: CustomRecipe[] = [],
+  recipePlan: RecipePlan = { mode: "off" },
 ): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
+  // Only the recipes that can be used, without their steps, which can be long.
+  const usable = recipePlan.mode === "off" ? [] : recipesForPlan(customRecipes, input.dietPreference, foodDislikes).map((recipe) => ({ ...recipe, steps: [] }));
   try {
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes }),
+      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes: usable, recipePlan }),
     });
     if (await consentRequired(res)) return "offline";
     if (res.status === 402) return "unpaid";
@@ -112,16 +116,20 @@ export async function fetchPlan(
   }
 }
 
-export async function fetchCustomRecipes(): Promise<CustomRecipe[] | null> {
+export async function fetchCustomRecipes(): Promise<{ recipes: CustomRecipe[]; planMode?: RecipePlanMode | null } | null> {
   try {
     const res = await fetch("/api/recipes", { cache: "no-store" });
     if (await consentRequired(res)) return null;
     if (!res.ok) return null;
-    const json = (await res.json()) as { recipes?: CustomRecipe[] };
-    return json.recipes ?? [];
+    const json = (await res.json()) as { recipes?: CustomRecipe[]; planMode?: RecipePlanMode | null };
+    return { recipes: json.recipes ?? [], planMode: json.planMode };
   } catch {
     return null;
   }
+}
+
+export async function saveRecipePlanMode(mode: RecipePlanMode): Promise<boolean> {
+  return (await postJson("/api/recipes/plan-mode", { mode })).status === 200;
 }
 
 export async function saveCustomRecipeRemote(recipe: CustomRecipe): Promise<boolean> {

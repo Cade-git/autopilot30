@@ -79,6 +79,7 @@ export function TabShell({ children }: { children: ReactNode }) {
   const warm = useSyncExternalStore(subscribeTabWarm, getTabWarm, () => null);
   const localTab = useSyncExternalStore(subscribeActiveTab, getActiveTab, () => null);
   const [live, setLive] = useState(false);
+  const [shellReady, setShellReady] = useState(true);
   const [mounted, setMounted] = useState<string[]>([]);
   const stage = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -97,6 +98,7 @@ export function TabShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isTabPath(pathname)) setActiveTab(pathname);
+    else setActiveTab(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -144,9 +146,9 @@ export function TabShell({ children }: { children: ReactNode }) {
     if (preview && preview === pathname) setTabPreview(null);
   }, [pathname, preview]);
 
-  const activePath = localTab && isTabPath(localTab) ? localTab : pathname;
+  const activePath = isTabPath(pathname) && localTab && isTabPath(localTab) ? localTab : pathname;
   const index = Math.max(0, tabIndex(activePath));
-  const onTabs = live && (isTabPath(pathname) || isTabPath(activePath));
+  const onTabs = shellReady && isTabPath(pathname);
 
   useEffect(() => {
     const node = stage.current;
@@ -256,7 +258,11 @@ export function TabShell({ children }: { children: ReactNode }) {
                 className="h-full shrink-0 overflow-y-auto overscroll-x-none overscroll-y-contain"
                 style={{ width: `${100 / TAB_PATHS.length}%` }}
               >
-                {mounted.includes(path) ? (
+                {path === pathname ? (
+                  <TabPaneContext.Provider value={PANES[path]}>
+                    {children}
+                  </TabPaneContext.Provider>
+                ) : mounted.includes(path) || path === activePath ? (
                   <TabPaneContext.Provider value={PANES[path]}>
                     <Screen />
                   </TabPaneContext.Provider>

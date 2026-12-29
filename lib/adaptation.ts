@@ -1,7 +1,7 @@
 import { calcTargets, CALORIE_FLOOR, clamp, rollingAverage, STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
-import { buildPersonalizedPlan } from "./demoPlan";
+import { buildPersonalizedPlan, recipePlanOf } from "./demoPlan";
 import { cycleNumberOf, cycleStartDateOf } from "./cycle";
 import { dayChecklist } from "./progress";
 import type { AppState, DailyLog, Targets, UserProfile } from "./types";
@@ -243,6 +243,7 @@ export function applyCycleAdaptation(state: AppState, today: string, preview = p
     foodDislikes: state.foodDislikes,
     foodLikes: state.foodLikes,
     customRecipes: state.customRecipes,
+    recipePlan: recipePlanOf(state),
   });
   return {
     ...state,

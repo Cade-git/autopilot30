@@ -6,12 +6,14 @@ import { useState } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
 import { MealDetails } from "@/components/meals/MealDetails";
+import { YourRecipeBadge } from "@/components/meals/RecipePlanControl";
 import { RecipeSheet } from "@/components/meals/RecipeSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CheckCircle } from "@/components/ui/CheckCircle";
 import { softSpring } from "@/components/ui/springs";
 import { getFastFood } from "@/lib/data/fastFood";
+import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import { formatPortion } from "@/lib/portions";
 import type { SlotPortion } from "@/lib/portions";
@@ -39,9 +41,12 @@ export function MealCard({ planned, size, onSwap, onToggleEaten, onEatingOut, on
         <p className="text-sm font-semibold text-muted">
           <span className="rounded-full bg-pale px-2 py-0.5 text-[12px] font-semibold text-action">{SLOT_LABEL[planned.slot]}</span>
           {" · "}
-          {order ? "eating out" : formatPortion(size.portion)}
+          {order ? "eating out" : formatPortion(size.portion, meal.servingScale)}
         </p>
-        {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
+        <span className="flex items-center gap-1">
+          {!order && <YourRecipeBadge mealId={meal.id} />}
+          {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
+        </span>
       </div>
       <AnimatePresence mode="wait" initial={false}>
         {order ? (
@@ -132,7 +137,7 @@ export function MealRow({ planned, onOpen, onToggleEaten }: { planned: PlannedMe
           <Dish meal={meal} className="size-14" priority />
         )}
         <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
-          <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}</span>
+          <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}{!order && isCustomRecipeId(meal.id) && <> · <span className="font-medium text-link">Your recipe</span></>}</span>
           <span className="flex items-center gap-1.5 font-semibold leading-snug tracking-[-0.015em]">
             {planned.eaten && <Check size={14} strokeWidth={2.75} className="text-action" aria-hidden />}
             {name}

@@ -1,0 +1,63 @@
+import type { CustomRecipe } from "./logic/customRecipes";
+import { fitRecipes, placeRecipes, recipesForPlan, type RecipePlan } from "./logic/recipePlan";
+import { MEALS } from "./data/meals";
+import { findSwap, fitsSlot, generatePlan, getMeal, passesDietFilter, recentMealIds, setCustomMeals } from "./plan";
+import { raiseProtein } from "./protein";
+import type { AppState, DailyPlan, Targets } from "./types";
+
+export interface ComposePrefs {
+  favoriteMealIds?: readonly string[];
+  foodDislikes?: readonly string[];
+  foodLikes?: readonly string[];
+  customRecipes?: readonly CustomRecipe[];
+  recipePlan?: RecipePlan;
+}
+
+/** The one way a plan is made, on the phone and on the server: library meals, then the person's recipes, then protein. */
+export function composePlan(profile: Parameters<typeof generatePlan>[0] & Parameters<typeof raiseProtein>[1], targets: Targets, prefs: ComposePrefs): { plan: DailyPlan[]; customRecipes: CustomRecipe[] } {
+  const favoriteMealIds = prefs.favoriteMealIds ?? [];
+  const foodDislikes = prefs.foodDislikes ?? [];
+  const foodLikes = prefs.foodLikes ?? [];
+  const customRecipes = fitRecipes(prefs.customRecipes, targets);
+  setCustomMeals(customRecipes);
+  const library = generatePlan(profile, undefined, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes });
+  const placed = placeRecipes(library, recipesForPlan(customRecipes, profile.dietPreference, foodDislikes), prefs.recipePlan ?? { mode: "off" });
+  return { plan: raiseProtein(placed, profile, targets, favoriteMealIds, foodDislikes, foodLikes), customRecipes };
+}
+
+/**
+ * Deletes a recipe. Days that already had it keep their meal, so a hidden copy stays for as long as the plan shows it:
+ * without one, what was eaten would change its name and calories.
+ */
+export function removeRecipe(state: AppState, id: string, today: string): AppState {
+  const next = replaceMeal(state, id, today);
+  const shown = new Set(next.plan.flatMap((day) => day.meals.flatMap((m) => [m.mealId, m.originalMealId])));
+  const gone = (state.customRecipes ?? []).filter((r) => r.id === id);
+  return {
+    ...next,
+    customRecipes: (state.customRecipes ?? []).filter((r) => r.id !== id),
+    pastRecipes: [...gone, ...(state.pastRecipes ?? []).filter((r) => r.id !== id)].filter((r) => shown.has(r.id)),
+  };
+}
+
+/** Takes a deleted recipe off the days still to come, with a similar EasyLean meal in its place. */
+export function replaceMeal(state: AppState, id: string, today: string): AppState {
+  const { profile } = state;
+  if (!profile || !state.plan.some((d) => d.meals.some((m) => m.mealId === id))) return state;
+  const plan = [...state.plan];
+  plan.forEach((day, i) => {
+    if (day.date < today) return;
+    for (const meal of day.meals) {
+      if (meal.mealId !== id || meal.eaten) continue;
+      const taken = new Set(plan[i].meals.map((m) => m.mealId));
+      const near = () => MEALS.filter((m) => fitsSlot(m, meal.slot) && passesDietFilter(m, profile.dietPreference) && !taken.has(m.id))
+        .sort((a, b) => Math.abs(a.calories - getMeal(id).calories) - Math.abs(b.calories - getMeal(id).calories))[0];
+      const swap = findSwap(plan[i], meal.slot, profile, MEALS, {
+        recentMealIds: recentMealIds(plan, day.dayNumber), favoriteMealIds: state.favoriteMealIds, foodDislikes: state.foodDislikes, foodLikes: state.foodLikes,
+      }) ?? near();
+      if (!swap) continue;
+      plan[i] = { ...plan[i], meals: plan[i].meals.map((m) => (m.slot === meal.slot ? { ...m, mealId: swap.id, originalMealId: swap.id } : m)) };
+    }
+  });
+  return { ...state, plan };
+}

@@ -21,10 +21,16 @@ export async function GET() {
   const access = await person();
   if (access instanceof Response) return access;
   try {
-    const { data, error } = await asPerson(access.token!).from("custom_recipes").select("*").order("updated_at", { ascending: false });
+    const mine = asPerson(access.token!);
+    const [{ data, error }, settings] = await Promise.all([
+      mine.from("custom_recipes").select("*").order("updated_at", { ascending: false }),
+      mine.from("recipe_settings").select("plan_mode").limit(1),
+    ]);
     if (error) throw error;
     const recipes = normalizeCustomRecipes((data ?? []).map((row) => recipeFromRow(row as Record<string, unknown>)).filter(Boolean));
-    return NextResponse.json({ recipes }, { headers: { "Cache-Control": "no-store" } });
+    // Left out when it could not be read, so the choice on the device stays.
+    const planMode = settings.error ? {} : { planMode: settings.data?.[0]?.plan_mode ?? null };
+    return NextResponse.json({ recipes, ...planMode }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ recipes: [] }, { headers: { "Cache-Control": "no-store" } });
   }
@@ -41,7 +47,7 @@ export async function POST(req: Request) {
   const [recipe] = normalizeCustomRecipes([body]);
   if (!recipe || !isCustomRecipe(recipe)) return fail(400, "bad_request");
   try {
-    const { error } = await asPerson(access.token!).from("custom_recipes").upsert(recipeToRow(access.account!.user_id, recipe));
+    const { error } = await asPerson(access.token!).from("custom_recipes").upsert({ ...recipeToRow(access.account!.user_id, recipe), ...(typeof body.pinned === "boolean" ? { pinned: body.pinned } : {}) });
     if (error) throw error;
     return NextResponse.json({ ok: true, recipe }, { headers: { "Cache-Control": "no-store" } });
   } catch {

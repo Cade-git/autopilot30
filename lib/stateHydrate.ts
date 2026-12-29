@@ -6,6 +6,7 @@ import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { normalizeNotifications } from "./logic/notifications";
 import { normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
+import { isRecipePlanMode } from "./logic/recipePlan";
 import { reviewPromptFieldsOf } from "./review/prompt";
 import { setCustomMeals } from "./plan";
 import { emptyState } from "./state";
@@ -34,6 +35,10 @@ export function hydrateState(state: AppState): AppState {
     foodDislikes: normalizeFoodPrefList(merged.foodDislikes),
     foodLikes: normalizeFoodPrefList(merged.foodLikes),
     customRecipes: normalizeCustomRecipes(merged.customRecipes),
+    recipePlanMode: isRecipePlanMode(merged.recipePlanMode) ? merged.recipePlanMode : null,
+    pastRecipes: normalizeCustomRecipes(merged.pastRecipes),
+    recipePlanUnsent: merged.recipePlanUnsent === true,
+    recipesChanged: merged.recipesChanged === true,
     cycleNumber: normalizeCycleNumber(merged.cycleNumber),
     cycleStartDate: isDateKey(merged.cycleStartDate) ? merged.cycleStartDate : cycleStartDateOf(merged),
     waterTargetOz: merged.waterTargetOz == null ? null : merged.waterTargetOz,
@@ -47,6 +52,6 @@ export function hydrateState(state: AppState): AppState {
       notifications: normalizeNotifications(merged.settings?.notifications),
     },
   };
-  setCustomMeals(next.customRecipes);
+  setCustomMeals(next.customRecipes, next.pastRecipes);
   return next;
 }

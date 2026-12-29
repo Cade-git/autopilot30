@@ -6,13 +6,10 @@ export function AisleGroup({ label, items, onToggle }: { label: string; items: G
   if (!items.length) return null;
   const sorted = [...items.filter((i) => !i.checked), ...items.filter((i) => i.checked)];
   return (
-    <Card className="!pb-2 mb-4 rounded-card p-5 lg:break-inside-avoid">
+    <Card className="!pb-1 mb-3 lg:mb-4 lg:break-inside-avoid">
       <h2 className="card-title flex justify-between">
         {label}
-        <span className="text-[13px] font-normal tabular-nums text-muted">
-          {items.every((i) => i.checked) ? "✓ " : ""}
-          {items.length} {items.length === 1 ? "item" : "items"}
-        </span>
+        <span className="text-sm font-normal tabular-nums text-muted">{items.length} {items.length === 1 ? "item" : "items"}</span>
       </h2>
       <ul className="mt-1 divide-y divide-line">
         {sorted.map((i) => <GroceryRow key={i.key} item={i} onToggle={() => onToggle(i.key)} />)}

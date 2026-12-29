@@ -128,7 +128,7 @@ describe("public Get Started funnel", () => {
     expect(read("components/onboarding/Onboarding.tsx")).toContain("See my plan");
     expect(read("components/onboarding/QuizStep.tsx")).toContain("continueLabel");
     expect(read("components/onboarding/Onboarding.tsx")).toContain('router.push("/onboarding/plan")');
-    expect(read("components/onboarding/PlanReveal.tsx")).toContain("Your personalized Day-1 plan");
+    expect(read("components/onboarding/PlanReveal.tsx")).toContain("Here's your first week");
     expect(read("components/onboarding/PlanReveal.tsx")).toContain('isPaywallEnabled() ? "/paywall"');
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("SIGN_UP_PATH");
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("Create Free Account");
