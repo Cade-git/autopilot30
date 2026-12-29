@@ -20,30 +20,53 @@ function markerStore(store?: FoodPrefPlanMarkerStore | null): FoodPrefPlanMarker
   }
 }
 
-export function markFoodPrefPlanPending(next: FoodPrefSnapshot, store?: FoodPrefPlanMarkerStore | null): void {
+export interface FoodPrefPlanMarker extends FoodPrefSnapshot {
+  owner: string;
+}
+
+export function markFoodPrefPlanPending(
+  next: FoodPrefSnapshot,
+  owner: string | null | undefined,
+  store?: FoodPrefPlanMarkerStore | null,
+): void {
+  if (!owner) return;
   const target = markerStore(store);
   if (!target) return;
   target.setItem(
     FOOD_PREF_PLAN_PENDING_KEY,
-    JSON.stringify({ likes: [...next.likes], dislikes: [...next.dislikes] }),
+    JSON.stringify({ owner, likes: [...next.likes], dislikes: [...next.dislikes] }),
   );
 }
 
-export function readFoodPrefPlanPending(store?: FoodPrefPlanMarkerStore | null): FoodPrefSnapshot | null {
+export function readFoodPrefPlanMarker(store?: FoodPrefPlanMarkerStore | null): FoodPrefPlanMarker | null {
   const target = markerStore(store);
   if (!target) return null;
   try {
     const raw = target.getItem(FOOD_PREF_PLAN_PENDING_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { likes?: unknown; dislikes?: unknown };
+    const parsed = JSON.parse(raw) as { owner?: unknown; likes?: unknown; dislikes?: unknown };
+    if (typeof parsed.owner !== "string" || !parsed.owner) {
+      target.removeItem(FOOD_PREF_PLAN_PENDING_KEY);
+      return null;
+    }
     if (!Array.isArray(parsed.likes) || !Array.isArray(parsed.dislikes)) return null;
     if (!parsed.likes.every((item) => typeof item === "string") || !parsed.dislikes.every((item) => typeof item === "string")) {
       return null;
     }
-    return { likes: [...parsed.likes], dislikes: [...parsed.dislikes] };
+    return { owner: parsed.owner, likes: [...parsed.likes], dislikes: [...parsed.dislikes] };
   } catch {
     return null;
   }
+}
+
+export function readFoodPrefPlanPending(
+  owner?: string | null,
+  store?: FoodPrefPlanMarkerStore | null,
+): FoodPrefSnapshot | null {
+  const marker = readFoodPrefPlanMarker(store);
+  if (!marker) return null;
+  if (owner && marker.owner !== owner) return null;
+  return { likes: marker.likes, dislikes: marker.dislikes };
 }
 
 export function clearFoodPrefPlanPending(store?: FoodPrefPlanMarkerStore | null): void {
@@ -73,6 +96,7 @@ export interface FoodPrefPlanRegen {
 export function createFoodPrefPlanRegen(
   run: (next: FoodPrefSnapshot) => Promise<Failure | null>,
   delayMs = FOOD_PREF_PLAN_REGEN_MS,
+  getOwner: () => string | null = () => null,
 ): FoodPrefPlanRegen {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pending: FoodPrefSnapshot | null = null;
@@ -108,7 +132,7 @@ export function createFoodPrefPlanRegen(
         if (!next) break;
         failure = await run(next);
       } while (trailing || pending);
-      if (pending) markFoodPrefPlanPending(pending);
+      if (pending) markFoodPrefPlanPending(pending, getOwner());
       else if (shouldClearFoodPrefPlanMarker(failure)) clearFoodPrefPlanPending();
       return failure;
     })().finally(() => {
@@ -127,7 +151,7 @@ export function createFoodPrefPlanRegen(
   return {
     schedule(next) {
       pending = snapshotOf(next);
-      markFoodPrefPlanPending(pending);
+      markFoodPrefPlanPending(pending, getOwner());
       if (inflight) {
         trailing = true;
         return;
@@ -177,16 +201,23 @@ export function createFoodPrefPlanRegen(
  */
 export function createFoodPrefPlanResume(
   controller: FoodPrefPlanRegen,
-  readMarker: () => FoodPrefSnapshot | null = readFoodPrefPlanPending,
+  getOwner: () => string | null = () => null,
+  readMarker: () => FoodPrefPlanMarker | null = readFoodPrefPlanMarker,
 ) {
   let started = false;
   return async (): Promise<Failure | null> => {
     if (started || controller.busy) return null;
     const marker = readMarker();
+    const owner = getOwner();
+    if (marker && (!owner || marker.owner !== owner)) {
+      clearFoodPrefPlanPending();
+      controller.cancel();
+      return null;
+    }
     if (!marker && !controller.pending) return null;
     started = true;
     try {
-      if (!controller.pending && marker) controller.schedule(marker);
+      if (!controller.pending && marker) controller.schedule({ likes: marker.likes, dislikes: marker.dislikes });
       return await controller.flush();
     } finally {
       started = false;

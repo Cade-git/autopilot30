@@ -17,6 +17,7 @@ import {
   FOOD_PREF_PLAN_REGEN_MS,
   foodPrefPlanFailureToast,
   markFoodPrefPlanPending,
+  readFoodPrefPlanMarker,
   readFoodPrefPlanPending,
   shouldClearFoodPrefPlanMarker,
   shouldRetryFoodPrefPlan,
@@ -593,29 +594,30 @@ describe("settings food preference autosave", () => {
       setItem: (key: string, value: string) => { memory.set(key, value); },
       removeItem: (key: string) => { memory.delete(key); },
     });
-    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: ["Tofu"] });
-    expect(readFoodPrefPlanPending()).toEqual({ likes: ["Chicken"], dislikes: ["Tofu"] });
+    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: ["Tofu"] }, "user-a");
+    expect(readFoodPrefPlanPending("user-a")).toEqual({ likes: ["Chicken"], dislikes: ["Tofu"] });
     expect(memory.get(FOOD_PREF_PLAN_PENDING_KEY)).toContain("Chicken");
+    expect(memory.get(FOOD_PREF_PLAN_PENDING_KEY)).toContain("user-a");
     expect(shouldClearFoodPrefPlanMarker(null)).toBe(true);
     expect(shouldClearFoodPrefPlanMarker("limit")).toBe(true);
     expect(shouldClearFoodPrefPlanMarker("offline")).toBe(false);
     expect(shouldClearFoodPrefPlanMarker("unpaid")).toBe(false);
 
-    const okPlan = createFoodPrefPlanRegen(async () => null);
+    const okPlan = createFoodPrefPlanRegen(async () => null, FOOD_PREF_PLAN_REGEN_MS, () => "user-a");
     okPlan.schedule({ likes: ["Rice"], dislikes: [] });
-    expect(readFoodPrefPlanPending()).toEqual({ likes: ["Rice"], dislikes: [] });
+    expect(readFoodPrefPlanPending("user-a")).toEqual({ likes: ["Rice"], dislikes: [] });
     await okPlan.flush();
     expect(readFoodPrefPlanPending()).toBeNull();
 
-    const limitPlan = createFoodPrefPlanRegen(async () => "limit");
+    const limitPlan = createFoodPrefPlanRegen(async () => "limit", FOOD_PREF_PLAN_REGEN_MS, () => "user-a");
     limitPlan.schedule({ likes: ["Salmon"], dislikes: [] });
     await limitPlan.flush();
     expect(readFoodPrefPlanPending()).toBeNull();
 
-    const offlinePlan = createFoodPrefPlanRegen(async () => "offline");
+    const offlinePlan = createFoodPrefPlanRegen(async () => "offline", FOOD_PREF_PLAN_REGEN_MS, () => "user-a");
     offlinePlan.schedule({ likes: ["Tofu"], dislikes: ["Dairy"] });
     await offlinePlan.flush();
-    expect(readFoodPrefPlanPending()).toEqual({ likes: ["Tofu"], dislikes: ["Dairy"] });
+    expect(readFoodPrefPlanPending("user-a")).toEqual({ likes: ["Tofu"], dislikes: ["Dairy"] });
     clearFoodPrefPlanPending();
     vi.unstubAllGlobals();
   });
@@ -631,9 +633,9 @@ describe("settings food preference autosave", () => {
     const rebuildPlan = vi.fn(() => new Promise<null>((resolve) => {
       release = () => resolve(null);
     }));
-    const plan = createFoodPrefPlanRegen(rebuildPlan);
-    const resume = createFoodPrefPlanResume(plan);
-    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: [] });
+    const plan = createFoodPrefPlanRegen(rebuildPlan, FOOD_PREF_PLAN_REGEN_MS, () => "user-a");
+    const resume = createFoodPrefPlanResume(plan, () => "user-a");
+    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: [] }, "user-a");
     const loadResume = resume();
     const visibleResume = resume();
     await Promise.resolve();
@@ -652,20 +654,71 @@ describe("settings food preference autosave", () => {
       setItem: (key: string, value: string) => { memory.set(key, value); },
       removeItem: (key: string) => { memory.delete(key); },
     });
-    const okPlan = createFoodPrefPlanRegen(async () => null);
+    const okPlan = createFoodPrefPlanRegen(async () => null, FOOD_PREF_PLAN_REGEN_MS, () => "user-a");
     okPlan.schedule({ likes: ["Rice"], dislikes: [] });
     await okPlan.flush();
     expect(readFoodPrefPlanPending()).toBeNull();
 
-    const offlinePlan = createFoodPrefPlanRegen(async () => "offline");
+    const offlinePlan = createFoodPrefPlanRegen(async () => "offline", FOOD_PREF_PLAN_REGEN_MS, () => "user-a");
     offlinePlan.schedule({ likes: ["Tofu"], dislikes: ["Dairy"] });
     await offlinePlan.flush();
-    expect(readFoodPrefPlanPending()).toEqual({ likes: ["Tofu"], dislikes: ["Dairy"] });
+    expect(readFoodPrefPlanPending("user-a")).toEqual({ likes: ["Tofu"], dislikes: ["Dairy"] });
     clearFoodPrefPlanPending();
     const planFetch = read("lib/api.ts").slice(read("lib/api.ts").indexOf("export async function fetchPlan"));
     expect(planFetch).not.toContain("keepalive");
     expect(read("lib/store.tsx")).toContain("resumeFoodPrefPlan");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("onResumePlanRef.current?.()");
+    vi.unstubAllGlobals();
+  });
+
+  it("ignores and clears a pending marker owned by a different account", async () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => { memory.set(key, value); },
+      removeItem: (key: string) => { memory.delete(key); },
+    });
+    const rebuildPlan = vi.fn(async () => null);
+    const plan = createFoodPrefPlanRegen(rebuildPlan, FOOD_PREF_PLAN_REGEN_MS, () => "user-b");
+    const resume = createFoodPrefPlanResume(plan, () => "user-b");
+    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: ["Tofu"] }, "user-a");
+    await resume();
+    expect(rebuildPlan).not.toHaveBeenCalled();
+    expect(readFoodPrefPlanMarker()).toBeNull();
+    expect(plan.pending).toBe(false);
+
+    memory.set(FOOD_PREF_PLAN_PENDING_KEY, JSON.stringify({ likes: ["Rice"], dislikes: [] }));
+    expect(readFoodPrefPlanMarker()).toBeNull();
+    expect(memory.get(FOOD_PREF_PLAN_PENDING_KEY)).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it("clears the pending marker when local account data is wiped", () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => memory.get(key) ?? null,
+        setItem: (key: string, value: string) => { memory.set(key, value); },
+        removeItem: (key: string) => { memory.delete(key); },
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => { memory.set(key, value); },
+      removeItem: (key: string) => { memory.delete(key); },
+    });
+    markFoodPrefPlanPending({ likes: ["Chicken"], dislikes: [] }, "user-a");
+    localStorageAdapter.save({
+      state: { ...emptyState(), access: "paid" as const, foodLikes: ["Chicken"], foodDislikes: [] },
+      sync: { user: "user-a", rev: 1, saved: {} },
+    });
+    localStorageAdapter.clear();
+    expect(memory.get(STORAGE_KEY)).toBeUndefined();
+    expect(readFoodPrefPlanMarker()).toBeNull();
+    expect(read("lib/store.tsx")).toContain("foodPrefPlanRef.current?.cancel()");
+    expect(read("lib/storage/localStorageAdapter.ts")).toContain("clearFoodPrefPlanPending()");
     vi.unstubAllGlobals();
   });
 });

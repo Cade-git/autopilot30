@@ -146,8 +146,15 @@ function useAppStore() {
   const resumeFoodPrefPlanRunRef = useRef<(() => Promise<Failure | null>) | null>(null);
   const resumeFoodPrefPlanRef = useRef<() => Promise<Failure | null>>(async () => null);
   if (!foodPrefPlanRef.current) {
-    foodPrefPlanRef.current = createFoodPrefPlanRegen((next) => runFoodPrefPlanRef.current(next), FOOD_PREF_PLAN_REGEN_MS);
-    resumeFoodPrefPlanRunRef.current = createFoodPrefPlanResume(foodPrefPlanRef.current);
+    foodPrefPlanRef.current = createFoodPrefPlanRegen(
+      (next) => runFoodPrefPlanRef.current(next),
+      FOOD_PREF_PLAN_REGEN_MS,
+      () => (demoSession.current || filming.current ? null : mark.current?.user ?? null),
+    );
+    resumeFoodPrefPlanRunRef.current = createFoodPrefPlanResume(
+      foodPrefPlanRef.current,
+      () => (demoSession.current || filming.current ? null : mark.current?.user ?? null),
+    );
   }
   /** Signed out: this page is about to go away and must not write the old account's data back. */
   const left = useRef(false);
@@ -453,6 +460,8 @@ function useAppStore() {
       if (mark.current && other?.sync?.user !== mark.current.user) {
         left.current = true;
         mark.current = null;
+        foodPrefPlanRef.current?.cancel();
+        storage.clear();
         return window.location.reload();
       }
       if (!other || isDemo(other.state) || isDemo(ref.current)) return;
@@ -890,6 +899,7 @@ function useAppStore() {
         if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
         left.current = true;
         mark.current = null;
+        foodPrefPlanRef.current?.cancel();
         storage.clear();
         clearOnboardingDraft();
         return "done";
@@ -899,6 +909,7 @@ function useAppStore() {
       forgetDevice: () => {
         left.current = true;
         mark.current = null;
+        foodPrefPlanRef.current?.cancel();
         storage.clear();
         clearOnboardingDraft();
       },
