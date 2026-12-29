@@ -10,10 +10,11 @@ import { OptionCard } from "@/components/onboarding/OptionCard";
 import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
-import { MAX_PLAUSIBLE_AGE } from "@/lib/config";
 import {
+  quizAgeAllowed,
   quizAgeError,
   quizHeightError,
+  quizWeightAllowed,
   quizWeightError,
   quizWeightTooLowError,
   showCommittedError,
@@ -28,7 +29,6 @@ import {
   cmToIn,
   fromDisplayWeight,
   inToCm,
-  isPlausibleWeightKg,
   parseNumber,
   toDisplayWeight,
   weightUnit,
@@ -182,10 +182,10 @@ export function FinishSetup() {
   const heightCm = readHeightCm(d);
   const weightKg = readWeightKg(d.weight, d.units);
   const goalKg = readWeightKg(d.goal, d.units);
-  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
+  const ageOk = quizAgeAllowed(d.age);
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
-  const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
-  const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);
+  const weightOk = quizWeightAllowed(d.weight, d.units);
+  const goalOk = quizWeightAllowed(d.goal, d.units);
   const weightTooLow = !!quizWeightTooLowError(d.weight, d.units, heightOk ? heightCm : null, true, "current");
   const goalTooLow = !!quizWeightTooLowError(d.goal, d.units, heightOk ? heightCm : null, true, "goal");
   const showWeightError = showCommittedError(touched.weight, false) && !weightFocused;

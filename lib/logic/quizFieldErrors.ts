@@ -8,6 +8,47 @@ export function showCommittedError(touched: boolean, submitted: boolean): boolea
   return touched || submitted;
 }
 
+export function quizAgeAllowed(typed: string): boolean {
+  const age = parseNumber(typed);
+  return age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
+}
+
+export function quizWeightAllowed(text: string, units: UnitSystem): boolean {
+  const value = parseNumber(text);
+  if (value === null) return false;
+  return isPlausibleWeightKg(fromDisplayWeight(value, units));
+}
+
+/** Continue stays blocked for invalid values even while the field is focused and no message is shown. */
+export function quizStatsContinueEnabled(input: {
+  sexSelected: boolean;
+  age: string;
+  heightOk: boolean;
+  heightCm: number | null;
+  weight: string;
+  units: UnitSystem;
+}): boolean {
+  return (
+    input.sexSelected &&
+    quizAgeAllowed(input.age) &&
+    input.heightOk &&
+    quizWeightAllowed(input.weight, input.units) &&
+    !quizWeightTooLowError(input.weight, input.units, input.heightOk ? input.heightCm : null, true, "current")
+  );
+}
+
+export function quizGoalContinueEnabled(input: {
+  goal: string;
+  units: UnitSystem;
+  heightOk: boolean;
+  heightCm: number | null;
+}): boolean {
+  return (
+    quizWeightAllowed(input.goal, input.units) &&
+    !quizWeightTooLowError(input.goal, input.units, input.heightOk ? input.heightCm : null, true, "goal")
+  );
+}
+
 export function quizAgeError(typed: string, show: boolean): string | null {
   if (!show || typed.trim() === "") return null;
   const age = parseNumber(typed);

@@ -13,14 +13,18 @@ import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
 import {
+  quizAgeAllowed,
   quizAgeError,
+  quizGoalContinueEnabled,
   quizHeightError,
+  quizStatsContinueEnabled,
+  quizWeightAllowed,
   quizWeightError,
   quizWeightTooLowError,
   showCommittedError,
 } from "@/lib/logic/quizFieldErrors";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
-import { ELIGIBILITY_NOTE, MAX_PLAUSIBLE_AGE } from "@/lib/config";
+import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
@@ -41,7 +45,6 @@ import {
   cmToIn,
   fromDisplayWeight,
   inToCm,
-  isPlausibleWeightKg,
   parseNumber,
   toDisplayWeight,
   weightUnit,
@@ -148,14 +151,20 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   const weightKg = readWeightKg(d.weight, d.units);
   const goalKg = readWeightKg(d.goal, d.units);
 
-  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
+  const ageOk = quizAgeAllowed(d.age);
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
-  const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
-  const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);
-  // The server refuses these too (see app/api/plan).
-  const weightTooLow = !!quizWeightTooLowError(d.weight, d.units, heightOk ? heightCm : null, true, "current");
-  const goalTooLow = !!quizWeightTooLowError(d.goal, d.units, heightOk ? heightCm : null, true, "goal");
-  const valid = [!!d.sex && ageOk && heightOk && weightOk && !weightTooLow, goalOk && !goalTooLow, !!d.activity, d.gym !== null, !!d.diet, !!d.meals, true][step - 1];
+  const weightOk = quizWeightAllowed(d.weight, d.units);
+  const goalOk = quizWeightAllowed(d.goal, d.units);
+  // The server refuses these too (see app/api/plan). Continue stays blocked even while the field is focused.
+  const valid = [
+    quizStatsContinueEnabled({ sexSelected: !!d.sex, age: d.age, heightOk, heightCm, weight: d.weight, units: d.units }),
+    quizGoalContinueEnabled({ goal: d.goal, units: d.units, heightOk, heightCm }),
+    !!d.activity,
+    d.gym !== null,
+    !!d.diet,
+    !!d.meals,
+    true,
+  ][step - 1];
 
   const goTo = (n: number) => {
     setStep(n);
@@ -202,6 +211,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   async function next() {
     if (step < TITLES.length) return goTo(step + 1);
     if (!d.sex || !d.activity || d.gym === null || !d.diet || !d.meals || !ageOk || !heightOk || !weightOk || !goalOk) return;
+    if (age === null || heightCm === null || weightKg === null || goalKg === null) return;
     setBusy(true);
     const failure = await completeQuiz(
       {

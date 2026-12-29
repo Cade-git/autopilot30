@@ -48,11 +48,12 @@ describe("age eligibility is 18+", () => {
     for (const file of [
       "lib/planRequest.ts",
       "lib/profile/required.ts",
-      "components/onboarding/Onboarding.tsx",
-      "components/onboarding/FinishSetup.tsx",
+      "lib/logic/quizFieldErrors.ts",
     ]) {
       expect(read(file)).toContain("MAX_PLAUSIBLE_AGE");
     }
+    expect(read("components/onboarding/Onboarding.tsx")).toContain("quizAgeAllowed");
+    expect(read("components/onboarding/FinishSetup.tsx")).toContain("quizAgeAllowed");
   });
 
   it("blocks 17 in the plan validator, required profile, and onboarding error", () => {

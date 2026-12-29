@@ -3,7 +3,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { inToCm } from "@/lib/units";
 import {
+  quizAgeAllowed,
   quizAgeError,
+  quizGoalContinueEnabled,
+  quizStatsContinueEnabled,
+  quizWeightAllowed,
   quizWeightError,
   quizWeightTooLowError,
   showCommittedError,
@@ -53,5 +57,62 @@ describe("quiz field errors wait until blur or submit", () => {
     expect(read("components/today/WeighInCard.tsx")).toContain("Enter your weight");
     expect(read("app/settings/page.tsx")).toContain('label="Current weight"');
     expect(read("app/settings/page.tsx")).toContain('label="Goal weight"');
+  });
+});
+
+const STATS = {
+  sexSelected: true,
+  age: "32",
+  heightOk: true,
+  heightCm: HEIGHT_5_6,
+  weight: "185",
+  units: "imperial" as const,
+};
+
+describe("Continue stays blocked for invalid age, weight, and goal", () => {
+  it("blocks Continue for age under 18 even while no age message is shown", () => {
+    expect(quizAgeError("17", false)).toBeNull();
+    expect(quizAgeAllowed("17")).toBe(false);
+    expect(quizStatsContinueEnabled({ ...STATS, age: "17" })).toBe(false);
+  });
+
+  it("blocks Continue for age over 120 even while no age message is shown", () => {
+    expect(quizAgeError("121", false)).toBeNull();
+    expect(quizAgeAllowed("121")).toBe(false);
+    expect(quizStatsContinueEnabled({ ...STATS, age: "121" })).toBe(false);
+  });
+
+  it("blocks Continue for an implausible weight even while no weight message is shown", () => {
+    expect(quizWeightError("18", "imperial", false)).toBeNull();
+    expect(quizWeightAllowed("18", "imperial")).toBe(false);
+    expect(quizStatsContinueEnabled({ ...STATS, weight: "18" })).toBe(false);
+  });
+
+  it("blocks Continue for a weight below the healthy range even while no BMI message is shown", () => {
+    expect(quizWeightTooLowError("80", "imperial", HEIGHT_5_6, false, "current")).toBeNull();
+    expect(quizWeightAllowed("80", "imperial")).toBe(true);
+    expect(quizStatsContinueEnabled({ ...STATS, weight: "80" })).toBe(false);
+  });
+
+  it("blocks Continue for an implausible goal even while no goal message is shown", () => {
+    expect(quizWeightError("18", "imperial", false)).toBeNull();
+    expect(quizGoalContinueEnabled({ goal: "18", units: "imperial", heightOk: true, heightCm: HEIGHT_5_6 })).toBe(false);
+  });
+
+  it("blocks Continue for a goal below the healthy range even while no BMI message is shown", () => {
+    expect(quizWeightTooLowError("80", "imperial", HEIGHT_5_6, false, "goal")).toBeNull();
+    expect(quizGoalContinueEnabled({ goal: "80", units: "imperial", heightOk: true, heightCm: HEIGHT_5_6 })).toBe(false);
+  });
+
+  it("allows Continue for a valid focused draft and wires that gate into the quiz buttons", () => {
+    expect(quizStatsContinueEnabled(STATS)).toBe(true);
+    expect(quizGoalContinueEnabled({ goal: "145", units: "imperial", heightOk: true, heightCm: HEIGHT_5_6 })).toBe(true);
+    expect(read("components/onboarding/QuizStep.tsx")).toContain("disabled={!valid}");
+    expect(read("components/onboarding/QuizStep.tsx")).toContain("if (valid) onContinue()");
+    expect(read("components/onboarding/Onboarding.tsx")).toContain("quizStatsContinueEnabled");
+    expect(read("components/onboarding/Onboarding.tsx")).toContain("quizGoalContinueEnabled");
+    expect(read("components/onboarding/Onboarding.tsx")).not.toContain("valid={valid && !busy && !weightFocused");
+    expect(read("components/onboarding/FinishSetup.tsx")).toContain("weightOk && !weightTooLow");
+    expect(read("components/onboarding/FinishSetup.tsx")).toContain("goalOk && !goalTooLow");
   });
 });
