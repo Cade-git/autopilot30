@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { googleUrl, readNext, readReturnPath } from "@/lib/server/account";
+import { setAttributionCookie } from "@/lib/server/attribution";
 import { CONSENT_COOKIE, CONSENT_COOKIE_OPTIONS, makeConsentCookieValue } from "@/lib/server/consent";
 import { accountsReady, siteUrl } from "@/lib/server/env";
 import { redirectTo } from "@/lib/server/request";
@@ -17,6 +18,7 @@ export async function GET(req: Request) {
     const next = readNext(raw) ?? readReturnPath(raw);
     const jar = await cookies();
     jar.set(NEXT_COOKIE, next ?? "", { ...cookieOptions, maxAge: next ? 900 : 0 });
+    setAttributionCookie(jar, { ref: params.get("ref"), utm_source: params.get("utm_source") });
     // Sign-up ticks the agreement box before this redirect. The cookie only records that consent was given.
     if (params.get("consent") === "1") {
       const value = makeConsentCookieValue();
