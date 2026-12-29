@@ -14,7 +14,7 @@ export function DriveThru() {
   const order = FAST_FOOD.find((f) => f.chain === chain) ?? FAST_FOOD[0];
 
   return (
-    <section id="drive" className="overflow-hidden py-20 lg:py-28">
+    <section id="drive" className="overflow-hidden py-14 lg:py-28">
       <div className="mx-auto max-w-[1200px] px-5 lg:px-10">
         <Reveal>
           <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.15rem,4.8vw,3.8rem)] font-medium leading-none tracking-[-0.04em]">

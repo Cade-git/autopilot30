@@ -119,8 +119,8 @@ export function SiteNav() {
       <motion.div
         inert={!showBuy}
         initial={false}
-        animate={showBuy ? { y: 0, opacity: 1 } : { y: 28, opacity: 0 }}
-        transition={reduce ? { duration: 0.15 } : { type: "spring", stiffness: 380, damping: 36, mass: 0.9 }}
+        animate={showBuy ? { y: 0, opacity: 1 } : { y: "100%", opacity: 0 }}
+        transition={reduce ? { duration: 0.15 } : { type: "spring", stiffness: 240, damping: 28, mass: 0.9 }}
         className={`fixed inset-x-0 bottom-0 z-40 lg:hidden ${showBuy ? "" : "pointer-events-none"}`}
       >
         <div className="px-3 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2">

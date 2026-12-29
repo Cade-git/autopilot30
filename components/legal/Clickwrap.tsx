@@ -32,7 +32,7 @@ export function Clickwrap({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 size-5 shrink-0 accent-[rgb(var(--action))]"
+        className="mt-0.5 size-6 shrink-0 rounded-[7px] accent-[rgb(var(--action))]"
       />
       <span className="min-w-0 leading-5">
         {BEFORE_LINKS}

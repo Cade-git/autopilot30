@@ -47,7 +47,7 @@ export function AgreeForm({ next }: { next: string | null }) {
   return (
     <>
       <BrandMark className="mb-4 size-10 rounded-lg" />
-      <h1 className="text-[32px] font-extrabold leading-tight">Agree to continue</h1>
+      <h1 className="large-title">Agree to continue</h1>
       <p className="mb-6 mt-2 text-muted">Please confirm the Terms and Privacy Policy before EasyLean opens.</p>
       <div className="mb-4">
         <p className="mb-3 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>

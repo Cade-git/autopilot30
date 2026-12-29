@@ -40,7 +40,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-16 w-full items-center justify-between gap-4 text-left text-lg font-semibold tracking-[-0.02em]"
+        className="flex min-h-16 w-full items-center justify-between gap-4 rounded-control px-1 text-left text-[17px] font-semibold tracking-[-0.02em] active:bg-inset"
       >
         {q}
         <motion.span animate={{ rotate: open ? 45 : 0 }} transition={reduce ? { duration: 0 } : spring} className="shrink-0 text-muted">

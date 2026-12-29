@@ -178,7 +178,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                   />
                 </div>
 
-                <ul className="mt-3 grid grid-cols-3 rounded-[22px] border border-line bg-white py-2 shadow-card">
+                <ul className="mt-3 grid grid-cols-3 rounded-card border border-line bg-white py-2 shadow-card">
                   {[
                     { id: "meals", label: "Meals", done: mealsDone, detail: `${eatenCount} of ${day.meals.length}`, share: eatenCount / day.meals.length },
                     { id: "steps", label: "Steps", done: stepsDone, detail: stepsDone ? "8,000" : "6,420", share: stepsDone ? 1 : 6420 / DEMO_STEPS },
@@ -390,7 +390,7 @@ export function InteractivePhone({ diet = DEMO_DIET }: { diet?: DietPreference }
                 <p className="text-[22px] font-bold tracking-[-0.04em]">Progress</p>
                 <p className="text-xs text-muted">7-day average, not one noisy morning</p>
                 <TrendChart />
-                <div className="mt-3 rounded-[22px] bg-pine p-3.5 text-white">
+                <div className="mt-3 rounded-card bg-pine p-3.5 text-white">
                   <p className="text-[15px] font-bold leading-tight tracking-[-0.03em]">
                     {approved ? "Done. It starts tomorrow." : "Your weight has held steady. Want a small change?"}
                   </p>
@@ -542,7 +542,7 @@ function FocusedMeal({
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   return (
-    <div className="mt-3 rounded-[22px] border border-line bg-white p-3.5 shadow-card">
+    <div className="mt-3 rounded-card border border-line bg-white p-3.5 shadow-card">
       <p className="text-[12px] font-semibold text-muted">
         <span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · {order ? "eating out" : portionLabel}
       </p>
@@ -613,7 +613,7 @@ function TrendChart() {
   const d = values.map((lb, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(lb).toFixed(1)}`).join(" ");
 
   return (
-    <figure className="mt-3 rounded-[22px] border border-line bg-white p-3 shadow-card">
+    <figure className="mt-3 rounded-card border border-line bg-white p-3 shadow-card">
       <figcaption className="mb-1 flex items-center justify-between text-[11px] text-muted">
         <span>7-day average</span>
         <span className="font-semibold text-ink">{values.at(-1)?.toFixed(1)} lb</span>

@@ -14,7 +14,7 @@ const JOB = [
 
 export function WholeJob() {
   return (
-    <section id="how" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-20 lg:px-10 lg:py-32">
+    <section id="how" className="mx-auto max-w-[1200px] scroll-mt-24 px-5 py-14 lg:px-10 lg:py-32">
       <Reveal>
         <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.3rem,5.6vw,4.6rem)] font-medium leading-[0.98] tracking-[-0.042em]">
           Here's what to eat. Here's what to do.

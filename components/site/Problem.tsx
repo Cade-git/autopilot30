@@ -10,7 +10,7 @@ const PAINS = [
 
 export function Problem() {
   return (
-    <section id="problem" className="mx-auto max-w-[1200px] px-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-16 lg:px-10 lg:py-24">
+    <section id="problem" className="mx-auto max-w-[1200px] px-5 py-14 lg:px-10 lg:py-24">
       <Reveal>
         <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.15rem,5.2vw,4.2rem)] font-medium leading-[0.98] tracking-[-0.042em]">
           Calorie counting works. Until you quit.
@@ -25,10 +25,10 @@ export function Problem() {
           <StaggerItem key={title}>
             <div className="surface-card flex h-full items-start gap-3 rounded-card p-4 lg:p-5">
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-pale text-action">
-                <Icon size={20} aria-hidden />
+                <Icon size={20} strokeWidth={1.75} aria-hidden />
               </span>
               <div className="min-w-0">
-                <h3 className="font-serif text-lg font-medium tracking-[-0.03em]">{title}</h3>
+                <h3 className="card-title">{title}</h3>
                 <p className="mt-1 text-[15px] leading-snug text-muted">{text}</p>
               </div>
             </div>

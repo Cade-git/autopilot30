@@ -23,7 +23,7 @@ export function GoogleButton({
 
   if (disabled || !href) {
     return (
-      <span className={`${googleButtonClass} pointer-events-none opacity-60`} aria-disabled="true">
+      <span className={`${googleButtonClass} pointer-events-none text-muted opacity-70`} aria-disabled="true">
         {inner}
       </span>
     );

@@ -65,7 +65,7 @@ export function SwapDemo() {
 
   return (
     <section id="swap" className="bg-surface">
-      <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 py-20 lg:grid-cols-2 lg:gap-16 lg:px-10 lg:py-28 [&>*]:min-w-0">
+      <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 py-14 lg:grid-cols-2 lg:gap-16 lg:px-10 lg:py-28 [&>*]:min-w-0">
         <Reveal className="min-w-0">
           <h2 className="text-balance font-serif text-[clamp(2.15rem,4.8vw,3.8rem)] font-medium leading-none tracking-[-0.04em]">Not in the mood? Tap once.</h2>
           <p className="mt-4 max-w-[34rem] text-lg leading-snug text-muted lg:text-xl">

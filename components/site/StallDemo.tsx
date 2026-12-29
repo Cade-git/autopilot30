@@ -28,7 +28,7 @@ export function StallDemo() {
 
   return (
     <section id="stall" className="bg-pine text-white">
-      <div className="mx-auto max-w-[1200px] px-5 py-24 lg:px-10 lg:py-36">
+      <div className="mx-auto max-w-[1200px] px-5 py-16 lg:px-10 lg:py-36">
         <Reveal>
           <h2 className="max-w-[16ch] text-balance font-serif text-[clamp(2.4rem,6.4vw,5.2rem)] font-medium leading-[0.96] tracking-[-0.042em]">
             Scale stuck? You don't have to guess the next move.

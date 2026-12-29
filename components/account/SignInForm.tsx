@@ -101,7 +101,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
         <BrandMark className="size-10 rounded-lg" />
         <span className="font-serif text-[22px] font-medium tracking-[-0.04em] text-ink">{APP_NAME}</span>
       </div>
-      <h1 className="font-serif text-[32px] font-medium leading-[1.12] tracking-[-0.04em]">{mode === "signup" ? signupCopy().title : TEXT[mode].title}</h1>
+      <h1 className="large-title">{mode === "signup" ? signupCopy().title : TEXT[mode].title}</h1>
       <p className="mb-4 mt-1.5 text-[15px] leading-6 text-muted">
         {mode === "forgot"
           ? "We'll email you a link to choose a new one."
@@ -163,10 +163,10 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
               minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
             />
           )}
-          <div className="min-h-10">
+          <div className="min-h-6">
             {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
           </div>
-          <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
+          <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready} className="mt-4">
             {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy().button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>

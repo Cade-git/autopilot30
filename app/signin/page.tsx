@@ -35,7 +35,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     if (!next) redirect("/#price");
   }
   return (
-    <main className="flex min-h-dvh flex-col justify-center overflow-x-clip px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
+    <main className="flex min-h-dvh flex-col justify-center overflow-x-clip bg-[radial-gradient(60%_40%_at_50%_0%,rgb(var(--pale)/0.7),transparent_70%)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
       <div className="mx-auto w-full max-w-[400px] md:rounded-card md:border md:border-line md:bg-surface md:p-8 md:shadow-card">
         {account && next ? (
           <ContinueToCheckout interval={next} />

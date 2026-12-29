@@ -47,7 +47,7 @@ export function scrollToPrice() {
   document.getElementById("price")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-const base = "inline-flex min-h-14 items-center justify-center rounded-full px-7 text-[17px] font-bold tracking-[-0.01em]";
+const base = "press inline-flex min-h-14 items-center justify-center rounded-full px-7 text-[17px] font-semibold tracking-[-0.01em]";
 
 /** One free-mode phrase on every landing CTA. Paid-mode copy stays behind the paywall flag. */
 export const FREE_ACCOUNT_NOTE = "Free account · No credit card";
@@ -139,7 +139,7 @@ export function CloseCtas({ className = "" }: { className?: string }) {
   return (
     <div className={className}>
       <motion.div whileTap={reduce ? undefined : tap} transition={pressSpring} className="w-full sm:w-auto">
-        <Link href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto`}>
+        <Link href={GET_STARTED_PATH} className={`${base} btn-action min-h-14 w-full px-8 sm:min-h-14 sm:w-auto`}>
           Get Started
         </Link>
       </motion.div>
