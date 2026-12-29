@@ -90,12 +90,12 @@ export function SiteNav() {
           >
             Log in
           </Link>
-                      <Link
-              href={GET_STARTED_PATH}
-              className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold transition-transform duration-150 active:scale-[0.97] sm:px-5 sm:text-[15px]"
-            >
-              Get Started
-            </Link>
+          <Link
+            href={GET_STARTED_PATH}
+            className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold transition-transform duration-150 active:scale-[0.97] sm:px-5 sm:text-[15px]"
+          >
+            Get Started
+          </Link>
         </nav>
       </header>
     </>

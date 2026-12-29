@@ -12,7 +12,7 @@ export function TodayPhone() {
           <ul className="mt-3 grid gap-2.5">
             {SAMPLE_DAY.map((meal) => (
               <li key={meal.id} className="surface-card flex items-center gap-3 rounded-[20px] p-2.5">
-                <Image src={meal.photo} alt="" width={64} height={64} sizes="64px" className="size-16 shrink-0 rounded-[14px] object-cover" />
+                <Image src={meal.photo} alt="" width={64} height={64} sizes="64px" loading="eager" className="size-16 shrink-0 rounded-[14px] object-cover" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] text-muted">{meal.slot}</p>
                   <p className="text-[15px] font-semibold leading-tight tracking-[-0.02em]">{meal.name}</p>

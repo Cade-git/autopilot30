@@ -2,7 +2,7 @@
 export function BrandMark({ className = "size-7" }: { className?: string }) {
   return (
     <img
-      src="/icons/icon-192.png"
+      src="/icons/mark-120.webp"
       alt=""
       width={28}
       height={28}

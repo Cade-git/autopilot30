@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,7 +8,9 @@ import { FINE_PRINT } from "@/components/site/FinePrint";
 import { Hero } from "@/components/site/Hero";
 import { PlanProvider } from "@/components/site/PlanChoice";
 import { Problem } from "@/components/site/Problem";
+import { GALLERY, SAMPLE_DAY } from "@/components/site/sampleDay";
 import { Solution } from "@/components/site/Solution";
+import { LEGACY_MEALS } from "@/lib/data/legacyMeals";
 import { ToastProvider } from "@/components/ui/Toast";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push() {}, replace() {} }) }));
@@ -52,6 +54,38 @@ describe("landing page", () => {
   it("keeps the old demo sections deleted, also after a merge", () => {
     const files = readdirSync(path.join(root, "components/site"));
     for (const gone of ["StallDemo.tsx", "InteractivePhone.tsx", "DriveThru.tsx"]) expect(files).not.toContain(gone);
+  });
+
+  it("says the 18+ line once in the footer, next to the longer disclaimer", () => {
+    const footer = page().split("<footer")[1];
+    expect(footer.split("18 and older").length - 1).toBe(1);
+    expect(footer).toContain("Not for anyone already below a healthy weight for their height.");
+  });
+
+  it("opens the problem section with the headline and gives the study link a full tap target", () => {
+    const html = page();
+    expect(html).toMatch(/<h2[^>]*>Calorie counting works. Until you quit.<\/h2>/);
+    expect(html).toContain("It&#x27;s not the food that wears you out. It&#x27;s the homework.");
+    expect(html).toMatch(/31155473[^>]*class="[^"]*min-h-11/);
+  });
+
+  it("shows meals from today's library, each with a photo that exists", () => {
+    for (const meal of [...SAMPLE_DAY, ...GALLERY]) {
+      expect(LEGACY_MEALS[meal.id], meal.name).toBeUndefined();
+      expect(existsSync(path.join(root, "public", meal.photo)), meal.photo).toBe(true);
+    }
+    for (const file of readdirSync(path.join(root, "components/site"))) {
+      const source = read(`components/site/${file}`);
+      // The whole library must stay on the server.
+      if (source.startsWith('"use client"')) expect(source, file).not.toMatch(/sampleDay|librarySeed/);
+    }
+  });
+
+  it("keeps the headline still while its font loads", () => {
+    // A width in ch follows whichever font is showing, so the headline would wrap differently before and after.
+    expect(read("components/site/Hero.tsx").match(/<h1[^>]*>/)![0]).not.toMatch(/max-w-\[[\d.]+ch\]/);
+    expect(read("components/site/site.css").match(/size-adjust/g)!.length).toBe(6);
+    expect(read("components/site/site.css")).not.toMatch(/background-size/);
   });
 
   it("keeps the footer's legal links and wellness disclaimer", () => {

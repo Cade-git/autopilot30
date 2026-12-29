@@ -1,10 +1,13 @@
+import { Fragment } from "react";
+
+/** Each chore is cut where it may wrap, so the line that crosses it off always follows the words. */
 const TRACKED_DAY = [
-  ["7:40", "Scan the yogurt. Not found. Scan it again."],
-  ["8:05", "Weigh the oats while they go cold."],
-  ["12:30", "Guess what's in a sandwich someone else made."],
-  ["3:15", "Look up “one handful of almonds.”"],
-  ["6:50", "Type in the chili, one ingredient at a time."],
-  ["10:20", "Remember the thing you forgot to log."],
+  ["7:40", ["Scan the yogurt. Not found.", "Scan it again."]],
+  ["8:05", ["Weigh the oats", "while they go cold."]],
+  ["12:30", ["Guess what's in a sandwich", "someone else made."]],
+  ["3:15", ["Look up “one handful", "of almonds.”"]],
+  ["6:50", ["Type in the chili,", "one ingredient at a time."]],
+  ["10:20", ["Remember the thing", "you forgot to log."]],
 ] as const;
 
 const PAINS = [
@@ -19,16 +22,16 @@ export function Problem() {
       <div className="mx-auto max-w-[1120px]">
         <div className="grid items-start gap-9 lg:grid-cols-2 lg:gap-20">
           <div>
-            <h2 className="landing-h2 max-w-[14ch]">It&apos;s not the food that wears you out. It&apos;s the homework.</h2>
+            <h2 className="landing-h2 max-w-[14ch]">Calorie counting works. Until you quit.</h2>
             <p className="mt-4 max-w-[34rem] text-[17px] leading-normal text-muted lg:text-lg">
-              Calorie counting turns eating into a second job. This is one normal Tuesday.
+              It&apos;s not the food that wears you out. It&apos;s the homework. This is one normal Tuesday.
             </p>
           </div>
           <ol className="tracked-day" aria-label="A day of tracking food">
             {TRACKED_DAY.map(([time, task]) => (
               <li key={time} className="flex gap-4 border-b border-line py-3.5 text-[17px] leading-snug">
                 <span className="w-12 shrink-0 text-muted">{time}</span>
-                <span><span className="tracked-task">{task}</span></span>
+                <span>{task.map((part, i) => <Fragment key={part}>{i > 0 && " "}<span className="tracked-task">{part}</span></Fragment>)}</span>
               </li>
             ))}
             <li className="pt-4 text-[17px] font-semibold text-link">With EasyLean, none of this is on your list.</li>
@@ -45,7 +48,7 @@ export function Problem() {
         </dl>
         <p className="mt-10 max-w-[44rem] text-[15px] leading-normal text-muted">
           You&apos;re in good company. In two six-month studies with 124 adults, among those who finished, fewer than half were still tracking their food after week 10.{" "}
-          <a href="https://pubmed.ncbi.nlm.nih.gov/31155473/" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">
+          <a href="https://pubmed.ncbi.nlm.nih.gov/31155473/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center px-1 text-link underline underline-offset-2">
             Read the study<span className="sr-only"> (opens in a new tab)</span>
           </a>
         </p>

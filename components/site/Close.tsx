@@ -85,7 +85,7 @@ export function Close({ legal }: { legal: boolean }) {
           </p>
           <FinePrint className="mb-3 text-white/90" />
           <div className="max-w-3xl [&_p]:text-white/70">
-            <Disclaimer />
+            <Disclaimer adults={false} />
           </div>
           {legal && (
             <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/80">

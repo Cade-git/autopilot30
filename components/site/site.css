@@ -1,7 +1,68 @@
+/*
+ * Stand-ins for Fraunces while it loads, one per system serif: Times (Apple, Windows), Georgia, Noto Serif (Android).
+ * Each is sized to set our headings exactly as wide as Fraunces does, so nothing jumps when the real font arrives.
+ * Fraunces gets narrower as it gets bigger, so the large desktop headline has its own set.
+ */
+@font-face {
+  font-family: "Landing Times";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT");
+  size-adjust: 114.5%;
+  ascent-override: 85.4%;
+  descent-override: 22.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Georgia";
+  src: local("Georgia");
+  size-adjust: 104.3%;
+  ascent-override: 93.8%;
+  descent-override: 24.4%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Noto";
+  src: local("Noto Serif"), local("NotoSerif"), local("Noto Serif Regular"), local("NotoSerif-Regular");
+  size-adjust: 96.9%;
+  ascent-override: 100.9%;
+  descent-override: 26.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Times XL";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT");
+  size-adjust: 105.5%;
+  ascent-override: 92.7%;
+  descent-override: 24.2%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Georgia XL";
+  src: local("Georgia");
+  size-adjust: 96%;
+  ascent-override: 101.9%;
+  descent-override: 26.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Noto XL";
+  src: local("Noto Serif"), local("NotoSerif"), local("Noto Serif Regular"), local("NotoSerif-Regular");
+  size-adjust: 89.2%;
+  ascent-override: 109.6%;
+  descent-override: 28.6%;
+  line-gap-override: 0%;
+}
+
 .landing {
+  --font-fraunces: "Fraunces", "Landing Times", "Landing Georgia", "Landing Noto";
   min-height: 100svh;
   overflow-x: clip;
   background: rgb(var(--page));
+}
+
+@media (min-width: 1024px) {
+  .landing h1 {
+    --font-fraunces: "Fraunces", "Landing Times XL", "Landing Georgia XL", "Landing Noto XL";
+  }
 }
 
 .landing-nav {
@@ -36,11 +97,22 @@
   }
 }
 
+.tracked-task {
+  position: relative;
+  display: inline-block;
+}
+
 /* Each tracking chore is crossed off as it scrolls up the screen. Browsers without scroll timelines show plain text. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .tracked-task {
-      background: linear-gradient(rgb(var(--action)), rgb(var(--action))) no-repeat 0 56% / 0% 2px;
+    .tracked-task::after {
+      content: "";
+      position: absolute;
+      inset: 54% 0 auto;
+      height: 2px;
+      background: rgb(var(--action));
+      transform: scaleX(0);
+      transform-origin: left;
       animation: cross-off linear both;
       animation-timeline: view();
       animation-range: cover 42% cover 56%;
@@ -49,7 +121,7 @@
 }
 @keyframes cross-off {
   to {
-    background-size: 100% 2px;
+    transform: scaleX(1);
   }
 }
 
