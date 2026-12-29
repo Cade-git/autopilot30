@@ -54,7 +54,7 @@ describe("quiz field errors wait until blur or submit", () => {
     expect(finish).toContain("!weightFocused");
     expect(finish).toContain("quizWeightTooLowError");
 
-    expect(read("components/today/WeighInCard.tsx")).toContain("Enter your weight");
+    expect(read("components/today/WeighInCard.tsx")).toContain("quizWeightError");
     expect(read("app/settings/page.tsx")).toContain('label="Current weight"');
     expect(read("app/settings/page.tsx")).toContain('label="Goal weight"');
   });

@@ -5,6 +5,23 @@ import { useEffect, useState } from "react";
 /** Gap between layout and visual viewports that usually means the software keyboard is up. */
 export const KEYBOARD_VIEWPORT_GAP = 150;
 const FIELD_GAP = 8;
+export const KEYBOARD_REVEAL_MARGIN = 16;
+
+/**
+ * Pixels to scroll so the field and its action sit above the keyboard.
+ * Returns 0 when they are already above the keyboard line. Never returns a downward scroll.
+ */
+export function keyboardRevealScrollDelta(
+  fieldBottom: number,
+  actionBottom: number | null,
+  keyboardLine: number,
+  margin = KEYBOARD_REVEAL_MARGIN,
+): number {
+  const unionBottom = Math.max(fieldBottom, actionBottom ?? fieldBottom);
+  const limit = keyboardLine - margin;
+  if (unionBottom <= limit) return 0;
+  return unionBottom - limit;
+}
 
 const TEXT_INPUT_TYPES = new Set([
   "",
@@ -124,16 +141,6 @@ function focusedKeyboardField(): HTMLElement | null {
   return isKeyboardField(active) ? active : null;
 }
 
-function topBarBottom(): number {
-  const bar = document.querySelector<HTMLElement>(".app-topbar");
-  return bar ? bar.getBoundingClientRect().bottom : 0;
-}
-
-function currentBand(): VisibleBand {
-  const vv = window.visualViewport;
-  return visibleBand(topBarBottom(), vv?.offsetTop ?? 0, vv?.height ?? window.innerHeight);
-}
-
 function isScrollable(el: HTMLElement): boolean {
   const style = getComputedStyle(el);
   const overflowY = style.overflowY;
@@ -151,7 +158,8 @@ export function scrollContainerFor(field: HTMLElement): HTMLElement | Window {
 }
 
 function scrollByClamped(scroller: HTMLElement | Window, delta: number): void {
-  if (Math.abs(delta) < 0.5) return;
+  // Keyboard reveal may only scroll upward, never down toward the keys.
+  if (delta < 0.5) return;
   if (scroller === window) window.scrollBy(0, delta);
   else scroller.scrollBy(0, delta);
 }
@@ -175,46 +183,15 @@ function clearStickyActions(): void {
   });
 }
 
-function fitField(field: HTMLElement, band: VisibleBand, scroller: HTMLElement | Window): void {
-  const rect = field.getBoundingClientRect();
-  scrollByClamped(scroller, scrollDeltaToFit(rect.top, rect.bottom, band));
-}
-
 export function revealFocusedField(field: HTMLElement): void {
   const scroller = scrollContainerFor(field);
   const action = findPrimaryAction(field);
-  let band = currentBand();
-
-  if (action) {
-    const fieldRect = field.getBoundingClientRect();
-    const actionRect = action.getBoundingClientRect();
-    const alreadySticky = action.getAttribute("data-keyboard-sticky") === "true";
-    const unionTop = Math.min(fieldRect.top, actionRect.top);
-    const unionBottom = Math.max(fieldRect.bottom, actionRect.bottom);
-    const room = band.bottom - band.top - FIELD_GAP * 2;
-    const bothFit = !alreadySticky && unionBottom - unionTop <= room;
-
-    if (bothFit) {
-      scrollByClamped(scroller, scrollDeltaToFit(unionTop, unionBottom, band));
-    } else if (window.innerWidth < 1024) {
-      action.setAttribute("data-keyboard-sticky", "true");
-      const sticky = action.getBoundingClientRect();
-      band = { top: band.top, bottom: Math.min(band.bottom, sticky.top || band.bottom) };
-    }
-  }
-
-  fitField(field, band, scroller);
-  fitField(field, currentBandAfterSticky(action, band), scroller);
-  const settled = field.getBoundingClientRect();
-  if (settled.top < currentBand().top) fitField(field, currentBand(), scroller);
-}
-
-function currentBandAfterSticky(action: HTMLElement | null, fallback: VisibleBand): VisibleBand {
-  const band = currentBand();
-  if (action?.getAttribute("data-keyboard-sticky") === "true") {
-    return { top: band.top, bottom: Math.min(band.bottom, action.getBoundingClientRect().top) };
-  }
-  return fallback.bottom < band.bottom ? { top: band.top, bottom: fallback.bottom } : band;
+  const fieldRect = field.getBoundingClientRect();
+  const actionRect = action?.getBoundingClientRect() ?? null;
+  const keyboardLine = window.visualViewport?.height ?? window.innerHeight;
+  const delta = keyboardRevealScrollDelta(fieldRect.bottom, actionRect?.bottom ?? null, keyboardLine);
+  if (delta === 0) return;
+  scrollByClamped(scroller, delta);
 }
 
 function applyKeyboardChrome(open: boolean): void {

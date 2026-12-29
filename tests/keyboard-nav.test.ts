@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   isKeyboardFieldLike,
   KEYBOARD_VIEWPORT_GAP,
+  keyboardRevealScrollDelta,
   scrollDeltaToFit,
   shouldApplyKeyboardChrome,
   visibleBand,
@@ -79,6 +80,7 @@ describe("bottom nav keyboard hide", () => {
     expect(css).toContain('html[data-keyboard-open="true"]');
     expect(css).toContain("scroll-margin-bottom");
     expect(css).toContain("--keyboard-inset");
+    expect(css).toContain("112px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px)");
     expect(css).toContain("max-width: 1023px");
     expect(css).toContain("data-keyboard-sticky");
     expect(screen).toContain("app-main");
@@ -99,5 +101,11 @@ describe("keyboard reveal math", () => {
     expect(shouldApplyKeyboardChrome(390, false, 844, 844)).toBe(false);
     expect(shouldApplyKeyboardChrome(390, false, 844, 508)).toBe(true);
     expect(shouldApplyKeyboardChrome(390, true, 844, 844)).toBe(true);
+  });
+
+  it("does not scroll when the weigh-in field and Save are already above the keyboard line", () => {
+    expect(keyboardRevealScrollDelta(619, 675, 844)).toBe(0);
+    expect(keyboardRevealScrollDelta(619, 675, 508)).toBe(675 - (508 - 16));
+    expect(keyboardRevealScrollDelta(400, 444, 508)).toBe(0);
   });
 });
