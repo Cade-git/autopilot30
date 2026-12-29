@@ -15,7 +15,8 @@ export async function POST(req: Request) {
   try {
     if (await tooManyFromVisitor(req, "signup", 10, 3600)) return fail(429, "slow_down");
     const ref = typeof body.ref === "string" ? body.ref : undefined;
-    const made = await signUp(email, password, visitorIp(req), ref ? { ref } : undefined);
+    const utm_source = typeof body.utm_source === "string" ? body.utm_source : undefined;
+    const made = await signUp(email, password, visitorIp(req), ref || utm_source ? { ref, utm_source } : undefined);
     if (made === "taken") return fail(409, "email_taken");
     if (made === "weak") return fail(400, "bad_password");
     return NextResponse.json({ ok: true });

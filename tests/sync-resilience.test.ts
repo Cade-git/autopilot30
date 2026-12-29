@@ -114,8 +114,10 @@ describe("sync resilience", () => {
     const store = read("lib/store.tsx");
     const start = store.indexOf("saveFoodPrefs:");
     const body = store.slice(start, store.indexOf("updatePlanSettings:", start));
+    const planRun = store.slice(store.indexOf("runFoodPrefPlanRef.current = async"), store.indexOf("return useMemo"));
     expect(body.indexOf("update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }))")).toBeGreaterThan(-1);
-    expect(body.indexOf("update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }))")).toBeLessThan(body.indexOf("fetchPlan("));
+    expect(planRun.indexOf("update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }))")).toBeGreaterThan(-1);
+    expect(planRun.indexOf("update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }))")).toBeLessThan(planRun.indexOf("fetchPlan("));
     const local = paidState({ foodLikes: ["Salmon"] });
     expect(local.foodLikes).toEqual(["Salmon"]);
   });

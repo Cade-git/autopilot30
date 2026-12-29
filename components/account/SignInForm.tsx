@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -11,6 +11,7 @@ import { clickwrapReady } from "@/lib/clickwrap";
 import { APP_NAME, ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
+import { readStoredUtmSource } from "@/lib/refHeadCapture";
 import { readStoredRef } from "@/lib/sharePlan";
 import { TextField } from "./TextField";
 
@@ -63,6 +64,12 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
   const googleParams = new URLSearchParams();
   if (googleNext) googleParams.set("next", googleNext);
   if (mode === "signup") googleParams.set("consent", "1");
+  const [storedAttr, setStoredAttr] = useState({ ref: null as string | null, utm: null as string | null });
+  useEffect(() => {
+    setStoredAttr({ ref: readStoredRef(), utm: readStoredUtmSource() });
+  }, []);
+  if (storedAttr.ref) googleParams.set("ref", storedAttr.ref);
+  if (storedAttr.utm) googleParams.set("utm_source", storedAttr.utm);
   const googleHref = googleParams.size ? `/api/auth/google?${googleParams}` : "/api/auth/google";
 
   const change = (m: Mode) => { setMode(m); setError(null); setSent(false); };
@@ -72,9 +79,10 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, legal,
     setBusy(true);
     setError(null);
     const ref = mode === "signup" ? readStoredRef() : null;
+    const utm = mode === "signup" ? readStoredUtmSource() : null;
     const { status, data } = await postJson(
       `/api/auth/${mode}`,
-      mode === "forgot" ? { email } : { email, password, ...(ref ? { ref } : {}) },
+      mode === "forgot" ? { email } : { email, password, ...(ref ? { ref } : {}), ...(utm ? { utm_source: utm } : {}) },
     );
     if (status === 200 && mode !== "forgot") {
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.

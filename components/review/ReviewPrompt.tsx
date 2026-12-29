@@ -214,7 +214,7 @@ export function ReviewPrompt({
                   {error && <p className="text-sm text-streak-dark">{error}</p>}
 
                   <div className="space-y-2.5 pt-0.5">
-                    <Button disabled={!rating || busy} onClick={() => void submit()}>
+                    <Button data-keyboard-action="" disabled={!rating || busy} onClick={() => void submit()}>
                       Submit
                     </Button>
                     <Button variant="neutral" onClick={onDismiss}>
