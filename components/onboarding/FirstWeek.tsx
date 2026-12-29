@@ -8,7 +8,7 @@ import { SlidingPills } from "@/components/ui/SlidingPills";
 import { weekHits } from "@/lib/logic/firstWeek";
 import { computeDayMacros } from "@/lib/logic/macros";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
-import { dayPortions, formatPortion } from "@/lib/portions";
+import { dayPortions } from "@/lib/portions";
 import type { DailyPlan, Targets } from "@/lib/types";
 
 const weekday = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
@@ -54,7 +54,7 @@ export function FirstWeek({ plan, targets }: { plan: DailyPlan[]; targets: Targe
             <Card key={pm.slot} className="flex items-center gap-3 !p-3">
               <Dish meal={meal} className="size-14" priority />
               <div className="min-w-0">
-                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · {formatPortion(portions[pm.slot].portion, meal.servingScale)}</p>
+                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {meal.prepMinutes} min · 1 plate</p>
                 <p className="font-semibold leading-snug">{meal.name}</p>
               </div>
             </Card>

@@ -2,6 +2,7 @@
 //   lib/server/librarySeed.json              the copy our server falls back on while the database can't answer
 //   lib/data/sampleLibrary.json              a few meals and orders for the signed-out pages
 //   supabase/migrations/110_meal_library.sql the tables and their rows
+//   supabase/migrations/113_meal_servings.sql how many servings each recipe makes
 // Run it with `node scripts/build-library.mjs` after changing docs/food. tests/meal-library.test.ts fails when they drift apart.
 import fs from "node:fs";
 import path from "node:path";
@@ -67,6 +68,7 @@ export function mealFromRecipe(recipe, bread) {
     // A good dinner is a good lunch, and the other way around.
     ...(main ? { alsoFits: [recipe.slot === "lunch" ? "dinner" : "lunch"] } : {}),
     protein: recipe.main_protein === "turkey" ? "chicken" : recipe.main_protein,
+    recipeServings: recipe.servings,
     prepMinutes: recipe.prep_minutes,
     calories: round(total("kcal")),
     proteinG: round(total("protein")),
@@ -218,11 +220,23 @@ export function buildSample({ meals, fastFood }) {
   };
 }
 
+/** Added after 110 was already live, so it only adds. Safe to run twice. */
+export function buildServingsSql(library) {
+  return `-- How many servings each library recipe makes, so the app can say how to split a full batch.
+-- Made by scripts/build-library.mjs from docs/food/recipe-library.json. Only adds, and is safe to run again.
+
+alter table public.meals add column if not exists recipe_servings integer not null default 1 check (recipe_servings between 1 and 24);
+
+${library.meals.map((m) => `update public.meals set recipe_servings = ${m.recipeServings} where id = '${m.id}';`).join("\n")}
+`;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const library = buildLibrary();
   const write = (file, body) => fs.writeFileSync(path.join(root, file), body);
   write("lib/server/librarySeed.json", `${JSON.stringify(library)}\n`);
   write("lib/data/sampleLibrary.json", `${JSON.stringify(buildSample(library))}\n`);
   write("supabase/migrations/110_meal_library.sql", buildSql(library));
+  write("supabase/migrations/113_meal_servings.sql", buildServingsSql(library));
   console.log(`${library.meals.length} meals, ${library.fastFood.length} fast food orders`);
 }

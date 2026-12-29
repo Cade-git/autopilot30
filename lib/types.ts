@@ -59,6 +59,8 @@ export interface Meal {
   name: string;
   slot: MealSlot;
   alsoFits?: MealSlot[];
+  /** How many servings the whole recipe makes. Amounts and calories here are for one. */
+  recipeServings?: number;
   prepMinutes: number;
   calories: number;
   proteinG: number;
@@ -112,6 +114,12 @@ export interface PlannedMeal {
   fastFoodOrderId?: string; // set if replaced with a fast food order or a quick estimate
   /** Servings, when the rest of a day was resized after eating off plan. Otherwise worked out from the day. */
   portion?: number;
+  /** Cook once, eat twice: this dinner makes two plates, or this lunch is the second one. Worked out by lib/batch.ts. */
+  batchRole?: "cook" | "leftover";
+  /** Plates the cooked dinner makes. */
+  batchCount?: number;
+  /** The day number a leftover was cooked on. */
+  batchFromDay?: number;
 }
 
 export interface DailyPlan {

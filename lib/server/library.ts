@@ -19,6 +19,13 @@ const isIngredient = (v: unknown): v is Ingredient => {
   return !!i && text(i.name) && amount(i.qty) && i.qty > 0 && text(i.unit) && AISLES.includes(i.aisle as string);
 };
 
+const seedServings = new Map(seed.meals.map((meal) => [meal.id, meal.recipeServings]));
+/** The column is newer than the table (migration 113), so until it exists the bundled copy knows. */
+const servingsOf = (row: Row): number => {
+  const saved = row.recipe_servings;
+  return Number.isInteger(saved) && (saved as number) >= 1 && (saved as number) <= 24 ? (saved as number) : seedServings.get(row.id as string) ?? 1;
+};
+
 /** A row somebody typed into the dashboard may be wrong. One bad row is left out and can't take the app down. */
 export function mealFromRow(row: Row): Meal | null {
   const { ingredients, steps, tags } = row;
@@ -35,6 +42,7 @@ export function mealFromRow(row: Row): Meal | null {
     slot: row.slot as MealSlot,
     ...(fits.length ? { alsoFits: fits } : {}),
     protein: row.protein as MealProtein,
+    recipeServings: servingsOf(row),
     prepMinutes: row.prep_minutes as number,
     calories: row.calories as number,
     proteinG: row.protein_g as number,

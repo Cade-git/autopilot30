@@ -1,4 +1,5 @@
 import { CALORIE_FLOOR } from "./calc";
+import { markBatches } from "./batch";
 import { targetsOn } from "./checkin";
 import { addDays, daysBetween } from "./dates";
 import { getFastFood } from "./data/library";
@@ -23,7 +24,8 @@ type Ready = AppState & { profile: UserProfile; targets: Targets };
 const ready = (s: AppState): s is Ready => !!s.profile && !!s.targets;
 const stockOf = (s: AppState): Stock => s.stock ?? {};
 const dayOn = (s: AppState, date: string) => s.plan.find((d) => d.date === date);
-const withDay = (s: AppState, day: DailyPlan): AppState => ({ ...s, plan: s.plan.map((d) => (d.date === day.date ? day : d)) });
+/** Every change to a day goes through here, so a dinner cooked for two and its lunch are never left half marked. */
+const withDay = (s: AppState, day: DailyPlan): AppState => ({ ...s, plan: markBatches(s.plan.map((d) => (d.date === day.date ? day : d))) });
 const extraKcal = (s: AppState, date: string) => (s.logs[date]?.extraFoods ?? []).reduce((sum, food) => sum + food.calories, 0);
 const kcalOn = (s: Ready) => (date: string) => targetsOn(s, date);
 

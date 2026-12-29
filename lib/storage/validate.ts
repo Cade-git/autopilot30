@@ -44,7 +44,9 @@ const knownMealId = (id: unknown, extra: ReadonlySet<string>) => typeof id === "
 const isMealValue = (m: unknown, extra: ReadonlySet<string> = new Set()) =>
   isRecord(m) && knownMealId(m.mealId, extra) &&
   knownMealId(m.originalMealId, extra) && isBool(m.eaten) &&
-  within(m.swapCount, 0, 1e6) && optional(m.fastFoodOrderId, isOrderId) && optional(m.portion, isPortion);
+  within(m.swapCount, 0, 1e6) && optional(m.fastFoodOrderId, isOrderId) && optional(m.portion, isPortion) &&
+  optional(m.batchRole, (role) => role === "cook" || role === "leftover") && optional(m.batchCount, (n) => within(n, 1, 24)) &&
+  optional(m.batchFromDay, (n) => Number.isInteger(n) && within(n, 1, PLAN_DAYS));
 
 const isMeal = (m: unknown, extra: ReadonlySet<string>) => isRecord(m) && SLOTS.includes(m.slot as string) && isMealValue(m, extra);
 

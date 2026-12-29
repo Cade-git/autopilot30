@@ -1,3 +1,4 @@
+import { markBatches } from "./batch";
 import { targetsOn } from "./checkin";
 import { getFastFood } from "./data/library";
 import { isCustomRecipeId } from "./logic/customRecipes";
@@ -57,5 +58,5 @@ export function swapOutSlow(s: AppState, today: string): AppState {
     }
     plan[i] = next;
   });
-  return { ...s, plan, groceryChecks: {} };
+  return { ...s, plan: markBatches(plan), groceryChecks: {} };
 }

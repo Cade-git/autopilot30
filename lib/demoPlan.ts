@@ -1,3 +1,4 @@
+import { markBatches } from "./batch";
 import { calcTargets, isHealthyPlan } from "./calc";
 import { composePlan, type ComposePrefs } from "./composePlan";
 import { livedRecipes, recipePlanMode, type RecipePlan } from "./logic/recipePlan";
@@ -184,7 +185,7 @@ export function rebuildFuturePlan(state: AppState, today: string, prefs?: PlanBu
   return {
     ...state,
     recipesChanged: false,
-    plan: plan.length ? plan.map((d, i) => (d.date <= today ? state.plan[i] ?? d : d)) : state.plan,
+    plan: plan.length ? markBatches(plan.map((d, i) => (d.date <= today ? state.plan[i] ?? d : d))) : state.plan,
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
     foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],
     foodLikes: [...(nextPrefs.foodLikes ?? state.foodLikes)],

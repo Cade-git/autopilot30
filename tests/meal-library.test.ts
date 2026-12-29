@@ -55,6 +55,16 @@ describe("the library the app serves", () => {
     for (const row of [...seed.meals, ...seed.fastFood]) expect(sql, row.id).toContain(`'${row.id}'`);
     expect(sql).not.toMatch(/\bNaN\b|\bundefined\b|\bInfinity\b/);
     expect(typeof mealFromRecipe).toBe("function");
+    // The live table was made before servings were kept, so they arrive in a migration of their own.
+    expect(sql).not.toContain("recipe_servings");
+    const servings = read("supabase/migrations/113_meal_servings.sql");
+    expect(servings).not.toMatch(/\bNaN\b|\bundefined\b|\bnull;|\bInfinity\b/);
+    expect(servings).toContain("add column if not exists recipe_servings integer not null default 1 check (recipe_servings between 1 and 24);");
+    expect(servings.match(/^update /gm)).toHaveLength(224);
+    for (const [i, r] of recipes.entries()) {
+      expect((seed.meals[i] as { recipeServings?: number }).recipeServings, r.id).toBe((r as unknown as { servings: number }).servings);
+      expect(servings).toContain(`update public.meals set recipe_servings = ${(r as unknown as { servings: number }).servings} where id = '${r.id}';`);
+    }
     const rows = (JSON.parse(read("docs/food/fast-food.json")) as { rows?: object[]; orders?: object[] });
     const source = rows.orders ?? rows.rows ?? (Object.values(rows).find((v) => Array.isArray(v) && v.length === 90) as object[]);
     expect(source.map((row) => orderFromRow(row))).toEqual(seed.fastFood);

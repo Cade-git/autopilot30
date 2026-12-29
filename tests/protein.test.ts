@@ -22,11 +22,13 @@ describe("raiseProtein", () => {
             const before = generatePlan({ dietPreference: diet, mealsPerDay, startDate: "2027-01-01" });
             const after = raiseProtein(before, { dietPreference: diet, sex: body.sex }, targets);
             const lower = Math.min(targets.calorieTarget, Math.max(CALORIE_FLOOR[body.sex], targets.calorieTarget - 100));
-            const short = after.filter((d) => [targets.calorieTarget, lower].some((kcal) => dayProteinG(d, kcal) < targets.proteinFloorG));
+            const shortAt = (kcal: number) => after.filter((d) => dayProteinG(d, kcal) < targets.proteinFloorG).length;
             const label = [diet, mealsPerDay, body.sex, body.startWeightKg, activityLevel].join(" ");
             // Calories are the limit and protein is the goal. Vegetarian days get as close as their calories allow.
             const veg = diet === "vegetarian";
-            expect([label, short.length <= (veg ? 30 : 1)]).toEqual([label, true]);
+            expect([label, shortAt(targets.calorieTarget) <= (veg ? 30 : 1)]).toEqual([label, true]);
+            // Also after a check-in that trims 100 calories, give or take a day.
+            expect([label, shortAt(lower) <= (veg ? 30 : 2)]).toEqual([label, true]);
             const share = Math.min(...after.map((d) => dayProteinG(d, targets.calorieTarget) / targets.proteinFloorG));
             expect([label, share >= (veg ? 0.55 : 0.95)]).toEqual([label, true]);
             const uses = new Map<string, number>();

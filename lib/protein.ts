@@ -1,3 +1,4 @@
+import { isBatchable, markBatches } from "./batch";
 import { CALORIE_FLOOR } from "./calc";
 import { MEALS } from "./data/library";
 import { isCustomRecipeId } from "./logic/customRecipes";
@@ -19,7 +20,8 @@ const weekOf = (dayNumber: number) => Math.floor((dayNumber - 1) / 7);
 /**
  * Lifts days that fall short of the protein goal by trading a meal for one with more protein. Protein is a goal, not a
  * rule: a trade keeps the kind of protein (beef stays beef), the variety and the treats of the week, and a day that
- * can't get there stays as it is. Calories never move, because portions are sized to the target either way.
+ * can't get there stays as it is. A dinner cooked for two is traded together with its lunch, and the
+ * pair is only split up when nothing else gets the day there. Calories never move, because portions are sized to the target either way.
  */
 export function raiseProtein(
   plan: DailyPlan[],
@@ -48,27 +50,44 @@ export function raiseProtein(
       for (const d of next) for (const m of d.meals) month.set(m.mealId, (month.get(m.mealId) ?? 0) + 1);
       const treatsNow = week.filter((id) => isTreat(getMeal(id))).length;
 
-      const options = day.meals.flatMap((planned) => {
+      const optionsFor = (split: boolean) => day.meals.flatMap((planned) => {
+        if (split && !planned.batchRole) return [];
         // Their own recipes and hearted meals stay where they are.
         if (isCustomRecipeId(planned.mealId) || favorites.has(planned.mealId)) return [];
         const current = getMeal(planned.mealId);
+        const otherSlot = planned.batchRole === "cook" ? "lunch" : "dinner";
+        const otherIndex = !planned.batchRole || split ? null : planned.batchRole === "cook" ? index + 1 : index - 1;
+        const other = otherIndex === null ? null : next[otherIndex];
+        const beyond = otherIndex === null ? [] : next[2 * otherIndex - index]?.meals.map((m) => m.mealId) ?? [];
+        const put = (d: DailyPlan, slot: string, id: string) => ({ ...d, meals: d.meals.map((m) => (m.slot === slot ? { ...m, mealId: id, originalMealId: id } : m)) });
         return pools.get(planned.slot)!
           .filter((meal) =>
-            proteinOf(meal) === proteinOf(current) && !near.has(meal.id) && week.filter((id) => id === meal.id).length < MAX_PER_WEEK &&
+            proteinOf(meal) === proteinOf(current) && !near.has(meal.id) && week.filter((id) => id === meal.id).length < (other ? 1 : MAX_PER_WEEK) &&
+            (!other || (isBatchable(meal) && !beyond.includes(meal.id) && pools.get(otherSlot)!.includes(meal))) &&
             meal.proteinG / meal.calories > current.proteinG / current.calories &&
             (!isTreat(meal) || isTreat(current) || treatsNow < treats))
           .map((meal) => {
-            const changed = { ...day, meals: day.meals.map((m) => (m.slot === planned.slot ? { ...m, mealId: meal.id, originalMealId: meal.id } : m)) };
+            const changed = put(day, planned.slot, meal.id);
             const now = lowest(changed);
-            return { changed, now, id: meal.id, rank: 3 * Number(favorites.has(meal.id)) + mealLikeScore(meal, foodLikes) - 2 * (month.get(meal.id) ?? 0) };
+            const alsoChanged = other && otherIndex !== null ? { index: otherIndex, day: put(other, otherSlot, meal.id) } : null;
+            return { changed, alsoChanged, now, id: meal.id, rank: 3 * Number(favorites.has(meal.id)) + mealLikeScore(meal, foodLikes) - 2 * (month.get(meal.id) ?? 0) };
           });
-      }).filter((option) => option.now > protein);
+      }).filter((option) => option.now > protein && (!option.alsoChanged || lowest(option.alsoChanged.day) >= Math.min(targets.proteinFloorG, lowest(next[option.alsoChanged.index]))));
+      let options = optionsFor(false);
+      if (!options.some((option) => option.now >= targets.proteinFloorG)) {
+        const split = optionsFor(true).filter((option) => option.now >= targets.proteinFloorG);
+        if (split.length) options = split;
+        // Two trades can do what one can't. Without meat the goal is often out of reach, so those pairs are kept.
+        else if (!options.length && profile.dietPreference !== "vegetarian") options = optionsFor(true);
+      }
       const enough = options.filter((option) => option.now >= targets.proteinFloorG);
       const pick = enough.length
         ? enough.sort((a, b) => b.rank - a.rank || a.now - b.now || a.id.localeCompare(b.id))[0]
         : options.sort((a, b) => b.now + 3 * b.rank - (a.now + 3 * a.rank) || a.id.localeCompare(b.id))[0];
       if (!pick) return;
       next[index] = pick.changed;
+      if (pick.alsoChanged) next[pick.alsoChanged.index] = pick.alsoChanged.day;
+      next.splice(0, next.length, ...markBatches(next));
     }
   });
   return next;

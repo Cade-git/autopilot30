@@ -1,3 +1,4 @@
+import { markBatches } from "./batch";
 import type { CustomRecipe } from "./logic/customRecipes";
 import { fitRecipes, placeRecipes, recipesForPlan, type RecipePlan } from "./logic/recipePlan";
 import { MEALS } from "./data/meals";
@@ -23,7 +24,8 @@ export function composePlan(profile: Parameters<typeof generatePlan>[0] & Parame
   const library = generatePlan(profile, undefined, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes });
   const recipePlan = prefs.recipePlan ?? { mode: "off" };
   const placed = placeRecipes(library, recipesForPlan(customRecipes, profile.dietPreference, foodDislikes), recipePlan);
-  return { plan: raiseProtein(placed, profile, targets, favoriteMealIds, foodDislikes, foodLikes), customRecipes };
+  // A recipe of their own on either half ends that pair.
+  return { plan: markBatches(raiseProtein(markBatches(placed), profile, targets, favoriteMealIds, foodDislikes, foodLikes)), customRecipes };
 }
 
 /**
@@ -60,5 +62,5 @@ export function replaceMeal(state: AppState, id: string, today: string): AppStat
       plan[i] = { ...plan[i], meals: plan[i].meals.map((m) => (m.slot === meal.slot ? { ...m, mealId: swap.id, originalMealId: swap.id } : m)) };
     }
   });
-  return { ...state, plan };
+  return { ...state, plan: markBatches(plan) };
 }

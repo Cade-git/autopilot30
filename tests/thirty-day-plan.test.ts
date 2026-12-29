@@ -64,7 +64,7 @@ describe("30-day plan meals UI", () => {
     expect(view).toContain("MealDetails");
     expect(view).toContain("computeDayMacros");
     expect(view).toContain("proteinFloorG");
-    expect(view).toContain("formatPortion");
+    expect(view).toContain("BatchPill");
     expect(view).toContain("Dish");
     expect(nav).toContain('{ href: "/today", label: "Today"');
     expect(nav).toContain('{ href: "/meals", label: "Meals"');

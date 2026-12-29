@@ -1,3 +1,4 @@
+import { markBatches } from "./batch";
 import { STAPLES } from "./data/staples";
 import { buildPersonalizedPlan } from "./demoPlan";
 import { dislikesIn, mealIsPlannable } from "./logic/foodPrefs";
@@ -31,7 +32,7 @@ export function swapOutDisliked(state: AppState, today: string): AppState {
   return {
     ...state,
     groceryChecks: {},
-    plan: state.plan.map((day, i) => {
+    plan: markBatches(state.plan.map((day, i) => {
       if (day.date < today || !day.meals.some(stuck)) return day;
       const used = new Set(day.meals.filter((m) => !stuck(m)).map((m) => m.mealId));
       return {
@@ -46,6 +47,6 @@ export function swapOutDisliked(state: AppState, today: string): AppState {
           return { ...planned, mealId, swapCount: planned.swapCount + 1 };
         }),
       };
-    }),
+    })),
   };
 }

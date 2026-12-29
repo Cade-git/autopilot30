@@ -19,6 +19,7 @@ import { dayName, useAddToWeek } from "./useAddToWeek";
 import {
   emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
+  SLOT_SHARE,
   markEstimatedServings,
   parseRecipeText,
   type CustomRecipe,
@@ -29,7 +30,7 @@ import {
 import { recipesForPlan } from "@/lib/logic/recipePlan";
 import { VISIT_HEADER, visitId } from "@/lib/visitId";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
-import { formatPortion } from "@/lib/portions";
+import { splitSummary } from "@/lib/portionCues";
 import { useApp } from "@/lib/store";
 
 export function MyRecipes({ state }: { state: ReadyState }) {
@@ -164,7 +165,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
             <Card className="space-y-2 rounded-[22px]">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs text-muted">{SLOT_LABEL[recipe.slot]}, your portion is {formatPortion(1, recipe.portionMultiplier)}</p>
+                  <p className="text-xs text-muted">{SLOT_LABEL[recipe.slot]}, {splitSummary(recipe, state.targets.calorieTarget * SLOT_SHARE[recipe.slot]).short}</p>
                   <p className="card-title break-words">{recipe.title}</p>
                 </div>
                 <FavoriteMealButton mealId={recipe.id} name={recipe.title} />

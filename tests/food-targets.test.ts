@@ -1,3 +1,4 @@
+import { withoutBatch } from "@/lib/batch";
 import { describe, expect, it } from "vitest";
 import { ESTIMATES } from "@/lib/offPlan";
 import { calcTargets, CALORIE_FLOOR, goalOf, lowestCalories } from "@/lib/calc";
@@ -53,7 +54,8 @@ describe("eating something else", () => {
         // Within the 75 kcal every day may be off by, so a meal isn't changed for less.
         expect(dayKcal(day, s.targets!.calorieTarget), `${style} ${order.id}`).toBeLessThanOrEqual(s.targets!.calorieTarget + 75);
         expect(day.meals).toHaveLength(s.plan[0].meals.length);
-        expect(next.plan.slice(1)).toEqual(s.plan.slice(1)); // tomorrow pays for nothing
+        const meals = (plan: typeof s.plan) => plan.slice(1).map((d) => ({ ...d, meals: d.meals.map(withoutBatch) }));
+        expect(meals(next.plan)).toEqual(meals(s.plan)); // tomorrow pays for nothing
       }
     }
   });

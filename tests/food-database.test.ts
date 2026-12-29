@@ -93,6 +93,17 @@ describe("the library tables", () => {
       await loadLibrary();
     }
   });
+  it("know how many servings a recipe makes before and after migration 113, which can be applied twice", async () => {
+    const servings = async () => { forgetLibrary(); return (await loadLibrary()).meals.map((m) => m.recipeServings); };
+    const before = await servings();
+    expect(new Set(before)).toEqual(new Set([1, 2, 4, 6, 8, 12]));
+    for (let i = 0; i < 2; i++) await supabase.pg.exec(migration("113_meal_servings.sql"));
+    expect(await servings()).toEqual(before);
+    await supabase.pg.exec("update public.meals set recipe_servings = 10 where id = 'el001'");
+    expect((await servings())[0]).toBe(10);
+    await supabase.pg.exec(migration("113_meal_servings.sql"));
+    expect(await servings()).toEqual(before);
+  });
   it("fall back on the copy we ship when the database can't answer", async () => {
     supabase.down = true;
     const library = await loadLibrary();

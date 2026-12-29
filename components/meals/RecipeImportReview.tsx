@@ -13,15 +13,18 @@ import {
   MAX_INGREDIENTS,
   newCustomRecipeId,
   normalizeDraft,
-  portionFitText,
   recommendPortionMultiplier,
   RECIPE_SLOTS,
+  servingsUnclear,
+  SLOT_SHARE,
+  withServings,
   type CustomRecipe,
   type ParsedRecipeDraft,
   type RecipeDraft,
   type RecipeSource,
 } from "@/lib/logic/customRecipes";
 import { toNumber } from "@/lib/logic/ingredientLine";
+import { splitSummary } from "@/lib/portionCues";
 import { recipeWarnings } from "@/lib/logic/recipeFit";
 import { SLOT_LABEL } from "@/lib/plan";
 import type { Aisle, MealSlot } from "@/lib/types";
@@ -95,6 +98,21 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   const full = recipes.length >= MAX_CUSTOM_RECIPES && !recipes.some((r) => r.id === saved?.id);
   const hasFood = form.rows.some((row) => row.name.trim());
 
+  const [noServings] = useState(() => !saved && source !== "manual" && servingsUnclear(draft));
+  const [answered, setAnswered] = useState(false);
+  const [ownMacros, setOwnMacros] = useState(false);
+  const split = splitSummary(recipe, state.targets.calorieTarget * SLOT_SHARE[recipe.slot]);
+
+  /** Nobody knew how many plates it makes, so the calories are worked out again for the number they give. Leaving the field as it is says our guess is right. */
+  function setServings(raw: string) {
+    const servings = amount(raw);
+    const known = !!servings && servings >= 0.25;
+    if (noServings) setAnswered(known);
+    if (!noServings || !known || ownMacros) return set("servings", raw);
+    const { calories, proteinG, carbs, fat, fiber } = withServings(draft, servings);
+    setForm((cur) => ({ ...cur, servings: raw, calories: String(calories), proteinG: String(proteinG), carbs: String(carbs), fat: String(fat), fiber: String(fiber) }));
+  }
+
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((cur) => ({ ...cur, [key]: value }));
   const setRow = (key: number, change: Partial<Row>) =>
     setForm((cur) => ({ ...cur, rows: cur.rows.map((row) => (row.key === key ? { ...row, ...change } : row)) }));
@@ -152,12 +170,17 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm font-medium">Servings it makes
-            <input className={`${field} mt-1`} inputMode="decimal" value={form.servings} onChange={(e) => set("servings", e.target.value)} />
+            <input className={`${field} mt-1`} inputMode="decimal" value={form.servings} aria-describedby={noServings && !answered ? "servings-nudge" : undefined} onChange={(e) => setServings(e.target.value)} onBlur={() => setServings(form.servings)} />
           </label>
           <label className="block text-sm font-medium">Total minutes
             <input className={`${field} mt-1`} inputMode="numeric" value={form.prepMinutes} onChange={(e) => set("prepMinutes", e.target.value)} />
           </label>
         </div>
+        {noServings && !answered && (
+          <p id="servings-nudge" className="rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+            Servings weren&apos;t listed. Enter how many bowls or plates this recipe makes so we can size your portion.
+          </p>
+        )}
 
         <fieldset>
           <legend className="text-sm font-medium">Ingredients for the whole recipe</legend>
@@ -197,17 +220,18 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           <div className="mt-1 grid grid-cols-2 gap-2">
             {([["calories", "Calories"], ["proteinG", "Protein g"], ["carbs", "Carbs g"], ["fat", "Fat g"], ["fiber", "Fiber g"]] as const).map(([key, label]) => (
               <label key={key} className="block text-sm font-medium">{label}
-                <input className={`${field} mt-1`} inputMode="numeric" value={form[key]} onChange={(e) => set(key, e.target.value)} />
+                <input className={`${field} mt-1`} inputMode="numeric" value={form[key]} onChange={(e) => { setOwnMacros(true); set(key, e.target.value); }} />
               </label>
             ))}
           </div>
         </fieldset>
 
         <div className="rounded-[18px] bg-pale px-4 py-3">
-          <p className="text-sm font-semibold text-link">{portionFitText(multiplier, recipe.slot)}</p>
+          <p className="text-sm font-semibold text-link">{split.title}</p>
           <p className="mt-1 text-xs text-muted">
-            About {Math.round(recipe.calories * multiplier)} kcal and {Math.round(recipe.proteinG * multiplier)} g protein. We picked the portion closest to your daily calories and protein.
+            {split.detail}
           </p>
+          {split.addOnHint && <p className="mt-1 text-xs text-muted">{split.addOnHint}</p>}
         </div>
         {warnings.length > 0 && (
           <ul className="space-y-1.5 rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
