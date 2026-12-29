@@ -12,6 +12,8 @@ This Privacy Policy applies to information collected through the Service. It doe
 
 EasyLean is a general wellness app. It is not a health care provider, health plan, or health care clearinghouse, and it is not a "covered entity" or "business associate" under the Health Insurance Portability and Accountability Act (HIPAA). Information you provide to the Service is handled as described in this Privacy Policy, not under HIPAA.
 
+If you are a Washington or Nevada consumer, also read the Consumer Health Data Privacy Policy at https://easylean.app/consumer-health-data.
+
 ## 2. Information We Collect
 
 **Information you provide**

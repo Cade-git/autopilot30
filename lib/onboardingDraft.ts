@@ -183,13 +183,17 @@ export function readOnboardingDraft(
     return null;
   }
   if (draft.owner !== owner) {
+    if (draft.owner === null && owner) {
+      saveOnboardingDraft({ owner, step: draft.step, answers: draft.answers }, storage);
+      return { step: clampOnboardingStep(draft.step), answers: draft.answers };
+    }
     clearOnboardingDraft(storage);
     return null;
   }
   return { step: clampOnboardingStep(draft.step), answers: draft.answers };
 }
 
-/** Drop a leftover draft when the signed-in account is not the one that saved it. */
+/** Drop a leftover draft when the signed-in account is not the one that saved it. A signed-out draft is claimed by the user who signs in. */
 export function reconcileOnboardingDraftOwner(
   owner: string | null,
   storage: OnboardingDraftStorage | null = browserStorage(),
@@ -198,5 +202,14 @@ export function reconcileOnboardingDraftOwner(
   const raw = readRaw(storage);
   if (!raw) return;
   const draft = parseDraft(raw);
-  if (!draft || draft.owner !== owner) clearOnboardingDraft(storage);
+  if (!draft) {
+    clearOnboardingDraft(storage);
+    return;
+  }
+  if (draft.owner === owner) return;
+  if (draft.owner === null && owner) {
+    saveOnboardingDraft({ owner, step: draft.step, answers: draft.answers }, storage);
+    return;
+  }
+  clearOnboardingDraft(storage);
 }

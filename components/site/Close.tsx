@@ -86,9 +86,10 @@ export function Close({ legal }: { legal: boolean }) {
             <Disclaimer />
           </div>
           {legal && (
-            <p className="mt-3 flex gap-5 text-sm text-white/80">
+            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/80">
               <Link href="/privacy" className="inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2">Privacy</Link>
               <Link href="/terms" className="inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2">Terms</Link>
+              <Link href="/consumer-health-data" className="inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2">Consumer Health Data Privacy Policy</Link>
             </p>
           )}
         </div>

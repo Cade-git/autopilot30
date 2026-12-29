@@ -11,11 +11,15 @@ import { useApp } from "@/lib/store";
  * A real pending quiz is synced to the account and Today opens; otherwise onboarding starts.
  */
 export function SignedInContinue({ returnTo = null }: { returnTo?: string | null }) {
-  const { state, checked, commitOnboarding } = useApp();
+  const { state, checked, commitOnboarding, accountUser, consented } = useApp();
   const router = useRouter();
 
   useEffect(() => {
     if (!checked) return;
+    if (accountUser && consented === false) {
+      router.replace(returnTo ? `/agree?next=${encodeURIComponent(returnTo)}` : "/agree");
+      return;
+    }
     const pending = !!readPendingQuiz() || hasCompletedQuiz(state);
     const dest = signedInDestination(false, pending);
     if (dest === "/today") {
@@ -23,7 +27,7 @@ export function SignedInContinue({ returnTo = null }: { returnTo?: string | null
       return;
     }
     router.replace("/onboarding");
-  }, [checked, commitOnboarding, returnTo, router, state]);
+  }, [accountUser, checked, commitOnboarding, consented, returnTo, router, state]);
 
   return <Skeleton />;
 }
