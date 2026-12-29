@@ -9,6 +9,7 @@ import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { failureText, useToast } from "@/components/ui/Toast";
+import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
@@ -82,6 +83,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           </div>
         ))}
       </div>
+      <WhyThisNumber targets={targets} profile={profile} className="mt-2" />
       <p className="mt-4">No counting needed — your meals are already picked to fit. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">

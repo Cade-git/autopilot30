@@ -9,6 +9,13 @@ const quietly = async (work: () => Promise<unknown>) => {
   }
 };
 
+/**
+ * Only a deleted account clears the device. When a session just ended (a password change, a sign-out elsewhere), the
+ * data stays, because logs that were not synced yet exist nowhere else.
+ */
+export const mustWipe = (access: { user?: string | null; deleted?: boolean } | null | undefined): boolean =>
+  !!access?.deleted && !access.user;
+
 /** Removes everything the app keeps on this device: local and session storage, databases, cached pages, reminders. */
 export async function wipeDevice(): Promise<void> {
   for (const name of ["localStorage", "sessionStorage"] as const) {

@@ -89,6 +89,10 @@ Hearting a meal re-weights tomorrow onward so favorites show up about 3×–4× 
 
 An approved change starts the next day, resizes portions and groceries from then on, and pauses check-ins for two weeks. "Not now" asks again after a week. The check-in shows when the app is opened; there are no push notifications.
 
+## Paying creators for sign-ups
+
+Count sign-ups from `signup_attribution`, not from `user_metadata`. **Rows with `method = 'backfill'` must be checked by hand before anyone is paid:** they were copied from data people could edit themselves.
+
 ## Setting up Supabase
 
 1. Create a project just for this app and run `supabase/migrations/001_easylean_init.sql` in its SQL editor. It can also be added next to the tables of the first version (`accounts`, `entries`). Once the new version is live, those are unused and can be dropped with their functions.
@@ -129,6 +133,7 @@ Nobody has to confirm an email address, whatever that setting says.
 
 - **Egg McMuffin (f03) is flagged as pork.** It has Canadian bacon, so no-pork users don't see it.
 - **Black Bean Burrito Bowl (m12) also fits dinner.** Otherwise vegetarians get the same dinner 30 days in a row with no swap.
+- **The calorie cut is moderate** (`lib/calc.ts`): 450 to 500 kcal a day (gentle 300, faster 550), never more than a fifth of what the body uses or 1% of body weight a week, and never below 1,350 (women) or 1,600 (men). Our outer limits are 1,200 and 1,500.
 - **Portions scale to the calorie target** (`lib/portions.ts`), in quarter servings, never landing below it. The blueprint used one serving of everything, which left many plans under the 1,350 / 1,600 kcal floor. A swapped meal is sized to the calories its slot was given. The ±75 kcal swap rule compares single servings.
 - **Nobody gets a plan below a healthy weight** (BMI 18.5), and someone already at their goal gets maintenance calories instead of a deficit.
 - **Every day meets the protein floor** (`lib/protein.ts`). Meals m25 to m28 were added because vegetarian plans could not reach it.

@@ -16,7 +16,7 @@ const STEP_TARGET: Record<ActivityLevel, number> = {
   very: 10000,
 };
 
-/** Nothing in the app may set a target below these. */
+/** Nothing in the app may set a target below these. The outer limits are 1,200 and 1,500; ours are kinder on purpose. */
 export const CALORIE_FLOOR: Record<Sex, number> = { female: 1350, male: 1600 };
 
 export const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
@@ -35,8 +35,14 @@ export const STEP_TARGET_MAX = 12000;
 const PACE_DEFICIT: Record<Pace, number | null> = {
   gentle: 300,
   steady: null, // keep the activity-based 450 / 500 split
-  faster: 600,
+  faster: 550,
 };
+/** The usual rule of thumb for a kilo of body weight. */
+export const KCAL_PER_KG = 7700;
+/** A cut is never more than a fifth of what the body uses: 500 a day is a lot for somebody small. */
+export const MAX_CUT_SHARE = 0.2;
+/** Nor more than 1% of body weight a week. */
+export const MAX_WEEKLY_LOSS = 0.01;
 
 const HEALTHY_BMI = 18.5;
 /** Lowest weight in the usual healthy range for a height. The app won't help anyone go below it. */
@@ -55,7 +61,8 @@ export function calcTargets(p: BodyInput): Targets {
   // Already at (or below) the goal: hold steady instead of cutting.
   const maintaining = p.goalWeightKg >= p.startWeightKg;
   const paceDeficit = p.pace ? PACE_DEFICIT[p.pace] : null;
-  const deficit = maintaining ? 0 : paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
+  const wanted = paceDeficit ?? (p.activityLevel === "moderate" || p.activityLevel === "very" ? 500 : 450);
+  const deficit = maintaining ? 0 : Math.min(wanted, tdee * MAX_CUT_SHARE, (p.startWeightKg * MAX_WEEKLY_LOSS * KCAL_PER_KG) / 7);
   const floor = CALORIE_FLOOR[p.sex];
   const referenceLb = cleanLb(Math.min(kgToLb(p.goalWeightKg), kgToLb(p.startWeightKg)));
   const steps = p.dailyStepTarget !== undefined ? clamp(Math.round(p.dailyStepTarget), STEP_TARGET_MIN, STEP_TARGET_MAX) : STEP_TARGET[p.activityLevel];

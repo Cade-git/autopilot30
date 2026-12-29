@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listSwapOptions, findSwap, generatePlan, getMeal, mealsForPlan, passesDietFilter } from "@/lib/plan";
+import { listSwapOptions, findSwap, generatePlan, getMeal, mealsForPlan, passesDietFilter, setCustomMeals } from "@/lib/plan";
 import { calcTargets } from "@/lib/calc";
 import { CORE_PROTEIN_FAMILIES } from "@/lib/coreProteins";
 import { MEALS } from "@/lib/data/meals";
@@ -82,7 +82,7 @@ describe("a deleted account leaves nothing on the device", () => {
     expect(ask.mock.calls[0][1].headers).toEqual({ "X-Device-User": "11111111-1111-4111-8111-111111111111" });
     const store = read("lib/store.tsx");
     expect(store).toContain("fetchAccess(mark.current?.user)");
-    expect(store).toMatch(/access\?\.deleted && !access\.user\) \{[\s\S]{0,140}await forgetEverything\(\);\s+window\.location\.assign\("\/"\)/);
+    expect(store).toMatch(/mustWipe\(access\)\) \{[\s\S]{0,140}await forgetEverything\(\);\s+window\.location\.assign\("\/"\)/);
     expect(read("components/account/DeletedNotice.tsx")).toContain("Your account was deleted");
     expect(read("components/layout/SiteShell.tsx")).toContain("<DeletedNotice />");
   });
@@ -146,7 +146,7 @@ describe("disliked foods are never planned", () => {
     ...[...MEALS, ...STAPLES].flatMap((m) => m.ingredients.map((i) => i.name)),
     ...CORE_PROTEIN_FAMILIES,
   ])];
-  const recipe = { id: "custom-1", title: "Chicken soup", servings: 2, prepMinutes: 20, calories: 420, proteinG: 38, carbs: 30, fat: 12, fiber: 4, slot: "dinner", ingredients: [{ name: "Chicken breast", qty: 6, unit: "oz", aisle: "meat_deli" }], steps: ["Cook."], source: "manual", createdAt: "2027-01-01T00:00:00Z" } as unknown as CustomRecipe;
+  const recipe = { id: "cr-11111111-1111-4111-8111-111111111111", title: "Chicken soup", servings: 2, prepMinutes: 20, calories: 420, proteinG: 38, carbs: 30, fat: 12, fiber: 4, slot: "dinner", ingredients: [{ name: "Chicken breast", qty: 6, unit: "oz", aisle: "meat_deli" }], steps: ["Cook."], source: "manual", createdAt: "2027-01-01T00:00:00Z" } as unknown as CustomRecipe;
 
   it("holds for 150 random people, their protein fix and their swaps", () => {
     let planned = 0;
@@ -157,6 +157,7 @@ describe("disliked foods are never planned", () => {
       const favorites = MEALS.filter(() => next() < 0.1).map((m) => m.id);
       const recipes = next() < 0.3 ? [recipe] : [];
       const person = profile({ dietPreference: DIETS[n % 4], mealsPerDay: next() < 0.5 ? 2 : 3 });
+      setCustomMeals(recipes);
       const meals = mealsForPlan(recipes);
       const context = `seed ${n + 1}: ${foodDislikes.join(", ")}`;
       const first = generatePlan(person, meals, favorites, { favoriteMealIds: favorites, foodDislikes });
@@ -167,6 +168,7 @@ describe("disliked foods are never planned", () => {
         continue;
       }
       planned += 1;
+      if (recipes.length) expect(customRecipesToMeals(recipes)).toHaveLength(1);
       const known = new Map([...MEALS, ...STAPLES, ...customRecipesToMeals(recipes)].map((m) => [m.id, m]));
       for (const day of plan) {
         expect(day.meals.length, context).toBe(person.mealsPerDay + 1);
@@ -176,7 +178,6 @@ describe("disliked foods are never planned", () => {
         }
       }
       for (const { slot } of plan[0].meals) {
-        if (plan[0].meals.some((m) => m.mealId.startsWith("custom"))) continue;
         for (const option of listSwapOptions(plan[0], slot, person, meals, { foodDislikes })) expect(mealIsDisliked(option, foodDislikes), context).toBe(false);
         const swap = findSwap(plan[0], slot, person, meals, { foodDislikes });
         if (swap) expect(mealIsDisliked(swap, foodDislikes), context).toBe(false);

@@ -28,6 +28,8 @@ import { GET as readPrefs, POST as savePrefs } from "@/app/api/push/preferences/
 import { POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as testPush } from "@/app/api/push/test/route";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
+import { endOtherSessions } from "@/lib/server/account";
+import { mustWipe } from "@/lib/wipeDevice";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
 import { CONSENT_COOKIE, makeConsentCookieValue } from "@/lib/server/consent";
 import { IP_CEILING } from "@/lib/server/request";
@@ -244,6 +246,28 @@ describe("deleting the account", () => {
     expect((await ask()).user).toBe(userOf("stay@example.com").id);
   });
 
+  it("keeps the data of a device whose session ended for another reason", async () => {
+    await join("kept@example.com");
+    const phone = jar;
+    const id = userOf("kept@example.com").id;
+    jar = new Map();
+    await signin(post("/api/auth/signin", { email: "kept@example.com", password: PASSWORD }));
+    await endOtherSessions(tokenOf()); // what a password change does to the phone
+    expect(phone.size).toBeGreaterThan(0);
+    jar = new Map(); // the phone's sign-in no longer works
+    const answer = await ask(id);
+    expect(answer.user).toBeNull();
+    expect(mustWipe(answer)).toBe(false);
+    // Only this one wipes.
+    expect(mustWipe({ user: null, deleted: true })).toBe(true);
+    for (const other of [null, undefined, { user: null }, { user: null, deleted: false }, { user: id, deleted: true }]) expect(mustWipe(other)).toBe(false);
+    // The app wipes in one place, behind that answer, and a signed-out person goes to sign-in.
+    const store = readFileSync(new URL("../lib/store.tsx", import.meta.url), "utf8");
+    expect(store.match(/await forgetEverything\(\)/g)).toHaveLength(1);
+    expect(store).toMatch(/if \(mustWipe\(access\)\) \{[\s\S]{0,120}await forgetEverything\(\)/);
+    expect(readFileSync(new URL("../components/layout/AppScreen.tsx", import.meta.url), "utf8")).toContain("router.replace(`/signin?next=");
+  });
+
   it("never says so about an account that is only signed out, or when Supabase can't answer", async () => {
     await join("out@example.com");
     const id = userOf("out@example.com").id;
@@ -395,6 +419,32 @@ describe("reminders", () => {
     expect(sql).toContain("'*/5 * * * *'");
     expect(sql).toContain("vault.decrypted_secrets");
     await expect(supabase.as(null, "select public.call_push_cron()")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("migrations next to the code that runs in production now", () => {
+  const FILES = ["095_signup_attribution.sql", "096_consent_proof.sql", "097_data_exports.sql", "098_push_delivery.sql"];
+
+  it("only add: nothing is renamed, dropped, retyped or made required", () => {
+    for (const name of FILES) {
+      const sql = migration(name).replace(/--.*$/gm, "").toLowerCase();
+      expect(sql, name).not.toMatch(/\brename\b|drop (table|column|function|schema|type|constraint|index)|alter column|truncate/);
+      for (const [, column] of sql.matchAll(/add column if not exists ([^;]+);/g)) expect(column, name).not.toMatch(/not null/);
+    }
+  });
+
+  it("accept every write the current production code makes", async () => {
+    await join("old-code@example.com");
+    const id = userOf("old-code@example.com").id;
+    const mine = tokenOf();
+    await rows("insert into public.consent_events (user_id, terms_version, privacy_version, method) values ($1, 'a', 'b', 'email')", [id]);
+    const save = `insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent) values ('${id}', 'https://push.test/old', 'k', 'a', 'x')
+      on conflict (endpoint) do update set p256dh = excluded.p256dh returning endpoint`;
+    expect(await supabase.as(mine, save)).toHaveLength(1);
+    expect(await supabase.as(mine, "select endpoint, p256dh, auth from public.push_subscriptions")).toHaveLength(1);
+    const sent = "insert into public.notification_sends (user_id, slot, local_date, sent_at) values ($1, 'lunch', '2027-01-01', now()) on conflict (user_id, slot, local_date) do update set sent_at = excluded.sent_at returning slot";
+    expect(await rows(sent, [id])).toHaveLength(1);
+    expect(await rows(sent, [id])).toHaveLength(1);
   });
 });
 

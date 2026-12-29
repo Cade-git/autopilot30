@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -18,6 +18,7 @@ import { dayPortions, formatPortion } from "@/lib/portions";
 import { useApp } from "@/lib/store";
 import type { MealSlot, PlannedMeal } from "@/lib/types";
 import { Dish } from "./Dish";
+import { DislikedMealNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { formatKcal, formatMealMacroLine, roundMacro } from "./macroFormat";
 import { MealDetails } from "./MealDetails";
@@ -93,6 +94,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
           <li key={`${day.date}-${planned.slot}`}>
             <PlanMealCard
               planned={planned}
+              note={canSwap ? <DislikedMealNote planned={planned} state={state} /> : undefined}
               portion={portions[planned.slot].portion}
               canSwap={canSwap && !planned.fastFoodOrderId}
               onSwap={() => swap(planned.slot)}
@@ -107,11 +109,13 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
 
 function PlanMealCard({
   planned,
+  note,
   portion,
   canSwap,
   onSwap,
 }: {
   planned: PlannedMeal;
+  note?: ReactNode;
   portion: number;
   canSwap: boolean;
   onSwap: () => void;
@@ -146,6 +150,7 @@ function PlanMealCard({
         </div>
         {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
       </div>
+      {note}
       {!order && (
         <>
           <button

@@ -80,7 +80,8 @@ import {
   type WorkoutMode,
 } from "./logic/workouts";
 import type { AppState, DailyLog, Meal, MealSlot, PlannedMeal, UserProfile } from "./types";
-import { wipeDevice } from "./wipeDevice";
+import { swapOutDisliked } from "./dislikedPlan";
+import { mustWipe, wipeDevice } from "./wipeDevice";
 
 /** Swap this one line to change where data is stored. */
 const storage = localStorageAdapter;
@@ -381,7 +382,7 @@ function useAppStore() {
       if (left.current) return;
       asked = Date.now();
       const access = await fetchAccess(mark.current?.user);
-      if (access?.deleted && !access.user) {
+      if (mustWipe(access)) {
         // Deleted on another device. Nothing of that account may stay here.
         await forgetEverything();
         window.location.assign("/");
@@ -758,6 +759,14 @@ function useAppStore() {
         if (!day || !planned || planned.mealId === mealId) return null;
         update((st) => patchMeal(st, date, slot, { mealId, swapCount: planned.swapCount + 1, fastFoodOrderId: undefined }));
         return getMeal(mealId);
+      },
+
+      /** Takes every disliked meal out of today and the days ahead. False when there is nothing to swap to. */
+      swapOutDisliked: (): boolean => {
+        const next = swapOutDisliked(ref.current, todayKey());
+        if (next === ref.current) return false;
+        update((s) => swapOutDisliked(s, todayKey()));
+        return true;
       },
 
       /** Restores the meal that was on this slot before the last swap. */
@@ -1175,7 +1184,10 @@ function useAppStore() {
     if (!s.profile || !s.targets) return null;
     if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
       const made = rebuildUpcomingPlan(s, todayKey(), s.profile, pending);
-      if (typeof made === "string") return made;
+      if (typeof made === "string") {
+        show(swapOutDisliked({ ...s, ...pending }, todayKey()));
+        return made;
+      }
       offered.current.clear();
       show(made);
       await syncNow(true);
@@ -1188,6 +1200,8 @@ function useAppStore() {
     show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
     const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes);
     if (typeof made === "string") {
+      // No new plan. The meals they just ruled out still have to go.
+      update((cur) => swapOutDisliked(cur, todayKey()));
       if (shouldRetryFoodPrefPlan(made) && pendingFoodPrefs.current) {
         const retry = pendingFoodPrefs.current;
         window.clearTimeout(planRetryTimer.current);
