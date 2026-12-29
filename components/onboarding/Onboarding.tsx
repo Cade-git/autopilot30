@@ -14,7 +14,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { minHealthyKg } from "@/lib/calc";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
-import { ELIGIBILITY_NOTE } from "@/lib/config";
+import { ELIGIBILITY_NOTE, MAX_PLAUSIBLE_AGE } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
@@ -139,7 +139,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   const weightKg = readWeightKg(d.weight, d.units);
   const goalKg = readWeightKg(d.goal, d.units);
 
-  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= 80;
+  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
   const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
   const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);
@@ -225,7 +225,12 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
   if (step > TITLES.length) return <Reveal />;
 
   // Errors wait until enough has been typed that they are not just noise.
-  const ageError = d.age.length >= 2 && !ageOk ? "Enter an age of 18 or older." : null;
+  const ageError =
+    d.age.length >= 2 && !ageOk
+      ? age !== null && age > MAX_PLAUSIBLE_AGE
+        ? "Please check your age."
+        : "Enter an age of 18 or older."
+      : null;
   const weightError = (text: string, ok: boolean) =>
     text.length >= (d.units === "imperial" ? 3 : 2) && !ok ? "That doesn't look right. Check the number and units." : null;
   const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm.length >= 3;
