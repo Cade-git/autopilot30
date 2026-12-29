@@ -185,7 +185,8 @@
     scroll-padding-bottom: calc(16px + var(--keyboard-inset, 0px));
   }
   html[data-keyboard-open="true"] .app-main {
-    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px)) !important;
+    /* Keep the tab-bar reserve so focusing a field does not shrink the page and clamp scroll. */
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px)) !important;
   }
   html[data-keyboard-open="true"] input,
   html[data-keyboard-open="true"] textarea,

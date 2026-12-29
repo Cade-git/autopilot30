@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ESTIMATED_MACROS_NOTE, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
+import { ESTIMATED_MACROS_NOTE, markEstimatedServings, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
 import type { Access } from "@/lib/server/access";
 import { currentConsentDenied } from "@/lib/server/consent";
 import { PHOTO_TIMEOUT_MS, recipeAiKilled, recipeProvider } from "@/lib/server/recipeAiConfig";
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     const read = await readPastedText(access, text);
     if (read) return answer(read);
   }
-  return answer({ recipe: parseRecipeText(text), source: "text", note: ESTIMATED_MACROS_NOTE });
+  return answer({ recipe: markEstimatedServings(parseRecipeText(text), text), source: "text", note: ESTIMATED_MACROS_NOTE });
 }
 
 /**

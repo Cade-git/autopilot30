@@ -5,7 +5,7 @@ import type { Entries } from "./sync";
 import type { AppState, DailyPlan, Targets } from "./types";
 
 /** Calls to our own server. */
-export type Failure = "unpaid" | "limit" | "unhealthy" | "offline";
+export type Failure = "unpaid" | "limit" | "unhealthy" | "invalid" | "offline";
 
 function goAgree() {
   if (typeof window === "undefined") return;
@@ -109,6 +109,7 @@ export async function fetchPlan(
     if (res.status === 402) return "unpaid";
     if (res.status === 403) return "limit";
     if (res.status === 422) return "unhealthy";
+    if (res.status === 400) return "invalid";
     return res.ok ? await res.json() : "offline";
   } catch {
     return "offline";

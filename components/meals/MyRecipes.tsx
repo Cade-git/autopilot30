@@ -16,6 +16,7 @@ import { RecipePlanControl } from "./RecipePlanControl";
 import {
   emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
+  markEstimatedServings,
   parseRecipeText,
   type CustomRecipe,
   type ParsedRecipeDraft,
@@ -66,12 +67,12 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         }
       }
       const json = res.ok ? await res.json() as { recipe?: unknown; note?: string } : null;
-      setDraft(json?.recipe ? (json.recipe as RecipeDraft) : parseRecipeText(text));
+      setDraft(json?.recipe ? (json.recipe as RecipeDraft) : markEstimatedServings(parseRecipeText(text), text));
       setSource("paste");
       setNote(json?.note ?? ESTIMATED_MACROS_NOTE);
       refresh();
     } catch {
-      setDraft(parseRecipeText(text));
+      setDraft(markEstimatedServings(parseRecipeText(text), text));
       setSource("paste");
       setNote(ESTIMATED_MACROS_NOTE);
     } finally {

@@ -1,5 +1,5 @@
 import { PLAN_DAYS } from "./config";
-import { isCustomRecipeId } from "./logic/customRecipes";
+import { isCustomRecipeId, looksLikeRecipeInstruction } from "./logic/customRecipes";
 import { mergeOwnFoods, type GroceryUse } from "./logic/groceryMerge";
 import { getMeal } from "./plan";
 import { dayPortions } from "./portions";
@@ -58,6 +58,15 @@ export function isPantryStaple(item: GroceryItem): boolean {
   return item.unit === "tsp" && item.qty <= 1 && SMALL_STAPLE.test(item.name);
 }
 
+/** Drop instruction lines and other non-food rows that leaked into saved recipes. */
+export function isShopableGroceryName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 48) return false;
+  if (looksLikeRecipeInstruction(trimmed)) return false;
+  if (/[.!?](?:\s|$)/.test(trimmed) && trimmed.split(/\s+/).length >= 5) return false;
+  return true;
+}
+
 export function splitPantryStaples(items: GroceryItem[]): { mains: GroceryItem[]; staples: GroceryItem[] } {
   const staples = items.filter(isPantryStaple);
   const mains = items.filter((item) => !isPantryStaple(item));
@@ -110,15 +119,17 @@ export function buildGroceryList(
   weekIndex: number,
   checks: Record<string, boolean>,
   calorieTargetOn: (date: string) => number,
+  proteinFloorOn: (date: string) => number = () => 0,
 ): GroceryItem[] {
   const { from, to } = weekRange(weekIndex);
   const uses: GroceryUse[] = [];
   for (const day of plan) {
     if (day.dayNumber < from || day.dayNumber > to) continue;
-    const portions = dayPortions(day, calorieTargetOn(day.date));
+    const portions = dayPortions(day, calorieTargetOn(day.date), proteinFloorOn(day.date));
     for (const { slot, mealId, fastFoodOrderId } of day.meals) {
       if (fastFoodOrderId) continue;
       for (const { name, qty, unit, aisle } of getMeal(mealId).ingredients) {
+        if (!isShopableGroceryName(name)) continue;
         uses.push({ name, qty: qty * portions[slot].portion, unit, aisle, mealId, own: isCustomRecipeId(mealId) });
       }
     }

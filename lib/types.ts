@@ -64,6 +64,8 @@ export interface Meal {
   emoji?: string;
   /** For a person's own recipe: how many of its servings one planned portion holds. */
   servingScale?: number;
+  /** Wraps, bowls, shakes, and other plated single units. Swap scaling may only use 1×, or 2× for snacks. */
+  singleUnit?: boolean;
 }
 
 export interface FastFoodOrder {
