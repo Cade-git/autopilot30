@@ -55,7 +55,6 @@ import {
   clearFoodPrefPlanPending,
   createFoodPrefPlanRegen,
   createFoodPrefPlanResume,
-  FOOD_PREF_PLAN_REGEN_MS,
   readFoodPrefPlanMarker,
   shouldRetryFoodPrefPlan,
   type FoodPrefPlanRegen,
@@ -150,7 +149,6 @@ function useAppStore() {
   if (!foodPrefPlanRef.current) {
     foodPrefPlanRef.current = createFoodPrefPlanRegen(
       (next) => runFoodPrefPlanRef.current(next),
-      FOOD_PREF_PLAN_REGEN_MS,
       () => (demoSession.current || filming.current ? null : mark.current?.user ?? null),
     );
     resumeFoodPrefPlanRunRef.current = createFoodPrefPlanResume(
@@ -866,7 +864,7 @@ function useAppStore() {
         await syncNow(true, opts);
       },
 
-      /** Write likes/dislikes to the device immediately. Plan regen waits for a quiet period. */
+      /** Write likes/dislikes to the device immediately. Plan regen waits until the user leaves the editor. */
       writeFoodPrefs: (foodDislikes: string[], foodLikes: string[]) => {
         const nextDislikes = normalizeFoodPrefList(foodDislikes);
         const nextLikes = normalizeFoodPrefList(foodLikes);
