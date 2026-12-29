@@ -101,7 +101,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   const [noServings] = useState(() => !saved && source !== "manual" && servingsUnclear(draft));
   const [answered, setAnswered] = useState(false);
   const [ownMacros, setOwnMacros] = useState(false);
-  const split = splitSummary(recipe, state.targets.calorieTarget * SLOT_SHARE[recipe.slot]);
+  const split = splitSummary(recipe, state.targets.calorieTarget * SLOT_SHARE[recipe.slot], { dislikes: state.foodDislikes, diet: state.profile.dietPreference });
 
   /** Nobody knew how many plates it makes, so the calories are worked out again for the number they give. Leaving the field as it is says our guess is right. */
   function setServings(raw: string) {

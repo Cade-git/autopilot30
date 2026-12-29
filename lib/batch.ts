@@ -1,3 +1,4 @@
+import { daysBetween } from "./dates";
 import { getFastFood, libraryMeal } from "./data/library";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { getMeal } from "./plan";
@@ -20,11 +21,17 @@ export function isBatchable(meal: Pick<Meal, "name" | "slot" | "alsoFits" | "tag
   return slots.includes("dinner") && slots.includes("lunch") && !meal.tags.includes("no_cook") && (!NOT_REHEATED.test(meal.name) || STILL_REHEATS.test(meal.name));
 }
 
+/**
+ * Days from cooking to eating the saved plate, counted on the calendar and not by day number. Legal's hard limit is 3.
+ * The app says "last night", so it is the very next day.
+ */
+const LEFTOVER_AFTER_DAYS = 1;
+
 const weekOf = (dayNumber: number) => Math.floor((dayNumber - 1) / 7);
 const untouched = (m: PlannedMeal | undefined): m is PlannedMeal => !!m && m.mealId === m.originalMealId && m.swapCount === 0 && !m.fastFoodOrderId;
 
 function isPair(day: DailyPlan | undefined, next: DailyPlan | undefined): boolean {
-  if (!day || !next || next.dayNumber !== day.dayNumber + 1 || weekOf(day.dayNumber) !== weekOf(next.dayNumber)) return false;
+  if (!day || !next || next.dayNumber !== day.dayNumber + 1 || weekOf(day.dayNumber) !== weekOf(next.dayNumber) || daysBetween(day.date, next.date) !== LEFTOVER_AFTER_DAYS) return false;
   const dinner = day.meals.find((m) => m.slot === "dinner");
   const lunch = next.meals.find((m) => m.slot === "lunch");
   if (!untouched(dinner) || !untouched(lunch) || dinner.mealId !== lunch.mealId || isCustomRecipeId(dinner.mealId)) return false;

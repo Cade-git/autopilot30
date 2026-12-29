@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ReadyState } from "@/components/layout/AppScreen";
+import { BatchPill } from "@/components/meals/BatchPill";
 import { MealDetails } from "@/components/meals/MealDetails";
 import { RecipeReview } from "@/components/meals/RecipeImportReview";
 import { isBatchable, markBatches, pairSplit, withoutBatch } from "@/lib/batch";
@@ -9,15 +10,16 @@ import { calcTargets, CALORIE_FLOOR } from "@/lib/calc";
 import { targetsOn } from "@/lib/checkin";
 import { composePlan, replaceMeal } from "@/lib/composePlan";
 import { MEALS } from "@/lib/data/library";
-import { addDays } from "@/lib/dates";
+import { addDays, daysBetween } from "@/lib/dates";
 import { swapOutDisliked } from "@/lib/dislikedPlan";
+import { swapOutSlow } from "@/lib/quickPlan";
 import { buildGroceryList } from "@/lib/groceries";
 import { ateSomethingElse, planEatingOut, putMeal, restoreDay, setEaten } from "@/lib/kitchen";
 import { keepLivedDays } from "@/lib/livedPlan";
-import { customRecipeToMeal, emptyRecipeDraft, normalizeCustomRecipes, parseRecipeText, servingsUnclear, withServings, type RecipeDraft } from "@/lib/logic/customRecipes";
+import { customRecipeToMeal, emptyRecipeDraft, normalizeCustomRecipes, parseRecipeText, servingsUnclear, SLOT_SHARE, withServings, type RecipeDraft } from "@/lib/logic/customRecipes";
 import { foodAmount } from "@/lib/logic/storeFoods";
 import { getMeal } from "@/lib/plan";
-import { bestSplitCount, dishKind, formatScaleFreeQty, portionStepText, splitSummary } from "@/lib/portionCues";
+import { bestSplitCount, dishKind, formatScaleFreeQty, portionStepText, splitSummary, type Eater } from "@/lib/portionCues";
 import { dayPortions } from "@/lib/portions";
 import { mealFromRow } from "@/lib/server/library";
 import { isEntry, isAppState } from "@/lib/storage/validate";
@@ -75,10 +77,14 @@ describe("amounts without a scale", () => {
 });
 
 /** What an add-on says it adds, from what the foods in it hold. */
+const ANYTHING: Eater = { dislikes: [], diet: "everything" };
+/** The tip for a dish of two portions that is this many calories short. */
+const tip = (gap: number, eater: Eater | undefined = ANYTHING) => bestSplitCount(2, 1, 500, 500 + gap, eater).addOnHint;
+
 const addOnKcal = (hint: string | null): number[] => {
   if (!hint) return [0];
   const number = (s: string) => [...s].reduce((sum, c) => sum + (({ "½": 0.5 } as Record<string, number>)[c] ?? Number(c)), 0);
-  return hint.replace(/^Add | to hit today's target\.$/g, "").split(/, or |, /).map((option) => option.replace(/^or /, "").split(" and ").reduce((sum, food) => {
+  return hint.replace(/^Add |,? to get closer to today's target\.$/g, "").split(/, or |, /).map((option) => option.replace(/^or /, "").split(" and ").reduce((sum, food) => {
     const n = number(food.split(" ")[0]);
     return sum + n * (/rice|cups?$/.test(food) ? 205 : /tortilla/.test(food) ? 130 : 95);
   }, 0));
@@ -89,7 +95,7 @@ describe("how many equal portions", () => {
     let hints = 0;
     for (let target = 1350; target <= 2600; target += 50) for (const share of [0.25, 0.3, 0.42]) for (const size of [2, 4, 6, 8]) for (const kcal of [280, 350, 420, 510, 640, 780]) {
       const budget = target * share;
-      const { splits, kcalPerPortion, addOnHint } = bestSplitCount(size, budget / kcal, kcal, budget);
+      const { splits, kcalPerPortion, addOnHint } = bestSplitCount(size, budget / kcal, kcal, budget, ANYTHING);
       const label = `${target} × ${share}, ${size} × ${kcal}: ${splits} of ${kcalPerPortion}`;
       expect(Number.isInteger(splits) && splits >= 2, label).toBe(true);
       // More than 12 only when 12 would still go over the calories, which are the hard limit.
@@ -110,7 +116,38 @@ describe("how many equal portions", () => {
     expect(bestSplitCount(4, 1.5, 500, 600)).toMatchObject({ splits: 3, kcalPerPortion: 667, addOnHint: null });
     expect(bestSplitCount(4, 1.5, 530, 600)).toMatchObject({ splits: 4, kcalPerPortion: 530 });
     expect(bestSplitCount(24, 1, 200, 200)).toMatchObject({ splits: 18, kcalPerPortion: 267 });
-    expect(bestSplitCount(2, 1.2, 500, 600).addOnHint).toBe("Add ½ cup cooked rice, 1 whole-wheat tortilla, or 1 piece of fruit to hit today's target.");
+    expect(tip(100)).toBe("Add ½ cup cooked rice, 1 whole-wheat tortilla, or 1 piece of fruit to get closer to today's target.");
+    expect(tip(200)).toBe("Add 1 cup cooked rice, or 1 whole-wheat tortilla and 1 piece of fruit, to get closer to today's target.");
+  });
+  it("only tops up with food this person eats", () => {
+    const without = (...dislikes: string[]): Eater => ({ dislikes, diet: "everything" });
+    for (const word of ["gluten", "Gluten", "gluten-free", "wheat", "Celiac", "tortillas", "Whole wheat", "bread"]) {
+      expect(tip(100, without(word)), word).toBe("Add ½ cup cooked rice or 1 piece of fruit to get closer to today's target.");
+      expect(tip(200, without(word)), word).toBe("Add 1 cup cooked rice to get closer to today's target.");
+    }
+    expect(tip(100, without("Rice"))).toBe("Add 1 whole-wheat tortilla or 1 piece of fruit to get closer to today's target.");
+    expect(tip(200, without("Rice"))).toBe("Add 1 whole-wheat tortilla and 1 piece of fruit to get closer to today's target.");
+    expect(tip(100, without("fruits"))).toBe("Add ½ cup cooked rice or 1 whole-wheat tortilla to get closer to today's target.");
+    expect(tip(100, without("rice", "gluten"))).toBe("Add 1 piece of fruit to get closer to today's target.");
+    // Nothing left to name means no tip at all.
+    for (const gap of [200, 400]) expect(tip(gap, without("rice", "gluten"))).toBeNull();
+    for (const gap of [100, 200, 400]) expect(tip(gap, without("rice", "gluten", "fruit"))).toBeNull();
+    expect(tip(400, without("fruit"))).toMatch(/^Add \S+ cups cooked rice to get closer/);
+    // A dislike that has nothing to do with the tip leaves it whole.
+    expect(tip(100, without("mushrooms", "fish_seafood", "dairy", "Cilantro", ""))).toBe(tip(100));
+    // Not knowing whose plate it is, it says nothing.
+    expect(bestSplitCount(2, 1, 500, 600).addOnHint).toBeNull();
+    expect(splitSummary({ servings: 1, calories: 400, proteinG: 30, slot: "dinner" }, 500, without("gluten", "fruit")).addOnHint).toBe("Add ½ cup cooked rice to get closer to today's target.");
+  });
+  it("names nothing from an animal to a vegetarian", () => {
+    for (let gap = 80; gap < 800; gap += 20) {
+      const said = tip(gap, { dislikes: [], diet: "vegetarian" })!;
+      expect(said).toMatch(/^Add .* to get closer to today's target\.$/);
+      expect(said).not.toMatch(/chicken|beef|turkey|pork|ham|bacon|fish|tuna|salmon|shrimp|egg|milk|cheese|yogurt|butter|honey|whey/i);
+    }
+  });
+  it("says that hand and cup sizes are estimates", () => {
+    expect(text(createElement(MealDetails, { meal: MEALS[0] }))).toContain("Hand and cup sizes are estimates. Use a scale or measuring cups if you want exact amounts.");
   });
   it("never writes a fraction of a portion", () => {
     for (const meal of MEALS) for (const mode of ["one", "two", "batch"] as const) for (const n of [2, 3, 4, 5, 6, 8, 12]) {
@@ -238,6 +275,53 @@ describe("cook once, eat twice", () => {
     expect(roles(setEaten(s, tonight, "dinner", true).plan, day)).toEqual(["cook", "leftover"]);
     expect(roles(restoreDay(swapped, s.plan[day - 1], s.stock).plan, day)).toEqual(["cook", "leftover"]);
   });
+  it("never plans a leftover more than 3 days after it was cooked, whatever is changed", () => {
+    const fresh = (plan: DailyPlan[], label: string) => {
+      for (const [i, d] of plan.entries()) for (const m of d.meals) if (m.batchRole === "leftover") {
+        const from = plan.find((x) => x.dayNumber === m.batchFromDay)!;
+        const days = daysBetween(from.date, d.date);
+        expect(days, `${label}, day ${i + 1}`).toBeGreaterThanOrEqual(1);
+        expect(days, `${label}, day ${i + 1}`).toBeLessThanOrEqual(3);
+        // "Last night" has to be true as well.
+        expect(days, `${label}, day ${i + 1}`).toBe(1);
+        expect(at(plan, from.dayNumber, "dinner"), label).toMatchObject({ mealId: m.mealId, batchRole: "cook" });
+      }
+    };
+    fresh(s.plan, "new plan");
+    const styles: DietPreference[] = ["everything", "chicken_lover", "vegetarian"];
+    for (const style of styles) {
+      const other = person({ style }).plan;
+      for (let n = 0; n < 29; n++) fresh(keepLivedDays(s.plan, other, addDays(START, n)), `${style} rebuilt on day ${n + 1}`);
+    }
+    for (const d of s.plan.slice(0, 14)) for (const slot of ["lunch", "dinner"] as const) {
+      const swapped = putMeal(s, d.date, slot, another(slot));
+      fresh(swapped.plan, `${slot} swapped on ${d.date}`);
+      fresh(ateSomethingElse(s, d.date, slot, { orderId: "est_medium" }).plan, `${slot} eaten out on ${d.date}`);
+      fresh(restoreDay(swapped, d, s.stock).plan, `${slot} put back on ${d.date}`);
+    }
+    fresh(swapOutDisliked({ ...s, foodDislikes: ["rice", "beef"] }, START).plan, "dislikes");
+    fresh(swapOutSlow({ ...s, profile: { ...s.profile!, quickMeals: true } }, START).plan, "quick meals");
+    // Days that were moved apart, or saved with an old badge, lose the pair.
+    for (const gap of [2, 4, 10]) {
+      const moved = markBatches(s.plan.map((d) => (d.dayNumber > day ? { ...d, date: addDays(d.date, gap - 1) } : d)));
+      fresh(moved, `moved ${gap} days`);
+      expect(roles(moved, day)).toEqual([undefined, undefined]);
+    }
+    const stale = markBatches(s.plan.map((d) => (d.dayNumber === day + 1 ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, batchRole: "leftover" as const, batchFromDay: 1 } : m)) } : d)));
+    fresh(stale, "stale badge");
+  });
+  it("never calls a lunch a leftover when last night's dinner was already eaten as one plate", () => {
+    let seen = 0;
+    for (const style of ["everything", "beef_lover", "chicken_lover", "vegetarian"] as const) for (const startLb of [150, 180, 220]) {
+      const other = person({ style, startLb, goalLb: startLb - 20 }).plan;
+      for (const from of [s.plan, person({ style }).plan]) for (let n = 0; n < 28; n++) {
+        const old = from.map((d, i) => (i <= n ? { ...d, meals: d.meals.map((m) => ({ ...m, eaten: true })) } : d));
+        const kept = keepLivedDays(old, other, addDays(START, n));
+        for (const i of [n, n + 1]) if (at(kept, i + 1, "lunch").batchRole === "leftover" && i > 0 && at(from, i, "dinner").batchRole !== "cook") seen++;
+      }
+    }
+    expect(seen).toBe(0);
+  });
   it("never leaves half a pair after a rebuild in the middle of one", () => {
     const fresh = person({ style: "chicken_lover" }).plan;
     for (let n = 0; n < 12; n++) {
@@ -308,9 +392,13 @@ describe("the recipe on screen", () => {
     expect(text(createElement(MealDetails, { meal: { ...chili, recipeServings: 2 } }))).not.toContain("Full batch");
     expect(text(createElement(MealDetails, { meal: { ...chili, recipeServings: 1 } }))).not.toContain("2 (save 1)");
   });
-  it("shows a leftover as ready to heat, with the recipe one tap away", () => {
+  it("shows Legal's wording for the saved plate", () => {
+    expect(text(createElement(BatchPill, { role: "cook" })).trim()).toBe("Cook 2 · save 1 for tomorrow Refrigerate the extra portion within 2 hours of cooking.");
+    expect(text(createElement(BatchPill, { role: "leftover" })).trim()).toBe("Leftover from last night · reheat until steaming hot (165°F)");
+  });
+  it("shows a leftover with how to reheat it, and the recipe one tap away", () => {
     const html = renderToStaticMarkup(createElement(MealDetails, { meal: chili, batchRole: "leftover" }));
-    expect(html).toContain("Leftover from last night — ready to heat (1 saved portion).");
+    expect(html).toContain("Leftover from last night (1 saved portion). Reheat until steaming hot (165°F). If it sat out more than 2 hours, throw it out.");
     expect(html).toContain('aria-expanded="false"');
   });
 });
@@ -335,6 +423,14 @@ describe("an imported recipe", () => {
     }
     expect(review(draft({ servings: 4, calories: 420 }))).not.toContain(NUDGE);
     expect(review(draft({ servings: 4, calories: 420, missingInfo: ["nutrition per serving not stated"] }))).not.toContain(NUDGE);
+  });
+  it("tops up a small recipe with what the person eats", () => {
+    const small = draft({ calories: Math.round(state.targets.calorieTarget * SLOT_SHARE.dinner) - 200 });
+    const seen = (foodDislikes: string[]) => text(createElement(RecipeReview, { state: { ...state, foodDislikes }, draft: small, note: "", source: "photo", onClose: () => {}, onSave: async () => {} }));
+    expect(seen([])).toMatch(/tortilla.* to get closer to today's target\./);
+    expect(seen(["gluten"])).toMatch(/cooked rice.* to get closer to today's target\./);
+    expect(seen(["gluten"])).not.toContain("tortilla");
+    expect(seen(["gluten", "rice", "fruit"])).not.toContain("closer to today's target");
   });
   it("shares the dish again once somebody says how many plates it makes", () => {
     expect(withServings(draft({}), 4)).toMatchObject({ servings: 4, calories: 400, proteinG: 30 });

@@ -1,4 +1,6 @@
-import type { Ingredient, Meal } from "./types";
+import { avoids } from "./logic/avoidFoods";
+import { normalizeFoodTerm } from "./logic/foodPrefs";
+import type { DietPreference, Ingredient, Meal } from "./types";
 import { formatQty } from "./units";
 
 /**
@@ -129,18 +131,52 @@ const OVER_KCAL = 75;
 export const MIN_SPLITS = 2;
 export const MAX_SPLITS = 12;
 
-/** Plain foods that fill a gap, in steps of about 100 kcal. */
-function addOnFor(gapKcal: number): string {
-  if (gapKcal <= 150) return "Add ½ cup cooked rice, 1 whole-wheat tortilla, or 1 piece of fruit to hit today's target.";
-  if (gapKcal <= 260) return "Add 1 cup cooked rice, or 1 whole-wheat tortilla and 1 piece of fruit, to hit today's target.";
+/** Whose plate a top-up is for. */
+export interface Eater {
+  dislikes: readonly string[];
+  diet: DietPreference;
+}
+
+/** The plain foods a top-up can name, and what somebody may have written on their avoid list that rules each one out. */
+const ADD_ONS = {
+  rice: { food: "cooked rice", vegetarian: true, refused: /\b(rice|grain|carb|carbohydrate|starch)\b/ },
+  tortilla: { food: "whole-wheat tortilla", vegetarian: true, refused: /\b(tortilla|gluten|wheat|whole[- ]wheat|celiac|coeliac|flour|bread|wrap|grain|carb|carbohydrate|starch)\b/ },
+  fruit: { food: "fruit", vegetarian: true, refused: /\b(fruit|fructose)\b/ },
+} satisfies Record<string, { food: string; vegetarian: boolean; refused: RegExp }>;
+type AddOn = keyof typeof ADD_ONS;
+
+function eats({ dislikes, diet }: Eater, id: AddOn): boolean {
+  const { food, vegetarian, refused } = ADD_ONS[id];
+  if (diet === "vegetarian" && !vegetarian) return false;
+  return !dislikes.some((dislike) => {
+    const term = normalizeFoodTerm(dislike);
+    return !!term && (refused.test(term) || normalizeFoodTerm(food).includes(term) || avoids(dislike.trim().toLowerCase(), term, [food]));
+  });
+}
+
+/**
+ * Plain foods that fill a gap, in steps of about 100 kcal. Only what this person eats is named, and nothing at all when
+ * that leaves no option or when nobody said whose plate it is.
+ */
+function addOnFor(gapKcal: number, eater: Eater | undefined): string | null {
+  if (!eater) return null;
   const rice = Math.max(3, Math.round(gapKcal / 103)) / 2;
-  return `Add ${halfText(rice)} cups cooked rice, or ${halfText(rice - 0.5)} ${rice - 0.5 > 1 ? "cups" : "cup"} and 1 piece of fruit, to hit today's target.`;
+  const all: [text: string, ...needs: AddOn[]][] =
+    gapKcal <= 150 ? [["½ cup cooked rice", "rice"], ["1 whole-wheat tortilla", "tortilla"], ["1 piece of fruit", "fruit"]]
+    : gapKcal <= 260 ? [["1 cup cooked rice", "rice"], ["1 whole-wheat tortilla and 1 piece of fruit", "tortilla", "fruit"]]
+    : [[`${halfText(rice)} cups cooked rice`, "rice"], [`${halfText(rice - 0.5)} ${rice - 0.5 > 1 ? "cups" : "cup"} and 1 piece of fruit`, "rice", "fruit"]];
+  const options = all.filter(([, ...needs]) => needs.every((id) => eats(eater, id))).map(([text]) => text);
+  if (!options.length) return null;
+  const list = options.length === 3 ? `${options[0]}, ${options[1]}, or ${options[2]}`
+    : options.length === 1 ? options[0]
+    : options[1].includes(" and ") ? `${options[0]}, or ${options[1]},` : options.join(" or ");
+  return `Add ${list} to get closer to today's target.`;
 }
 
 export interface SplitCount {
   splits: number;
   kcalPerPortion: number;
-  /** What to eat beside it when an equal portion is too small. Null when it is enough. */
+  /** What to eat beside it when an equal portion is too small. Null when it is enough, or nothing suits this person. */
   addOnHint: string | null;
 }
 
@@ -148,7 +184,7 @@ export interface SplitCount {
  * How many equal portions to split a dish into, so that one is as close to the meal's calories as whole numbers allow
  * and never more than 75 over. `mealKcal` is one of the `recipeServings`.
  */
-export function bestSplitCount(recipeServings: number, plannedPortion: number, mealKcal: number, slotBudgetKcal: number): SplitCount {
+export function bestSplitCount(recipeServings: number, plannedPortion: number, mealKcal: number, slotBudgetKcal: number, eater?: Eater): SplitCount {
   const total = recipeServings * mealKcal;
   const budget = Math.max(1, slotBudgetKcal);
   const off = (n: number) => Math.abs(total / n - budget);
@@ -161,7 +197,7 @@ export function bestSplitCount(recipeServings: number, plannedPortion: number, m
   while (total / splits > budget + OVER_KCAL) splits += 1;
   const kcalPerPortion = Math.round(total / splits);
   const gap = budget - total / splits;
-  return { splits, kcalPerPortion, addOnHint: gap > OVER_KCAL ? addOnFor(gap) : null };
+  return { splits, kcalPerPortion, addOnHint: gap > OVER_KCAL ? addOnFor(gap, eater) : null };
 }
 
 export type PortionMode = "one" | "two" | "batch";
@@ -235,7 +271,7 @@ export function portionStepText(meal: Pick<Meal, "name" | "steps">, mode: Portio
 }
 
 /** What the import screen says about a recipe that makes more than one meal. `calories` and `proteinG` are for one of its servings. */
-export function splitSummary(recipe: Pick<Meal, "calories" | "proteinG" | "slot"> & { servings: number }, slotBudgetKcal: number): { title: string; detail: string; short: string; addOnHint: string | null } {
+export function splitSummary(recipe: Pick<Meal, "calories" | "proteinG" | "slot"> & { servings: number }, slotBudgetKcal: number, eater?: Eater): { title: string; detail: string; short: string; addOnHint: string | null } {
   const slot = recipe.slot === "snack" ? "a snack" : recipe.slot;
   const total = recipe.servings * recipe.calories;
   if (total <= slotBudgetKcal + OVER_KCAL) {
@@ -244,10 +280,10 @@ export function splitSummary(recipe: Pick<Meal, "calories" | "proteinG" | "slot"
       title: `This whole recipe is your ${recipe.slot}`,
       short: "the whole recipe is 1 meal",
       detail: `About ${Math.round(total)} kcal and ${Math.round(recipe.servings * recipe.proteinG)} g protein.`,
-      addOnHint: gap > OVER_KCAL ? addOnFor(gap) : null,
+      addOnHint: gap > OVER_KCAL ? addOnFor(gap, eater) : null,
     };
   }
-  const { splits, kcalPerPortion, addOnHint } = bestSplitCount(recipe.servings, slotBudgetKcal / Math.max(1, recipe.calories), recipe.calories, slotBudgetKcal);
+  const { splits, kcalPerPortion, addOnHint } = bestSplitCount(recipe.servings, slotBudgetKcal / Math.max(1, recipe.calories), recipe.calories, slotBudgetKcal, eater);
   return {
     title: `Split this recipe into ${splits} equal portions — eat 1 for ${slot}`,
     short: `eat 1 of ${splits} equal portions`,

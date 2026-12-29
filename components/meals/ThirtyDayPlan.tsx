@@ -18,6 +18,7 @@ import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { canSwapPlanDay, defaultPlanDay } from "@/lib/planView";
+import type { Eater } from "@/lib/portionCues";
 import { dayPortions, slotBudget, swapDayNote } from "@/lib/portions";
 import { useApp } from "@/lib/store";
 import type { MealSlot, PlannedMeal } from "@/lib/types";
@@ -108,6 +109,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
               portion={portions[planned.slot].portion}
               slotBudgetKcal={slotBudget(day, planned.slot, targets.calorieTarget)}
               pair={pairSplit(state.plan, day, planned.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[state.profile.sex])}
+              eater={{ dislikes: state.foodDislikes, diet: state.profile.dietPreference }}
               canSwap={canSwap && !planned.fastFoodOrderId}
               onSwap={() => swap(planned.slot)}
             />
@@ -125,6 +127,7 @@ function PlanMealCard({
   portion,
   slotBudgetKcal,
   pair,
+  eater,
   canSwap,
   onSwap,
 }: {
@@ -133,6 +136,7 @@ function PlanMealCard({
   portion: number;
   slotBudgetKcal: number;
   pair?: PairSplit;
+  eater: Eater;
   canSwap: boolean;
   onSwap: () => void;
 }) {
@@ -181,7 +185,7 @@ function PlanMealCard({
             <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
           </button>
           <Collapse open={open}>
-            <MealDetails key={`${meal.id}-${planned.batchRole}`} meal={meal} portion={portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} />
+            <MealDetails key={`${meal.id}-${planned.batchRole}`} meal={meal} portion={portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} />
           </Collapse>
           {canSwap && (
             <Button variant="neutral" size="md" className="mt-2 w-full" onClick={onSwap}>

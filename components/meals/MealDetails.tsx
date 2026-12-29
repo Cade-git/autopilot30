@@ -7,7 +7,7 @@ import { Collapse } from "@/components/ui/Collapse";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import type { PairSplit } from "@/lib/batch";
 import { scaleMealMacros } from "@/lib/logic";
-import { bestSplitCount, formatScaleFreeQty, portionStepText, VISUAL_GUIDE, type PortionMode } from "@/lib/portionCues";
+import { bestSplitCount, formatScaleFreeQty, portionStepText, VISUAL_GUIDE, type Eater, type PortionMode } from "@/lib/portionCues";
 import type { Meal, PlannedMeal } from "@/lib/types";
 
 interface Props {
@@ -21,6 +21,8 @@ interface Props {
   slotBudgetKcal?: number;
   /** For a dinner that is cooked for two: tomorrow's plate and how to share the two out. */
   pair?: PairSplit;
+  /** Whose plate it is. Without it no top-up is suggested. */
+  eater?: Eater;
 }
 
 /** Ingredients and steps, shared by the Today card, the 30-day plan and the meal library. */
@@ -29,7 +31,7 @@ export function MealDetails(props: Props) {
   if (props.batchRole !== "leftover") return <Recipe {...props} />;
   return (
     <div className="animate-fade border-t border-line pt-3 text-[15px]">
-      <p className="rounded-[18px] bg-pale px-4 py-3 text-sm font-semibold text-link">Leftover from last night — ready to heat (1 saved portion).</p>
+      <p className="rounded-[18px] bg-pale px-4 py-3 text-sm font-semibold text-link">Leftover from last night (1 saved portion). Reheat until steaming hot (165°F). If it sat out more than 2 hours, throw it out.</p>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 flex min-h-11 items-center gap-1 text-sm font-semibold text-action">
         {open ? "Hide the full recipe" : "Show the full recipe"}
         <ChevronDown size={16} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
@@ -39,7 +41,7 @@ export function MealDetails(props: Props) {
   );
 }
 
-function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, pair }: Props) {
+function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, pair, eater }: Props) {
   const cook = batchRole === "cook";
   const [mode, setMode] = useState<PortionMode>(cook ? "two" : "one");
   const [guide, setGuide] = useState(false);
@@ -47,7 +49,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
   const servings = meal.recipeServings ?? 1;
   // A planned serving of a person's own recipe can hold more or less than one of the recipe's.
   const whole = servings / (meal.servingScale ?? 1);
-  const batch = bestSplitCount(whole, portion, meal.calories, slotBudgetKcal ?? portion * meal.calories);
+  const batch = bestSplitCount(whole, portion, meal.calories, slotBudgetKcal ?? portion * meal.calories, eater);
   const shares = cook && pair ? pair.shares : ([1, 1] as [number, number]);
   const two = cook && pair ? portion + pair.savedPortion : portion * 2;
   const cooked = { one: portion, two, batch: whole }[mode];
@@ -96,6 +98,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
         <h4 className="text-sm font-semibold text-link">How to portion</h4>
         <p className="mt-0.5">{portionStepText(meal, mode, batch.splits, leftoverLabel ?? (cook ? "tomorrow's lunch" : "tomorrow"), shares)}</p>
         {mode === "batch" && batch.addOnHint && <p className="mt-1 text-sm text-muted">{batch.addOnHint}</p>}
+        <p className="mt-1 text-xs text-muted">Hand and cup sizes are estimates. Use a scale or measuring cups if you want exact amounts.</p>
       </div>
       <div>
         <button type="button" aria-expanded={guide} onClick={() => setGuide(!guide)} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-action">

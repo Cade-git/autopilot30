@@ -17,6 +17,7 @@ import { getFastFood } from "@/lib/data/fastFood";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import type { PairSplit } from "@/lib/batch";
+import type { Eater } from "@/lib/portionCues";
 import type { SlotPortion } from "@/lib/portions";
 import type { PlannedMeal } from "@/lib/types";
 
@@ -27,6 +28,7 @@ interface Props {
   slotBudgetKcal?: number;
   /** For a dinner that is tomorrow's lunch too. */
   pair?: PairSplit;
+  eater: Eater;
   onSwap: () => void;
   onToggleEaten: () => void;
   onSomethingElse: () => void;
@@ -36,7 +38,7 @@ interface Props {
 }
 
 /** The meal to act on now: one big action, two quiet ones. */
-export function MealCard({ planned, size, slotBudgetKcal, pair, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note }: Props) {
+export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note }: Props) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const meal = getMeal(planned.mealId);
@@ -93,13 +95,13 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, onSwap, onToggle
                 </p>
               </div>
             </div>
-            {planned.batchRole && <p className="mt-3"><BatchPill role={planned.batchRole} /></p>}
+            {planned.batchRole && <p className="mb-1 mt-3"><BatchPill role={planned.batchRole} /></p>}
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action">
               {open ? "Hide recipe" : "How to make it"}
               <ChevronDown size={18} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
             </button>
             <Collapse open={open}>
-              <div className="mb-4"><MealDetails key={planned.batchRole ?? "single"} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} /></div>
+              <div className="mb-4"><MealDetails key={planned.batchRole ?? "single"} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
             </Collapse>
           </motion.div>
         )}

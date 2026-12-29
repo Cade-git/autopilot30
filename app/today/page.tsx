@@ -154,6 +154,7 @@ function Today({ state }: { state: ReadyState }) {
                 size={portions[focus.slot]}
                 slotBudgetKcal={slotBudget(day, focus.slot, targets.calorieTarget)}
                 pair={pairSplit(plan, day, focus.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[profile.sex])}
+                eater={{ dislikes: state.foodDislikes, diet: profile.dietPreference }}
                 onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
                 onSomethingElse={() => setPickingFor(focus.slot)}
