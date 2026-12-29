@@ -24,21 +24,21 @@ export function TopBar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  if (!state?.profile) return null;
+  const dayLabel = state?.profile && today ? `Day ${currentDayNumber(state.profile.startDate, today)} of 30` : null;
   return (
     <header data-scrolled={scrolled ? "true" : "false"} className="app-topbar sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4 lg:max-w-6xl lg:px-10">
         <p className="flex min-w-0 items-center gap-2 font-serif text-[17px] font-medium tracking-[-0.04em] sm:text-lg">
           <BrandMark className="size-7 lg:hidden" />
           <span className="shrink-0 lg:hidden">{APP_NAME}</span>
-          {!onToday && (
+          {!onToday && dayLabel && (
             <span className="truncate font-sans text-xs font-normal tracking-normal text-muted sm:text-sm">
-              Day {currentDayNumber(state.profile.startDate, today)} of 30
+              {dayLabel}
             </span>
           )}
         </p>
         <div className="flex items-center gap-1">
-        {(isDemo(state) || demoSessionActive()) && !state.settings.demoPillDismissed && (
+        {state && (isDemo(state) || demoSessionActive()) && !state.settings.demoPillDismissed && (
           <button
             type="button"
             onClick={() => updateSettings({ demoPillDismissed: true })}

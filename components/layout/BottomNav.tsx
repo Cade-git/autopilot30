@@ -37,8 +37,11 @@ export function BottomNav() {
   const { state, today } = useApp();
   const pathname = usePathname();
   const keyboardOpen = useKeyboardOpen();
-  if (!state || !today || state.access === "none" || !isReady(state) || !(TABS.some((t) => t.href === pathname) || pathname === "/settings")) return null;
-  return <Bar pathname={pathname} alertOnToday={getCheckIn(state, today) !== null} keyboardOpen={keyboardOpen} />;
+  const onAppChrome = TABS.some((t) => t.href === pathname) || pathname === "/settings";
+  if (!onAppChrome) return null;
+  if (state?.access === "none") return null;
+  const ready = !!state && !!today && isReady(state);
+  return <Bar pathname={pathname} alertOnToday={ready ? getCheckIn(state, today) !== null : false} keyboardOpen={keyboardOpen} />;
 }
 
 /** A floating glass bar on phones and tablets; a side rail on desktop. */

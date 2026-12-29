@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { WorkoutSafetyNote } from "@/components/legal/WorkoutSafetyNote";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
@@ -33,6 +33,18 @@ export function BonusWorkoutSheet({
 }) {
   const [routine, setRoutine] = useState<GuidedRoutine>(() => routineForDay(mode, dayNumber));
   const [running, setRunning] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(176);
+
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const sync = () => setBarHeight(bar.offsetHeight);
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [done, running]);
   const labels = useMemo(() => ([
     ["home", "At-Home"],
     ["dumbbells", "Dumbbells"],
@@ -77,7 +89,7 @@ export function BonusWorkoutSheet({
             </button>
           ))}
         </div>
-        <article className="surface-card rounded-card p-4">
+        <article className="surface-card rounded-card p-4" style={{ marginBottom: barHeight }}>
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
             <span className="tabular-nums">{routine.durationMin}-min</span> {mode === "home" ? "no-gym circuit" : mode === "quick10" ? "walk/core" : "guided session"}
           </p>
@@ -103,7 +115,7 @@ export function BonusWorkoutSheet({
             ))}
           </ol>
         </article>
-        <div className="sticky bottom-0 -mx-4 mt-3 border-t border-white/70 bg-[rgb(255_255_255_/_0.86)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgb(15_23_42_/_0.06)] [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]">
+        <div ref={barRef} className="sticky bottom-0 -mx-4 mt-3 border-t border-white/70 bg-[rgb(255_255_255_/_0.86)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgb(15_23_42_/_0.06)] [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]">
           <p className="mb-3 text-sm text-muted">
             Walks count, and you can mark this done after your own workout. Skipping extras never breaks your streak.
           </p>

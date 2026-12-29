@@ -149,6 +149,7 @@ function Settings({ state }: { state: ReadyState }) {
   }
 
   const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();
+  const identityPending = !localOnly && !app.sessionKnown;
   const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
   const prefSummary = `${likes.length} like${likes.length === 1 ? "" : "s"} · ${dislikes.length} dislike${dislikes.length === 1 ? "" : "s"}`;
 
@@ -157,15 +158,27 @@ function Settings({ state }: { state: ReadyState }) {
       <h1 className="screen-title">Settings</h1>
 
       <Card className="flex items-center gap-3 rounded-card">
-        <span className="grid size-12 shrink-0 place-items-center rounded-card bg-pale text-lg font-semibold text-link" aria-hidden>
-          {localOnly ? <User size={22} /> : initial}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[16px] font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
-          <p className="text-[14px] text-muted">
-            {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · <span className="tabular-nums">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
-          </p>
-        </div>
+        {identityPending ? (
+          <>
+            <span className="skeleton-block size-12 shrink-0 rounded-card" aria-hidden />
+            <div className="min-w-0 flex-1 space-y-2" role="status" aria-label="Loading account">
+              <div className="skeleton-block h-4 w-40 rounded-control" />
+              <div className="skeleton-block h-3 w-52 rounded-control" />
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="grid size-12 shrink-0 place-items-center rounded-card bg-pale text-lg font-semibold text-link" aria-hidden>
+              {localOnly ? <User size={22} /> : initial}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[16px] font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
+              <p className="text-[14px] text-muted">
+                {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · <span className="tabular-nums">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
+              </p>
+            </div>
+          </>
+        )}
       </Card>
 
       <SettingsFold
@@ -332,7 +345,7 @@ function Settings({ state }: { state: ReadyState }) {
         <Card className={group}>
           <div className={row}>
             <span className="text-muted">Status</span>
-            <span className="font-semibold">{status}</span>
+            {identityPending ? <span className="skeleton-block h-4 w-24 rounded-control" aria-hidden /> : <span className="font-semibold">{status}</span>}
           </div>
           {app.accountEmail && !localOnly && (
             <div className={row}>

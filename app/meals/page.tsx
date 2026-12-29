@@ -9,12 +9,12 @@ import { FilterPills } from "@/components/meals/FilterPills";
 import type { MealFilter } from "@/components/meals/FilterPills";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
+import { MealsModeTabs } from "@/components/meals/MealsModeTabs";
 import { MyRecipes } from "@/components/meals/MyRecipes";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
 import { CycleCompleteBanner } from "@/components/plan/CycleCompleteBanner";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { Heart } from "lucide-react";
 import { MEALS } from "@/lib/data/meals";
@@ -50,8 +50,8 @@ function Meals({ state }: { state: ReadyState }) {
       <h1 className="screen-title">Meals</h1>
       <AllergenNote />
       {tab === "plan" && !fastFood && <CycleCompleteBanner state={state} today={app.today} />}
-      <SlidingPills
-        items={MODE_PILLS.map((item) => ({ id: item.id, label: item.label }))}
+      <MealsModeTabs
+        items={MODE_PILLS}
         value={fastFood ? "out" : tab}
         onChange={(id) => {
           if (id === "out") {
@@ -61,12 +61,6 @@ function Meals({ state }: { state: ReadyState }) {
           setTab(id);
           setFastFood(false);
         }}
-        layoutId="meals-mode-switch"
-        ariaLabel="Meals views"
-        role="tablist"
-        scroll
-        className="w-full touch-pan-x touch-pan-y overflow-y-hidden"
-        itemClassName="min-w-11 px-3.5 text-[14px] sm:text-sm"
       />
       {fastFood ? <EatingOutRescue state={state} /> : tab === "plan" ? <ThirtyDayPlan state={state} /> : tab === "search" ? <Search state={state} /> : tab === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
     </>
