@@ -31,6 +31,7 @@ export function StepsCard({ steps, target, done, onChange, onToggleDone }: Props
       />
       <ProgressBar value={done ? target : (steps ?? 0)} max={target} label="Steps toward target" />
       <Button
+        data-keyboard-action=""
         variant={done ? "primary" : "outline"}
         size="md"
         className="w-full"

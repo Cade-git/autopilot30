@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   isKeyboardFieldLike,
   KEYBOARD_VIEWPORT_GAP,
+  scrollDeltaToFit,
+  shouldApplyKeyboardChrome,
+  visibleBand,
   visualViewportKeyboardOpen,
 } from "@/lib/ui/useKeyboardOpen";
 
@@ -66,12 +69,33 @@ describe("bottom nav keyboard hide", () => {
     expect(hook).toContain("requestAnimationFrame");
     expect(hook).toContain("queueMicrotask");
     expect(hook).toContain("visualViewport");
-    expect(hook).toContain("scrollIntoView");
-    expect(hook).toContain("prefers-reduced-motion");
+    expect(hook).toContain("scrollBy");
+    expect(hook).toContain("getBoundingClientRect");
+    expect(hook).not.toContain("scrollIntoView");
+    expect(hook).toContain("data-keyboard-action");
 
     expect(css).toContain('html[data-keyboard-open="true"]');
     expect(css).toContain("scroll-margin-bottom");
     expect(css).toContain("--keyboard-inset");
+    expect(css).toContain("max-width: 1023px");
+    expect(css).toContain("data-keyboard-sticky");
     expect(screen).toContain("app-main");
+  });
+});
+
+describe("keyboard reveal math", () => {
+  it("clamps a field into the visible band without centering it off-screen", () => {
+    const band = visibleBand(56, 0, 508);
+    expect(band).toEqual({ top: 56, bottom: 508 });
+    expect(scrollDeltaToFit(80, 124, band)).toBe(0);
+    expect(scrollDeltaToFit(-78, -34, band)).toBe(-78 - (56 + 8));
+    expect(scrollDeltaToFit(727, 771, band)).toBe(771 - (508 - 8));
+  });
+
+  it("skips keyboard chrome on desktop and on a mouse with no viewport shrink", () => {
+    expect(shouldApplyKeyboardChrome(1280, true, 800, 800)).toBe(false);
+    expect(shouldApplyKeyboardChrome(390, false, 844, 844)).toBe(false);
+    expect(shouldApplyKeyboardChrome(390, false, 844, 508)).toBe(true);
+    expect(shouldApplyKeyboardChrome(390, true, 844, 844)).toBe(true);
   });
 });
