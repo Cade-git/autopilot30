@@ -8,6 +8,7 @@ EasyLean is a mobile-first PWA. Next.js (App Router), TypeScript, Tailwind CSS. 
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # production build (also type-checks)
+npm run lint       # code checks (ESLint, as "prelint"), then types
 npm test           # formulas, plan, swaps, streaks, groceries, paid access
 ```
 
