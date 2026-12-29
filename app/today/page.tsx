@@ -123,9 +123,11 @@ function Today({ state }: { state: ReadyState }) {
         streak={streak(plan, logs, app.today)}
         onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
       />
-      <div className="flex min-h-11 justify-end">
-        {!isShareHidden && shareData ? <ShareTodayButton /> : null}
-      </div>
+      {!isShareHidden && shareData ? (
+        <div className="flex min-h-11 justify-end">
+          <ShareTodayButton />
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
