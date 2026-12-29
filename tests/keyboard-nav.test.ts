@@ -104,8 +104,13 @@ describe("keyboard reveal math", () => {
   });
 
   it("does not scroll when the weigh-in field and Save are already above the keyboard line", () => {
-    expect(keyboardRevealScrollDelta(619, 675, 844)).toBe(0);
-    expect(keyboardRevealScrollDelta(619, 675, 508)).toBe(675 - (508 - 16));
-    expect(keyboardRevealScrollDelta(400, 444, 508)).toBe(0);
+    expect(keyboardRevealScrollDelta(567, 619, 675, 0, 844)).toBe(0);
+    expect(keyboardRevealScrollDelta(567, 619, 675, 0, 508)).toBe(675 - (508 - 16));
+    expect(keyboardRevealScrollDelta(348, 400, 444, 0, 508)).toBe(0);
+  });
+
+  it("keeps the Settings weight field on screen when Save plan cannot fit with it", () => {
+    expect(keyboardRevealScrollDelta(208, 260, 820, 0, 508)).toBe(0);
+    expect(keyboardRevealScrollDelta(208, 260, 820, 0, 844)).toBe(0);
   });
 });

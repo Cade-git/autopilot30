@@ -8,19 +8,28 @@ const FIELD_GAP = 8;
 export const KEYBOARD_REVEAL_MARGIN = 16;
 
 /**
- * Pixels to scroll so the field and its action sit above the keyboard.
- * Returns 0 when they are already above the keyboard line. Never returns a downward scroll.
+ * Pixels to scroll so the focused field stays fully visible above the keyboard.
+ * The primary action is included only when the field and action both fit.
+ * Never returns a downward scroll, and never scrolls the field top above the viewport top.
  */
 export function keyboardRevealScrollDelta(
+  fieldTop: number,
   fieldBottom: number,
   actionBottom: number | null,
-  keyboardLine: number,
+  viewportTop: number,
+  viewportHeight: number,
   margin = KEYBOARD_REVEAL_MARGIN,
 ): number {
-  const unionBottom = Math.max(fieldBottom, actionBottom ?? fieldBottom);
-  const limit = keyboardLine - margin;
-  if (unionBottom <= limit) return 0;
-  return unionBottom - limit;
+  const visibleBottom = viewportTop + viewportHeight;
+  const limit = visibleBottom - margin;
+  const bothFit =
+    actionBottom != null && actionBottom - fieldTop + margin * 2 <= viewportHeight;
+  const targetBottom = bothFit ? Math.max(fieldBottom, actionBottom) : fieldBottom;
+  if (fieldTop >= viewportTop + margin && targetBottom <= limit) return 0;
+  let delta = Math.max(0, targetBottom - limit);
+  const maxDelta = Math.max(0, fieldTop - viewportTop);
+  if (delta > maxDelta) delta = maxDelta;
+  return delta;
 }
 
 const TEXT_INPUT_TYPES = new Set([
@@ -160,8 +169,10 @@ export function scrollContainerFor(field: HTMLElement): HTMLElement | Window {
 function scrollByClamped(scroller: HTMLElement | Window, delta: number): void {
   // Keyboard reveal may only scroll upward, never down toward the keys.
   if (delta < 0.5) return;
+  programmaticScroll = true;
   if (scroller === window) window.scrollBy(0, delta);
   else scroller.scrollBy(0, delta);
+  programmaticScroll = false;
 }
 
 function actionScope(field: HTMLElement): ParentNode {
@@ -183,15 +194,59 @@ function clearStickyActions(): void {
   });
 }
 
+interface RevealScrollMemory {
+  scroller: HTMLElement | Window;
+  before: number;
+  after: number;
+  userScrolled: boolean;
+}
+
+let revealMemory: RevealScrollMemory | null = null;
+let programmaticScroll = false;
+
+function scrollerTop(scroller: HTMLElement | Window): number {
+  return scroller instanceof HTMLElement ? scroller.scrollTop : window.scrollY;
+}
+
+function setScrollerTop(scroller: HTMLElement | Window, top: number): void {
+  if (scroller instanceof HTMLElement) scroller.scrollTop = top;
+  else window.scrollTo(window.scrollX, top);
+}
+
 export function revealFocusedField(field: HTMLElement): void {
   const scroller = scrollContainerFor(field);
   const action = findPrimaryAction(field);
   const fieldRect = field.getBoundingClientRect();
   const actionRect = action?.getBoundingClientRect() ?? null;
-  const keyboardLine = window.visualViewport?.height ?? window.innerHeight;
-  const delta = keyboardRevealScrollDelta(fieldRect.bottom, actionRect?.bottom ?? null, keyboardLine);
+  const viewport = window.visualViewport;
+  const viewportTop = viewport?.offsetTop ?? 0;
+  const viewportHeight = viewport?.height ?? window.innerHeight;
+  const delta = keyboardRevealScrollDelta(
+    fieldRect.top,
+    fieldRect.bottom,
+    actionRect?.bottom ?? null,
+    viewportTop,
+    viewportHeight,
+  );
   if (delta === 0) return;
+  const before = revealMemory?.scroller === scroller ? revealMemory.before : scrollerTop(scroller);
   scrollByClamped(scroller, delta);
+  revealMemory = { scroller, before, after: scrollerTop(scroller), userScrolled: revealMemory?.userScrolled ?? false };
+}
+
+export function noteRevealUserScroll(): void {
+  if (!revealMemory || programmaticScroll) return;
+  revealMemory.userScrolled = true;
+}
+
+/** Restore the pre-reveal scroll if the keyboard closed and the user has not scrolled since. */
+export function restoreRevealScroll(): void {
+  const memory = revealMemory;
+  revealMemory = null;
+  if (!memory || memory.userScrolled) return;
+  programmaticScroll = true;
+  setScrollerTop(memory.scroller, memory.before);
+  programmaticScroll = false;
 }
 
 function applyKeyboardChrome(open: boolean): void {
@@ -251,14 +306,21 @@ export function useKeyboardOpen(): boolean {
         queueMicrotask(() => {
           const field = sync();
           if (field) scheduleReveal(field);
-          else clearStickyActions();
+          else {
+            clearStickyActions();
+            restoreRevealScroll();
+          }
         });
       });
     };
 
     let revealing = false;
+    let lastViewportHeight = window.visualViewport?.height ?? window.innerHeight;
     const onViewport = () => {
       const field = sync();
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      if (viewportHeight > lastViewportHeight + 80) restoreRevealScroll();
+      lastViewportHeight = viewportHeight;
       if (!field || revealing) return;
       revealing = true;
       revealFocusedField(field);
@@ -267,11 +329,15 @@ export function useKeyboardOpen(): boolean {
       });
     };
 
+    const onUserScroll = () => noteRevealUserScroll();
+
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
     window.visualViewport?.addEventListener("resize", onViewport);
     window.visualViewport?.addEventListener("scroll", onViewport);
     window.addEventListener("resize", onViewport);
+    window.addEventListener("wheel", onUserScroll, { passive: true });
+    window.addEventListener("touchmove", onUserScroll, { passive: true });
     sync();
 
     return () => {
@@ -280,6 +346,8 @@ export function useKeyboardOpen(): boolean {
       window.visualViewport?.removeEventListener("resize", onViewport);
       window.visualViewport?.removeEventListener("scroll", onViewport);
       window.removeEventListener("resize", onViewport);
+      window.removeEventListener("wheel", onUserScroll);
+      window.removeEventListener("touchmove", onUserScroll);
       cancelAnimationFrame(frame);
       window.clearTimeout(revealTimer);
       applyKeyboardChrome(false);
