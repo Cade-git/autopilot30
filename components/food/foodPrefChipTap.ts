@@ -57,13 +57,11 @@ export function restoreFoodPrefScroll(snapshot: FoodPrefScrollSnapshot): void {
   }
 }
 
-/** Chip taps never focus search. If search is already focused, blur it and keep the current scroll. */
-export function handleFoodChipPointerDown(
-  event: { preventDefault: () => void; currentTarget: EventTarget | null },
+/** If search is focused, blur it and restore the captured scroll after the tap. */
+export function prepareFoodChipTap(
+  chip: { closest?: (selector: string) => ParentNode | null } | null,
   root: ParentNode | null = typeof document === "undefined" ? null : document.querySelector(".food-pref-editor"),
 ): void {
-  event.preventDefault();
-  const chip = event.currentTarget as { closest?: (selector: string) => ParentNode | null } | null;
   const editor = chip?.closest?.(".food-pref-editor") ?? root;
   const search = focusedFoodPrefSearch(editor);
   if (!search) return;

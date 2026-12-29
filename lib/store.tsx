@@ -181,7 +181,8 @@ function useAppStore() {
     void onlyChanges;
     if (syncing.current) {
       syncAgain.current = true;
-      return syncing.current;
+      await syncing.current;
+      return lastSyncOk.current;
     }
     lastSyncOk.current = false;
     lastSyncBlock.current = null;

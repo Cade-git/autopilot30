@@ -19,7 +19,7 @@ import {
   normalizeFoodTerm,
   sameFoodTerm,
 } from "@/lib/logic/foodPrefs";
-import { handleFoodChipPointerDown } from "./foodPrefChipTap";
+import { prepareFoodChipTap } from "./foodPrefChipTap";
 import "./food-pref.css";
 
 interface Props {
@@ -95,14 +95,25 @@ function FoodChip({
   onToggle: () => void;
 }) {
   const reduce = useReducedMotion();
+  const fromTouch = useRef(false);
   return (
     <motion.button
       type="button"
       data-state={selected ? "selected" : "unselected"}
       data-tone={tone === "likes" ? "like" : "dislike"}
       aria-pressed={selected}
-      onPointerDown={(event) => handleFoodChipPointerDown(event)}
-      onClick={onToggle}
+      onTouchStart={() => {
+        fromTouch.current = true;
+      }}
+      onMouseDown={(event) => {
+        if (fromTouch.current) return;
+        event.preventDefault();
+      }}
+      onClick={(event) => {
+        fromTouch.current = false;
+        prepareFoodChipTap(event.currentTarget);
+        onToggle();
+      }}
       whileTap={reduce ? undefined : { scale: 0.95 }}
       transition={CHIP_SPRING}
       className="food-chip"
@@ -207,7 +218,7 @@ function FoodSection({
           type="button"
           disabled={!typed}
           aria-label={field === "likes" ? "Save favorite" : "Save dislike"}
-          onPointerDown={(event) => event.preventDefault()}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (!typed) return;
             onAddTyped(field, typed);
