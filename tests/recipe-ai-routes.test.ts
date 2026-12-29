@@ -82,7 +82,7 @@ describe("recipe import routes", () => {
     }
     if (url.startsWith("https://generativelanguage.googleapis.com/")) {
       if (url.includes(":generateContent")) {
-        if (aiStatus !== 200) return Response.json({}, { status: aiStatus });
+        if (aiStatus !== 200) return Response.json({ error: { message: aiStatus === 400 ? "mime_type must be set when media_processing is specified." : "backend failed" } }, { status: aiStatus });
         return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: text() }] } }], usageMetadata: { promptTokenCount: 9000, candidatesTokenCount: 600, thoughtsTokenCount: 100 } });
       }
       if (url.endsWith("/upload/v1beta/files")) return new Response(null, { headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/put-here" } });
@@ -289,11 +289,20 @@ describe("recipe import routes", () => {
     expect(await res.json()).toMatchObject({ source: "gemini", remainingToday: 2, recipe: { sourceType: "link", sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
     expect(sent).toHaveLength(1); // we never open the video ourselves
     const { parts } = JSON.parse(sent[0].body).contents[0];
-    expect(parts[0]).toEqual({ fileData: { fileUri: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, mediaProcessing: "STATIC", videoMetadata: { endOffset: "180s" } });
+    expect(parts[0]).toEqual({ fileData: { fileUri: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", mimeType: "video/*" }, mediaProcessing: "STATIC", videoMetadata: { endOffset: "180s" } });
     expect(JSON.stringify(parts)).toContain("2 cloves garlic");
     expect(JSON.stringify(parts)).toMatch(/spoken quantities/);
     expect(sent[0].url).not.toContain("gemini-key");
     expect((await usage())[0]).toMatchObject({ kind: "video", input_tokens: 9000, output_tokens: 700 });
+  });
+
+  it("treats a YouTube 400 from our request as a provider failure, and a private video as unreadable", async () => {
+    aiStatus = 400;
+    const bad = await video(post("/v", { url: YOUTUBE }));
+    expect([bad.status, (await bad.json()).error]).toEqual([502, "try_again"]);
+    expect(logged.join()).toContain("mime_type must be set when media_processing is specified.");
+    expect(logged.join()).not.toContain("gemini-key");
+    aiStatus = 200;
   });
 
   it("refuses other hosts without opening them or counting", async () => {
@@ -310,7 +319,7 @@ describe("recipe import routes", () => {
     expect(await insta.json()).toMatchObject({ error: "needs_upload", message: expect.stringContaining("Instagram doesn't let apps pull videos") });
     expect(sent).toEqual([]);
     const tik = await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1" }));
-    expect(await tik.json()).toMatchObject({ error: "needs_upload", message: "For the most accurate recipe, save the TikTok and upload the video." });
+    expect(await tik.json()).toMatchObject({ error: "needs_upload", message: "We couldn't read this TikTok. Paste the caption or save the video and upload it." });
     expect(sent.map((r) => r.url)).toEqual(["https://www.tiktok.com/oembed?url=https%3A%2F%2Fwww.tiktok.com%2F%40cook%2Fvideo%2F1"]);
     expect(await usage()).toEqual([]);
   });
@@ -319,6 +328,9 @@ describe("recipe import routes", () => {
     tiktok = { title: "Garlic pasta: 200g pasta, 2 tbsp butter", author_unique_id: "cook" };
     expect(await (await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1" }))).json()).toMatchObject({ recipe: { sourceType: "link", creatorHandle: "@cook", sourceUrl: "https://www.tiktok.com/@cook/video/1" } });
     expect(JSON.parse(said(":generateContent")[0].body).contents[0].parts[0].text).toContain("200g pasta");
+    tiktok = { title: "Weeknight dinner", description: "Garlic pasta: 200g pasta, 2 tbsp butter", author_unique_id: "cook" };
+    expect((await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1" }))).status).toBe(200);
+    expect(JSON.parse(said(":generateContent").at(-1)!.body).contents[0].parts[0].text).toContain("200g pasta");
     tiktok = {};
     expect((await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1", caption: "200g pasta, 2 tbsp butter" }))).status).toBe(200);
   });

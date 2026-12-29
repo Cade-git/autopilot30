@@ -9,8 +9,9 @@ import { minutesText, videoType } from "@/lib/recipeImport";
 import { linkInText, readCreatorHandle, readRecipeLink } from "@/lib/recipeLink";
 import { extractRecipe, FIX_PROMPT } from "@/lib/server/recipeAi/extract";
 import { claudeExtractor } from "@/lib/server/recipeAi/claude";
+import { geminiExtractor, youtubeVideoUnreadable } from "@/lib/server/recipeAi/gemini";
 import { ownsUpload } from "@/lib/server/recipeAi/storage";
-import { looksLikeRecipe } from "@/lib/server/recipeAi/tiktok";
+import { looksLikeRecipe, tiktokCaption } from "@/lib/server/recipeAi/tiktok";
 import { claudeModel, estimateCostUsd, geminiModel, recipeAiAllowed, recipeAiEnabled, recipeAiLimits, recipeProvider, videoMaxMb, videoMaxSeconds } from "@/lib/server/recipeAiConfig";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
 
@@ -186,6 +187,50 @@ describe("reading an answer", () => {
     expect(sent[1].messages.at(-1)).toEqual({ role: "user", content: FIX_PROMPT });
     expect(usage).toMatchObject({ inputTokens: 2000, outputTokens: 400 });
     expect(claudeExtractor.fromVideo).toBeUndefined();
+  });
+
+  it("sends mimeType with mediaProcessing on a YouTube link, and keeps mimeType on an uploaded file", async () => {
+    env({ GEMINI_API_KEY: "gemini-key" });
+    const sent: { contents: { parts: { fileData?: { fileUri?: string; mimeType?: string }; mediaProcessing?: string; videoMetadata?: { endOffset: string } }[] }[] }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      if (String(url).includes(":generateContent")) {
+        sent.push(JSON.parse(init.body as string));
+        return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(ANSWER) }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3 } });
+      }
+      if (String(url).endsWith("/upload/v1beta/files")) return new Response(null, { headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/put-here" } });
+      if (String(url).endsWith("/put-here")) return Response.json({ file: { name: "files/abc", uri: "https://generativelanguage.googleapis.com/v1beta/files/abc", state: "ACTIVE" } });
+      return Response.json({});
+    }));
+    const usage = { provider: "gemini" as const, model: "gemini-3.5-flash-lite", inputTokens: 0, outputTokens: 0 };
+    await geminiExtractor.fromVideo!({ video: { kind: "youtube", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, maxSeconds: 180, usage, signal: AbortSignal.timeout(5000) });
+    const youtube = sent[0].contents[0].parts[0];
+    expect(youtube.mediaProcessing).toBe("STATIC");
+    expect(youtube.fileData).toEqual({ fileUri: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", mimeType: "video/*" });
+    expect(youtube.videoMetadata).toEqual({ endOffset: "180s" });
+    await geminiExtractor.fromVideo!({ video: { kind: "file", bytes: new Blob(["video"], { type: "video/mp4" }), mimeType: "video/mp4" }, maxSeconds: 180, usage, signal: AbortSignal.timeout(5000) });
+    const uploaded = sent[1].contents[0].parts[0];
+    expect(uploaded.mediaProcessing).toBe("STATIC");
+    expect(uploaded.fileData?.mimeType).toBe("video/mp4");
+    expect(uploaded.videoMetadata).toEqual({ endOffset: "180s" });
+  });
+
+  it("treats a YouTube 400 as unreadable only when Gemini says the video cannot be opened", () => {
+    expect(youtubeVideoUnreadable(true, 400, "mime_type must be set when media_processing is specified.")).toBe(false);
+    expect(youtubeVideoUnreadable(true, 400, "This video is private.")).toBe(true);
+    expect(youtubeVideoUnreadable(true, 403, "The video is unavailable.")).toBe(true);
+    expect(youtubeVideoUnreadable(true, 404, "Requested entity was not found.")).toBe(true);
+    expect(youtubeVideoUnreadable(false, 400, "This video is private.")).toBe(false);
+    expect(youtubeVideoUnreadable(true, 500, "This video is private.")).toBe(false);
+  });
+});
+
+describe("TikTok oEmbed text", () => {
+  it("joins the title with any description or caption TikTok returns", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ title: "Weeknight dinner", description: "200g pasta, 2 tbsp butter", caption: "200g pasta, 2 tbsp butter", author_unique_id: "cook" })));
+    expect(await tiktokCaption("https://www.tiktok.com/@cook/video/1")).toEqual({
+      caption: "Weeknight dinner\n\n200g pasta, 2 tbsp butter",
+      creator: "cook",
+    });
   });
 });
 

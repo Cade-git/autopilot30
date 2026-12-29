@@ -23,7 +23,35 @@ interface Answer {
 
 const headers = () => ({ "x-goog-api-key": geminiKey() ?? "" });
 
-function asker(parts: Part[], usage: AiUsage, signal: AbortSignal): Ask {
+/** Gemini's own words, without the key. User captions and links are never copied in. */
+export function geminiErrorDetail(body: string): string {
+  let message = body;
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: unknown } };
+    if (typeof parsed.error?.message === "string") message = parsed.error.message;
+  } catch {
+    // Keep the raw text when Gemini did not send JSON.
+  }
+  const key = geminiKey();
+  const cleaned = (key ? message.split(key).join("") : message).replace(/\s+/g, " ").trim();
+  return cleaned.slice(0, 300);
+}
+
+/** True only when Gemini says the YouTube video itself cannot be opened. */
+export function youtubeVideoUnreadable(youtube: boolean, status: number, message: string): boolean {
+  if (!youtube || ![400, 403, 404].includes(status)) return false;
+  return /\b(unreadable|private|unavailable|not found|permission|forbidden|could not (?:open|fetch|access|read|download)|unable to (?:open|fetch|access|read|download|process)|(?:video|link).{0,40}(?:private|unavailable|removed|deleted))\b/i.test(message);
+}
+
+async function readGeminiError(res: Response): Promise<string> {
+  try {
+    return geminiErrorDetail(await res.text());
+  } catch {
+    return "";
+  }
+}
+
+function asker(parts: Part[], usage: AiUsage, signal: AbortSignal, youtube: boolean): Ask {
   const contents: Content[] = [{ role: "user", parts }];
   return async (previous) => {
     if (previous !== null) contents.push({ role: "user", parts: [{ text: FIX_PROMPT }] });
@@ -38,9 +66,9 @@ function asker(parts: Part[], usage: AiUsage, signal: AbortSignal): Ask {
       signal,
     });
     if (!res.ok) {
-      // A 400 or 403 with a video link means Gemini could not open it: private, unlisted, or removed.
-      const youtube = parts.some((part) => part.fileData && !part.fileData.mimeType);
-      if (youtube && [400, 403, 404].includes(res.status)) throw new RecipeAiError("video_unreadable", `Gemini answered ${res.status} for a video link`);
+      const detail = await readGeminiError(res);
+      console.error(detail ? `Gemini answered ${res.status}: ${detail}` : `Gemini answered ${res.status}`);
+      if (youtubeVideoUnreadable(youtube, res.status, detail)) throw new RecipeAiError("video_unreadable", `Gemini answered ${res.status} for a video link`);
       throw new RecipeAiError("provider", `Gemini answered ${res.status}`);
     }
     const json = (await res.json()) as Answer;
@@ -126,7 +154,8 @@ export const geminiExtractor: RecipeExtractor = {
     const clip = { mediaProcessing: "STATIC", videoMetadata: { endOffset: `${maxSeconds}s` } } as const;
     const words: Part[] = [...(caption ? [{ text: captionPart(caption) }] : []), { text: VIDEO_PROMPT }];
     if (video.kind === "youtube") {
-      return run([{ fileData: { fileUri: video.url }, ...clip }, ...words], usage, signal, { sourceType: "link", ...credit });
+      // Gemini rejects mediaProcessing unless fileData.mimeType is set. video/* is the type it accepts for a YouTube link.
+      return run([{ fileData: { fileUri: video.url, mimeType: "video/*" }, ...clip }, ...words], usage, signal, { sourceType: "link", ...credit }, true);
     }
     const mimeType = videoMime(video.mimeType);
     let file: GeminiFile | null = null;
@@ -142,9 +171,9 @@ export const geminiExtractor: RecipeExtractor = {
   },
 };
 
-async function run(parts: Part[], usage: AiUsage, signal: AbortSignal, from: Parameters<typeof extractRecipe>[1]) {
+async function run(parts: Part[], usage: AiUsage, signal: AbortSignal, from: Parameters<typeof extractRecipe>[1], youtube = false) {
   try {
-    return await extractRecipe(asker(parts, usage, signal), from);
+    return await extractRecipe(asker(parts, usage, signal, youtube), from);
   } catch (error) {
     throw asRecipeAiError(error, signal);
   }

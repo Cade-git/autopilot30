@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 const INSTAGRAM = "Instagram doesn't let apps pull videos. Save the Reel to your phone and upload it here (paste the caption too for best results).";
-const TIKTOK = "For the most accurate recipe, save the TikTok and upload the video.";
+const TIKTOK = "We couldn't read this TikTok. Paste the caption or save the video and upload it.";
 
 function finish(result: ExtractResult, provider: RecipeProviderName): Response {
   if (!("recipe" in result)) return refuseExtract("video", result);

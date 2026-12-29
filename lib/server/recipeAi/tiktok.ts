@@ -10,9 +10,15 @@ export async function tiktokCaption(videoUrl: string): Promise<{ caption: string
       signal: AbortSignal.timeout(6_000),
     });
     if (!res.ok) return { caption: "", creator: null };
-    const json = (await res.json()) as { title?: unknown; author_unique_id?: unknown; author_name?: unknown };
+    const json = (await res.json()) as { title?: unknown; description?: unknown; caption?: unknown; author_unique_id?: unknown; author_name?: unknown };
     const creator = [json.author_unique_id, json.author_name].find((v): v is string => typeof v === "string" && !!v);
-    return { caption: typeof json.title === "string" ? json.title.slice(0, 4000) : "", creator: creator ?? null };
+    const caption = [json.title, json.description, json.caption]
+      .filter((v): v is string => typeof v === "string" && !!v.trim())
+      .map((v) => v.trim())
+      .filter((v, i, all) => all.indexOf(v) === i)
+      .join("\n\n")
+      .slice(0, 4000);
+    return { caption, creator: creator ?? null };
   } catch {
     return { caption: "", creator: null };
   }

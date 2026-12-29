@@ -157,7 +157,9 @@ export function RecipeImportPanel({
 
   return (
     <div className="space-y-3">
-      {problem && (
+      {problem && problem.message === "We couldn't read this TikTok. Paste the caption or save the video and upload it." ? (
+        <p role="status" className="text-sm text-muted">{problem.message}</p>
+      ) : problem && (
         <div role="alert" className="space-y-2 rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
           <p>{problem.message}</p>
           {RETRY.has(problem.code) && last.current && <Button size="md" variant="neutral" onClick={() => last.current?.()}>Try again</Button>}
