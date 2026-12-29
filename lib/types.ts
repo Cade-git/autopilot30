@@ -17,7 +17,7 @@ export interface UserProfile {
   id: string;
   units: UnitSystem; // display only; metric is stored internally
   sex: Sex; // needed for Mifflin-St Jeor
-  age: number; // years, 18–80
+  age: number; // years, 18+
   heightCm: number;
   startWeightKg: number;
   goalWeightKg: number;

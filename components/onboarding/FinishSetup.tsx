@@ -11,6 +11,7 @@ import { QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { minHealthyKg } from "@/lib/calc";
+import { MAX_PLAUSIBLE_AGE } from "@/lib/config";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { missingRequiredQuizFields, type RequiredQuizField } from "@/lib/profile/required";
@@ -172,7 +173,7 @@ export function FinishSetup() {
   const heightCm = readHeightCm(d);
   const weightKg = readWeightKg(d.weight, d.units);
   const goalKg = readWeightKg(d.goal, d.units);
-  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= 80;
+  const ageOk = age !== null && Number.isInteger(age) && age >= 18 && age <= MAX_PLAUSIBLE_AGE;
   const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
   const weightOk = weightKg !== null && isPlausibleWeightKg(weightKg);
   const goalOk = goalKg !== null && isPlausibleWeightKg(goalKg);

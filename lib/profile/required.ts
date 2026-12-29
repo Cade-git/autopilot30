@@ -1,3 +1,4 @@
+import { MAX_PLAUSIBLE_AGE } from "../config";
 import { isDateKey } from "../dates";
 import { isPlausibleWeightKg } from "../units";
 import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "../types";
@@ -31,7 +32,7 @@ function fieldMissing(profile: Record<string, unknown>, field: RequiredQuizField
     case "sex":
       return !SEXES.includes(value as Sex);
     case "age":
-      return !isNumber(value) || !Number.isInteger(value) || value < 18 || value > 80;
+      return !isNumber(value) || !Number.isInteger(value) || value < 18 || value > MAX_PLAUSIBLE_AGE;
     case "heightCm":
       return !isNumber(value) || value < 120 || value > 230;
     case "startWeightKg":
