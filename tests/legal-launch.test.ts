@@ -71,7 +71,7 @@ describe("legal launch pages", () => {
     expect(terms).toContain("Questions about these Terms can be sent to EasyLean at");
     expect(terms).toContain("Last Updated: December 28, 2026");
     expect(TERMS_MARKDOWN.trim()).toBe(read("app/terms/terms.md").trim());
-    expect(TERMS_VERSION).toBe("2026-12-28");
+    expect(TERMS_VERSION).toBe("2026-12-28.2");
   });
 
   it("publishes /consumer-health-data and links it from /privacy", () => {
@@ -86,7 +86,7 @@ describe("legal launch pages", () => {
     expect(renderToStaticMarkup(privacyNode)).toContain('href="/consumer-health-data"');
     expect(PRIVACY_MARKDOWN.trim()).toBe(read("app/privacy/privacy.md").trim());
     expect(CONSUMER_HEALTH_DATA_MARKDOWN.trim()).toBe(read("app/consumer-health-data/consumer-health-data.md").trim());
-    expect(PRIVACY_VERSION).toBe("2026-12-28");
+    expect(PRIVACY_VERSION).toBe("2026-12-28.2");
     expect(sitemap().some((entry) => entry.url.endsWith("/consumer-health-data"))).toBe(true);
   });
 
