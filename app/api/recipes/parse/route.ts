@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { emptyRecipeDraft, ESTIMATED_MACROS_NOTE, parseRecipeText, type ParseRecipeResult } from "@/lib/logic/customRecipes";
+import { isRecipePhotoEnabled } from "@/lib/recipePhoto";
+import { checkAccess } from "@/lib/server/access";
+import { consentDenied, hasConsent } from "@/lib/server/consent";
 import { parseRecipeWithGemini } from "@/lib/server/gemini";
 import { fail, fromOurSite, limited, readFields } from "@/lib/server/request";
 
@@ -16,10 +19,25 @@ export async function POST(req: Request) {
   const imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64.replace(/^data:image\/\w+;base64,/, "") : "";
   const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
 
-  const gemini = await parseRecipeWithGemini({ text, imageBase64: imageBase64 || undefined, mimeType });
-  if (gemini) {
-    const result: ParseRecipeResult = { recipe: gemini, source: "gemini" };
-    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+  if (imageBase64 && !isRecipePhotoEnabled()) return fail(403, "photo_disabled");
+
+  let access: Awaited<ReturnType<typeof checkAccess>> = "unreachable";
+  try {
+    access = await checkAccess();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Could not read the account for recipe parsing");
+  }
+  if (access !== "unreachable" && access.account) {
+    if (!(await hasConsent(access.account.user_id))) {
+      const denied = await consentDenied(access.account.user_id);
+      if (denied) return denied;
+    } else {
+      const gemini = await parseRecipeWithGemini({ text, imageBase64: imageBase64 || undefined, mimeType });
+      if (gemini) {
+        const result: ParseRecipeResult = { recipe: gemini, source: "gemini" };
+        return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+      }
+    }
   }
 
   if (text.trim()) {

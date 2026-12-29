@@ -24,6 +24,7 @@ import {
   type RecipeSource,
 } from "@/lib/logic/customRecipes";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
+import { isRecipePhotoPublicEnabled } from "@/lib/recipePhoto";
 import { useApp } from "@/lib/store";
 import type { Aisle, MealSlot } from "@/lib/types";
 
@@ -32,7 +33,8 @@ const field = "min-h-11 w-full rounded-control border border-line bg-surface px-
 export function MyRecipes({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
-  const [mode, setMode] = useState<"photo" | "paste" | "manual">("photo");
+  const photoEnabled = isRecipePhotoPublicEnabled();
+  const [mode, setMode] = useState<"photo" | "paste" | "manual">(photoEnabled ? "photo" : "paste");
   const [paste, setPaste] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -79,9 +81,12 @@ export function MyRecipes({ state }: { state: ReadyState }) {
     <div className="space-y-3">
       <Card className="space-y-3 rounded-[22px]">
         <h2 className="font-serif text-lg font-medium">Add a recipe</h2>
-        <p className="text-sm text-muted">Photo, paste, or type it in. You can edit everything before it joins your 30-day plan.</p>
+        <p className="text-sm text-muted">{photoEnabled ? "Photo, paste, or type it in." : "Paste or type it in."} You can edit everything before it joins your 30-day plan.</p>
         <div className="grid gap-2">
-          {([["photo", "Add by Photo"], ["paste", "Paste recipe text"], ["manual", "Manual entry"]] as const).map(([id, label]) => (
+          {(photoEnabled
+            ? ([["photo", "Add by Photo"], ["paste", "Paste recipe text"], ["manual", "Manual entry"]] as const)
+            : ([["paste", "Paste recipe text"], ["manual", "Manual entry"]] as const)
+          ).map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -94,7 +99,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           ))}
         </div>
 
-        {mode === "photo" && (
+        {photoEnabled && mode === "photo" && (
           <label className="glass relative flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-line px-4 py-5 text-center transition-transform duration-150 active:scale-[0.99]">
             <Camera size={22} aria-hidden />
             <span className="text-sm font-semibold">Take or choose a recipe photo</span>
@@ -135,7 +140,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         <EmptyState
           icon={<Camera size={22} />}
           title="No saved recipes yet"
-          body="Add a photo, paste, or type a recipe. You can edit everything before it joins swaps and your 30-day plan."
+          body={photoEnabled ? "Add a photo, paste, or type a recipe. You can edit everything before it joins swaps and your 30-day plan." : "Paste or type a recipe. You can edit everything before it joins swaps and your 30-day plan."}
         />
       )}
       <ul className="space-y-2">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
@@ -14,12 +14,21 @@ import { failureText, useToast } from "@/components/ui/Toast";
 import { minHealthyKg } from "@/lib/calc";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { ELIGIBILITY_NOTE } from "@/lib/config";
-import { isDemo } from "@/lib/demo";
+import { isDemo, isFilming } from "@/lib/demo";
+import { demoSessionActive } from "@/lib/demoSession";
+import { filmingSessionActive } from "@/lib/filming";
 import { isPaywallEnabled } from "@/lib/flags";
+import {
+  clearOnboardingDraft,
+  readOnboardingDraft,
+  resolveOnboardingDraftOwner,
+  saveOnboardingDraft,
+  type OnboardingDraftAnswers,
+} from "@/lib/onboardingDraft";
 import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
-import type { ActivityLevel, DietPreference, Sex, UnitSystem, UserProfile } from "@/lib/types";
+import type { ActivityLevel, DietPreference, UnitSystem, UserProfile } from "@/lib/types";
 import type { WorkoutMode } from "@/lib/logic/workouts";
 import {
   cmToIn,
@@ -54,22 +63,7 @@ const TITLES = [
 ];
 
 /** Text fields stay as typed text until they are read. */
-interface Draft {
-  units: UnitSystem;
-  sex: Sex | null;
-  age: string;
-  feet: string;
-  inches: string;
-  cm: string;
-  weight: string;
-  goal: string;
-  activity: ActivityLevel | null;
-  gym: boolean | null;
-  diet: DietPreference | null;
-  meals: 2 | 3 | null;
-  foodDislikes: string[];
-  foodLikes: string[];
-}
+type Draft = OnboardingDraftAnswers;
 
 const EMPTY: Draft = {
   units: "imperial", sex: null, age: "", feet: "", inches: "", cm: "", weight: "", goal: "",
@@ -117,15 +111,27 @@ function convertUnits(d: Draft, units: UnitSystem): Draft {
   return { ...d, units, ...(cm === null ? {} : heightText(cm)), weight: convert(d.weight), goal: convert(d.goal) };
 }
 
-function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], workoutMode = "home" }: { existing: UserProfile | null; demo?: boolean; foodDislikes?: string[]; foodLikes?: string[]; workoutMode?: WorkoutMode }) {
-  const { completeQuiz, accountUser, accountEmail, commitOnboarding } = useApp();
+function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [], foodLikes = [], workoutMode = "home" }: { existing: UserProfile | null; demo?: boolean; persistDraft?: boolean; foodDislikes?: string[]; foodLikes?: string[]; workoutMode?: WorkoutMode }) {
+  const { completeQuiz, accountUser, accountEmail, commitOnboarding, checked, sessionKnown } = useApp();
   const signedIn = !!accountUser || !!accountEmail;
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
   const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY));
+  const [resumed, setResumed] = useState(false);
+  const restored = useRef(false);
+  const saveTimer = useRef(0);
+  const latest = useRef({ step: 1, answers: existing ? draftFrom(existing, foodDislikes, foodLikes, workoutMode) : EMPTY });
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  latest.current = { step, answers: d };
+
+  const owner = resolveOnboardingDraftOwner(accountUser, sessionKnown);
+
+  const writeDraft = (nextStep: number, answers: Draft) => {
+    if (!persistDraft || !restored.current) return;
+    saveOnboardingDraft({ owner, step: nextStep, answers });
+  };
 
   const age = parseNumber(d.age);
   const heightCm = readHeightCm(d);
@@ -145,8 +151,45 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
 
   const goTo = (n: number) => {
     setStep(n);
+    writeDraft(n, d);
     window.scrollTo(0, 0);
   };
+
+  useEffect(() => {
+    if (!persistDraft) {
+      restored.current = true;
+      return;
+    }
+    if (!checked || restored.current) return;
+    restored.current = true;
+    const saved = readOnboardingDraft(resolveOnboardingDraftOwner(accountUser, sessionKnown));
+    if (!saved) return;
+    setDraft(saved.answers);
+    setStep(saved.step);
+    const progressed = saved.step > 1 || saved.answers.sex !== null || saved.answers.age !== "" || saved.answers.weight !== "" || saved.answers.goal !== "";
+    if (progressed) setResumed(true);
+  }, [accountUser, checked, persistDraft, sessionKnown]);
+
+  useEffect(() => {
+    if (!persistDraft || !restored.current) return;
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => writeDraft(step, d), 250);
+    return () => window.clearTimeout(saveTimer.current);
+  }, [d, owner, persistDraft, step]);
+
+  useEffect(() => {
+    if (!persistDraft) return;
+    const flush = () => writeDraft(latest.current.step, latest.current.answers);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [owner, persistDraft]);
 
   async function next() {
     if (step < TITLES.length) return goTo(step + 1);
@@ -164,11 +207,17 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
     if (failure === "unpaid") return router.push(isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH);
     if (failure) return toast(failureText(failure));
     if (demo) return router.push(existing ? "/today" : "/demo/plan");
-    if (existing) return router.push("/today");
-    if (signedIn) {
-      await commitOnboarding();
+    if (existing) {
+      clearOnboardingDraft();
       return router.push("/today");
     }
+    if (signedIn) {
+      const synced = await commitOnboarding();
+      if (synced === "consent") return router.replace("/agree?next=/onboarding");
+      if (synced !== "ok") return toast(failureText("offline"));
+      return router.push("/today");
+    }
+    clearOnboardingDraft();
     router.push("/onboarding/plan");
   }
 
@@ -190,6 +239,7 @@ function Quiz({ existing, demo = false, foodDislikes = [], foodLikes = [], worko
       onBack={() => (step === 1 ? (demo ? router.push(existing ? "/progress" : "/") : router.push("/")) : goTo(step - 1))}
       onContinue={next}
     >
+      {resumed && <p className="-mt-2 mb-4 text-sm text-muted">Picked up where you left off</p>}
       {step === 1 && (
         <div className="space-y-5">
           <p className="text-sm text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone younger or older.</p>
@@ -278,6 +328,7 @@ function Reveal() {
 
 export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edit?: boolean }) {
   const { state, accountUser, accountEmail, commitOnboarding } = useApp();
+  const toast = useToast();
   const router = useRouter();
   const editing = edit || useSearchParams().get("edit") === "1";
   const signedIn = !!accountUser || !!accountEmail;
@@ -294,13 +345,25 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
     }
     if (!previewReady) return;
     if (signedIn) {
-      void commitOnboarding().finally(() => router.replace("/today"));
+      void commitOnboarding().then((synced) => {
+        if (synced === "consent") {
+          router.replace("/agree?next=/onboarding");
+          return;
+        }
+        if (synced !== "ok") {
+          toast(failureText("offline"));
+          return;
+        }
+        router.replace("/today");
+      });
       return;
     }
+    clearOnboardingDraft();
     router.replace("/onboarding/plan");
-  }, [commitOnboarding, demo, editing, incompletePlan, previewReady, router, signedIn, state]);
+  }, [commitOnboarding, demo, editing, incompletePlan, previewReady, router, signedIn, state, toast]);
 
   if (!state) return <Skeleton />;
   if (!editing && (previewReady || incompletePlan) && !demo) return <Skeleton />;
-  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} foodDislikes={state.foodDislikes} foodLikes={state.foodLikes} workoutMode={state.workoutMode} />;
+  const persistDraft = !demo && !editing && !demoSessionActive() && !filmingSessionActive() && !isFilming(state) && !isDemo(state);
+  return <Quiz existing={editing && !isDemo(state) ? state.profile : null} demo={demo} persistDraft={persistDraft} foodDislikes={state.foodDislikes} foodLikes={state.foodLikes} workoutMode={state.workoutMode} />;
 }

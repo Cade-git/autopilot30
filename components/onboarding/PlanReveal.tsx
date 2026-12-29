@@ -8,6 +8,7 @@ import { SharePlanButton } from "@/components/share/SharePlanButton";
 import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
+import { failureText, useToast } from "@/components/ui/Toast";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
@@ -29,6 +30,7 @@ interface Props {
 export function PlanReveal({ profile, targets, plan, today, demo = false, preview = false, signedIn = false }: Props) {
   const router = useRouter();
   const { commitOnboarding } = useApp();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const dayNumber = preview || demo ? 1 : currentDayNumber(profile.startDate, today);
   const day = plan[dayNumber - 1];
@@ -53,7 +55,17 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
 
   async function saveAndOpenToday() {
     setBusy(true);
-    await commitOnboarding();
+    const synced = await commitOnboarding();
+    if (synced === "consent") {
+      setBusy(false);
+      router.replace("/agree?next=/onboarding");
+      return;
+    }
+    if (synced !== "ok") {
+      setBusy(false);
+      toast(failureText("offline"));
+      return;
+    }
     router.push("/today");
   }
 

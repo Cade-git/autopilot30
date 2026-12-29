@@ -54,10 +54,8 @@ describe("custom recipe parsing", () => {
       headers: { "Content-Type": "application/json", host: "site.test" },
       body: JSON.stringify({ imageBase64: "abc", mimeType: "image/jpeg" }),
     }));
-    expect(photo.status).toBe(200);
-    const photoJson = await photo.json() as { recipe: { title: string }; source: string; note?: string };
-    expect(photoJson.recipe.title).toBeTruthy();
-    if (photoJson.source === "template") expect(photoJson.note).toMatch(/template|paste/i);
+    expect(photo.status).toBe(403);
+    expect(await photo.json()).toEqual({ error: "photo_disabled" });
   });
 });
 

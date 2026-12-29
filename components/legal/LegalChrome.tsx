@@ -6,7 +6,7 @@ import { Disclaimer } from "@/components/ui/Disclaimer";
 import { GET_STARTED_PATH, SIGN_IN_PATH } from "@/lib/clickwrap";
 import { APP_NAME, SUPPORT_EMAIL } from "@/lib/config";
 
-/** Header and footer shared by /terms, /privacy, and /refunds. */
+/** Header and footer shared by /terms, /privacy, /refunds, and /consumer-health-data. */
 export function LegalChrome({ children }: { children: ReactNode }) {
   return (
     <div className="legal-site">
