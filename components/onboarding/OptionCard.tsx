@@ -1,17 +1,19 @@
 "use client";
 
 import { Check } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { checkPop, checkSpring } from "@/components/ui/springs";
+import { checkSpring } from "@/components/ui/springs";
 
 interface Props {
   label: string;
   description?: string;
   selected: boolean;
   onSelect: () => void;
+  icon?: LucideIcon;
 }
 
-export function OptionCard({ label, description, selected, onSelect }: Props) {
+export function OptionCard({ label, description, selected, onSelect, icon: Icon }: Props) {
   const reduce = useReducedMotion();
   return (
     <motion.button
@@ -20,19 +22,34 @@ export function OptionCard({ label, description, selected, onSelect }: Props) {
       aria-checked={selected}
       onClick={onSelect}
       whileTap={reduce ? undefined : { scale: 0.985 }}
-      className={`flex min-h-[60px] w-full items-center justify-between gap-3 rounded-card border-2 px-4 py-3 text-left transition-colors ${
-        selected ? "border-accent bg-pale" : "surface-card border-line"
+      className={`press-card flex min-h-[68px] w-full items-center gap-3 rounded-card px-4 py-3 text-left transition-colors ${
+        selected ? "border-2 border-accent bg-pale" : "surface-card border-[1.5px] border-line"
       }`}
     >
-      <span>
-        <span className="block font-bold">{label}</span>
-        {description && <span className="block text-sm text-muted">{description}</span>}
-      </span>
-      {selected && (
-        <motion.span initial={reduce ? false : { scale: 1 }} animate={reduce ? { scale: 1 } : checkPop} transition={checkSpring}>
-          <Check size={22} strokeWidth={3} className="shrink-0 text-action" aria-hidden />
-        </motion.span>
+      {Icon && (
+        <span className={`grid size-10 shrink-0 place-items-center rounded-[12px] ${selected ? "bg-surface text-action" : "bg-inset text-muted"}`}>
+          <Icon size={20} strokeWidth={1.75} aria-hidden />
+        </span>
       )}
+      <span className="min-w-0 flex-1">
+        <span className="block text-[17px] font-semibold leading-snug">{label}</span>
+        {description && <span className="mt-0.5 block text-sm text-muted">{description}</span>}
+      </span>
+      <span
+        className={`grid size-6 shrink-0 place-items-center rounded-full ${
+          selected ? "bg-action text-white" : "border border-line bg-transparent"
+        }`}
+      >
+        {selected && (
+          <motion.span
+            initial={reduce ? false : { scale: 0.6 }}
+            animate={{ scale: 1 }}
+            transition={reduce ? { duration: 0.12 } : checkSpring}
+          >
+            <Check size={14} strokeWidth={2.75} aria-hidden />
+          </motion.span>
+        )}
+      </span>
     </motion.button>
   );
 }

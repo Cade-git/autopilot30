@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
+import { Armchair, Ban, Dumbbell, Flame, Footprints, House, Leaf, Microwave, PersonStanding, Salad, Soup, Utensils } from "lucide-react";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
@@ -40,17 +41,26 @@ import {
   weightUnit,
 } from "@/lib/units";
 
-const ACTIVITIES: { id: ActivityLevel; label: string; description: string }[] = [
-  { id: "sedentary", label: "Mostly sitting", description: "Desk job, little walking" },
-  { id: "light", label: "Lightly active", description: "Walks some days, light activity 1–3 days/week" },
-  { id: "moderate", label: "Moderately active", description: "Active most days, exercise 3–5 days/week" },
-  { id: "very", label: "Very active", description: "Physical job or hard exercise 6–7 days/week" },
+const ACTIVITIES: { id: ActivityLevel; label: string; description: string; icon: typeof Armchair }[] = [
+  { id: "sedentary", label: "Mostly sitting", description: "Desk job, little walking", icon: Armchair },
+  { id: "light", label: "Lightly active", description: "Walks some days, light activity 1–3 days/week", icon: Footprints },
+  { id: "moderate", label: "Moderately active", description: "Active most days, exercise 3–5 days/week", icon: PersonStanding },
+  { id: "very", label: "Very active", description: "Physical job or hard exercise 6–7 days/week", icon: Flame },
 ];
-const DIETS: { id: DietPreference; label: string; description: string }[] = [
-  { id: "standard", label: "Standard", description: "I eat everything" },
-  { id: "no_pork", label: "No pork", description: "Everything except pork" },
-  { id: "vegetarian", label: "Vegetarian", description: "No meat or fish" },
-  { id: "microwave_only", label: "Super lazy / microwave-only", description: "Microwave or no cooking at all" },
+const DIETS: { id: DietPreference; label: string; description: string; icon: typeof Utensils }[] = [
+  { id: "standard", label: "Standard", description: "I eat everything", icon: Utensils },
+  { id: "no_pork", label: "No pork", description: "Everything except pork", icon: Ban },
+  { id: "vegetarian", label: "Vegetarian", description: "No meat or fish", icon: Leaf },
+  { id: "microwave_only", label: "Super lazy / microwave-only", description: "Microwave or no cooking at all", icon: Microwave },
+];
+const STEP_HINTS = [
+  "Fill in your stats to continue",
+  "Enter a goal weight to continue",
+  "Choose an activity level to continue",
+  "Choose a gym option to continue",
+  "Choose a food preference to continue",
+  "Choose how many meals to continue",
+  "",
 ];
 const TITLES = [
   "Tell us your stats",
@@ -236,13 +246,14 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
       title={TITLES[step - 1]}
       valid={valid && !busy}
       continueLabel={step === TITLES.length ? "See my plan" : "Continue"}
+      disabledHint={STEP_HINTS[step - 1]}
       onBack={() => (step === 1 ? (demo ? router.push(existing ? "/progress" : "/") : router.push("/")) : goTo(step - 1))}
       onContinue={next}
     >
       {resumed && <p className="-mt-2 mb-4 text-sm text-muted">Picked up where you left off</p>}
       {step === 1 && (
         <div className="space-y-5">
-          <p className="text-sm text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone younger or older.</p>
+          <p className="text-[14px] leading-[1.45] text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone younger or older.</p>
           <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft((prev) => convertUnits(prev, u))} />
           <div>
             <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-3">
@@ -267,10 +278,38 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
         </div>
       )}
       {step === 2 && (
-        <div className="space-y-4">
-          <NumberField label="Goal weight" unit={weightUnit(d.units)} value={d.goal} onChange={(v) => set({ goal: v })} error={goalTooLow ? `That's below the healthy range for your height. Choose ${lowest} or more.` : weightError(d.goal, goalOk)} />
+        <div className="mx-auto mt-8 flex max-w-md flex-col items-center text-center">
+          {weightOk && (
+            <p className="text-[14px] text-muted">
+              Current weight · {d.weight} {weightUnit(d.units)}
+            </p>
+          )}
+          <label htmlFor="goal-weight" className="sr-only">Goal weight</label>
+          <div className="mt-4 flex items-end justify-center gap-2">
+            <input
+              id="goal-weight"
+              inputMode="decimal"
+              enterKeyHint="done"
+              autoComplete="off"
+              value={d.goal}
+              onChange={(e) => set({ goal: e.target.value.replace(/[^\d.,]/g, "") })}
+              aria-invalid={!!(goalTooLow || weightError(d.goal, goalOk))}
+              className="w-[160px] border-0 border-b-2 border-accent bg-transparent text-center font-serif text-[56px] font-medium leading-none tracking-[-0.03em] tabular-nums text-ink outline-none"
+            />
+            <span className="pb-2 text-[20px] text-muted">{weightUnit(d.units)}</span>
+          </div>
+          {(goalTooLow || weightError(d.goal, goalOk)) && (
+            <p className="mt-3 text-sm text-streak-dark">
+              {goalTooLow ? `That's below the healthy range for your height. Choose ${lowest} or more.` : weightError(d.goal, goalOk)}
+            </p>
+          )}
+          {goalOk && weightOk && goalKg < weightKg && (
+            <p className="mt-5 rounded-full bg-pale px-3 py-1.5 text-[14px] font-semibold tabular-nums text-action">
+              −{Math.abs(Number(d.weight) - Number(d.goal)).toFixed(d.units === "metric" ? 1 : 0).replace(/\.0$/, "")} {weightUnit(d.units)} from today
+            </p>
+          )}
           {goalOk && weightOk && goalKg >= weightKg && (
-            <p className="rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
+            <p className="mt-5 rounded-control bg-brand-tint p-3 text-sm">We&apos;ll set you up with a balanced maintenance-style plan.</p>
           )}
         </div>
       )}
@@ -278,7 +317,7 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
         <div className="space-y-3">
           <p className="text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
           <div role="radiogroup" aria-label={TITLES[2]} className="space-y-3">
-            {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
+            {ACTIVITIES.map((a) => <OptionCard key={a.id} icon={a.icon} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
           </div>
         </div>
       )}
@@ -286,20 +325,20 @@ function Quiz({ existing, demo = false, persistDraft = false, foodDislikes = [],
         <div className="space-y-3">
           <p className="text-sm text-muted">This only changes the optional bonus workouts. Daily steps still come from how active you are.</p>
           <div role="radiogroup" aria-label={TITLES[3]} className="space-y-3">
-            <OptionCard label="No gym" description="Home circuits, walks, and bodyweight moves" selected={d.gym === false} onSelect={() => set({ gym: false })} />
-            <OptionCard label="Yes, I can use a gym" description="Machine and free-weight sessions" selected={d.gym === true} onSelect={() => set({ gym: true })} />
+            <OptionCard icon={House} label="No gym" description="Home circuits, walks, and bodyweight moves" selected={d.gym === false} onSelect={() => set({ gym: false })} />
+            <OptionCard icon={Dumbbell} label="Yes, I can use a gym" description="Machine and free-weight sessions" selected={d.gym === true} onSelect={() => set({ gym: true })} />
           </div>
         </div>
       )}
       {step === 5 && (
         <div role="radiogroup" aria-label={TITLES[4]} className="space-y-3">
-          {DIETS.map((o) => <OptionCard key={o.id} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+          {DIETS.map((o) => <OptionCard key={o.id} icon={o.icon} label={o.label} description={o.description} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
         </div>
       )}
       {step === 6 && (
         <div role="radiogroup" aria-label={TITLES[5]} className="space-y-3">
-          <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
-          <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
+          <OptionCard icon={Soup} label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
+          <OptionCard icon={Salad} label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
       )}
       {step === 7 && (

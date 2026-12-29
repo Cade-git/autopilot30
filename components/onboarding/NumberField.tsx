@@ -26,9 +26,9 @@ export function NumberField({ label, unit, value, onChange, error, placeholder }
           onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ""))}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
-          className="h-[52px] w-full rounded-control border border-line bg-surface pl-4 pr-16 text-base tabular-nums placeholder:text-dot"
+          className="h-[52px] w-full rounded-control border border-line bg-surface pl-4 pr-16 text-base tabular-nums outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-detail focus:border-accent focus:shadow-[0_0_0_3px_rgb(var(--accent)/0.22)]"
         />
-        {unit && <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm text-muted">{unit}</span>}
+        {unit && <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-[14px] text-muted">{unit}</span>}
       </div>
       {error && <p id={`${id}-error`} className="mt-1.5 text-sm text-streak-dark">{error}</p>}
     </div>
