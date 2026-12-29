@@ -80,7 +80,7 @@ export function Solution() {
             <ul className="grid grid-cols-3 gap-2.5 lg:gap-3.5">
               {GALLERY.map((meal) => (
                 <li key={meal.id} className="overflow-hidden rounded-[18px] lg:rounded-card">
-                  <Image src={meal.photo} alt={meal.name} width={384} height={384} sizes="(min-width: 1024px) 200px, 30vw" className="aspect-square w-full scale-[1.22] object-cover" />
+                  <Image src={meal.photo} alt={meal.alt} width={384} height={384} sizes="(min-width: 1024px) 200px, 30vw" className="aspect-square w-full scale-[1.22] object-cover" />
                 </li>
               ))}
             </ul>

@@ -6,10 +6,10 @@ import seed from "@/lib/server/librarySeed.json";
  *
  * New meals have no photos of their own yet, so each one is paired by hand with a photo that shows that dish.
  */
-const pick = (id: string, photo: string) => {
+const pick = (id: string, photo: string, alt?: string) => {
   const meal = seed.meals.find((m) => m.id === id);
   if (!meal) throw new Error(`The landing page shows a meal that is no longer in the library: ${id}`);
-  return { id, name: meal.name, minutes: meal.prepMinutes, photo: `/meals/${photo}.webp`, ingredients: meal.ingredients };
+  return { id, name: meal.name, alt: alt ?? meal.name, minutes: meal.prepMinutes, photo: `/meals/${photo}.webp`, ingredients: meal.ingredients };
 };
 
 export const SAMPLE_DAY = [
@@ -23,7 +23,7 @@ export const GALLERY = [
   pick("el129", "m18"), // Shrimp Tacos
   pick("el014", "m16"), // Spaghetti and Meatballs
   pick("el160", "m17"), // Egg Fried Rice with Vegetables
-  pick("el141", "m15"), // Blackened Salmon
+  pick("el138", "m15", "Pan-seared salmon fillet with white rice and green beans"), // Pan-Seared Salmon
   pick("el154", "m12"), // Black Bean and Rice Bowls
   pick("el187", "m57"), // Peanut Butter Banana Oatmeal
 ];

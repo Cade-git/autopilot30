@@ -28,7 +28,7 @@ describe("public disclosures", () => {
     expect(text(TermsPage())).toContain("permission from a parent or guardian does not change this requirement");
     expect(ELIGIBILITY_NOTE).toBe("For adults 18 and older");
     expect(text(Disclaimer())).toContain(ELIGIBILITY_NOTE);
-    expect(text(Disclaimer())).toContain("For adults 18 and older, and not for anyone already below a healthy weight for their height.");
+    expect(text(Disclaimer())).toContain("For adults 18 and older, and not for anyone who is already underweight for their height.");
     expect(text(Disclaimer())).toContain("not medical advice");
     expect(text(Disclaimer())).not.toContain("under 18");
     expect(text(Disclaimer())).not.toContain("older..");

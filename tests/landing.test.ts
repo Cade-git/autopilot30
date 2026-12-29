@@ -59,7 +59,8 @@ describe("landing page", () => {
   it("says the 18+ line once in the footer, next to the longer disclaimer", () => {
     const footer = page().split("<footer")[1];
     expect(footer.split("18 and older").length - 1).toBe(1);
-    expect(footer).toContain("Not for anyone already below a healthy weight for their height.");
+    expect(footer).toContain("Not for anyone who is already underweight for their height.");
+    expect(footer).not.toContain("below a healthy weight");
   });
 
   it("opens the problem section with the headline and gives the study link a full tap target", () => {
@@ -81,10 +82,18 @@ describe("landing page", () => {
     }
   });
 
+  it("calls the plain salmon in the photo what it is", () => {
+    const salmon = GALLERY.find((meal) => meal.photo === "/meals/m15.webp")!;
+    expect(salmon).toMatchObject({ id: "el138", name: "Pan-Seared Salmon", alt: "Pan-seared salmon fillet with white rice and green beans" });
+    expect(page()).not.toContain("Blackened");
+  });
+
   it("keeps the headline still while its font loads", () => {
     // A width in ch follows whichever font is showing, so the headline would wrap differently before and after.
     expect(read("components/site/Hero.tsx").match(/<h1[^>]*>/)![0]).not.toMatch(/max-w-\[[\d.]+ch\]/);
-    expect(read("components/site/site.css").match(/size-adjust/g)!.length).toBe(6);
+    expect(read("components/site/site.css").match(/size-adjust/g)!.length).toBe(12);
+    // Text that inherits its font gets the DM Sans stand-ins only when the page sets the family itself.
+    expect(read("components/site/site.css")).toContain("font-family: var(--font-dm)");
     expect(read("components/site/site.css")).not.toMatch(/background-size/);
   });
 
