@@ -46,7 +46,7 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
   return (
     <section>
       <h2 className="mb-2 px-1 font-sans text-[13px] font-semibold tracking-normal text-muted">{title}</h2>
-      <Card className={`${divided} overflow-hidden rounded-[22px] p-0`}>{children}</Card>
+      <div className={`surface-card overflow-hidden rounded-[22px] ${divided}`}>{children}</div>
     </section>
   );
 }
