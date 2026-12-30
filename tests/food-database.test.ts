@@ -19,7 +19,7 @@ import { GET as libraryRoute } from "@/app/api/library/route";
 import { POST as savePrefs } from "@/app/api/push/preferences/route";
 import { POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as sync } from "@/app/api/sync/route";
-import { FAST_FOOD, MEALS } from "@/lib/data/library";
+import { FAST_FOOD, libraryMeal, MEALS } from "@/lib/data/library";
 import { shelfLife } from "@/lib/freshness";
 import { foodAmount } from "@/lib/logic/storeFoods";
 import { forgetLibrary, loadLibrary } from "@/lib/server/library";
@@ -178,6 +178,73 @@ describe("syncing food", () => {
     for (const changes of [{ "stock:rice": { qty: "lots" } }, { eatingStyle: "carnivore" }, { "portion:p:1:lunch": 900 }]) {
       expect((await sync(post("/api/sync", { v: 2, user, since: 0, changes }))).status, JSON.stringify(changes)).toBe(400);
     }
+  });
+});
+
+describe("reminders that know the day", () => {
+  const run = async () => cron(get("/api/cron/notifications", { authorization: "Bearer cron-test" }));
+  const at = (time: string) => vi.setSystemTime(new Date(`${time}:00Z`));
+  const setUp = async (state: AppState | null) => {
+    const { user } = await join();
+    if (state) await save(user, toEntries(state));
+    expect((await subscribe(post("/x", { endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } }))).status).toBe(200);
+    expect((await savePrefs(post("/x", { enabled: true, timezone: "UTC", useSoon: false }))).status).toBe(200);
+  };
+  const said = () => push.send.mock.calls.map(([, body]) => JSON.parse(body) as { title: string; body: string; url: string });
+  const meal = (s: AppState, day: number, slot: string) => libraryMeal(s.plan[day - 1].meals.find((m) => m.slot === slot)!.mealId)!;
+  const eat = (s: AppState, slots: string[], log = {}): AppState => ({
+    ...s,
+    plan: s.plan.map((d) => (d.date === START ? { ...d, meals: d.meals.map((m) => ({ ...m, eaten: slots.includes(m.slot) })) } : d)),
+    logs: { [START]: { date: START, stepsDone: false, ...log } },
+  });
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+
+  it("names the meals of the day", async () => {
+    const s = person();
+    await setUp(s);
+    at(`${START}T07:31`);
+    await run();
+    expect(said()[0].body).toBe(`Today: ${meal(s, 1, "breakfast").name}, ${meal(s, 1, "lunch").name} and ${meal(s, 1, "dinner").name}.`);
+    at(`${START}T08:01`);
+    await run();
+    expect(said()[1]).toMatchObject({ title: "Breakfast reminder", url: "/today" });
+    expect(said()[1].body.startsWith(`Breakfast is ${meal(s, 1, "breakfast").name}.`)).toBe(true);
+  });
+  it("skips a meal that is eaten and the evening of a finished day", async () => {
+    await setUp(eat(person(), ["lunch"]));
+    at(`${START}T12:31`);
+    await run();
+    expect(said()).toEqual([]);
+    at(`${START}T18:31`);
+    await run();
+    expect(said()).toHaveLength(1);
+    at(`${START}T20:01`);
+    await run();
+    expect(said()).toHaveLength(2);
+
+    push.send.mockClear();
+    await supabase.clear();
+    await setUp(eat(person(), ["breakfast", "lunch", "dinner", "snack"], { stepsDone: true }));
+    for (const time of ["12:31", "18:31", "20:01"]) { at(`${START}T${time}`); await run(); }
+    expect(said()).toEqual([]);
+  });
+  it("says the swapped meal and stays general without a plan", async () => {
+    const s = person();
+    const other = s.plan[9].meals.find((m) => m.slot === "dinner")!.mealId;
+    await setUp({ ...s, plan: s.plan.map((d) => (d.date === START ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: other, swapCount: 1 } : m)) } : d)) });
+    await setUp(null);
+    at(`${START}T18:31`);
+    await run();
+    expect(said().map((m) => m.body.split(".")[0]).sort()).toEqual([`Dinner is ${libraryMeal(other)!.name}`, "Your planned dinner is waiting on Today"].sort());
+  });
+  it("still goes out in general words when the day can't be read", async () => {
+    await setUp(person());
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    supabase.before = (_method, path) => { if (path.endsWith("/daily_logs")) throw new TypeError("down"); };
+    at(`${START}T12:31`);
+    await run();
+    expect(said()[0].body).toBe("Your planned lunch is waiting on Today.");
+    quiet.mockRestore();
   });
 });
 
