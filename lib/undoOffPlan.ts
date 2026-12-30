@@ -26,7 +26,7 @@ export function offPlanSlots(s: AppState, day: DailyPlan): MealSlot[] {
   return day.meals.filter((m) => (m.eaten && m.fastFoodOrderId) || eats.some((eat) => eat.slot === m.slot)).map((m) => m.slot);
 }
 
-/** The day as it was planned, with what the person did to the other meals since. */
+/** The day as it was planned, with what the person did to the other meals since. A dish they ate stays the one they ate. */
 export function dayBefore({ before, after, eats }: OffPlanDay, now: DailyPlan): DailyPlan {
   return {
     ...before,
@@ -39,7 +39,7 @@ export function dayBefore({ before, after, eats }: OffPlanDay, now: DailyPlan): 
         const { portion: _portion, ...own } = current;
         return { ...own, ...(m.portion !== undefined && getMeal(own.mealId).id === m.mealId ? { portion: m.portion } : {}), eaten };
       }
-      return { ...m, eaten };
+      return eaten && !m.eaten && current.mealId !== m.mealId ? current : { ...m, eaten };
     }),
   };
 }

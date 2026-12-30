@@ -119,7 +119,9 @@ describe("undoing it later", () => {
     expect(at("lunch")).toMatchObject({ eaten: true, fastFoodOrderId: large });
     expect(at("snack").eaten).toBe(true);
     const both = undoOffPlan(back, START, "lunch");
-    expect(both.plan[0].meals.map((m) => m.mealId)).toEqual(s.plan[0].meals.map((m) => m.mealId));
+    // The snack is the one they really ate, also when it was traded in after the lunch.
+    const ate = next.plan[0].meals.find((m) => m.slot === "snack")!.mealId;
+    expect(both.plan[0].meals.map((m) => m.mealId)).toEqual(s.plan[0].meals.map((m) => (m.slot === "snack" ? ate : m.mealId)));
     expect(both.plan[0].meals.filter((m) => m.eaten).map((m) => m.slot)).toEqual(["snack"]);
   });
   it("gives food back to the kitchen", () => {
