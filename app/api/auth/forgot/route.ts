@@ -12,9 +12,12 @@ export async function POST(req: Request) {
   if (!email) return fail(400, "bad_email");
   try {
     if (await tooManyFromVisitor(req, "forgot", 5, 3600)) return fail(429, "slow_down");
-    if (!(await tooMany("forgot-email", email, 5, 3600)) && !(await sendReset(email, visitorIp(req)))) {
-      console.error("Supabase could not send a password reset email");
-    }
+    // Supabase sends one email a minute to an address it knows. Counting that here first keeps the answer the same for one it doesn't.
+    if (await tooMany("forgot-minute", email, 1, 60)) return fail(429, "slow_down");
+    if (await tooMany("forgot-email", email, 5, 3600)) return fail(429, "slow_down");
+    const sent = await sendReset(email, visitorIp(req));
+    if (sent === "slow_down") return fail(429, "email_busy");
+    if (sent === "failed") return fail(502, "email_failed");
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Password reset failed");

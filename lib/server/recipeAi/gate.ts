@@ -2,7 +2,7 @@ import { checkAccess } from "../access";
 import type { Access } from "../access";
 import type { Account } from "../account";
 import { currentConsentDenied } from "../consent";
-import { recipeAiAllowed, recipeAiEnabled, recipeLinkEnabled, recipeProvider, VIDEO_NOT_AVAILABLE, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
+import { recipeAiAllowed, recipeAiEnabled, recipeLinkEnabled, recipeProvider, videoNotAvailable, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
 import { fail, overLimit } from "../request";
 import { refuse } from "./quota";
 
@@ -37,7 +37,7 @@ export async function importGate(access: Access | "unreachable", kind: RecipeAiK
   if (denied) return denied;
   if (!access.paid) return fail(402, "not_paid");
   if (!recipeAiEnabled(kind)) {
-    return kind === "video" ? refuse(403, "video_disabled", VIDEO_NOT_AVAILABLE) : fail(403, `${kind}_disabled`);
+    return kind === "video" ? refuse(403, "video_disabled", videoNotAvailable()) : fail(403, `${kind}_disabled`);
   }
   if (!recipeAiAllowed(access.account.email)) return fail(403, "not_allowed");
   if (overLimit(`recipe-ai-${burstName}|${access.account.user_id}`, 5)) return fail(429, "slow_down");

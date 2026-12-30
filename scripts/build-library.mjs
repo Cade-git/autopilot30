@@ -30,7 +30,7 @@ const TREATS = new Set([
 const EMOJI = [
   [/smoothie/i, "🥤"], [/taco|quesadilla/i, "🌮"], [/burrito|enchilada|fajita/i, "🌯"], [/slider|burger/i, "🍔"], [/salad|lettuce/i, "🥗"],
   [/soup|stew|chili|tagine|bourguignon/i, "🍲"], [/curry|masala|butter chicken/i, "🍛"], [/spaghetti|lasagna|pasta|mac|noodle|stroganoff|scampi/i, "🍝"],
-  [/pancake/i, "🥞"], [/waffle/i, "🧇"], [/bagel|bite/i, "🥯"], [/sandwich|cheesesteak|sloppy|roll-up/i, "🥪"], [/oat|granola/i, "🥣"], [/yogurt|parfait/i, "🥣"],
+  [/pancake/i, "🥞"], [/waffle/i, "🧇"], [/egg.*bite/i, "🥚"], [/bagel|bite/i, "🥯"], [/sandwich|cheesesteak|sloppy|roll-up/i, "🥪"], [/oat|granola/i, "🥣"], [/yogurt|parfait/i, "🥣"],
   [/shrimp/i, "🍤"], [/salmon|tilapia|cod|fish|tuna/i, "🐟"], [/pie|quiche/i, "🥧"], [/egg|omelet|frittata/i, "🍳"], [/kabob|satay|shawarma/i, "🍢"],
   [/steak|roast|barbacoa|jerky|beef/i, "🥩"], [/chicken/i, "🍗"], [/bowl|rice/i, "🍚"], [/apple/i, "🍎"], [/hummus|dip/i, "🥕"], [/potato/i, "🥔"],
   [/masala|\bdal\b/i, "🍛"], [/shakshuka/i, "🍳"], [/\bpitas?\b/i, "🥙"], [/tofu|tempeh/i, "🥦"],

@@ -26,6 +26,7 @@ import {
   type RecipeSource,
 } from "@/lib/logic/customRecipes";
 import { recipesForPlan } from "@/lib/logic/recipePlan";
+import { importSources } from "@/lib/recipeImport";
 import { VISIT_HEADER, visitId } from "@/lib/visitId";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
 import { splitSummary } from "@/lib/portionCues";
@@ -103,7 +104,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
       <Card className="space-y-3 rounded-[22px]">
         <h2 className="font-serif text-lg font-medium">{recipes.length ? "Add a recipe" : "Add your first favorite recipe"}</h2>
         {!recipes.length && <p className="text-sm">Save the meals you already love, and we can plan your week around them.</p>}
-        <p className="text-sm text-muted">{canImport ? (status?.video.enabled ? "Bring it from a website, a video, or a photo, or type it in." : "Bring it from a website or a photo, or type it in.") : "Paste or type it in."} You can edit everything before you save.</p>
+        <p className="text-sm text-muted">{status && canImport ? `Bring it from ${importSources(status)}, or type it in.` : "Paste or type it in."} You can edit everything before you save.</p>
         {!checked && <div role="status" aria-label="Loading" className="h-[52px] animate-pulse rounded-full bg-line" />}
         {canImport && (
           <Button onClick={openImport}>
@@ -137,7 +138,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               <ClipboardPaste size={18} aria-hidden />
               Read recipe text
             </Button>
-            <p className="text-[13px] leading-5 text-muted">If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude) to read it, or to Google (Gemini) if Anthropic is not set up or Gemini is selected instead. If your text goes to Google, Google currently receives it through its unpaid Gemini API service and may use it to improve its products, and human reviewers may read it. <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-link underline underline-offset-2">Privacy Policy</a></p>
+            <p className="text-[13px] leading-5 text-muted">If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude) to read it, or to Google (Gemini) if Anthropic is not set up or Gemini is selected instead. If your text goes to Google, Google currently receives it through its unpaid Gemini API service and may use it to improve its products, and human reviewers may read it. <a href="/privacy" target="_blank" rel="noopener" className="relative z-10 -my-3 inline-flex min-h-11 items-center align-middle font-semibold text-link underline underline-offset-2">Privacy Policy</a></p>
           </div>
         )}
 

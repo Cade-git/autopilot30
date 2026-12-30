@@ -33,11 +33,14 @@ export function recipeAiEnabled(kind: RecipeAiKind): boolean {
   return kind === "photo" ? onByDefault("RECIPE_PHOTO_ENABLED") : onWhenTrue("RECIPE_VIDEO_ENABLED");
 }
 
-/** Shown when a video route is asked to run while video import is off. */
-export const VIDEO_NOT_AVAILABLE = "Video import is not available right now. You can still import from a website or a photo.";
-
 /** Recipes from web pages. The kill switch leaves this on, because reading a page's own recipe data uses no AI. */
 export const recipeLinkEnabled = () => onByDefault("RECIPE_LINK_ENABLED");
+
+/** Shown when a video route is asked to run while video import is off. It names only what is on right now. */
+export function videoNotAvailable(): string {
+  const open = [recipeLinkEnabled() && "a website", recipeAiEnabled("photo") && !!recipeProvider("photo") && "a photo"].filter(Boolean);
+  return `Video import is not available right now. You can still ${open.length ? `import from ${open.join(" or ")}` : "paste or type a recipe"}.`;
+}
 
 /** An empty list lets everyone in. */
 export function recipeAiAllowed(email: string | null | undefined): boolean {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Sheet, SheetError } from "@/components/ui/Sheet";
+import { SupportEmailLink } from "@/components/ui/SupportEmailLink";
 import { postJson } from "@/lib/api";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { SUPPORT_EMAIL } from "@/lib/config";
@@ -81,7 +82,7 @@ export function SubscriptionCard({ offline = false }: { offline?: boolean }) {
         <p role="status" className={note}>Loading your plan…</p>
       ) : view === "failed" ? (
         <div className={note}>
-          <p role="alert">We couldn&apos;t load your plan. Check your connection, or write to <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-action">{SUPPORT_EMAIL}</a>.</p>
+          <p role="alert">We couldn&apos;t load your plan. Check your connection, or write to <SupportEmailLink />.</p>
           <button type="button" onClick={() => { setView("loading"); void load(); }} className="min-h-11 font-semibold text-action">Try again</button>
         </div>
       ) : view.kind === "free" ? (
@@ -97,7 +98,7 @@ export function SubscriptionCard({ offline = false }: { offline?: boolean }) {
       {done && <p role="status" className={note}>{done}</p>}
       <Link href="/refunds" className={actionRow}>Request a refund<ChevronRight size={18} aria-hidden /></Link>
       <p className={note}>
-        {isPaywallEnabled() ? REFUND_PROMISE : <>Billing question? Write to <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-action">{SUPPORT_EMAIL}</a>.</>}
+        {isPaywallEnabled() ? REFUND_PROMISE : <>Billing question? Write to <SupportEmailLink />.</>}
       </p>
 
       {asking && typeof view === "object" && view.kind === "paid" && (
@@ -134,7 +135,7 @@ function Paid({ s, ask }: { s: PaidSubscription; ask: (what: "cancel" | "resume"
         </>
       ) : !s.canChange ? (
         <p className={note}>
-          {s.endsOn ? "Your subscription is canceled. You won't be charged again." : <>To cancel, write to <a href={`mailto:${SUPPORT_EMAIL}?subject=Cancel%20my%20subscription`} className="font-semibold text-action">{SUPPORT_EMAIL}</a>.</>}
+          {s.endsOn ? "Your subscription is canceled. You won't be charged again." : <>To cancel, write to <SupportEmailLink subject="Cancel my subscription" />.</>}
         </p>
       ) : s.endsOn ? (
         <button type="button" onClick={() => ask("resume")} className={actionRow}>Resubscribe</button>

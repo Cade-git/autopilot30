@@ -105,7 +105,7 @@ describe("keepLivedDays", () => {
       { dayNumber: 2, date: "2027-01-02", meals: [{ slot: "breakfast" as const, mealId: "new-today", originalMealId: "new-today", swapCount: 0, eaten: false }] },
       { dayNumber: 3, date: "2027-01-03", meals: [{ slot: "breakfast" as const, mealId: "new-future", originalMealId: "new-future", swapCount: 0, eaten: false }] },
     ];
-    const kept = keepLivedDays(previous, rebuilt, "2027-01-02");
+    const kept = keepLivedDays(previous, rebuilt, "2027-01-02", { diet: "everything" });
     expect(kept[0].meals[0].mealId).toBe("old-b");
     expect(kept[1].meals[0]).toMatchObject({ mealId: "old-today", eaten: true });
     expect(kept[2].meals[0].mealId).toBe("new-future");

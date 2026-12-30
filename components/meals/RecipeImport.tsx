@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/Button";
 import { MAX_CUSTOM_RECIPES, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
 import { fetchImportStatus, ImportError, importLink, importPage, importPhotos, importVideo, minutesText, type ImportStatus, type SharedRecipe } from "@/lib/recipeImport";
 import { isVideoSite, linkInText, readPageLink, readRecipeLink } from "@/lib/recipeLink";
-import { isRecipePhotoPublicEnabled, isRecipeVideoPublicEnabled } from "@/lib/recipePhoto";
 
 const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-[16px] text-ink";
 const MAX_PHOTOS = 4;
@@ -20,12 +19,7 @@ export function useImportStatus(): { status: ImportStatus | null; checked: boole
   const refresh = useCallback(() => {
     void fetchImportStatus().then((next) => {
       if (!live.current) return;
-      // The public switches can only hide an option. They never turn one on.
-      setStatus(next && {
-        link: { enabled: !!next.link?.enabled },
-        photo: { ...next.photo, enabled: next.photo.enabled && isRecipePhotoPublicEnabled() },
-        video: { ...next.video, enabled: next.video.enabled && isRecipeVideoPublicEnabled() },
-      });
+      setStatus(next);
       setChecked(true);
     });
   }, []);
@@ -166,6 +160,9 @@ export function RecipeImportPanel({
 
   return (
     <div className="space-y-3">
+      {!videoOn && shared?.files.some((f) => f.type.startsWith("video/")) && (
+        <p role="status" className="rounded-[18px] bg-pale px-4 py-3 text-sm text-link">We can&apos;t read videos right now. Choose another way below.</p>
+      )}
       {videoOn && problem && problem.message === "We couldn't read this TikTok. Paste the caption or save the video and upload it." ? (
         <p role="status" className="text-sm text-muted">{problem.message}</p>
       ) : problem && (

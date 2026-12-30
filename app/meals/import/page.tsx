@@ -11,7 +11,7 @@ import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { ESTIMATED_MACROS_NOTE, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
-import { takeOfferedLink, takeSharedRecipe, type SharedRecipe } from "@/lib/recipeImport";
+import { recipeLinkIn, takeOfferedLink, takeSharedRecipe, type SharedRecipe } from "@/lib/recipeImport";
 import { useApp } from "@/lib/store";
 import { dayName, useAddToWeek } from "@/components/meals/useAddToWeek";
 import Link from "next/link";
@@ -34,8 +34,13 @@ function Import({ state }: { state: ReadyState }) {
   useEffect(() => {
     if (taken.current) return; // the shared file is deleted when it is read, so read it once
     taken.current = true;
-    const how = new URLSearchParams(window.location.search).get("shared");
+    const query = new URLSearchParams(window.location.search);
+    const how = query.get("shared");
     const link = takeOfferedLink();
+    const sent = recipeLinkIn(query.get("url") ?? "");
+    // The link is in the field now, so it doesn't stay in the address or the history.
+    if (sent) window.history.replaceState(window.history.state, "", "/meals/import");
+    if (sent && !link) return setShared({ files: [], link: sent, caption: "" });
     if (link) return setShared({ files: [], link, caption: "", start: true });
     void (how === "1" ? takeSharedRecipe() : Promise.resolve(null)).then((next) => {
       setShared(next);

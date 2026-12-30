@@ -170,8 +170,7 @@ describe("recipe import re-consent", () => {
     expect(prompt).toContain("useState(false)");
     expect(prompt).not.toContain("defaultChecked");
     expect(prompt).toContain("agreed: true, consentVersion: CONSENT_VERSION");
-    expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from a website, a video, or a photo, or type it in.");
-    expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from a website or a photo, or type it in.");
+    expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from ${importSources(status)}, or type it in.");
     expect(read("components/meals/MyRecipes.tsx")).toContain("If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude)");
     expect(read("components/meals/RecipePlanControl.tsx")).toContain("<AllergenNote />");
   });

@@ -33,6 +33,9 @@ const asMeal = (recipe: Pick<ParsedRecipeDraft, "title" | "slot" | "ingredients"
 });
 
 /** Things to know before saving. They never stop anyone from saving, and they are not an allergy check. */
+/** Meat or fish anywhere in a meal's foods. Plant-based stand-ins don't count. */
+export const hasMeat = (foods: readonly { name: string }[]): boolean => foods.some(({ name }) => MEAT.test(name) && !PLANT_BASED.test(name));
+
 export function recipeWarnings(
   recipe: Pick<ParsedRecipeDraft, "title" | "slot" | "ingredients" | "steps">,
   dislikes: readonly string[] | undefined,

@@ -69,7 +69,7 @@ export function applyLocalQuiz(
     planId: newPlanId(),
     profile,
     targets,
-    plan: keep ? keepLivedDays(state.plan, plan, today) : plan,
+    plan: keep ? keepLivedDays(state.plan, plan, today, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }) : plan,
     logs: keep ? state.logs : {},
     groceryChecks: keep ? state.groceryChecks : {},
     adjustments: keep && state.targets?.calorieTarget === targets.calorieTarget ? state.adjustments : [],
@@ -110,7 +110,7 @@ export function applyFinishSetup(
   const nextPrefs = prefsOf(state, prefs, today);
   const { targets, plan } = buildPersonalizedPlan(profile, nextPrefs);
   if (!plan.length) return "needs_likes";
-  const rebuilt = state.plan.length === plan.length ? keepLivedDays(state.plan, plan, today) : plan;
+  const rebuilt = state.plan.length === plan.length ? keepLivedDays(state.plan, plan, today, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }) : plan;
   return settlePlan({
     ...state,
     profile,
@@ -165,7 +165,7 @@ export function rebuildUpcomingPlan(state: AppState, today: string, profile: Use
     recipesChanged: false,
     profile,
     targets,
-    plan: keepLivedDays(state.plan, plan, today),
+    plan: keepLivedDays(state.plan, plan, today, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }),
     groceryChecks: {},
     adjustments: state.targets?.calorieTarget === targets.calorieTarget ? state.adjustments : [],
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],

@@ -24,7 +24,7 @@ import { POST as parse } from "@/app/api/recipes/parse/route";
 import { POST as video } from "@/app/api/recipes/video/route";
 import { POST as uploadUrl } from "@/app/api/recipes/video/upload-url/route";
 import { addressesOf, getPage } from "@/lib/server/recipeWeb/http";
-import { VIDEO_NOT_AVAILABLE } from "@/lib/server/recipeAiConfig";
+import { videoNotAvailable } from "@/lib/server/recipeAiConfig";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 import { AGREED } from "./agreed";
 
@@ -260,7 +260,7 @@ describe("recipe import routes", () => {
       vi.stubEnv("RECIPE_VIDEO_ENABLED", value);
       for (const res of [await video(post("/v", { url: YOUTUBE })), await uploadUrl(post("/u", { mimeType: "video/mp4", size: 5 }))]) {
         expect(res.status).toBe(403);
-        expect(await res.json()).toEqual({ error: "video_disabled", message: VIDEO_NOT_AVAILABLE });
+        expect(await res.json()).toEqual({ error: "video_disabled", message: videoNotAvailable() });
       }
       expect(await (await status()).json()).toMatchObject({ photo: { enabled: true }, video: { enabled: false, remainingToday: 0 } });
     }
@@ -269,7 +269,7 @@ describe("recipe import routes", () => {
 
   it("stops both at once with the kill switch", async () => {
     vi.stubEnv("RECIPE_AI_KILL_SWITCH", "true");
-    expect(await (await video(post("/v", { url: YOUTUBE }))).json()).toEqual({ error: "video_disabled", message: VIDEO_NOT_AVAILABLE });
+    expect(await (await video(post("/v", { url: YOUTUBE }))).json()).toEqual({ error: "video_disabled", message: videoNotAvailable() });
     expect(await (await parse(post("/p", PHOTO))).json()).toEqual({ error: "photo_disabled" });
     expect(await (await status()).json()).toMatchObject({ photo: { enabled: false, remainingToday: 0 }, video: { enabled: false, remainingToday: 0 } });
     const pasted = await parse(post("/p", { text: "Soup\n1 cup broth" }));

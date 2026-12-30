@@ -5,7 +5,7 @@ import {
   recommendPortionMultiplier, RECIPE_JSON_SCHEMA,
 } from "@/lib/logic/customRecipes";
 import { recipeWarnings } from "@/lib/logic/recipeFit";
-import { minutesText, videoType } from "@/lib/recipeImport";
+import { importSources, minutesText, videoType, type ImportStatus } from "@/lib/recipeImport";
 import { isRecipePhotoPublicEnabled, isRecipeVideoPublicEnabled } from "@/lib/recipePhoto";
 import { linkInText, readCreatorHandle, readRecipeLink } from "@/lib/recipeLink";
 import { extractRecipe, FIX_PROMPT } from "@/lib/server/recipeAi/extract";
@@ -13,7 +13,7 @@ import { claudeExtractor } from "@/lib/server/recipeAi/claude";
 import { geminiExtractor, youtubeVideoUnreadable } from "@/lib/server/recipeAi/gemini";
 import { ownsUpload } from "@/lib/server/recipeAi/storage";
 import { looksLikeRecipe, tiktokCaption } from "@/lib/server/recipeAi/tiktok";
-import { claudeModel, estimateCostUsd, geminiModel, recipeAiAllowed, recipeAiEnabled, recipeAiLimits, recipeProvider, VIDEO_NOT_AVAILABLE, videoMaxMb, videoMaxSeconds } from "@/lib/server/recipeAiConfig";
+import { claudeModel, estimateCostUsd, geminiModel, recipeAiAllowed, recipeAiEnabled, recipeAiLimits, recipeProvider, videoMaxMb, videoMaxSeconds, videoNotAvailable } from "@/lib/server/recipeAiConfig";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
 
 const read = (file: string) => readFileSync(file, "utf8");
@@ -64,7 +64,19 @@ describe("recipe import settings", () => {
     vi.stubEnv("NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "false");
     vi.stubEnv("NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "true");
     expect([isRecipePhotoPublicEnabled(), isRecipeVideoPublicEnabled()]).toEqual([false, true]);
-    expect(VIDEO_NOT_AVAILABLE).toBe("Video import is not available right now. You can still import from a website or a photo.");
+  });
+
+  it("only names the other ways in that are on", () => {
+    env({ ANTHROPIC_API_KEY: "k" });
+    vi.stubEnv("RECIPE_LINK_ENABLED", "");
+    const start = "Video import is not available right now. You can still ";
+    expect(videoNotAvailable()).toBe(`${start}import from a website or a photo.`);
+    env({ RECIPE_AI_KILL_SWITCH: "true" });
+    expect(videoNotAvailable()).toBe(`${start}import from a website.`);
+    vi.stubEnv("RECIPE_LINK_ENABLED", "false");
+    expect(videoNotAvailable()).toBe(`${start}paste or type a recipe.`);
+    const on = (link: boolean, video: boolean, photo: boolean) => importSources({ link: { enabled: link }, video: { enabled: video }, photo: { enabled: photo } } as ImportStatus);
+    expect([on(true, true, true), on(true, false, true), on(true, false, false), on(false, false, true)]).toEqual(["a website, a video, or a photo", "a website or a photo", "a website", "a photo"]);
   });
 
   it("lets the kill switch override everything", () => {
@@ -319,7 +331,7 @@ describe("browser side", () => {
   it("offers EasyLean in the phone's share menu and never caches the import page", () => {
     const { share_target } = JSON.parse(read("public/manifest.json"));
     expect(share_target).toMatchObject({ action: "/meals/import/share", method: "POST", enctype: "multipart/form-data" });
-    expect(share_target.params.files[0].accept).toEqual(["video/*", "image/*"]);
+    expect(share_target.params.files[0].accept).toEqual(["image/*"]); // a video would be dropped while video import is off
     const pattern = /if \(url\.pathname\.startsWith\("\/_next\/static\/"\).*?\/(\^.*?\$)\/\.test/.exec(read("public/sw.js"))![1];
     expect(new RegExp(pattern).test("/meals/m38.webp")).toBe(true);
     expect(new RegExp(pattern).test("/meals/import")).toBe(false);
@@ -329,9 +341,9 @@ describe("browser side", () => {
     expect(read("components/meals/RecipeImportReview.tsx")).toContain("{ESTIMATED_MACROS_NOTE}");
     expect(read("components/meals/RecipeImport.tsx")).toContain("Only import recipes you're allowed to use. We save the recipe, not the video.");
     expect(read("components/meals/RecipeImport.tsx")).toContain("Only import recipes you're allowed to use.");
-    expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from a website or a photo, or type it in.");
+    expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from ${importSources(status)}, or type it in.");
     expect(read("components/meals/RecipeImport.tsx")).toContain("Any recipe website");
-    expect(read("lib/recipeImport.ts")).toContain("Video import is not available right now. You can still import from a website or a photo.");
+    expect(read("lib/recipeImport.ts")).toContain("Video import is not available right now. You can still paste or type a recipe.");
     expect(read("app/privacy/privacy.md")).toContain("Google Gemini and Anthropic Claude");
   });
 });
