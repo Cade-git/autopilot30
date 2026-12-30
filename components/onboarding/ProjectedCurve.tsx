@@ -4,8 +4,8 @@ import { motion, useReducedMotion } from "motion/react";
 import { startTransition, useEffect, useState } from "react";
 import { checkSpring } from "@/components/ui/springs";
 import { displayedWeeklyPace } from "@/lib/calorieWhy";
-import { dropFraction, thirtyDayEstimate } from "@/lib/ui/planCurve";
-import { formatWeight, fromDisplayWeight, toDisplayWeight } from "@/lib/units";
+import { CURVE_CAPTION, curveGoalLabel, curveHeaderRight, curveIsMaintain, dropFraction, thirtyDayEstimate } from "@/lib/ui/planCurve";
+import { fromDisplayWeight, toDisplayWeight } from "@/lib/units";
 import type { Targets, UnitSystem } from "@/lib/types";
 
 const START_Y = 28;
@@ -49,11 +49,12 @@ export function ProjectedCurve({
   const pace = displayedWeeklyPace(targets, units);
   const estimate = thirtyDayEstimate(start, goal, pace);
   const fraction = dropFraction(start, goal, pace);
-  const losing = goal < start;
-  const gaining = goal > start;
-  const estimateY = losing || gaining ? START_Y + fraction * (GOAL_Y - START_Y) : FLAT_Y;
+  const maintain = curveIsMaintain(start, goal, pace);
+  const losing = !maintain && goal < start;
+  const gaining = !maintain && goal > start;
   const goalY = losing ? GOAL_Y : gaining ? START_Y : FLAT_Y;
   const startY = losing ? START_Y : gaining ? GOAL_Y : FLAT_Y;
+  const estimateY = maintain ? FLAT_Y : startY + fraction * (goalY - startY);
   const line = `M${X0} ${startY} L${X1} ${estimateY}`;
   const estimateKg = fromDisplayWeight(estimate, units);
 
@@ -90,24 +91,23 @@ export function ProjectedCurve({
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <p className="shrink-0 text-[15px] font-semibold">Your first 30 days</p>
         <p className="text-right text-[13px] tabular-nums text-muted">
-          {formatWeight(startKg, units)} → ~{formatWeight(estimateKg, units)} (estimate)
+          {curveHeaderRight(startKg, estimateKg, units, maintain)}
         </p>
       </div>
       <div className="relative min-h-[100px] overflow-hidden">
         {chartReady && (
-          <svg viewBox="0 0 320 140" className="h-[100px] w-full" role="img" aria-label="Illustration of your goal, not a prediction. Results vary.">
-            <line
-              x1={X0}
-              y1={goalY}
-              x2={X1}
-              y2={goalY}
-              stroke="rgb(var(--muted))"
-              strokeWidth="1.5"
-              strokeDasharray="4 4"
-            />
-            <text x={X0} y={Math.min(134, goalY + 16)} fill="rgb(var(--muted))" fontSize="12">
-              Goal {formatWeight(goalKg, units)}
-            </text>
+          <svg viewBox="0 0 320 140" className="h-[100px] w-full" role="img" aria-label={CURVE_CAPTION}>
+            {!maintain && (
+              <line
+                x1={X0}
+                y1={goalY}
+                x2={X1}
+                y2={goalY}
+                stroke="rgb(var(--muted))"
+                strokeWidth="1.5"
+                strokeDasharray="4 4"
+              />
+            )}
             <path
               d={line}
               fill="none"
@@ -130,6 +130,14 @@ export function ProjectedCurve({
               style={{ transformOrigin: `${X1}px ${estimateY}px` }}
             />
           </svg>
+        )}
+        {chartReady && !maintain && (
+          <p
+            className="pointer-events-none absolute left-0 text-[12px] leading-none text-muted"
+            style={{ top: `calc(${(goalY / 140) * 100}% + 4px)` }}
+          >
+            {curveGoalLabel(goalKg, units)}
+          </p>
         )}
         {chartReady && play && !drawn && (
           <motion.div
@@ -159,7 +167,7 @@ export function ProjectedCurve({
           </span>
         )}
       </div>
-      <p className="mt-1 text-[12px] text-muted">Illustration of your goal, not a prediction. Results vary.</p>
+      <p className="mt-1 text-[12px] text-muted">{CURVE_CAPTION}</p>
     </div>
   );
 }
