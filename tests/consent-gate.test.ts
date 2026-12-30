@@ -43,7 +43,7 @@ describe("consent redirect logic", () => {
   });
 
   it("leaves legal, marketing, sign-in, and /agree reachable", () => {
-    for (const pathname of ["/", "/terms", "/privacy", "/refunds", "/consumer-health-data", "/signin", "/agree"]) {
+    for (const pathname of ["/", "/terms", "/privacy", "/refunds", "/consumer-health-data", "/support", "/signin", "/agree"]) {
       expect(needsConsentRedirect({ pathname, signedIn: true, consented: false, demo: false, filming: false }), pathname).toBe(false);
     }
   });

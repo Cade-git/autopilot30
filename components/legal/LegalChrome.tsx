@@ -5,7 +5,7 @@ import { Disclaimer } from "@/components/ui/Disclaimer";
 import { APP_NAME, SUPPORT_EMAIL } from "@/lib/config";
 import { LegalHeader } from "./LegalHeader";
 
-/** Header and footer shared by /terms, /privacy, /refunds, and /consumer-health-data. */
+/** Header and footer shared by /terms, /privacy, /refunds, /consumer-health-data, and /support. */
 export function LegalChrome({ children }: { children: ReactNode }) {
   return (
     <div className="legal-site">
@@ -22,6 +22,7 @@ export function LegalChrome({ children }: { children: ReactNode }) {
             <Link href="/privacy">Privacy</Link>
             <Link href="/refunds">Refunds</Link>
             <Link href="/consumer-health-data">Consumer Health Data Privacy Policy</Link>
+            <Link href="/support">Support</Link>
             <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           </nav>
           <p className="legal-site-copy">© 2026 {APP_NAME}</p>

@@ -265,6 +265,13 @@
   text-underline-offset: 3px;
 }
 
+.legal-document-tap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
 .legal-document-body a:hover,
 .legal-document-body a:focus-visible {
   text-decoration-color: #0059bc;
