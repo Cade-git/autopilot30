@@ -64,8 +64,8 @@ describe("dates", () => {
 
 describe("seed data", () => {
   it("has the 224 researched meals, the 14 vegetarian ones added later, and 90 orders", () => {
-    expect(MEALS).toHaveLength(238);
-    expect(new Set(MEALS.map((m) => m.id)).size).toBe(238);
+    expect(MEALS).toHaveLength(255);
+    expect(new Set(MEALS.map((m) => m.id)).size).toBe(255);
     expect(FAST_FOOD).toHaveLength(90);
     expect(new Set(FAST_FOOD.map((f) => f.chain)).size).toBe(23);
     for (const chain of ["Chipotle", "Chick-fil-A", "Starbucks", "Panera Bread", "Subway", "Panda Express", "McDonald's", "Wendy's"]) {

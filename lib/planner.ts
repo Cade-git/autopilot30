@@ -69,7 +69,7 @@ class Month {
 
   constructor(favorites: readonly string[], private readonly likes: readonly string[], private readonly treats: number, private readonly seed: string, vegetarian: boolean, gaining: boolean) {
     this.enoughProtein = gaining ? 6 : 12;
-    this.proteinPull = vegetarian ? 0.8 : 0.35;
+    this.proteinPull = vegetarian ? 1.5 : 0.35;
     this.favorites = new Set(favorites);
   }
 

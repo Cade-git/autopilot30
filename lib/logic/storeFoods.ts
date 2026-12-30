@@ -168,6 +168,7 @@ const FOODS: StoreFood[] = [
   pantry("maple syrup", "Maple syrup", /^maple syrup$/, by.pack("bottle", 330)),
   pantry("brown sugar", "Brown sugar", /^brown sugar$/, by.lb(1)),
   pantry("chia seed", "Chia seeds", /^chia seed$/, by.pack("bag", 340)),
+  pantry("soy protein", "Unflavored soy protein powder", /^(?:(?:vanilla|chocolate|unflavou?red|plain) )?soy protein(?: isolate)?(?: powder)?$/, by.pack("tub", 454)),
   pantry("whey", "Vanilla whey protein powder", /^(?:(?:vanilla|chocolate|unflavou?red|plain) )?(?:(?:whey )?(?:protein|isolate) powder|whey(?: protein(?: isolate)?| isolate)?(?: powder)?)$/, by.pack("tub", 900)),
   pantry("jerky", "Beef jerky", /^beef jerky$/, by.pack("bag", 85)),
   pantry("olive oil", "Olive oil", /^olive oil$/, by.pack("bottle", 460)),

@@ -17,7 +17,7 @@ const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 type Food = { name: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number };
 type Recipe = { id: string; name: string; slot: string; servings: number; main_protein: string; ingredients: Food[]; per_serving: Omit<Food, "name">; evidence: { metric: string; url: string }[] };
 const recipes = (JSON.parse(read("docs/food/recipe-library.json")) as { meals: Recipe[] }).meals;
-const added = (JSON.parse(read("docs/food/vegetarian-additions.json")) as { meals: Recipe[] }).meals;
+const added = ["vegetarian-additions", "dairy-free-additions"].flatMap((file) => (JSON.parse(read(`docs/food/${file}.json`)) as { meals: Recipe[] }).meals);
 const KEYS = ["kcal", "protein", "carbs", "fat", "fiber"] as const;
 
 describe("the researched numbers (compute_macros.py --check)", () => {

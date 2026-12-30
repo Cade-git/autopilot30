@@ -1,5 +1,5 @@
 import { isBatchable, markBatches } from "./batch";
-import { CALORIE_FLOOR } from "./calc";
+import { CALORIE_FLOOR, PROTEIN_BAND_MIN, PROTEIN_G_PER_LB } from "./calc";
 import { MEALS } from "./data/library";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { mealLikeScore } from "./logic/foodPrefs";
@@ -118,5 +118,37 @@ export function raiseProtein(
       next.splice(0, next.length, ...markBatches(next));
     }
   });
+  return evenOut(next, lowest, (targets.proteinFloorG * PROTEIN_BAND_MIN) / PROTEIN_G_PER_LB);
+}
+
+/**
+ * A day under 0.8 g per lb can trade a meal with a day of the same week that has protein to spare. The week keeps exactly
+ * the same meals. A dinner cooked for two, its lunch and a person's own recipe stay where they are.
+ */
+function evenOut(plan: DailyPlan[], proteinG: (day: DailyPlan) => number, least: number): DailyPlan[] {
+  let next = [...plan];
+  const movable = (m: DailyPlan["meals"][number]) => !m.batchRole && !isCustomRecipeId(m.mealId);
+  const has = (day: DailyPlan | undefined, id: string) => !!day?.meals.some((m) => m.mealId === id);
+  for (let i = 0; i < next.length; i++) {
+    for (let tries = 0; tries < 3 && proteinG(next[i]) < least; tries++) {
+      let best: { low: number; j: number; day: DailyPlan; other: DailyPlan } | null = null;
+      for (let j = 0; j < next.length; j++) {
+        if (j === i || weekOf(next[j].dayNumber) !== weekOf(next[i].dayNumber)) continue;
+        const before = Math.min(proteinG(next[i]), proteinG(next[j]));
+        for (const mine of next[i].meals.filter(movable)) {
+          const theirs = next[j].meals.find((m) => m.slot === mine.slot);
+          if (!theirs || !movable(theirs) || theirs.mealId === mine.mealId) continue;
+          const beside = (at: number, id: string) => has(next[at], id) || (at - 1 !== i && at - 1 !== j && has(next[at - 1], id)) || (at + 1 !== i && at + 1 !== j && has(next[at + 1], id));
+          if (beside(i, theirs.mealId) || beside(j, mine.mealId)) continue;
+          const put = (day: DailyPlan, id: string) => ({ ...day, meals: day.meals.map((m) => (m.slot === mine.slot ? { ...m, mealId: id, originalMealId: id } : m)) });
+          const [day, other] = [put(next[i], theirs.mealId), put(next[j], mine.mealId)];
+          const low = Math.min(least, proteinG(day), proteinG(other));
+          if (low > before + 0.5 && (!best || low > best.low)) best = { low, j, day, other };
+        }
+      }
+      if (!best) break;
+      next = next.map((day, at) => (at === i ? best!.day : at === best!.j ? best!.other : day));
+    }
+  }
   return next;
 }

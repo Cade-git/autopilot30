@@ -65,10 +65,10 @@ beforeEach(async () => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("the library tables", () => {
-  it("hold all 238 meals and 90 orders, and can be applied twice", async () => {
+  it("hold all 255 meals and 90 orders, and can be applied twice", async () => {
     const count = async (table: string) => Number((await supabase.pg.query<{ c: string }>(`select count(*) c from public.${table}`)).rows[0].c);
-    for (const name of ["110_meal_library.sql", "111_food_state.sql", "112_use_soon_reminder.sql", "114_vegetarian_meals.sql"]) await supabase.pg.exec(migration(name));
-    expect([await count("meals"), await count("fast_food_orders")]).toEqual([238, 90]);
+    for (const name of ["110_meal_library.sql", "111_food_state.sql", "112_use_soon_reminder.sql", "114_vegetarian_meals.sql", "117_dairy_free_meals.sql"]) await supabase.pg.exec(migration(name));
+    expect([await count("meals"), await count("fast_food_orders")]).toEqual([255, 90]);
   });
   it("can be read by everybody and changed by nobody", async () => {
     const { token } = await join();
@@ -109,10 +109,10 @@ describe("the library tables", () => {
   it("fall back on the copy we ship when the database can't answer", async () => {
     supabase.down = true;
     const library = await loadLibrary();
-    expect(library.meals).toHaveLength(238);
+    expect(library.meals).toHaveLength(255);
   });
-  it("keep today's meals until migration 114 runs, which then adds the rest and leaves edited rows alone", async () => {
-    const rows = "id between 'el225' and 'el238'";
+  it("keep today's meals until migrations 114 and 117 run, which then add the rest and leaves edited rows alone", async () => {
+    const rows = "id between 'el225' and 'el255'";
     await supabase.pg.exec(`delete from public.meals where ${rows}`);
     try {
       const before = await loadLibrary();
@@ -126,6 +126,9 @@ describe("the library tables", () => {
 
       await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
       forgetLibrary();
+      expect((await loadLibrary()).meals).toHaveLength(238);
+      await supabase.pg.exec(migration("117_dairy_free_meals.sql"));
+      forgetLibrary();
       expect((await loadLibrary()).meals).toEqual(bundledLibrary().meals);
       await supabase.pg.exec("update public.meals set name = 'Edited' where id = 'el230'");
       await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
@@ -134,6 +137,7 @@ describe("the library tables", () => {
     } finally {
       await supabase.pg.exec(`delete from public.meals where ${rows}`);
       await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
+      await supabase.pg.exec(migration("117_dairy_free_meals.sql"));
       forgetLibrary();
       await loadLibrary();
     }
