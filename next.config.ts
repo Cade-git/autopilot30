@@ -49,6 +49,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Lets Sentry turn a place in the built files into a place in ours. The code is public anyway, and visitors never load these.
+  productionBrowserSourceMaps: process.env.NEXT_PUBLIC_INSIGHTS_ENABLED === "true" && !!process.env.SENTRY_DSN,
   env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID },
   // The old address for buyers on a new device. The sales page still links to it.
   redirects: async () => [{ source: "/restore", destination: "/account", permanent: false }],

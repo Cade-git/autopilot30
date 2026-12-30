@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { insightsEnabled } from "@/lib/insights/flag";
 import { readNext, readReturnPath, signInWithGoogle } from "@/lib/server/account";
 import { applySignupAttribution, clearAttributionCookie, readAttributionCookie } from "@/lib/server/attribution";
 import { CONSENT_COOKIE, consentCookieValid, consentProof, recordConsentEventRequired } from "@/lib/server/consent";
@@ -15,6 +16,7 @@ export async function GET(req: Request) {
   jar.set(NEXT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
   jar.set(CONSENT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
   clearAttributionCookie(jar);
+  let joined = false;
   const failed = googleProblemPath(!!consent, readNext(next) ?? readReturnPath(next));
   const code = new URL(req.url).searchParams.get("code");
   if (!code || code.length > 500) return redirectTo(failed);
@@ -22,7 +24,7 @@ export async function GET(req: Request) {
     const userId = await signInWithGoogle(code, visitorIp(req));
     if (consentCookieValid(consent)) {
       try {
-        await recordConsentEventRequired(userId, "google", consentProof(req), { skipIfPresent: true });
+        joined = await recordConsentEventRequired(userId, "google", consentProof(req), { skipIfPresent: true });
       } catch (error) {
         // Not agreed as far as we can prove, so every app page and route sends this account to /agree.
         console.error(error instanceof Error ? error.message : "Could not record consent");
@@ -39,7 +41,9 @@ export async function GET(req: Request) {
   }
   const plan = readNext(next);
   const path = readReturnPath(next);
-  if (plan) return redirectTo(`/login?next=${plan}`);
-  if (path) return redirectTo(`/login?next=${encodeURIComponent(path)}`);
-  return redirectTo("/login");
+  // Tells the next page that this is a new account, for the visit counts (see components/insights).
+  const mark = joined && insightsEnabled() ? "joined=1" : "";
+  if (plan) return redirectTo(`/login?next=${plan}${mark && `&${mark}`}`);
+  if (path) return redirectTo(`/login?next=${encodeURIComponent(path)}${mark && `&${mark}`}`);
+  return redirectTo(`/login${mark && `?${mark}`}`);
 }

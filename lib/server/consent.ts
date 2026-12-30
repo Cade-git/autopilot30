@@ -142,19 +142,20 @@ export async function currentConsentDenied(userId: string): Promise<Response | n
 const missingColumn = (error: { code?: string; message?: string }) =>
   error.code === "PGRST204" || error.code === "42703" || /column .* does not exist/i.test(error.message ?? "");
 
+/** True when this was written now, false when it was there already. */
 async function writeConsent(
   userId: string,
   method: ConsentMethod,
   proof: ConsentProof,
   options?: { skipIfPresent?: boolean; skipIfCurrent?: boolean },
-): Promise<void> {
+): Promise<boolean> {
   if (options?.skipIfCurrent && (await currentRecorded(userId))) {
     rememberCurrentConsent(userId);
-    return;
+    return false;
   }
   if (options?.skipIfPresent && (await alreadyRecorded(userId))) {
     rememberConsent(userId);
-    return;
+    return false;
   }
   const row = { user_id: userId, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, method };
   let { error } = await asServer().from("consent_events").insert({ ...row, ...proof });
@@ -164,6 +165,7 @@ async function writeConsent(
   }
   if (error) throw new Error(`Could not record consent: ${error.message}`);
   rememberCurrentConsent(userId);
+  return true;
 }
 
 /**
@@ -189,8 +191,8 @@ export async function recordConsentEventRequired(
   method: ConsentMethod,
   proof: ConsentProof,
   options?: { skipIfPresent?: boolean; skipIfCurrent?: boolean },
-): Promise<void> {
-  await writeConsent(userId, method, proof, options);
+): Promise<boolean> {
+  return writeConsent(userId, method, proof, options);
 }
 
 export async function consentMethodFor(userId: string): Promise<ConsentMethod> {

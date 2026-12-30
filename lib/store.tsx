@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
+import { countStep } from "./insights/funnel";
 import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
@@ -803,10 +804,12 @@ function useAppStore() {
         }
         // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
         if (ref.current.access !== "paid") {
+          const first = !ref.current.profile && !demoSession.current && !filming.current;
           const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
           if (typeof made === "string") return made;
           offered.current.clear();
           update(() => made, true);
+          if (first) countStep("First Plan");
           return null;
         }
         // A new device must first learn whether the account already has a plan, or this one would replace it.
@@ -857,6 +860,7 @@ function useAppStore() {
           adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
           ...householdFrom(s, prefs),
         }, now), true);
+        if (!keep) countStep("First Plan");
         return null;
       },
 

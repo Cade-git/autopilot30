@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { PlanSteps } from "@/components/insights/PlanSteps";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { ConsentGate } from "@/components/layout/ConsentGate";
 import { InstallProvider } from "@/components/pwa/InstallProvider";
@@ -21,6 +22,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <BottomNav />
           <UpdateBanner />
           <ReviewPromptHost />
+          <PlanSteps />
         </ToastProvider>
       </InstallProvider>
     </AppProvider>

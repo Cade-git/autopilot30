@@ -1,9 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import { RecoveryScreen } from "@/components/layout/RecoveryScreen";
+import { reportError } from "@/lib/insights/report";
 
 /** Shown instead of a blank page if a screen crashes. Saved data is untouched. */
-export default function ErrorScreen({ retry, reset }: { retry?: () => void; reset?: () => void }) {
+export default function ErrorScreen({ error, retry, reset }: { error?: unknown; retry?: () => void; reset?: () => void }) {
+  useEffect(() => reportError(error), [error]);
   return (
     <RecoveryScreen
       title="This page didn't load"

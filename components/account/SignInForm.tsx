@@ -7,6 +7,7 @@ import { Clickwrap } from "@/components/legal/Clickwrap";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
+import { countStep } from "@/lib/insights/funnel";
 import { clickwrapReady } from "@/lib/clickwrap";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { APP_NAME, ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
@@ -105,6 +106,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
       mode === "forgot" ? { email } : { email, password, ...(needsAgreement ? { agreed, consentVersion: CONSENT_VERSION } : {}), ...(ref ? { ref } : {}), ...(utm ? { utm_source: utm } : {}) },
     );
     if (status === 200 && mode !== "forgot") {
+      if (mode === "signup") countStep("Sign Up", { leaving: true });
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.
       if (hasPendingQuiz()) return window.location.assign(signedInDestination(false, true));
       if (returnTo) return window.location.assign(returnTo);

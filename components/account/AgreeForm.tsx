@@ -9,6 +9,7 @@ import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { ELIGIBILITY_NOTE } from "@/lib/config";
+import { countStep } from "@/lib/insights/funnel";
 import { agreeDestination } from "@/lib/consentGate";
 import { hasCompletedQuiz, hasPendingQuiz } from "@/lib/onboardingGate";
 import { useApp } from "@/lib/store";
@@ -37,6 +38,8 @@ export function AgreeForm({ next }: { next: string | null }) {
     const latest = await refreshAccount();
     if (navigated.current) return;
     navigated.current = true;
+    // An account that already has a plan is only agreeing again.
+    if (!hasCompletedQuiz(latest)) countStep("Sign Up");
     const hasPlan = hasCompletedQuiz(latest) || hasPendingQuiz();
     router.replace(agreeDestination({ hasPlan, next }));
   }

@@ -168,7 +168,7 @@ describe("free access while the paywall is off", () => {
     expect(read("lib/store.tsx")).toContain("Sign-in must never wipe quiz answers already on this device.");
     expect(read("app/signin/page.tsx")).toContain("signedInDestination");
     expect(read("app/signin/page.tsx")).toContain("accountHasCompletedPlan");
-    expect(read("app/api/auth/callback/route.ts")).toContain('if (plan) return redirectTo(`/login?next=${plan}`)');
+    expect(read("app/api/auth/callback/route.ts")).toContain('if (plan) return redirectTo(`/login?next=${plan}');
     expect(read("app/api/auth/callback/route.ts")).toContain("readReturnPath");
   });
 
