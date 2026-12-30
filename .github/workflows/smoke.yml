@@ -1,0 +1,129 @@
+name: Smoke
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Deployment URL to smoke (preview or production)
+        required: true
+        type: string
+      sha:
+        description: Optional commit SHA that /api/version buildId must match
+        required: false
+        type: string
+  repository_dispatch:
+    types:
+      - prod-deployed
+      # Vercel can emit these when GitHub Deployments / deployment_status are off.
+      - vercel.deployment.success
+      - vercel.deployment.promoted
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.event.deployment.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    # Preview and production smoke. Skip failed/pending Vercel statuses.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'repository_dispatch' ||
+      (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Resolve deployment URL and SHA
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_TYPE: ${{ github.event.action }}
+          DEPLOY_STATE: ${{ github.event.deployment_status.state }}
+          DEPLOY_ENV_URL: ${{ github.event.deployment_status.environment_url }}
+          DEPLOY_TARGET_URL: ${{ github.event.deployment_status.target_url }}
+          DEPLOY_SHA: ${{ github.event.deployment.sha }}
+          INPUT_URL: ${{ github.event.inputs.url }}
+          INPUT_SHA: ${{ github.event.inputs.sha }}
+          PAYLOAD_URL: ${{ github.event.client_payload.url }}
+          PAYLOAD_SHA: ${{ github.event.client_payload.sha }}
+          PAYLOAD_GIT_SHA: ${{ github.event.client_payload.git.sha }}
+        run: |
+          set -euo pipefail
+          url=""
+          sha=""
+          case "$EVENT_NAME" in
+            deployment_status)
+              url="${DEPLOY_ENV_URL:-$DEPLOY_TARGET_URL}"
+              sha="${DEPLOY_SHA:-}"
+              ;;
+            workflow_dispatch)
+              url="${INPUT_URL:-}"
+              sha="${INPUT_SHA:-}"
+              ;;
+            repository_dispatch)
+              url="${PAYLOAD_URL:-}"
+              sha="${PAYLOAD_SHA:-$PAYLOAD_GIT_SHA}"
+              ;;
+          esac
+          if [ -z "$url" ]; then
+            echo "No deployment URL on this event."
+            exit 1
+          fi
+          case "$url" in
+            http://*|https://*) ;;
+            *) url="https://$url" ;;
+          esac
+          host="$(python3 -c 'from urllib.parse import urlparse; import sys; print(urlparse(sys.argv[1]).hostname or "")' "$url")"
+          case "$host" in
+            easylean.app|www.easylean.app) ;;
+            *-cade-gits-projects.vercel.app) ;;
+            autopilot30-*.vercel.app) ;;
+            *)
+              echo "Refusing to smoke host '$host'. Allowed: easylean.app, www.easylean.app, *-cade-gits-projects.vercel.app, autopilot30-*.vercel.app."
+              exit 1
+              ;;
+          esac
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Smoking $url"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run signed-out smoke
+        run: npm run smoke
+        env:
+          SMOKE_BASE_URL: ${{ steps.target.outputs.url }}
+          EXPECTED_SHA: ${{ steps.target.outputs.sha }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+
+      - name: Upload Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-smoke-${{ github.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
