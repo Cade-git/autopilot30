@@ -7,7 +7,7 @@ Playwright checks the live EasyLean site after each successful Vercel preview an
 - Landing (`/`): HTTP 200, no console errors, no failed same-origin requests except expected 401s, no non-GET page requests, no horizontal scroll at 320 px, the 18+ fine print exactly four times, the underweight disclaimer, every **Get Started** link into `/onboarding`, and CTA tap targets of at least 44 px.
 - Quiz (`/onboarding`): age 17 shows the 18+ block; valid sample answers walk the 5-step quiz to the Day-1 preview and the sign-up screen **without submitting**.
 - `/privacy`, `/terms`, and `/refunds` (when published) return 200 with a heading.
-- `/manifest.json` is JSON with a name and icons; `/sw.js` returns 200.
+- `/manifest.json` is JSON with a name and icons; `/sw.js` returns 200 from a plain GET. The smoke browser blocks service workers, so the worker never registers and cannot POST.
 - Meal photos `/meals/el001.webp` and `/meals/thumbs/el001.webp` return `image/webp`.
 - `/api/library` returns 238 meals.
 - `/api/version` returns JSON. When `EXPECTED_SHA` is set, `buildId` must equal that SHA.
@@ -34,7 +34,9 @@ Preview URLs (`*.vercel.app`) are protected by Vercel Authentication.
 
 When the secret is set, those two headers are added only when the request URL's origin equals `SMOKE_BASE_URL`. The suite does not set them globally. Each redirect hop is intercepted on its own, so a hop to another host never inherits the header. Cross-origin requests never receive them. Traces, videos, and screenshots stay off while the secret is set, because this repository is public.
 
-Every test installs a read-only guard that aborts non-GET/HEAD requests and fails the test. Local self-tests cover the cross-origin bypass rule and the POST abort. Those self-tests may use `127.0.0.1`; the live smoke run still refuses that host as `SMOKE_BASE_URL`.
+Every test installs a read-only guard. Page requests other than GET, HEAD, or OPTIONS are aborted. The API request fixture throws on `post`, `put`, `patch`, `delete`, and on `fetch` with any method other than GET or HEAD, and the test fails. Service workers are blocked in the smoke config.
+
+Local self-tests cover the cross-origin bypass rule, a page POST abort, an API POST rejection, and blocked service-worker registration. Those self-tests may use `127.0.0.1`; the live smoke run still refuses that host as `SMOKE_BASE_URL`.
 
 Allowed smoke hosts: `easylean.app`, `www.easylean.app`, `*-cade-gits-projects.vercel.app`, and `autopilot30-*.vercel.app`. Any other host fails immediately.
 
