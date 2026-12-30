@@ -3,6 +3,8 @@ import { useId } from "react";
 interface Props {
   label: string;
   unit?: string;
+  /** Asked for as a whole number, so phones show the plain number keys. */
+  whole?: boolean;
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
@@ -10,7 +12,7 @@ interface Props {
   placeholder?: string;
 }
 
-export function NumberField({ label, unit, value, onChange, onBlur, error, placeholder }: Props) {
+export function NumberField({ label, unit, whole = false, value, onChange, onBlur, error, placeholder }: Props) {
   const id = useId();
   return (
     <div className="min-w-0 flex-1">
@@ -18,7 +20,7 @@ export function NumberField({ label, unit, value, onChange, onBlur, error, place
       <div className="relative">
         <input
           id={id}
-          inputMode="decimal"
+          inputMode={whole ? "numeric" : "decimal"}
           enterKeyHint="done"
           autoComplete="off"
           autoCorrect="off"

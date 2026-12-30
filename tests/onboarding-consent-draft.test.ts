@@ -106,7 +106,7 @@ describe("onboarding draft and consent", () => {
     const code = await supabase.google("draft-gate@example.com");
     expect((await callback(get(`/api/auth/callback?code=${code}`))).headers.get("location")).toBe("/login");
     const { user } = await json<{ user: string }>(await access(get("/api/access")));
-    saveOnboardingDraft({ owner: user, step: 6, answers: ANSWERS }, storage);
+    saveOnboardingDraft({ owner: user, step: 4, answers: ANSWERS }, storage);
 
     const blockedPlan = await plan(post("/api/plan", {
       sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70,
@@ -118,7 +118,7 @@ describe("onboarding draft and consent", () => {
     const blockedSync = await sync(post("/api/sync", { user, since: 0, changes: {} }));
     expect(blockedSync.status).toBe(403);
     expect(await json<{ error: string }>(blockedSync)).toEqual({ error: "consent_required" });
-    expect(readOnboardingDraft(user, storage)?.step).toBe(6);
+    expect(readOnboardingDraft(user, storage)?.step).toBe(4);
     expect(storage.data[ONBOARDING_DRAFT_KEY]).toBeTruthy();
 
     expect((await agree(post("/api/auth/agree", AGREED))).status).toBe(200);

@@ -85,13 +85,18 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           </div>
         ))}
       </div>
-      <p className="mt-4">No counting needed — your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
+      <p className="mt-4">No counting needed. Your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
           Your target is set at the lowest number of calories we allow.
         </p>
       )}
       <WhyThisNumber targets={targets} profile={profile} className="mt-2" />
+      {preview && !demo && (
+        <Link href="/onboarding?edit=1&from=plan" className="mx-auto flex min-h-11 w-fit items-center text-[15px] font-semibold text-link underline underline-offset-2">
+          Change my answers
+        </Link>
+      )}
       {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} /> : (<>
       <h2 className="card-title mb-3 mt-8">Day {dayNumber} meals</h2>
       <div className="space-y-2">
