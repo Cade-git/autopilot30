@@ -8,8 +8,8 @@ import type { UnitSystem } from "@/lib/types";
 
 const LOSS_PATH = "M16 28 C 90 28, 150 70, 304 104";
 const FLAT_PATH = "M16 66 L 304 66";
-const LOSS_AREA = "M16 28 C 90 28, 150 70, 304 104 L 304 140 L 16 140 Z";
-const FLAT_AREA = "M16 66 L 304 66 L 304 140 L 16 140 Z";
+const LOSS_AREA = "M16 28 C 90 28, 150 70, 304 104 L 304 120 L 16 120 Z";
+const FLAT_AREA = "M16 66 L 304 66 L 304 120 L 16 120 Z";
 
 const CONFETTI = [
   { x: -36, y: -16, r: 24, c: "rgb(var(--accent))" },
@@ -62,7 +62,7 @@ export function ProjectedCurve({
         </p>
       </div>
       <div className="relative overflow-hidden">
-        <svg viewBox="0 0 320 140" className="h-[140px] w-full" role="img" aria-label="Illustration of your goal, not a prediction.">
+        <svg viewBox="0 0 320 120" className="h-[112px] w-full" role="img" aria-label="Illustration of your goal, not a prediction. Results vary.">
           <defs>
             <linearGradient id="path-fill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="rgb(0 122 255 / 0.18)" />
@@ -90,8 +90,6 @@ export function ProjectedCurve({
             transition={!play ? { duration: 0 } : checkSpring}
             style={{ transformOrigin: "304px 104px" }}
           />
-          <text x="16" y="132" fill="rgb(var(--muted))" fontSize="12">Today</text>
-          <text x="268" y="132" fill="rgb(var(--muted))" fontSize="12">Day 30</text>
         </svg>
         {play && !drawn && (
           <motion.div
@@ -121,7 +119,7 @@ export function ProjectedCurve({
           </span>
         )}
       </div>
-      <p className="mt-1 text-[12px] text-muted">Illustration of your goal, not a prediction.</p>
+      <p className="mt-1 text-[12px] text-muted">Illustration of your goal, not a prediction. Results vary.</p>
     </div>
   );
 }
