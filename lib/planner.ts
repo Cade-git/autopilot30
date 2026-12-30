@@ -1,4 +1,5 @@
 import { isBatchable, markBatches } from "./batch";
+import { goalOf } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { MEALS } from "./data/library";
 import { STAPLES } from "./data/staples";
@@ -25,6 +26,8 @@ export interface PlanPrefs {
 }
 
 export type PlannerProfile = PoolProfile & Pick<UserProfile, "mealsPerDay" | "startDate"> & Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg">>;
+
+const isGaining = ({ startWeightKg, goalWeightKg }: PlannerProfile) => !!startWeightKg && !!goalWeightKg && goalOf({ startWeightKg, goalWeightKg }) === "gain";
 
 /** Nothing shows up more often than this in a week, unless their dislikes leave too little to choose from. */
 export const MAX_PER_WEEK = 2;
@@ -61,7 +64,11 @@ class Month {
   /** How much protein counts when choosing. Plates without meat need it more. */
   private readonly proteinPull: number;
 
-  constructor(favorites: readonly string[], private readonly likes: readonly string[], private readonly treats: number, private readonly seed: string, vegetarian: boolean) {
+  /** Grams per 100 calories past which more protein doesn't count. */
+  private readonly enoughProtein: number;
+
+  constructor(favorites: readonly string[], private readonly likes: readonly string[], private readonly treats: number, private readonly seed: string, vegetarian: boolean, gaining: boolean) {
+    this.enoughProtein = gaining ? 6 : 12;
     this.proteinPull = vegetarian ? 0.8 : 0.35;
     this.favorites = new Set(favorites);
   }
@@ -71,6 +78,11 @@ class Month {
     this.treatsLeft = Math.round((this.treats * days) / 7);
     this.fresh = new Set();
     this.kinds = new Map();
+  }
+
+  /** Somebody who gains weight eats big plates, and those of the leanest dishes hold far more protein than anyone needs. */
+  private proteinPoints(per100: number): number {
+    return this.enoughProtein < 12 ? this.enoughProtein - 2 * Math.max(0, per100 - this.enoughProtein) : Math.min(this.enoughProtein, per100);
   }
 
   private score(meal: Meal): number {
@@ -85,7 +97,7 @@ class Month {
       Math.min(6, 2.5 * mealLikeScore(meal, this.likes)) +
       // There is room for comfort food at maintenance, so it comes up on its own. Elsewhere it has to earn its place.
       (isTreat(meal) && this.treats >= TREATS_PER_WEEK.maintain ? 1.5 : 0) +
-      this.proteinPull * Math.min(12, (meal.proteinG / meal.calories) * 100) +
+      this.proteinPull * this.proteinPoints((meal.proteinG / meal.calories) * 100) +
       Math.min(1.5, 0.5 * shared) -
       again -
       0.6 * (this.uses.get(meal.id) ?? 0) -
@@ -256,7 +268,7 @@ export function generatePlan(
   const shares = proteinShares(profile.dietPreference, main);
   const byKind = new Map([...shares.keys()].map((kind) => [kind, main.filter((meal) => proteinOf(meal) === kind)]));
   const planned = new Map([...shares.keys()].map((kind) => [kind, 0]));
-  const month = new Month(prefs.favoriteMealIds ?? favoriteMealIds, prefs.foodLikes ?? [], treatsPerWeek(profile), profile.startDate, profile.dietPreference === "vegetarian");
+  const month = new Month(prefs.favoriteMealIds ?? favoriteMealIds, prefs.foodLikes ?? [], treatsPerWeek(profile), profile.startDate, profile.dietPreference === "vegetarian", isGaining(profile));
 
   const days: DailyPlan[] = [];
   for (let from = 0; from < PLAN_DAYS; from += 7) {

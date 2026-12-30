@@ -223,11 +223,11 @@ describe("favorites", () => {
 
 describe("demo user", () => {
   const demo = createDemoState(TODAY);
-  it("is on day 7 with a 3-day streak and 71% adherence", () => {
+  it("is on day 7 with a 3-day streak and 64% adherence", () => {
     expect(currentDayNumber(demo.profile!.startDate, TODAY)).toBe(7);
     expect(demo.logs[TODAY]).toBeUndefined();
     expect(streak(demo.plan, demo.logs, TODAY)).toBe(3);
-    expect(adherence(demo.plan, demo.logs, TODAY)).toBe(71); // 15 of 21
+    expect(adherence(demo.plan, demo.logs, TODAY)).toBe(64); // 9 of 14
   });
   it("forgiven days bridge the streak without adding to it", () => {
     const missed = missedDays(demo.plan, demo.logs, TODAY);

@@ -18,9 +18,9 @@ const CORE_PROTEIN_FAMILIES = [
 export type CoreProteinFamily = (typeof CORE_PROTEIN_FAMILIES)[number];
 
 const FAMILY_PATTERNS: { family: CoreProteinFamily; pattern: RegExp }[] = [
-  { family: "chicken", pattern: /\bchicken\b/i },
+  { family: "chicken", pattern: /\bchicken\b(?! (?:broth|stock))/i },
   { family: "turkey", pattern: /\bturkey\b/i },
-  { family: "beef", pattern: /\bbeef\b/i },
+  { family: "beef", pattern: /\bbeef\b(?! (?:broth|stock))/i },
   { family: "shrimp", pattern: /\bshrimp\b/i },
   { family: "salmon", pattern: /\bsalmon\b/i },
   { family: "tuna", pattern: /\btuna\b/i },
@@ -41,7 +41,7 @@ const FAMILY_LABEL: Record<CoreProteinFamily, string> = {
   cod: "cod",
   eggs: "eggs",
   dairy: "Greek yogurt and cottage cheese",
-  plant: "beans and tofu",
+  plant: "beans and lentils",
   powder: "protein powder",
 };
 

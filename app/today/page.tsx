@@ -116,7 +116,7 @@ function Today({ state }: { state: ReadyState }) {
         day={day}
         currentDay={currentDay}
         finished={finished}
-        streak={streak(plan, logs, app.today)}
+        streak={streak(plan, logs, app.today, state.settings.streak)}
         onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
       />
       <div className="flex justify-end">

@@ -61,7 +61,7 @@ function Progress({ state }: { state: ReadyState }) {
   const tiles = [
     { label: "7-day average", value: latest === undefined ? "—" : formatWeight(latest, profile.units) },
     { label: "Since start", value: change === null ? "—" : formatWeightChange(change, profile.units), good: change !== null && change < 0 },
-    { label: "Current streak", value: `${streak(plan, logs, today)} d` },
+    { label: "Current streak", value: `${streak(plan, logs, today, state.settings.streak)} d` },
     { label: "Adherence", value: isFreshStartDay(plan, logs, today) ? "Day 1" : `${adherence(plan, logs, today)}%` },
   ];
   const footerLink = "flex min-h-11 items-center text-sm font-medium text-muted underline underline-offset-4";

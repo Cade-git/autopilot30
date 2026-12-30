@@ -36,7 +36,7 @@ describe("filming mode seed", () => {
     expect(todayLog.water).toBe(3);
     expect(todayLog.workout).toBe(false);
     expect(todayLog.weightKg).toBeDefined();
-    expect(dayChecklist(todayPlan, todayLog)).toMatchObject({ mealsEaten: 3, mealsDone: false, doneCount: 2, complete: false });
+    expect(dayChecklist(todayPlan, todayLog)).toMatchObject({ mealsEaten: 3, mealsDone: false, doneCount: 1, complete: false });
   });
 
   it("keeps Days 1–11 complete so streak, adherence, and On pace stay consistent", () => {
