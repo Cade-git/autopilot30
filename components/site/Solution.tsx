@@ -12,7 +12,7 @@ const STEPS: { title: string; text: string; picture: ReactNode }[] = [
     text: "Take a short quiz about your goal, your day, and how you like to eat.",
     picture: (
       <ul className="flex flex-wrap gap-2 text-[15px] font-semibold">
-        {["No gym", "3 meals + snack", "Lightly active"].map((answer) => (
+        {["Lightly active", "Eat everything", "3 meals + snack"].map((answer) => (
           <li key={answer} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-pale px-3.5 text-link">
             <Check size={16} strokeWidth={2.5} aria-hidden /> {answer}
           </li>
@@ -44,7 +44,7 @@ const STEPS: { title: string; text: string; picture: ReactNode }[] = [
 ];
 
 const FEATURES: { title: string; text: string; example?: string }[] = [
-  { title: "Your own recipes, in a few taps", text: "Paste a recipe you already love, check the details, and it can join your plan and your grocery list." },
+  { title: "Your own recipes, in a few taps", text: "Paste a link or the text of a recipe you already love, check the details, and it can join your plan and your grocery list." },
   { title: "A grocery list that keeps up", text: "It's written from your meals. Swap one, and the list changes with it." },
   { title: "Fast food, already figured out", text: "Stuck out? Pick an order that's written for you and it takes the place of that meal.", example: `${SAMPLE_ORDER.chain}: ${SAMPLE_ORDER.order}` },
   { title: "Targets that keep up with you", text: "Your check-ins and weigh-ins shape your next targets, and the app tells you what changed and why." },

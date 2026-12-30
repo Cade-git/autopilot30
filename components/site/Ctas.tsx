@@ -10,6 +10,7 @@ import { isPaywallEnabled } from "@/lib/flags";
 import { FinePrint } from "./FinePrint";
 import { usePlanChoice } from "./PlanChoice";
 import { PLANS } from "./plans";
+import { useSignedIn } from "./SignedIn";
 
 export function useCheckout() {
   const toast = useToast();
@@ -49,6 +50,15 @@ export const FREE_ACCOUNT_NOTE = "Free account · No credit card";
 
 /** Hero action: one primary start into the quiz, with Legal's line directly under it. */
 export function HeroCtas({ className = "" }: { className?: string }) {
+  if (useSignedIn()) {
+    return (
+      <div className={className}>
+        <Link href="/today" className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
+          Open my plan
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className={className}>
       <Link href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>

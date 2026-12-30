@@ -1,6 +1,7 @@
 /** Official brand. Also update public/manifest.json when renaming. */
 export const APP_NAME = "EasyLean";
-export const APP_TAGLINE = "Just follow the screen for 30 days";
+export const APP_TAGLINE = "30 days of meals, planned for you";
+export const SITE_DESCRIPTION = `${APP_NAME} plans 30 days of meals for your goal, with the grocery list written for you. No food diary. No gym required.`;
 export const SITE_URL = "https://easylean.app";
 export const SUPPORT_EMAIL = "support@easylean.app";
 /** What the site says it charges. The Stripe prices must match: `npm run check:launch` compares them. */

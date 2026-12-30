@@ -1,12 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Fraunces } from "next/font/google";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { RouteProviders } from "@/components/layout/RouteProviders";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
-import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/config";
+import { SignedInProvider } from "@/components/site/SignedIn";
+import { APP_NAME, APP_TAGLINE, SITE_DESCRIPTION, SITE_URL } from "@/lib/config";
 import { REF_HEAD_CAPTURE_SCRIPT } from "@/lib/refHeadCapture";
+import { hasSessionCookie } from "@/lib/server/supabase";
 import "./globals.css";
 import "@/components/ui/glass.css";
 
@@ -16,7 +18,7 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", axe
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: `${APP_NAME}: ${APP_TAGLINE}`,
-  description: "No macro counting. No gym required. Just follow the screen for 30 days.",
+  description: SITE_DESCRIPTION,
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -26,13 +28,9 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
-  openGraph: {
-    title: `${APP_NAME}: ${APP_TAGLINE}`,
-    description: "No macro counting. No gym required. Just follow the screen for 30 days.",
-    url: SITE_URL,
-    siteName: APP_NAME,
-    type: "website",
-  },
+  // Title and description come from each page, the picture from opengraph-image.png.
+  openGraph: { url: "./", siteName: APP_NAME, type: "website" },
+  twitter: { card: "summary_large_image" },
   // Next only emits the newer "mobile-web-app-capable"; older iOS needs this one.
   other: { "apple-mobile-web-app-capable": "yes" },
 };
@@ -47,13 +45,16 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection(); // pages are built per request so each gets its own script code (see proxy.ts)
   const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const signedIn = hasSessionCookie((await cookies()).getAll().map((cookie) => cookie.name));
   return (
     <html lang="en" className={`${dmSans.variable} ${fraunces.variable}`}>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: REF_HEAD_CAPTURE_SCRIPT }} />
       </head>
       <body>
-        <RouteProviders>{children}</RouteProviders>
+        <SignedInProvider value={signedIn}>
+          <RouteProviders>{children}</RouteProviders>
+        </SignedInProvider>
         <ServiceWorkerRegister />
       </body>
     </html>

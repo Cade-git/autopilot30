@@ -3,7 +3,7 @@ import { LegalPage, LegalText } from "@/components/legal/LegalPage";
 import { APP_NAME } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 
-export const metadata = { title: `Refunds: ${APP_NAME}` };
+export const metadata = { title: `Refunds: ${APP_NAME}`, alternates: { canonical: "/refunds" } };
 
 /** Always available so Settings → Billing & Refunds never 404s. */
 export default function RefundsPage() {

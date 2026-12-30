@@ -1,37 +1,15 @@
-import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Disclaimer } from "@/components/ui/Disclaimer";
-import { GET_STARTED_PATH, SIGN_IN_PATH } from "@/lib/clickwrap";
 import { APP_NAME, SUPPORT_EMAIL } from "@/lib/config";
+import { LegalHeader } from "./LegalHeader";
 
 /** Header and footer shared by /terms, /privacy, /refunds, and /consumer-health-data. */
 export function LegalChrome({ children }: { children: ReactNode }) {
   return (
     <div className="legal-site">
-      <header className="legal-site-header">
-        <div className="legal-site-header-inner">
-          <div className="legal-site-header-start">
-            <Link href="/" className="legal-site-back" aria-label="Back">
-              <ChevronLeft size={20} aria-hidden />
-              <span className="legal-site-back-label">Back</span>
-            </Link>
-            <Link href="/" className="legal-site-brand">
-              <BrandMark className="size-7 shrink-0" />
-              <span>{APP_NAME}</span>
-            </Link>
-          </div>
-          <nav aria-label="Site" className="legal-site-header-end">
-            <Link href={SIGN_IN_PATH} className="legal-site-login">
-              Log in
-            </Link>
-            <Link href={GET_STARTED_PATH} className="legal-site-cta">
-              Get Started
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <LegalHeader />
       {children}
       <footer className="legal-site-footer">
         <div className="legal-site-footer-inner">

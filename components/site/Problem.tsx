@@ -47,8 +47,8 @@ export function Problem() {
           ))}
         </dl>
         <p className="mt-10 max-w-[44rem] text-[15px] leading-normal text-muted">
-          You&apos;re in good company. In two six-month studies with 124 adults, among those who finished, fewer than half were still tracking their food after week 10.{" "}
-          <a href="https://pubmed.ncbi.nlm.nih.gov/31155473/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center px-1 text-link underline underline-offset-2">
+          You&apos;re in good company. In two six-month studies with 124 adults, among those who finished, fewer than half were still tracking their food after week&nbsp;10.
+          <a href="https://pubmed.ncbi.nlm.nih.gov/31155473/" target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-fit items-center text-link underline underline-offset-2">
             Read the study<span className="sr-only"> (opens in a new tab)</span>
           </a>
         </p>

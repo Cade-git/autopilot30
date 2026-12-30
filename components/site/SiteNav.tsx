@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { GET_STARTED_PATH, SIGN_IN_PATH } from "@/lib/clickwrap";
 import { APP_NAME } from "@/lib/config";
+import { useSignedIn } from "./SignedIn";
 
 const LINKS = [
   { id: "how", href: "#how", label: "How it works" },
@@ -17,6 +18,7 @@ const LINKS = [
 export function SiteNav() {
   const [active, setActive] = useState<(typeof LINKS)[number]["id"] | "top">("top");
   const toast = useToast();
+  const signedIn = useSignedIn();
   const nav = useSlidingPill<HTMLDivElement>("[data-nav-active='true']", active);
 
   useEffect(() => {
@@ -84,18 +86,29 @@ export function SiteNav() {
               </a>
             ))}
           </div>
-          <Link
-            href={SIGN_IN_PATH}
-            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-bold text-ink sm:px-3 sm:text-[15px]"
-          >
-            Log in
-          </Link>
-          <Link
-            href={GET_STARTED_PATH}
-            className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold transition-transform duration-150 active:scale-[0.97] sm:px-5 sm:text-[15px]"
-          >
-            Get Started
-          </Link>
+          {signedIn ? (
+            <Link
+              href="/today"
+              className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold transition-transform duration-150 active:scale-[0.97] sm:px-5 sm:text-[15px]"
+            >
+              Open my plan
+            </Link>
+          ) : (
+            <>
+              <Link
+                href={SIGN_IN_PATH}
+                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-bold text-ink sm:px-3 sm:text-[15px]"
+              >
+                Log in
+              </Link>
+              <Link
+                href={GET_STARTED_PATH}
+                className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-bold transition-transform duration-150 active:scale-[0.97] sm:px-5 sm:text-[15px]"
+              >
+                Get Started
+              </Link>
+            </>
+          )}
         </nav>
       </header>
     </>
