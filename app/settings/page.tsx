@@ -186,7 +186,7 @@ function Settings({ state }: { state: ReadyState }) {
 
   const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();
   const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
-  const prefSummary = `${likes.length} like${likes.length === 1 ? "" : "s"} · ${dislikes.length} dislike${dislikes.length === 1 ? "" : "s"}`;
+  const prefSummary = `${dislikes.length} to avoid · ${likes.length} liked`;
 
   return (
     <>

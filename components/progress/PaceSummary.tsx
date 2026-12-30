@@ -32,7 +32,7 @@ export function PaceSummary({ plan, logs, startDate, today, units }: Props) {
         Day {day} of 30
       </p>
       <p className="mt-2 text-[15px] tabular-nums text-ink">
-        {fresh ? "Day 1 · tick off meals, steps, and a weigh-in" : `${done} ${done === 1 ? "day" : "days"} complete · ${rate}% adherence`}
+        {fresh ? "Day 1 · tick off your meals and steps" : `${done} ${done === 1 ? "day" : "days"} complete · ${rate}% adherence`}
       </p>
       <p className="mt-1 text-sm tabular-nums text-muted">
         {trend ?? (hasWeighIn ? "Log another weigh-in to see the trend." : "Weigh in to start a 7-day trend.")}

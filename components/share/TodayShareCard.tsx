@@ -158,8 +158,14 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
                   borderRadius: 28,
                   background: PALE,
                   flexShrink: 0,
+                  display: "grid",
+                  placeItems: "center",
+                  fontSize: 72,
+                  lineHeight: 1,
                 }}
-              />
+              >
+                {meal.emoji}
+              </span>
             )}
             <span style={{ minWidth: 0, flex: 1 }}>
               <span

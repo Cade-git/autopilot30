@@ -83,6 +83,13 @@ describe("buildTodayShareData", () => {
     }
   });
 
+  it("shows the emoji of a meal that has no photo", () => {
+    const state = readyState();
+    const plan = state.plan.map((d) => (d.date === TODAY ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: "el235" } : m)) } : d));
+    const dinner = buildTodayShareData({ ...state, plan }, TODAY).meals.find((meal) => meal.slot === "dinner")!;
+    expect(dinner).toEqual({ slot: "dinner", name: getMeal("el235").name, emoji: getMeal("el235").emoji });
+  });
+
   it("omits weight and other personal keys from the share payload", () => {
     const state = readyState();
     const data = buildTodayShareData(state, TODAY);
