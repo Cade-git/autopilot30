@@ -164,5 +164,5 @@ describe("a vegetarian month", () => {
 });
 
 it("keeps every library name and id once", () => {
-  expect(new Set(MEALS.map((m) => m.id)).size).toBe(238);
+  expect(new Set(MEALS.map((m) => m.id)).size).toBe(255);
 });

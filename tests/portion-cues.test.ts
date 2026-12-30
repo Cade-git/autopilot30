@@ -35,8 +35,8 @@ const at = (plan: DailyPlan[], dayNumber: number, slot: string) => plan[dayNumbe
 const roles = (plan: DailyPlan[], dayNumber: number) => [at(plan, dayNumber, "dinner").batchRole, at(plan, dayNumber + 1, "lunch").batchRole];
 
 describe("amounts without a scale", () => {
-  it("never shows a bare or decimal weight, for all 238 meals at every size", () => {
-    expect(MEALS).toHaveLength(238);
+  it("never shows a bare or decimal weight, for all 255 meals at every size", () => {
+    expect(MEALS).toHaveLength(255);
     for (const meal of MEALS) for (const i of meal.ingredients) for (const times of [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3.25, meal.recipeServings!]) {
       const said = cue(i.name, i.qty * times, i.unit);
       const label = `${meal.name}: ${i.name} ${i.qty * times} ${i.unit} → ${said}`;

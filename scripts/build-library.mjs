@@ -4,6 +4,7 @@
 //   supabase/migrations/110_meal_library.sql the tables and their rows
 //   supabase/migrations/113_meal_servings.sql how many servings each recipe makes
 //   supabase/migrations/114_vegetarian_meals.sql the meals in vegetarian-additions.json
+//   supabase/migrations/117_dairy_free_meals.sql the meals in dairy-free-additions.json
 // 110 and 113 are live and hold recipe-library.json only. New meals go in a file and a migration of their own.
 // Run it with `node scripts/build-library.mjs` after changing docs/food. tests/meal-library.test.ts fails when they drift apart.
 import fs from "node:fs";
@@ -113,15 +114,17 @@ export function orderFromRow(row) {
 export function buildLibrary() {
   const recipes = read("docs/food/recipe-library.json").meals;
   const added = read("docs/food/vegetarian-additions.json").meals;
+  const without = read("docs/food/dairy-free-additions.json").meals;
   const slices = recipes.flatMap((r) => r.ingredients).filter((i) => i.name === BREAD.name && i.unit === BREAD.unit);
   const one = slices.sort((a, b) => b.amount - a.amount)[0];
   const bread = Object.fromEntries(["kcal", "protein", "carbs", "fat", "fiber", "grams"].map((k) => [k, one[k] / one.amount]));
   const first = recipes.map((r) => mealFromRecipe(r, bread));
   const vegetarian = added.map((r) => mealFromRecipe(r, bread));
-  const meals = [...first, ...vegetarian];
+  const dairyFree = without.map((r) => mealFromRecipe(r, bread));
+  const meals = [...first, ...vegetarian, ...dairyFree];
   const fastFood = read("docs/food/fast-food.json").orders.map(orderFromRow);
   for (const list of [meals, fastFood]) if (new Set(list.map((x) => x.id)).size !== list.length) throw new Error("Two rows share an id");
-  return { meals, first, vegetarian, fastFood };
+  return { meals, first, vegetarian, dairyFree, fastFood };
 }
 
 const text = (v) => (v == null ? "null" : `'${String(v).replaceAll("'", "''")}'`);
@@ -240,25 +243,26 @@ ${library.meals.map((m) => `update public.meals set recipe_servings = ${m.recipe
 }
 
 /** Meals added after 110 and 113 were live, servings included. A row that is already there keeps its dashboard edits. */
-export function buildVegetarianSql({ first, vegetarian }) {
-  return `-- More vegetarian lunches and dinners, with more protein. Made by scripts/build-library.mjs from docs/food/vegetarian-additions.json.
+const addedSql = (title, file, meals, before) => `-- ${title} Made by scripts/build-library.mjs from docs/food/${file}.
 -- Needs 110_meal_library.sql and 113_meal_servings.sql. Only adds rows, and is safe to run again.
 
 insert into public.meals
   (id, name, slot, also_fits, protein, prep_minutes, calories, protein_g, carbs_g, fat_g, fiber_g, tags, ingredients, steps, emoji, sort, recipe_servings)
 values
-${vegetarian.map((m, i) => `  (${[...mealValues(m), first.length + i + 1, m.recipeServings].join(", ")})`).join(",\n")}
+${meals.map((m, i) => `  (${[...mealValues(m), before + i + 1, m.recipeServings].join(", ")})`).join(",\n")}
 on conflict (id) do nothing;
 `;
-}
+
+export const buildVegetarianSql = ({ first, vegetarian }) => addedSql("More vegetarian lunches and dinners, with more protein.", "vegetarian-additions.json", vegetarian, first.length);
+export const buildDairyFreeSql = ({ first, vegetarian, dairyFree }) => addedSql("Dairy-free vegetarian meals with more protein.", "dairy-free-additions.json", dairyFree, first.length + vegetarian.length);
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const library = buildLibrary();
   const write = (file, body) => fs.writeFileSync(path.join(root, file), body);
   write("lib/server/librarySeed.json", `${JSON.stringify({ meals: library.meals, fastFood: library.fastFood })}\n`);
   write("lib/data/sampleLibrary.json", `${JSON.stringify(buildSample(library))}\n`);
-  write("supabase/migrations/110_meal_library.sql", buildSql({ meals: library.first, fastFood: library.fastFood }));
-  write("supabase/migrations/113_meal_servings.sql", buildServingsSql({ meals: library.first }));
+  // 110 and 113 are applied and never change. A later edit to one of their meals is a migration of its own, like 116.
   write("supabase/migrations/114_vegetarian_meals.sql", buildVegetarianSql(library));
+  write("supabase/migrations/117_dairy_free_meals.sql", buildDairyFreeSql(library));
   console.log(`${library.meals.length} meals, ${library.fastFood.length} fast food orders`);
 }

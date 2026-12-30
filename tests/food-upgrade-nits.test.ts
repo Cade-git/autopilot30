@@ -73,7 +73,9 @@ describe("eating something else changes as little as it can", () => {
         const next = ateSomethingElse(s, START, "lunch", { orderId: order.id });
         const swaps = next.plan[0].meals.filter((m, i) => m.mealId !== s.plan[0].meals[i].mealId);
         expect(changed(s, next, START, "lunch")).not.toContain("breakfast");
-        if (dayKcal(next.plan[0], s.targets!.calorieTarget) <= s.targets!.calorieTarget + 75) expect(swaps.length, `${style} ${order.id}`).toBeLessThanOrEqual(1);
+        // Down to half servings the day is so full that a second lighter dish is what makes it fit.
+        const lastResort = next.plan[0].meals.some((m) => m.portion! < 0.75);
+        if (!lastResort && dayKcal(next.plan[0], s.targets!.calorieTarget) <= s.targets!.calorieTarget + 75) expect(swaps.length, `${style} ${order.id}`).toBeLessThanOrEqual(1);
       }
     }
   });

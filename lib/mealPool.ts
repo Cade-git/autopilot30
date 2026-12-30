@@ -36,6 +36,10 @@ export function proteinOf(meal: Meal): MealProtein {
 
 export const fitsSlot = (m: Meal, slot: MealSlot) => m.slot === slot || !!m.alsoFits?.includes(slot);
 
+/** Built around tofu or soy. A meat eater's plan has one only when nothing else is left. */
+const SOY = /\b(tofu|tempeh|edamame|soy)\b/i;
+const isSoy = (meal: Pick<Meal, "name">) => SOY.test(meal.name) && !/edamame-style/i.test(meal.name);
+
 /** Fewer than this and "Quick meals only" would repeat the same few dishes, so slightly longer ones join in. */
 const ENOUGH_QUICK = 5;
 
@@ -57,7 +61,8 @@ export function mealsForSlot(slot: MealSlot, profile: PoolProfile, dislikes: rea
   const style: DietPreference = profile.dietPreference;
   const liked = allMeals.filter((meal) => fitsSlot(meal, slot) && mealIsPlannable(meal, dislikes) && (isCustomRecipeId(meal.id) || suitsStyle(meal, style)));
   const styled = liked.filter((meal) => isCustomRecipeId(meal.id) || suitsStyle(meal, style, slot));
-  const pool = styled.length ? styled : liked;
+  const usual = style === "vegetarian" ? styled : styled.filter((meal) => isCustomRecipeId(meal.id) || !isSoy(meal));
+  const pool = usual.length ? usual : styled.length ? styled : liked;
   if (!profile.quickMeals) return pool;
   if (!isMainSlot(slot)) return quickest(pool);
   // Per protein, so choosing quick meals doesn't turn a beef lover's week into chicken.
