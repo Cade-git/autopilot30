@@ -33,11 +33,13 @@ const KEEPS: [RegExp, ShelfLife | null][] = [
   [/\b(salmon|tilapia|cod|tuna|trout|halibut|haddock|mahi|snapper|fish|fillets?)\b/, meat(2)],
   [/\b(chicken|turkey|duck|poultry)\b/, meat(2)],
   [/\b(steaks?|roast|sirloin|brisket|chuck|flank|beef|lamb|pork|veal)\b/, meat(5)],
+  // Vacuum packed soy keeps longer than this unopened, but not once it is opened.
+  [/\b(tofu|tempeh|seitan|edamame)\b/, food(7)],
   // Eggs and dairy.
   [/\bhard[- ]boiled\b/, food(7)],
   [/\bliquid egg/, food(3)],
   [/\beggs?\b/, food(28)],
-  [/\b(cottage cheese|ricotta|hummus|feta|fresh mozzarella)\b/, food(7)],
+  [/\b(cottage cheese|ricotta|paneer|hummus|feta|fresh mozzarella)\b/, food(7)],
   [/\b(cream cheese)\b/, food(14)],
   [/\bsour cream\b/, food(21)],
   [/\bcheese\b|\b(cheddar|parmesan|mozzarella|provolone|swiss)\b/, food(28)],

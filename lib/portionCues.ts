@@ -92,7 +92,7 @@ const CUES: [RegExp, (oz: number, name: string) => string][] = [
   }],
   [/\b(tofu|tempeh)\b/, (oz, name) => { const { value, text } = kitchenNumber(oz / (/tempeh/.test(name) ? 8 : 14)); return `${text} ${value > 1 ? "blocks" : "block"}`; }],
   [/\b(spinach|arugula|kale|lettuce|greens|slaw|salad mix|herbs)\b/, (oz) => `${Math.max(1, Math.round(oz))} loose ${oz < 1.5 ? "handful" : "handfuls"}`],
-  [/\b(rice|quinoa|lentils?|beans|chickpeas|couscous|barley|farro|sugar)\b/, (oz) => (oz < 0.9 ? spoons(oz * 2.3) : cups(oz / 7))],
+  [/\b(rice|quinoa|lentils?|beans|chickpeas|edamame|couscous|barley|farro|sugar)\b/, (oz) => (oz < 0.9 ? spoons(oz * 2.3) : cups(oz / 7))],
   [/\b(oats|oatmeal|granola|cereal|flour|breadcrumbs|panko|protein powder|whey|cocoa)\b/, (oz) => (oz < 0.7 ? spoons(oz * 4) : cups(oz / 3.5))],
   [/\b(nuts?|almonds?|walnuts?|pecans?|cashews?|pistachios?|peanuts|seeds|raisins|chocolate|chips|dried)\b/, (oz) => (oz < 0.6 ? spoons(oz * 3) : `${many(half(oz), "small handful")} ${about(oz)}`)],
   [/\b(mushrooms?|broccoli|cauliflower|peppers?|onions?|carrots?|peas|corn|zucchini|squash|tomato(es)?|cabbage|cucumbers?|berries|strawberries|blueberries|mango|pineapple|vegetables?|veggies|green beans|asparagus|celery|eggplant|fruit)\b/, (oz) => (oz < 1 ? spoons(oz * 3) : `${cups(oz / 4.5)} chopped`)],
