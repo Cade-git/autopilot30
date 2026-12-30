@@ -2,6 +2,7 @@
 
 import { Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import type { FoodHit } from "@/lib/data/foods";
@@ -17,33 +18,41 @@ export function FoodSearch({ date }: { date: string }) {
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<FoodHit[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<"loading" | "done" | "failed">("done");
+  const [attempt, setAttempt] = useState(0);
   const [multiplier, setMultiplier] = useState<ServingMultiplier>(1);
 
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {
       setHits([]);
+      setStatus("done");
       return;
     }
+    let stale = false;
+    setStatus("loading");
     const handle = window.setTimeout(async () => {
-      setBusy(true);
+      let foods: FoodHit[] | null = null;
       try {
         const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}`, { cache: "no-store" });
-        const json = res.ok ? ((await res.json()) as { foods?: FoodHit[] }) : { foods: [] };
-        setHits(json.foods ?? []);
+        if (res.ok) foods = ((await res.json()) as { foods?: FoodHit[] }).foods ?? [];
       } catch {
-        setHits([]);
-      } finally {
-        setBusy(false);
+        // Offline. Said below, so it doesn't look like a food nobody has.
       }
+      if (stale) return;
+      setHits(foods ?? []);
+      setStatus(foods ? "done" : "failed");
     }, 300);
-    return () => window.clearTimeout(handle);
-  }, [query]);
+    return () => {
+      stale = true;
+      window.clearTimeout(handle);
+    };
+  }, [query, attempt]);
 
   function log(hit: FoodHit) {
+    const id = `${hit.id}-${Date.now()}`;
     app.logFood(date, {
-      id: `${hit.id}-${Date.now()}`,
+      id,
       name: hit.name,
       brand: hit.brand || undefined,
       servingSize: hit.servingSize,
@@ -55,7 +64,7 @@ export function FoodSearch({ date }: { date: string }) {
       fiber: hit.fiber * multiplier,
       source: hit.source,
     });
-    toast(`Logged ${hit.name} to Today.`);
+    toast(`Logged ${hit.name} to Today.`, { actionLabel: "Undo", onAction: () => app.removeLoggedFood(date, id) });
   }
 
   return (
@@ -99,7 +108,7 @@ export function FoodSearch({ date }: { date: string }) {
       )}
       {query.trim() === "" && (
         <div className="space-y-2.5">
-          <p className="px-1 text-[13px] leading-5 text-muted">Search USDA foods and brands, then tap + Log. Your planned meals stay the default — this is only for extras.</p>
+          <p className="px-1 text-[13px] leading-5 text-muted">Search USDA foods and brands, then tap + Log. Your planned meals stay the default. This is only for extras.</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Example food searches">
             {EXAMPLE_SEARCHES.map((example) => (
               <button
@@ -114,8 +123,14 @@ export function FoodSearch({ date }: { date: string }) {
           </div>
         </div>
       )}
-      {busy && <p className="text-sm text-muted">Searching…</p>}
-      {!busy && query.trim().length >= 2 && hits.length === 0 && (
+      {status === "loading" && <p role="status" className="text-sm text-muted">Searching…</p>}
+      {status === "failed" && (
+        <Card className="px-5 py-8 text-center">
+          <p role="alert" className="font-semibold">No connection. Try again.</p>
+          <Button variant="outline" size="md" className="mt-3" onClick={() => setAttempt(attempt + 1)}>Try again</Button>
+        </Card>
+      )}
+      {status === "done" && query.trim().length >= 2 && hits.length === 0 && (
         <Card className="px-5 py-8 text-center">
           <p className="font-semibold">No foods matched</p>
           <p className="mt-1 text-sm text-muted">Try a simpler name, like “chicken” or “yogurt”.</p>

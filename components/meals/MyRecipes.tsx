@@ -1,16 +1,14 @@
 "use client";
 
-import { ClipboardPaste, CookingPot, Sparkles } from "lucide-react";
+import { ClipboardPaste, Sparkles } from "lucide-react";
 import { useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { RecipeDislikeNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
-import { ClipboardOffer } from "./ClipboardOffer";
 import { ImportConsentPrompt } from "./ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
 import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
@@ -39,6 +37,8 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   const { status, checked, refresh } = useImportStatus();
   const canImport = canImportRecipes(status);
   const [justSaved, setJustSaved] = useState(false);
+  /** Where the saved recipe landed. Said in the import sheet, which would cover a toast. */
+  const [landed, setLanded] = useState("");
   const [importing, setImporting] = useState(false);
   const [mode, setMode] = useState<"paste" | "manual">("paste");
   const [paste, setPaste] = useState("");
@@ -100,9 +100,9 @@ export function MyRecipes({ state }: { state: ReadyState }) {
 
   return (
     <div className="space-y-3">
-      {canImport && <ClipboardOffer dismissible={false} />}
       <Card className="space-y-3 rounded-[22px]">
-        <h2 className="font-serif text-lg font-medium">Add a recipe</h2>
+        <h2 className="font-serif text-lg font-medium">{recipes.length ? "Add a recipe" : "Add your first favorite recipe"}</h2>
+        {!recipes.length && <p className="text-sm">Save the meals you already love, and we can plan your week around them.</p>}
         <p className="text-sm text-muted">{canImport ? "Bring it from a website, a video, or a photo, or type it in." : "Paste or type it in."} You can edit everything before you save.</p>
         {!checked && <div role="status" aria-label="Loading" className="h-[52px] animate-pulse rounded-full bg-line" />}
         {canImport && (
@@ -151,14 +151,6 @@ export function MyRecipes({ state }: { state: ReadyState }) {
 
       <RecipePlanControl state={state} />
 
-      {!recipes.length && (
-        <EmptyState
-          icon={<CookingPot size={22} />}
-          title="No saved recipes yet"
-          body="Save the meals you already love, and we can plan your week around them."
-          action={<Button variant="outline" size="md" className="w-full" onClick={canImport ? openImport : startBlank}>Add your first favorite recipe</Button>}
-        />
-      )}
       <ul className="space-y-2">
         {recipes.map((recipe) => (
           <li key={recipe.id}>
@@ -219,6 +211,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
 
       {importing && status && (
         <Sheet title="Import recipe" onClose={() => setImporting(false)}>
+          {justSaved && landed && <p role="alert" className="mb-3 text-[15px] font-semibold text-action">{landed}</p>}
           <RecipeImportPanel
             status={status}
             savedCount={recipes.length}
@@ -243,10 +236,12 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           onClose={() => setDraft(null)}
           onSave={async (recipe, addNow) => {
             const planned = await app.saveCustomRecipe(recipe, { plan: !addNow });
-            if (addNow) addToWeek(recipe.id);
-            else if (planned) toast(`Saved, and on your plan for ${dayName(planned, app.today)}. Your grocery list is updated.`);
-            else if (source === "manual" || source === "paste") toast("Recipe saved.");
             const imported = !("id" in draft) && source !== "manual" && source !== "paste";
+            const line = planned ? `Saved, and on your plan for ${dayName(planned, app.today)}. Your grocery list is updated.` : "";
+            if (addNow) addToWeek(recipe.id);
+            else if (imported) setLanded(line);
+            else if (planned) toast(line);
+            else if (source === "manual" || source === "paste") toast("Recipe saved.");
             setDraft(null);
             // Someone adding their twenty favorites goes straight on to the next one.
             if (imported && !addNow) { setJustSaved(true); setImporting(true); }

@@ -12,7 +12,7 @@ const HIDDEN_KEY = "autopilot30:hide_link_offer";
  * "Add recipe from link?" when the app opens. The clipboard is only read after a tap, because that is when phones ask.
  * Where the person already allowed it for good, the offer shows only when there is a recipe link to add.
  */
-export function ClipboardOffer({ dismissible = true }: { dismissible?: boolean }) {
+export function ClipboardOffer() {
   const router = useRouter();
   const toast = useToast();
   const [show, setShow] = useState(false);
@@ -20,7 +20,7 @@ export function ClipboardOffer({ dismissible = true }: { dismissible?: boolean }
   useEffect(() => {
     if (!navigator.clipboard?.readText) return;
     try {
-      if (dismissible && window.localStorage.getItem(HIDDEN_KEY)) return;
+      if (window.localStorage.getItem(HIDDEN_KEY)) return;
     } catch {
       // Storage blocked: offer it anyway.
     }
@@ -37,7 +37,7 @@ export function ClipboardOffer({ dismissible = true }: { dismissible?: boolean }
       gone = true;
       window.removeEventListener("focus", look);
     };
-  }, [dismissible]);
+  }, []);
 
   if (!show) return null;
 
@@ -57,23 +57,21 @@ export function ClipboardOffer({ dismissible = true }: { dismissible?: boolean }
           <span className="block text-[13px] text-muted">Copy a link anywhere, then tap here</span>
         </span>
       </button>
-      {dismissible && (
-        <button
-          type="button"
-          aria-label="Hide this"
-          onClick={() => {
-            setShow(false);
-            try {
-              window.localStorage.setItem(HIDDEN_KEY, "1");
-            } catch {
-              // It is back the next time.
-            }
-          }}
-          className="grid size-11 shrink-0 place-items-center text-muted"
-        >
-          <X size={18} aria-hidden />
-        </button>
-      )}
+      <button
+        type="button"
+        aria-label="Hide this"
+        onClick={() => {
+          setShow(false);
+          try {
+            window.localStorage.setItem(HIDDEN_KEY, "1");
+          } catch {
+            // It is back the next time.
+          }
+        }}
+        className="grid size-11 shrink-0 place-items-center text-muted"
+      >
+        <X size={18} aria-hidden />
+      </button>
     </div>
   );
 }
