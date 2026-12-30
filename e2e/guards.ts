@@ -4,6 +4,14 @@ export const BYPASS_HEADER = "x-vercel-protection-bypass";
 export const BYPASS_COOKIE_HEADER = "x-vercel-set-bypass-cookie";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const SAFE_API_METHODS = new Set(["GET", "HEAD"]);
+
+export function assertReadOnlyApiMethod(method: string, url: string): void {
+  const verb = method.toUpperCase();
+  if (!SAFE_API_METHODS.has(verb)) {
+    throw new Error(`Read-only smoke blocked ${verb} ${url}`);
+  }
+}
 
 export function stripBypassHeaders(headers: Record<string, string>): Record<string, string> {
   const next: Record<string, string> = {};
@@ -88,11 +96,13 @@ export async function fetchTargetOrigin(
   options: Parameters<APIRequestContext["fetch"]>[1] = {},
 ): Promise<APIResponse> {
   const follow = options.maxRedirects !== 0;
+  const method = (options.method ?? "GET").toUpperCase();
+  assertReadOnlyApiMethod(method, url);
   let current = url;
   let hops = 0;
   while (hops < 10) {
     const headers = headersForOrigin(current, targetOrigin, secret, (options.headers ?? {}) as Record<string, string>);
-    const response = await request.fetch(current, { ...options, headers, maxRedirects: 0 });
+    const response = await request.fetch(current, { ...options, method, headers, maxRedirects: 0 });
     if (!follow) return response;
     const status = response.status();
     const location = response.headers()["location"];

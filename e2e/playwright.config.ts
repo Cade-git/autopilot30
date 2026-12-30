@@ -31,6 +31,8 @@ export default defineConfig({
     video: "off",
     actionTimeout: 10_000,
     navigationTimeout: 20_000,
+    // No smoke spec needs the service worker. Blocking it keeps SW POSTs off the network.
+    serviceWorkers: "block",
   },
   projects: [
     {
