@@ -52,16 +52,21 @@ export function setEaten(s: AppState, date: string, slot: MealSlot, eaten: boole
 function toBuy(s: Ready, date: string): (meal: Meal) => number {
   const day = dayOn(s, date);
   if (!day) return () => 0;
+  const counted = new Map<string, number>();
+  const once = (count: (meal: Meal) => number) => (meal: Meal) => {
+    if (!counted.has(meal.id)) counted.set(meal.id, count(meal));
+    return counted.get(meal.id)!;
+  };
   const week = weekIndexFor(day.dayNumber);
   const stock = stockOf(s);
   // This day's own food is free to use. What the other days need is spoken for.
   const others = s.plan.filter((d) => d !== day);
   if (Object.values(stock).some((item) => item.qty > 0)) {
     const reserved = foodsAhead(others, date, week, kcalOn(s), Math.max(0, week - 1));
-    return (meal) => missingFoods(meal, 1, stock, date, reserved).length;
+    return once((meal) => missingFoods(meal, 1, stock, date, reserved).length);
   }
   const listed = new Set(foodsAhead(s.plan, date, week, kcalOn(s), week).keys());
-  return (meal) => mealFoods(meal, 1).filter((food) => !listed.has(food.key)).length;
+  return once((meal) => mealFoods(meal, 1).filter((food) => !listed.has(food.key)).length);
 }
 
 export const rebalanceContext = (s: Ready, date: string): RebalanceContext => {

@@ -3,13 +3,14 @@ import { libraryMeal } from "@/lib/data/library";
 import { daysBetween } from "@/lib/dates";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import type { PushDay } from "@/lib/logic/pushSchedule";
+import { totalMinutes } from "@/lib/mealTime";
 import type { MealSlot, PlannedMeal } from "@/lib/types";
 import { loadLibrary } from "./library";
 import { asServer } from "./supabase";
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
-/** A slow cooker or an overnight rest: the minutes of a recipe are only the hands-on part. */
-const TAKES_HOURS = /\b(hours?|hrs?|overnight)\b/i;
+/** A dish that takes the afternoon was started long ago, so its minutes say nothing useful. */
+const LONG_COOK = 90;
 
 async function one<T>(query: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T | null> {
   const { data, error } = await query;
@@ -48,8 +49,9 @@ export async function pushDayFor(userId: string, date: string): Promise<PushDay 
     const meal = libraryMeal(now.mealId);
     if (!meal) return { slot, eaten };
     // A lunch that is last night's dinner only needs reheating.
-    const quick = !(slot === "lunch" && now.mealId === lastDinner) && !meal.steps.some((step) => TAKES_HOURS.test(step));
-    return { slot, eaten, name: meal.name, ...(quick ? { minutes: meal.prepMinutes } : {}) };
+    const minutes = totalMinutes(meal);
+    const timed = !(slot === "lunch" && now.mealId === lastDinner) && minutes <= LONG_COOK;
+    return { slot, eaten, name: meal.name, ...(timed ? { minutes } : {}) };
   }));
   return { dayNumber, meals, complete: meals.every((m) => m.eaten) && log?.steps_done === true };
 }

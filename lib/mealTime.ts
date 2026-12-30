@@ -13,8 +13,15 @@ const OVERNIGHT = 8 * 60;
 const isOvernight = (meal: Timed) => meal.steps.some((step) => /\bovernight\b/i.test(step));
 const waits = (meal: Timed) => meal.steps.flatMap((step) => [...step.matchAll(TIME)]).reduce((sum, [, from, to, unit]) => sum + Number(to ?? from) * (/^h/i.test(unit) ? 60 : 1), 0);
 
+const KNOWN = new WeakMap<Timed, number>();
 /** Minutes from starting to eating. */
 export function totalMinutes(meal: Timed): number {
+  const known = KNOWN.get(meal) ?? countMinutes(meal);
+  KNOWN.set(meal, known);
+  return known;
+}
+
+function countMinutes(meal: Timed): number {
   // The time of their own recipes is what they typed, or what the page said.
   if (isCustomRecipeId(meal.id)) return meal.prepMinutes;
   return Math.max(meal.prepMinutes, waits(meal), isOvernight(meal) ? OVERNIGHT : 0);
