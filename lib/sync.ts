@@ -6,6 +6,7 @@ import { isDateKey } from "./dates";
 import { fromSavedDiet, isEatingStyle, toSavedDiet } from "./eatingStyle";
 import { upgradeEntry, withPorkDisliked } from "./legacyState";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
+import { isHousehold } from "./household";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { clampWaterTargetOz, normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
@@ -30,6 +31,8 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal, StockItem, U
  *   reviewPrompt* / reviewSubmittedAt  in-app review prompt schedule
  *   eatingStyle / quickMeals      how they like to eat; `core` holds the nearest older word for it
  *   followedBefore                days followed in earlier months
+ *   household                     who else eats this person's dinners
+ *   sharedDinners                 for somebody who joined a household: its dinners on their plan
  *   portion:<plan>:<day>:<slot>   servings of a meal resized after eating off plan
  *   stock:<food>                  one food at home
  *
@@ -40,12 +43,15 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal, StockItem, U
 export type Entries = Record<string, unknown>;
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
+export const isSharedDinners = (v: unknown): v is Record<string, string> =>
+  typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).length <= 60 &&
+  Object.entries(v).every(([date, id]) => isDateKey(date) && typeof id === "string" && id.length > 0 && id.length <= 64);
 export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water", "waterOz", "waterAdds", "workout", "extraFoods"] as const;
 
 /** Values the `sync_my_data` function does not know. Our server saves them through `sync_my_data_v2`. */
-export const isNewerKey = (key: string) => key === "eatingStyle" || key === "quickMeals" || key === "followedBefore" || key.startsWith("portion:") || key.startsWith("stock:");
-/** The ones the food_state table only takes since migration 118. */
-export const isLatestKey = (key: string) => key === "followedBefore";
+export const isNewerKey = (key: string) => key === "eatingStyle" || key === "quickMeals" || isLatestKey(key) || key.startsWith("portion:") || key.startsWith("stock:");
+/** The ones the food_state table only takes since migrations 118 and 119. */
+export const isLatestKey = (key: string) => key === "followedBefore" || key === "household" || key === "sharedDinners";
 
 /** The profile in words every version of the app understands. */
 function savedProfile(profile: UserProfile) {
@@ -75,6 +81,8 @@ export function toEntries(s: AppState): Entries {
   out.reviewSubmittedAt = review.reviewSubmittedAt;
   for (const [food, item] of Object.entries(s.stock ?? {})) out[`stock:${food}`] = item;
   if (s.followedBefore) out.followedBefore = s.followedBefore;
+  if (s.household) out.household = s.household;
+  if (s.sharedDinners) out.sharedDinners = s.sharedDinners;
   if (!s.profile || !s.targets || !s.planId) return out;
   // Incomplete quiz columns stay on the device until finish-setup fills them; uploading them would fail validation.
   if (!readPlanInput(s.profile)) return out;
@@ -145,6 +153,8 @@ export function fromEntries(received: Entries, device: AppState): AppState {
     planId: core?.planId ?? "",
     profile: core?.profile ? { ...withoutQuick(core.profile), dietPreference: style, ...(quickMeals ? { quickMeals: true } : {}) } : null,
     stock,
+    household: isHousehold(entries.household) ? entries.household : undefined,
+    sharedDinners: isSharedDinners(entries.sharedDinners) ? entries.sharedDinners : undefined,
     followedBefore: typeof entries.followedBefore === "number" ? entries.followedBefore : device.followedBefore,
     targets: core?.targets ?? null,
     adjustments: (core && (entries[`adjust:${core.planId}`] as AppState["adjustments"] | null)) || [],

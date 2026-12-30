@@ -178,7 +178,8 @@ export class FakeSupabase {
     const fn = /^\/rest\/v1\/rpc\/(\w+)$/.exec(url.pathname)?.[1];
     if (fn) {
       const names = Object.keys(body);
-      const values = names.map((n) => (typeof body[n] === "object" && body[n] !== null ? JSON.stringify(body[n]) : body[n]));
+      const isList = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "number");
+      const values = names.map((n) => (typeof body[n] === "object" && body[n] !== null && !isList(body[n]) ? JSON.stringify(body[n]) : body[n]));
       const sql = `select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`)}) as v`;
       try {
         const rows = secret && !token

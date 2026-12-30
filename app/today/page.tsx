@@ -19,6 +19,8 @@ import { TodayMacros } from "@/components/today/TodayMacros";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
 import { WeighInCard } from "@/components/today/WeighInCard";
+import { HouseholdAsk } from "@/components/household/HouseholdAsk";
+import { tableOn } from "@/components/household/tableOn";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DislikedMealNote } from "@/components/meals/DislikeNotes";
@@ -43,7 +45,7 @@ import { dayPortions, slotBudget, swapDayNote } from "@/lib/portions";
 import { dayChecklist, daysFollowed } from "@/lib/progress";
 import { openShareToday } from "@/lib/shareEvent";
 import { useApp } from "@/lib/store";
-import type { DailyLog, MealSlot } from "@/lib/types";
+import type { DailyLog, MealSlot, PlannedMeal } from "@/lib/types";
 
 const NextStepCard = dynamic(() => import("@/components/today/NextStepCard").then((mod) => mod.NextStepCard), { ssr: false });
 const WeekSheet = dynamic(() => import("@/components/today/WeekSheet").then((mod) => mod.WeekSheet), { ssr: false });
@@ -98,6 +100,9 @@ function Today({ state }: { state: ReadyState }) {
   const hasCompletedDay = plan.some((d) => d.date <= app.today && dayChecklist(d, logs[d.date]).complete);
 
   const done = dayDone(state, day, app.today);
+  const tableAt = (m: PlannedMeal) => tableOn(state, app.household, day, m, portions[m.slot].portion, pairSplit(plan, day, m.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[profile.sex])?.savedPortion);
+  // One question at a time, and only until it is answered.
+  const asksHousehold = !past && !isDemo(state) && !isFilming(state) && !state.settings.householdAsked && !state.household && !state.sharedDinners;
 
   // A reminder about food to use opens the swap it suggests, once, unless that meal is eaten by now.
   useEffect(() => {
@@ -182,7 +187,8 @@ function Today({ state }: { state: ReadyState }) {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
           {done && <DayDoneBanner done={done} />}
-          {!past && !isDemo(state) && !isFilming(state) && (
+          {asksHousehold && <HouseholdAsk />}
+          {!past && !asksHousehold && !isDemo(state) && !isFilming(state) && (
             <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} onInstallDismissed={() => app.updateSettings({ installBannerDismissed: true })} />
           )}
           {finished && isDemo(state) && (
@@ -212,6 +218,7 @@ function Today({ state }: { state: ReadyState }) {
                 planned={focus}
                 note={day.date >= app.today && dislikesOnPlate(focus, state.foodDislikes).length > 0 ? <DislikedMealNote planned={focus} state={state} /> : <UseSoonNote foods={bestSoon(state, day.date, focus.slot, app.today)} />}
                 size={portions[focus.slot]}
+                table={tableAt(focus)}
                 slotBudgetKcal={slotBudget(day, focus.slot, targets.calorieTarget)}
                 pair={pairSplit(plan, day, focus.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[profile.sex])}
                 eater={{ dislikes: state.foodDislikes, diet: profile.dietPreference }}
@@ -233,6 +240,7 @@ function Today({ state }: { state: ReadyState }) {
                 <MealRow
                   key={m.slot}
                   planned={m}
+                  table={tableAt(m)}
                   note={day.date >= app.today ? dislikesOnPlate(m, state.foodDislikes).length > 0 ? <DislikedMealNote planned={m} state={state} action={false} /> : <UseSoonNote foods={bestSoon(state, day.date, m.slot, app.today)} /> : undefined}
                   onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }}
                   onToggleEaten={() => toggleEaten(m.slot)}

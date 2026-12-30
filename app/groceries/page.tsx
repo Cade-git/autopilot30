@@ -1,12 +1,14 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Share, ShoppingCart, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Share, ShoppingCart, Users, type LucideIcon } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
+import { useHouseholdWatch } from "@/components/household/HouseholdScreen";
+import { SharedWeek, weekFor } from "@/components/household/SharedLists";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -14,9 +16,12 @@ import { Card } from "@/components/ui/Card";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { gentle, softSpring } from "@/components/ui/springs";
 import { useToast } from "@/components/ui/Toast";
-import { targetsOn } from "@/lib/checkin";
+import { addDays, formatShortDate } from "@/lib/dates";
+import { isDemo } from "@/lib/demo";
 import { DATES_NOTE } from "@/lib/freshness";
-import { AISLES, buildGroceryList, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekRange } from "@/lib/groceries";
+import { householdSize } from "@/lib/household";
+import { COOK } from "@/lib/householdView";
+import { AISLES, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekRange } from "@/lib/groceries";
 import { freezeTip, groceryItems } from "@/lib/kitchen";
 import { currentDayNumber } from "@/lib/plan";
 import { groceryWeekToOpen, nextShopWeek, weekFromParam } from "@/lib/planView";
@@ -26,7 +31,42 @@ import { useApp } from "@/lib/store";
 import { formatGroceryQty } from "@/lib/units";
 
 export default function GroceriesPage() {
-  return <AppScreen>{(state) => <Groceries state={state} />}</AppScreen>;
+  return <AppScreen>{(state) => (state.sharedDinners ? <MemberGroceries state={state} /> : <Groceries state={state} />)}</AppScreen>;
+}
+
+/** Somebody who joined a household: the shared list first, their own meals beside it. */
+function MemberGroceries({ state }: { state: ReadyState }) {
+  const { household } = useApp();
+  const [mine, setMine] = useState(false);
+  const [later, setLater] = useState(false);
+  useHouseholdWatch();
+  const view = household && household !== "not_ready" ? household : null;
+  const cook = view?.lists.find((l) => l.who === COOK);
+  const week = cook?.weeks[later ? 1 : 0] ?? cook?.weeks[0];
+  return (
+    <>
+      <SlidingPills items={[{ id: "shared", label: "Shared list" }, { id: "mine", label: "My other meals" }]} value={mine ? "mine" : "shared"} onChange={(id) => setMine(id === "mine")} layoutId="whose-groceries" ariaLabel="Which list" role="group" className="w-full" itemClassName="min-w-0 px-2 text-sm" />
+      {mine ? <Groceries state={state} /> : !cook || !week ? (
+        <Card><p className="text-muted">{view ? `${view.cookName} has no list yet. It shows up here as soon as there is one.` : "Getting the shared list…"}</p></Card>
+      ) : (
+        <>
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="screen-title">Shared list</h1>
+              <p className="mt-1 text-sm font-medium text-muted">{formatShortDate(week.from)} to {formatShortDate(week.to)} · {week.items.filter((i) => i.checked).length} of {week.items.length} items</p>
+            </div>
+            {cook.weeks.length > 1 && <Button variant="outline" size="md" onClick={() => setLater(!later)}>{later ? "This week" : "Next week"}</Button>}
+          </div>
+          <p className="text-sm text-muted">Everything {view!.cookName} buys for the household. Check it off and {view!.cookName} sees it.</p>
+          <SharedWeek key={week.week} list={cook} week={week} byAisle />
+          {view!.lists.filter((l) => l !== cook).map((list) => {
+            const theirs = weekFor(list, week.from, week.to);
+            return theirs && <SharedWeek key={list.who} list={list} week={theirs} />;
+          })}
+        </>
+      )}
+    </>
+  );
 }
 
 function Groceries({ state }: { state: ReadyState }) {
@@ -40,6 +80,9 @@ function Groceries({ state }: { state: ReadyState }) {
   });
   const [hideChecked, setHideChecked] = useState(false);
   const reduce = useReducedMotion();
+  useHouseholdWatch();
+  const size = householdSize(state);
+  const others = !state.sharedDinners && app.household && app.household !== "not_ready" ? app.household.lists : [];
 
   // The Sunday reminder opens the week it talks about.
   useEffect(() => {
@@ -49,7 +92,7 @@ function Groceries({ state }: { state: ReadyState }) {
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLButtonElement>(null);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date), { stock: state.stock ?? {}, today: app.today });
+  const items = groceryItems(state, week, app.today);
   const { mains, staples } = splitPantryStaples(items);
   const collected = items.filter((i) => i.checked);
   const checked = collected.length;
@@ -119,6 +162,9 @@ function Groceries({ state }: { state: ReadyState }) {
         <div>
           <h1 className="screen-title text-[clamp(1.5rem,7.2vw,1.75rem)] leading-[1.12] lg:text-[34px]">Week {week + 1} grocery list</h1>
           <p className="mt-1 text-sm font-medium text-muted">Days {from}–{to}</p>
+          {!state.sharedDinners && !isDemo(state) && (
+            <Link href="/household" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-action"><Users size={16} aria-hidden /> {size > 1 ? `Dinners for ${size} · Change` : "Cooking for more than you?"}</Link>
+          )}
         </div>
         <div className="-mr-2 flex shrink-0">
           <button type="button" aria-label="Previous week" className={arrow} disabled={week === 0} onClick={() => setWeek(week - 1)}><ChevronLeft size={22} strokeWidth={1.75} aria-hidden /></button>
@@ -219,6 +265,11 @@ function Groceries({ state }: { state: ReadyState }) {
               )}
             </LayoutGroup>
           </div>
+          {others.map((list) => {
+            const start = state.plan[0].date;
+            const theirs = weekFor(list, addDays(start, from - 1), addDays(start, to - 1));
+            return theirs && theirs.items.length > 0 && <SharedWeek key={list.who} list={list} week={theirs} />;
+          })}
           {toCheck.map((recipe) => (
             <p key={recipe.id} className="text-sm text-muted">Check recipe: {recipe.title} doesn&apos;t say which {recipe.foods.join(" or ")} to buy.</p>
           ))}

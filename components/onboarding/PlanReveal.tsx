@@ -13,6 +13,7 @@ import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
 import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
+import { householdSize } from "@/lib/household";
 import { FirstWeek } from "./FirstWeek";
 import { ReminderPicks } from "./ReminderPicks";
 import { shortTime } from "@/lib/mealTime";
@@ -33,7 +34,8 @@ interface Props {
 
 export function PlanReveal({ profile, targets, plan, today, demo = false, preview = false, signedIn = false }: Props) {
   const router = useRouter();
-  const { commitOnboarding } = useApp();
+  const { commitOnboarding, state } = useApp();
+  const size = demo ? 1 : householdSize(state ?? {});
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const dayNumber = preview || demo ? 1 : currentDayNumber(profile.startDate, today);
@@ -86,6 +88,11 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           </div>
         ))}
       </div>
+      {size > 1 && (
+        <p className="mt-4 rounded-[18px] bg-pale px-4 py-3 text-[15px]">
+          <span className="font-semibold text-link">Dinner is for {size}.</span> One recipe, one grocery list, and a plate sized for each of you. Next, you can add names and foods anyone avoids.
+        </p>
+      )}
       <p className="mt-4">No counting needed. Your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
@@ -98,7 +105,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           Change my answers
         </Link>
       )}
-      {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} /> : (<>
+      {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} size={size} /> : (<>
       <h2 className="card-title mb-3 mt-8">Day {dayNumber} meals</h2>
       <div className="space-y-2">
         {day.meals.map((pm) => {

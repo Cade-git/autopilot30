@@ -28,6 +28,7 @@ import { shortBuildId } from "@/lib/buildId";
 import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
+import { householdSize } from "@/lib/household";
 import { demoSessionActive } from "@/lib/demoSession";
 import { useApp } from "@/lib/store";
 import { formatSyncAge } from "@/lib/syncLabel";
@@ -334,6 +335,14 @@ function Settings({ state }: { state: ReadyState }) {
             </div>
           </div>
         </SettingsFold>
+
+        <Link href="/household" className={`${row} active:bg-inset`}>
+          <span className="min-w-0">
+            <span className="block font-semibold">Household</span>
+            <span className="block text-sm font-normal text-muted">{state.sharedDinners ? "Dinners shared with you" : householdSize(state) > 1 ? `Dinners for ${householdSize(state)}` : "Cook for 2 or more"}</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden />
+        </Link>
 
         <SettingsFold
           title="Food Preferences"

@@ -6,7 +6,7 @@ import { enough, onHand, type Stock } from "./logic/inventory";
 import { foodAmount, isStapleName, storeAmount, type FoodAmount } from "./logic/storeFoods";
 import { getMeal } from "./plan";
 import { dayPortions } from "./portions";
-import type { Aisle, DailyPlan, GroceryItem } from "./types";
+import type { Aisle, DailyPlan, GroceryItem, MealSlot, PlannedMeal } from "./types";
 
 export const AISLES: { id: Aisle; label: string }[] = [
   { id: "meat_deli", label: "Meat & Deli" },
@@ -55,7 +55,14 @@ interface Need extends FoodAmount {
 const METRIC = new Set(["g", "gram", "grams", "kg", "ml", "l", "liter", "litre"]);
 
 /** The targets on a date, or just its calories. */
-export type TargetOn = (date: string) => number | { calorieTarget: number; proteinFloorG: number };
+export type TargetOn = (date: string) => number | {
+  calorieTarget: number;
+  proteinFloorG: number;
+  /** Other plates cooked along with a meal, see lib/household.ts. */
+  others?: (day: DailyPlan, slot: MealSlot) => { mealId: string; portion: number }[];
+  /** Bought by somebody else. */
+  skip?: (date: string, planned: PlannedMeal) => boolean;
+};
 
 /** Every food the week's meals need, the same food on one line whoever wrote the recipe. */
 function weekNeeds(plan: DailyPlan[], weekIndex: number, kcalOn: TargetOn, today?: string): Map<string, Need> {
@@ -67,12 +74,11 @@ function weekNeeds(plan: DailyPlan[], weekIndex: number, kcalOn: TargetOn, today
     const portions = typeof target === "number" ? dayPortions(day, target) : dayPortions(day, target.calorieTarget, target.proteinFloorG);
     for (const m of day.meals) {
       // Eaten out: nothing to buy.
-      if (m.fastFoodOrderId) continue;
-      const meal = getMeal(m.mealId);
-      const portion = portions[m.slot].portion;
+      if (m.fastFoodOrderId || (typeof target !== "number" && target.skip?.(day.date, m))) continue;
       const ahead = !m.eaten && (today === undefined || day.date >= today);
-      const own = isCustomRecipeId(m.mealId);
-      for (const ingredient of meal.ingredients) {
+      const plates = [{ mealId: m.mealId, portion: portions[m.slot].portion }, ...(typeof target === "number" ? [] : target.others?.(day, m.slot) ?? [])];
+      for (const { mealId, portion } of plates) for (const ingredient of getMeal(mealId).ingredients) {
+        const own = isCustomRecipeId(mealId);
         if (own && !isShopableGroceryName(ingredient.name)) continue;
         const plain = foodKey(ingredient.name);
         if (NOT_BOUGHT.test(plain)) continue;
@@ -89,7 +95,7 @@ function weekNeeds(plan: DailyPlan[], weekIndex: number, kcalOn: TargetOn, today
         // The shortest way anyone wrote it reads best on a list.
         if (amount.name.length < need.name.length) need.name = amount.name;
         need.metric &&= METRIC.has(ingredient.unit.trim().toLowerCase());
-        if (!need.mealIds.includes(m.mealId)) need.mealIds.push(m.mealId);
+        if (!need.mealIds.includes(mealId)) need.mealIds.push(mealId);
         needs.set(key, need);
       }
     }

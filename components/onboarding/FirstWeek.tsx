@@ -15,7 +15,7 @@ import type { DailyPlan, Targets } from "@/lib/types";
 const weekday = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
 
 /** The first seven days, one tap each, with what every day adds up to. */
-export function FirstWeek({ plan, targets }: { plan: DailyPlan[]; targets: Targets }) {
+export function FirstWeek({ plan, targets, size = 1 }: { plan: DailyPlan[]; targets: Targets; size?: number }) {
   const week = plan.slice(0, 7);
   const [picked, setPicked] = useState("1");
   const day = week.find((d) => String(d.dayNumber) === picked) ?? week[0];
@@ -55,7 +55,7 @@ export function FirstWeek({ plan, targets }: { plan: DailyPlan[]; targets: Targe
             <Card key={pm.slot} className="flex items-center gap-3 !p-3">
               <Dish meal={meal} className="size-14" />
               <div className="min-w-0">
-                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {shortTime(meal)} · 1 plate</p>
+                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {shortTime(meal)} · {pm.slot === "dinner" && size > 1 ? `for ${size}` : "1 plate"}</p>
                 <p className="font-semibold leading-snug">{meal.name}</p>
               </div>
             </Card>

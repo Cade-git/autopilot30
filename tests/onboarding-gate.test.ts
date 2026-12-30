@@ -111,7 +111,8 @@ describe("Case A — signed-in user without a quiz", () => {
     const { default: PaywallPage } = await import("@/app/paywall/page");
     await expect(PaywallPage()).resolves.toBeTruthy();
     expect(read("components/account/SignedInContinue.tsx")).toContain('signedInDestination(false, pending)');
-    expect(read("components/account/SignedInContinue.tsx")).toContain('router.replace("/onboarding")');
+    // An invitation, and a household somebody joined, don't need a plan of their own. Everybody else gets the quiz.
+    expect(read("components/account/SignedInContinue.tsx")).toContain('router.replace(returnTo === "/join" ? returnTo : state?.sharedDinners ? "/household" : "/onboarding")');
     expect(read("components/account/SignedInContinue.tsx")).toContain('returnTo ?? "/today"');
   });
 
@@ -125,7 +126,7 @@ describe("Case A — signed-in user without a quiz", () => {
   });
 
   it("keeps app tabs and the signed-in plan CTA from skipping the quiz or asking to sign up again", () => {
-    expect(read("components/layout/AppScreen.tsx")).toContain('router.replace("/onboarding")');
+    expect(read("components/layout/AppScreen.tsx")).toContain('router.replace(state?.sharedDinners ? "/household" : "/onboarding")');
     expect(read("components/layout/AppScreen.tsx")).toContain("hasCompletedQuiz");
     for (const file of ["app/today/page.tsx", "app/meals/page.tsx", "app/groceries/page.tsx", "app/progress/page.tsx", "app/settings/page.tsx"]) {
       expect(read(file)).toContain("AppScreen");
