@@ -4,7 +4,7 @@ import { applySignupAttribution, clearAttributionCookie, readAttributionCookie }
 import { CONSENT_COOKIE, consentCookieValid, consentProof, recordConsentEventRequired } from "@/lib/server/consent";
 import { redirectTo, visitorIp } from "@/lib/server/request";
 import { cookieOptions } from "@/lib/server/supabase";
-import { NEXT_COOKIE } from "../oauth";
+import { googleProblemPath, NEXT_COOKIE } from "../oauth";
 
 /** Google and Supabase send the visitor back here. */
 export async function GET(req: Request) {
@@ -15,8 +15,9 @@ export async function GET(req: Request) {
   jar.set(NEXT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
   jar.set(CONSENT_COOKIE, "", { ...cookieOptions, maxAge: 0 });
   clearAttributionCookie(jar);
+  const failed = googleProblemPath(!!consent, readNext(next) ?? readReturnPath(next));
   const code = new URL(req.url).searchParams.get("code");
-  if (!code || code.length > 500) return redirectTo("/login?problem=google");
+  if (!code || code.length > 500) return redirectTo(failed);
   try {
     const userId = await signInWithGoogle(code, visitorIp(req));
     if (consentCookieValid(consent)) {
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Google sign-in failed");
-    return redirectTo("/login?problem=google");
+    return redirectTo(failed);
   }
   const plan = readNext(next);
   const path = readReturnPath(next);

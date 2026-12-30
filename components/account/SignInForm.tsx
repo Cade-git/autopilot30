@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -42,10 +42,10 @@ const TEXT: Record<Mode, { title: string; button: string }> = {
   signin: { title: "Welcome back", button: "Sign in" },
   forgot: { title: "Reset your password", button: "Email me a link" },
 };
-const signupCopy = () =>
+const signupCopy = (quizDone: boolean) =>
   isPaywallEnabled()
     ? TEXT.signup
-    : { title: "Create your free account to unlock your plan", button: "Create Free Account" };
+    : { title: quizDone ? "Create your free account to unlock your plan" : "Create your free account", button: "Create Free Account" };
 const link = "min-h-11 px-2 font-semibold text-action";
 /** 44px hit area without stretching wrapped legal lines. Matches Clickwrap. */
 const legalLink =
@@ -68,7 +68,11 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [error, setError] = useState<string | null>(() => linkProblemText(googleFailed ? "google" : problem));
+  const [error, setError] = useState<string | null>(() => (googleFailed && google ? null : linkProblemText(problem)));
+  const [googleError, setGoogleError] = useState(() => (googleFailed && google ? linkProblemText("google") : null));
+  /** True until the device is read, because most people sign up right after the quiz. */
+  const [quizDone, setQuizDone] = useState(true);
+  useLayoutEffect(() => setQuizDone(hasPendingQuiz()), []);
   const here = next ? `/signin?next=${next}` : returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin";
   const googleNext = next ?? returnTo;
   const needsAgreement = mode === "signup";
@@ -87,12 +91,13 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   if (storedAttr.utm) googleParams.set("utm_source", storedAttr.utm);
   const googleHref = googleParams.size ? `/api/auth/google?${googleParams}` : "/api/auth/google";
 
-  const change = (m: Mode) => { setMode(m); setError(null); setSent(false); };
+  const change = (m: Mode) => { setMode(m); setError(null); setGoogleError(null); setSent(false); };
 
   async function submit() {
     if (!ready) return;
     setBusy(true);
     setError(null);
+    setGoogleError(null);
     const ref = mode === "signup" ? readStoredRef() : null;
     const utm = mode === "signup" ? readStoredUtmSource() : null;
     const { status, data } = await postJson(
@@ -116,7 +121,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
         <BrandMark className="size-10 rounded-lg" />
         <span className="font-serif text-[22px] font-medium tracking-[-0.04em] text-ink">{APP_NAME}</span>
       </div>
-      <h1 className="font-serif text-[32px] font-medium leading-[1.12] tracking-[-0.04em]">{mode === "signup" ? signupCopy().title : TEXT[mode].title}</h1>
+      <h1 className="font-serif text-[32px] font-medium leading-[1.12] tracking-[-0.04em]">{mode === "signup" ? signupCopy(quizDone).title : TEXT[mode].title}</h1>
       <p className="mb-4 mt-1.5 text-[15px] leading-6 text-muted">
         {mode === "forgot"
           ? "We'll email you a link to choose a new one."
@@ -139,6 +144,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           ) : (
             <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
+          {googleError && <p role="alert" className="mt-2 text-sm leading-5 text-streak-dark">{googleError}</p>}
           {needsAgreement && (
             <div
               className={`grid overflow-hidden transition-[grid-template-rows,margin] duration-150 ${ready ? "my-0 grid-rows-[0fr]" : "mt-1.5 mb-1.5 grid-rows-[1fr]"}`}
@@ -182,7 +188,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
             {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
           </div>
           <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
-            {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy().button : TEXT[mode].button) : "Agree to continue"}
+            {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy(quizDone).button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>
       )}
