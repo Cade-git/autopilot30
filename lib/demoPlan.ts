@@ -26,9 +26,9 @@ export function buildPersonalizedPlan(profile: UserProfile, prefs: PlanBuildPref
 }
 
 /** How a person's recipes go into a new plan. With `today`, days already lived count and stay. */
-export const recipePlanOf = (state: AppState, today?: string, keepToday = false): RecipePlan => ({
+export const recipePlanOf = (state: AppState, today?: string): RecipePlan => ({
   mode: recipePlanMode(state.recipePlanMode, (state.customRecipes ?? []).length),
-  ...(today ? livedRecipes(state.plan, today, keepToday) : {}),
+  ...(today ? livedRecipes(state.plan, today) : {}),
 });
 
 function prefsOf(state: AppState, extra?: PlanBuildPrefs, today?: string): PlanBuildPrefs {
@@ -174,23 +174,3 @@ export function rebuildUpcomingPlan(state: AppState, today: string, profile: Use
   }, today);
 }
 
-/** Re-weight tomorrow onward after a heart tap. Today and logged days stay exactly as they are. */
-export function rebuildFuturePlan(state: AppState, today: string, prefs?: PlanBuildPrefs): AppState {
-  if (!state.profile || !state.targets || !state.plan.length) {
-    return {
-      ...state,
-      favoriteMealIds: [...(prefs?.favoriteMealIds ?? state.favoriteMealIds)],
-    };
-  }
-  const nextPrefs = prefsOf(state, { ...prefs, recipePlan: prefs?.recipePlan ?? recipePlanOf(state, today, true) }, today);
-  const { plan } = buildPersonalizedPlan(state.profile, nextPrefs, state.targets);
-  return {
-    ...state,
-    recipesChanged: false,
-    plan: plan.length ? markBatches(plan.map((d, i) => (d.date <= today ? state.plan[i] ?? d : d))) : state.plan,
-    favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
-    foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],
-    foodLikes: [...(nextPrefs.foodLikes ?? state.foodLikes)],
-    customRecipes: [...(nextPrefs.customRecipes ?? state.customRecipes ?? [])],
-  };
-}

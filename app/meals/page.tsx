@@ -124,7 +124,7 @@ function Library({ state }: { state: ReadyState }) {
           <EmptyState
             icon={<Heart size={22} />}
             title="No favorites yet"
-            body="Tap the heart on a meal you like. We’ll keep it here and lean toward it in later days."
+            body="Tap the heart on a meal you like. We’ll keep it here, show it first when you swap, and lean toward it in your next plan."
             action={<Button variant="outline" size="md" className="w-full" onClick={() => setFilter({ slot: null, tags: [], favorites: false })}>Browse the meal library</Button>}
           />
         ) : (
