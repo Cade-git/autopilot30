@@ -28,8 +28,6 @@ export class FakeStripe {
   /** Every request, for checking what we send. */
   sent: { method: string; path: string; form: URLSearchParams | null }[] = [];
   down = false;
-  /** Stripe refuses the cancel deep link for a subscription that is already cancelled. */
-  noPortalFlow = false;
   noExpire = false;
   private created = new Map<string, { form: string; reply: object }>();
 
@@ -71,8 +69,7 @@ export class FakeStripe {
 
     if (path === "customers") return keep({ id: `cus_${++ids}` });
     if (path === "billing_portal/sessions") {
-      if (this.noPortalFlow && form!.has("flow_data[type]")) return Response.json({}, { status: 400 });
-      return Response.json({ id: "bps_1", url: `https://billing.stripe.com/p/${form!.has("flow_data[type]") ? "cancel" : "home"}` });
+      return Response.json({ id: "bps_1", url: "https://billing.stripe.com/p/home" });
     }
     if (path === "checkout/sessions" && method === "GET") {
       const want = url.searchParams;
@@ -103,6 +100,14 @@ export class FakeStripe {
     const sub = this.subs.get(id);
     if (!sub) return none;
     if (method === "DELETE") sub.status = "canceled";
+    if (method === "POST") {
+      // As in the real API: a subscription that is over can't be changed any more.
+      if (sub.status === "canceled") return Response.json({}, { status: 400 });
+      if (form!.has("cancel_at_period_end")) {
+        sub.cancel_at_period_end = form!.get("cancel_at_period_end") === "true";
+        sub.cancel_at = sub.cancel_at_period_end ? sub.items.data[0].current_period_end : null;
+      }
+    }
     return Response.json(sub);
   };
 }

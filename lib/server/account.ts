@@ -19,6 +19,8 @@ export interface Account {
   current_period_start: string | null;
   current_period_end: string | null;
   cancels_at: string | null;
+  /** An app store that takes the payments. Missing until migration 115 has run. */
+  billing_provider?: "apple" | "google" | null;
   checkout_session_id: string | null;
   checked_at: string | null;
 }

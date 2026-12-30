@@ -176,7 +176,7 @@ describe("free access while the paywall is off", () => {
     expect(read("components/site/Ctas.tsx")).toContain("Free account · No credit card");
     expect(read("components/site/Pricing.tsx")).toContain("Start free. Follow the screen.");
     expect(read("components/site/Ctas.tsx")).toContain("Checkout isn't open yet");
-    expect(read("app/settings/page.tsx")).toContain("Free access. Your plan and progress are saved to your account.");
+    expect(read("app/settings/page.tsx")).toContain("<SubscriptionCard offline={localOnly} />");
     expect(read("app/settings/page.tsx")).toContain("isPaywallEnabled()");
     expect(read("app/account/page.tsx")).toContain("Free access. Your plan is saved to this account.");
     expect(read("app/demo/page.tsx")).toContain("DemoQuiz");

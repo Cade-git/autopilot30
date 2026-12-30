@@ -79,7 +79,7 @@ export async function createCheckout(
     "metadata[plan]": plan,
     "subscription_data[metadata][product]": PRODUCT,
     "subscription_data[metadata][user]": userId,
-    "custom_text[submit][message]": `Renews automatically every ${plan === "yearly" ? "year" : "month"} until you cancel. Cancel any time at ${site}/account.`,
+    "custom_text[submit][message]": `Renews automatically every ${plan === "yearly" ? "year" : "month"} until you cancel. Cancel any time at ${site}/settings.`,
     success_url: `${site}/api/checkout/return`,
     cancel_url: `${site}/#price`,
   }, `checkout-${key}`);
@@ -110,6 +110,9 @@ export interface Subscription {
   periodStart: number | null;
   periodEnd: number | null;
   cancelsAt: number | null;
+  /** What each period costs, in the smallest unit of the currency. */
+  cents: number | null;
+  currency: string | null;
 }
 
 interface RawSubscription {
@@ -119,12 +122,14 @@ interface RawSubscription {
   cancel_at?: number | null;
   cancel_at_period_end?: boolean;
   metadata?: Form | null;
-  items?: { data: { current_period_start?: number; current_period_end?: number; price?: { id?: string } }[] };
+  items?: { data: { current_period_start?: number; current_period_end?: number; price?: { id?: string; unit_amount?: number | null; currency?: string; recurring?: { interval?: string } | null } }[] };
 }
 
 const USABLE = ["active", "trialing"];
 /** Not over, but Stripe is waiting for a working card. */
 export const UNPAID = ["past_due", "unpaid", "paused"];
+/** Can still charge somebody. */
+export const RUNNING = [...USABLE, ...UNPAID];
 const rank = (s: RawSubscription) => (USABLE.includes(s.status) ? 0 : UNPAID.includes(s.status) ? 1 : 2);
 
 async function listSubscriptions(customer: string): Promise<RawSubscription[] | Unreachable> {
@@ -137,19 +142,61 @@ async function listSubscriptions(customer: string): Promise<RawSubscription[] | 
 export async function currentSubscription(customer: string): Promise<Subscription | null | Unreachable> {
   const all = await listSubscriptions(customer);
   if (all === "unreachable") return all;
-  const [s, second] = all.sort((a, b) => rank(a) - rank(b) || b.created - a.created);
+  const [s, second] = byImportance(all);
   if (!s) return null;
   if (second && rank(second) < 2) console.error(`Stripe customer ${customer} has two running subscriptions`);
+  return simple(s);
+}
+
+const byImportance = (all: RawSubscription[]) => all.sort((a, b) => rank(a) - rank(b) || b.created - a.created);
+
+function simple(s: RawSubscription): Subscription {
   const item = s.items?.data[0];
   const price = item?.price?.id;
+  const every = item?.price?.recurring?.interval;
   return {
     id: s.id,
     status: s.status,
-    plan: price === stripePriceId("yearly") ? "yearly" : price === stripePriceId("monthly") ? "monthly" : null,
+    plan: price === stripePriceId("yearly") ? "yearly" : price === stripePriceId("monthly") ? "monthly" : every === "year" ? "yearly" : every === "month" ? "monthly" : null,
     periodStart: item?.current_period_start ?? null,
     periodEnd: item?.current_period_end ?? null,
     cancelsAt: s.cancel_at ?? (s.cancel_at_period_end ? (item?.current_period_end ?? null) : null),
+    cents: item?.price?.unit_amount ?? null,
+    currency: item?.price?.currency ?? null,
   };
+}
+
+async function change(method: "POST" | "DELETE", id: string, form?: Form): Promise<RawSubscription> {
+  const res = await call(method, `subscriptions/${id}`, form);
+  if (!res.ok) throw new Error(`Stripe refused to change a subscription: ${res.status}`);
+  return (await res.json()) as RawSubscription;
+}
+
+/**
+ * Stops every future charge. A working subscription runs to the end of its paid period. One whose last payment failed
+ * ends now, because only that makes Stripe stop collecting the open invoice.
+ */
+export async function cancelSubscriptions(customer: string): Promise<Subscription | null> {
+  const all = await listSubscriptions(customer);
+  if (all === "unreachable") throw new Error("Stripe could not be reached");
+  const after: RawSubscription[] = [];
+  for (const s of all) {
+    if (USABLE.includes(s.status)) after.push(simple(s).cancelsAt === null ? await change("POST", s.id, { cancel_at_period_end: "true" }) : s);
+    else after.push(UNPAID.includes(s.status) ? await change("DELETE", s.id) : s);
+  }
+  const [main] = byImportance(after);
+  return main ? simple(main) : null;
+}
+
+/** Takes back a cancel at the end of the period. Stripe allows that only until the period is over. */
+export async function resumeSubscription(customer: string): Promise<Subscription | null> {
+  const all = await listSubscriptions(customer);
+  if (all === "unreachable") throw new Error("Stripe could not be reached");
+  const [s] = byImportance(all);
+  if (!s || !USABLE.includes(s.status) || simple(s).cancelsAt === null) return s ? simple(s) : null;
+  const resumed = simple(await change("POST", s.id, { cancel_at_period_end: "false" }));
+  if (resumed.cancelsAt !== null) throw new Error("Stripe kept the end date of a subscription");
+  return resumed;
 }
 
 /** Closes every payment page and ends every subscription now, for an account that is being deleted. Throws unless all of it worked. */
@@ -167,18 +214,9 @@ export async function endBilling(customer: string): Promise<void> {
   }
 }
 
-/** Stripe's own page for changing the card, seeing invoices and cancelling. */
-export async function portalUrl(customer: string, returnTo: string, cancel: string | null = null): Promise<string> {
-  const form = { customer, return_url: returnTo };
-  if (cancel) {
-    // Straight to the cancel step. Stripe refuses this when it is already cancelled; then show the whole portal.
-    const res = await call("POST", "billing_portal/sessions", {
-      ...form, "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": cancel,
-    });
-    const url = res.ok ? secureUrl(((await res.json()) as { url?: string }).url) : null;
-    if (url) return url;
-  }
-  const url = secureUrl((await create("billing_portal/sessions", form)).url);
+/** Stripe's own page for changing the card and seeing invoices. */
+export async function portalUrl(customer: string, returnTo: string): Promise<string> {
+  const url = secureUrl((await create("billing_portal/sessions", { customer, return_url: returnTo })).url);
   if (!url) throw new Error("Stripe returned no portal address");
   return url;
 }

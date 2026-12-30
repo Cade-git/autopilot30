@@ -70,6 +70,7 @@ const FOODS: StoreFood[] = [
   dairy("mexican cheese", "Shredded Mexican blend cheese", /^mexican blend cheese$|^mexican cheese$/, by.oz(8)),
   dairy("mozzarella", "Part-skim mozzarella", /^(?:part-skim )?mozzarella(?: cheese)?$/, by.oz(8), { each: 28 }),
   dairy("parmesan", "Grated Parmesan cheese", /^parmesan$/, by.oz(8)),
+  dairy("vegetarian hard cheese", "Grated vegetarian hard cheese", /^vegetarian hard cheese$/, by.oz(8)),
   dairy("feta", "Crumbled feta cheese", /^(?:crumbled )?feta(?: cheese)?$/, by.oz(6)),
   dairy("american cheese", "American cheese slices", /^american cheese(?: slice)?$/, by.oz(8), { each: 21 }),
   dairy("provolone", "Provolone cheese slices", /^provolone(?: cheese)?$/, by.oz(8), { each: 28 }),

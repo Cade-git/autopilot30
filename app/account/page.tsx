@@ -1,26 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountActions } from "@/components/account/AccountActions";
-import { ManageSubscription } from "@/components/account/ManageSubscription";
-import { REFUND_PROMISE } from "@/lib/clickwrap";
+import { SubscriptionCard } from "@/components/account/SubscriptionCard";
 import { isPaywallEnabled } from "@/lib/flags";
-import { checkAccess, isPaid, needsCard, TEST_STATUS } from "@/lib/server/access";
-import type { Account } from "@/lib/server/account";
+import { checkAccess } from "@/lib/server/access";
 
 export const metadata = { title: "Your account", robots: { index: false } };
-
-const day = (iso: string | null) =>
-  iso && new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-
-function subscriptionText(a: Account, paid: boolean): string {
-  const name = a.plan_interval === "yearly" ? "Yearly subscription" : a.plan_interval === "monthly" ? "Monthly subscription" : "Subscription";
-  if (a.status === TEST_STATUS) return `${name} (test)`;
-  if (needsCard(a)) return `${name}: the last payment failed. Update your card to keep your plan.`;
-  if (!paid) return "No active subscription.";
-  return a.cancels_at ? `${name}, cancelled. It stays open until ${day(a.cancels_at)}.` : `${name}. Renews ${day(a.current_period_end) ?? "automatically"}.`;
-}
-
-const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
 
 /** Works without a paid subscription too, so anyone can fix a card, cancel, sign out or delete the account. */
 export default async function AccountPage() {
@@ -28,7 +13,6 @@ export default async function AccountPage() {
   if (access !== "unreachable" && !access.account) redirect("/signin");
   const account = access !== "unreachable" ? access.account : null;
   const paywall = isPaywallEnabled();
-  const subscribed = !!account && isPaid(account);
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-10">
       <h1 className="screen-title">Your account</h1>
@@ -43,17 +27,15 @@ export default async function AccountPage() {
             <div className="min-w-0">
               <p className="truncate font-semibold">{account.email}</p>
               <p className="text-sm text-muted">
-                {paywall ? subscriptionText(account, subscribed) : "Free access. Your plan is saved to this account."}
+                {paywall ? "Your plan is saved to this account." : "Free access. Your plan is saved to this account."}
               </p>
             </div>
           </div>
-          {paywall && <p className="mt-4 px-1 text-sm text-muted">{REFUND_PROMISE}</p>}
-          <div className="surface-card mt-4 divide-y divide-line overflow-hidden rounded-[22px]">
-            {paywall && account.stripe_subscription_id && (subscribed || needsCard(account)) && (
-              <ManageSubscription className={`${row} w-full font-semibold text-action`} />
-            )}
+          <h2 className="mb-2 mt-6 px-1 font-sans text-[13px] font-semibold tracking-normal text-muted">Subscription</h2>
+          <div className="surface-card divide-y divide-line overflow-hidden rounded-[22px]"><SubscriptionCard /></div>
+          <div className="surface-card mt-4 overflow-hidden rounded-[22px]">
             <div className="space-y-2 p-3">
-              <AccountActions subscribed={paywall && !!account.stripe_subscription_id && (subscribed || needsCard(account))} />
+              <AccountActions />
             </div>
           </div>
           <Link href={!paywall || access.paid ? "/today" : "/#price"} className="mt-6 flex min-h-11 items-center justify-center font-semibold text-action">

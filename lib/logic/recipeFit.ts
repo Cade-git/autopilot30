@@ -65,7 +65,7 @@ export function recipeWarnings(
     if (!hit && !mealMatchesDislike(asMeal(recipe, []), dislike)) continue;
     if (hit && dieted.has(hit.name.toLowerCase())) continue;
     const name = hit && !hit.name.toLowerCase().includes(label) ? hit.name.toLowerCase() : label;
-    const what = `Contains ${name} (${name === label ? "" : `${label} is `}on your dislikes)`;
+    const what = `Contains ${name} (${name === label ? "" : `${label} is `}in your foods to avoid)`;
     if (!warnings.some((w) => w.text === what)) warnings.push({ text: what, ...(hit ? swapFor(hit.name) : {}) });
   }
   return warnings.slice(0, 8);

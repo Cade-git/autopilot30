@@ -202,6 +202,27 @@
    "portion_note": "1 tsp = 2.3 g, 1 tbsp = 6.8 g (USDA)",
    "source": "https://fdc.nal.usda.gov/food-details/171329/nutrients",
    "checked": "2026-12-29"
+  },
+  {
+   "name": "grated vegetarian hard cheese",
+   "fdc_id": 171247,
+   "fdc_description": "Cheese, parmesan, grated",
+   "fdc_data_type": "SR Legacy",
+   "aisle": "dairy_eggs",
+   "state": "raw",
+   "per_100g": {
+    "kcal": 420,
+    "protein": 28.4,
+    "carbs": 14,
+    "fat": 27.8,
+    "fiber": 0
+   },
+   "unit_grams": {
+    "cup": 100
+   },
+   "portion_note": "USDA's grated hard cheese. Buy one made with microbial or vegetable rennet",
+   "source": "https://fdc.nal.usda.gov/food-details/171247/nutrients",
+   "checked": "2026-12-29"
   }
  ],
  "meals": [
@@ -876,7 +897,7 @@
      "aisle": "dairy_eggs"
     },
     {
-     "name": "grated Parmesan cheese",
+     "name": "grated vegetarian hard cheese",
      "amount": 0.5,
      "unit": "cup",
      "state": "raw",
@@ -969,7 +990,7 @@
    },
    "steps": [
     "Boil the pasta until tender. Add the peas for the last 2 minutes. Save a cup of the cooking water, then drain.",
-    "Meanwhile, blend the cottage cheese, Parmesan and lemon juice until smooth.",
+    "Meanwhile, blend the cottage cheese, vegetarian hard cheese and lemon juice until smooth.",
     "Cook the minced garlic in the oil for 1 minute. Add the spinach and stir until it wilts.",
     "Take the pan off the heat. Stir in the pasta, peas and cheese sauce, with a little cooking water to loosen it.",
     "Season with black pepper and serve."

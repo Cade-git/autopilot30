@@ -128,9 +128,11 @@ Nobody has to confirm an email address, whatever that setting says.
 | Endpoint | Body | Answer |
 | --- | --- | --- |
 | `POST /api/checkout` | `{ "interval": "yearly" }` or `{ "interval": "monthly" }`; yearly if empty | `{ url }` to send the buyer to |
-| `POST /api/portal` | nothing, or `{ "cancel": true }` to open right on the cancel step | `{ url }` of Stripe's portal |
+| `GET /api/subscription` | nothing | the plan, price and dates |
+| `POST /api/subscription` | `{ "action": "cancel" }` or `{ "action": "resume" }` | the same, after the change |
+| `POST /api/portal` | nothing | `{ url }` of the page for the card and invoices |
 
-- Stripe decides who is subscribed. Its webhooks update the account at once; `refreshBilling` in `lib/server/billing.ts` also re-reads it when the copy is older than 5 minutes.
+- Stripe decides who is subscribed. Its webhooks update the account at once; `refreshBilling` in `lib/server/access.ts` also re-reads it when the copy is older than 5 minutes.
 - A cancelled subscription keeps access until the paid period ends. A failed renewal keeps it for 7 days. A refund alone does not end a subscription: cancel it in Stripe too.
 - People manage everything at `/account`: card, invoices, cancelling, signing out and deleting the account. Deleting ends the subscription first.
 - With a restricted Stripe key, allow writing Checkout Sessions, Customers, Subscriptions and Customer portal.

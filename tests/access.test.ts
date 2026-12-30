@@ -546,19 +546,15 @@ describe("webhooks", () => {
   });
 });
 
-describe("cancelling", () => {
+describe("the card and invoices page", () => {
   it("opens Stripe's portal for the signed-in account only", async () => {
     expect((await portal(post("/api/portal"))).status).toBe(401);
     await join();
     expect((await portal(post("/api/portal"))).status).toBe(404);
     const sub = await subscribe();
     expect(await urlOf(await portal(post("/api/portal")))).toBe("https://billing.stripe.com/p/home");
-    expect(await urlOf(await portal(post("/api/portal", { cancel: true, customer: "cus_other" })))).toBe("https://billing.stripe.com/p/cancel");
-    const { form } = stripe.sent.at(-1)!;
-    expect(form!.get("customer")).toBe(sub.customer);
-    expect(form!.get("flow_data[subscription_cancel][subscription]")).toBe(sub.id);
-    stripe.noPortalFlow = true; // already cancelled
-    expect(await urlOf(await portal(post("/api/portal", { cancel: true })))).toBe("https://billing.stripe.com/p/home");
+    expect(await urlOf(await portal(post("/api/portal", { customer: "cus_other" })))).toBe("https://billing.stripe.com/p/home");
+    expect(stripe.sent.at(-1)!.form!.get("customer")).toBe(sub.customer);
   });
 });
 

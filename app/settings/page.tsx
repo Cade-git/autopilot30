@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ChangePassword } from "@/components/account/ChangePassword";
 import { DownloadData } from "@/components/account/DownloadData";
-import { ManageSubscription } from "@/components/account/ManageSubscription";
+import { SubscriptionCard } from "@/components/account/SubscriptionCard";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { PacePicker } from "@/components/plan/PacePicker";
@@ -24,7 +24,6 @@ import { failureText, NEEDS_LIKES, useToast } from "@/components/ui/Toast";
 import { calcTargets, effectivePace, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { latestWeightKg, resolveWaterTargetOz, roundWaterTargetOz, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "@/lib/logic/water";
 import { WORKOUT_MODE_LABELS, WORKOUT_MODES } from "@/lib/logic/workouts";
-import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { shortBuildId } from "@/lib/buildId";
 import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
@@ -383,28 +382,11 @@ function Settings({ state }: { state: ReadyState }) {
           </>
         )}
         {!localOnly && <LinkRow href="/account">Account details</LinkRow>}
-        {!localOnly && <div><AccountActions subscribed={false} showDelete={false} /></div>}
+        {!localOnly && <div><AccountActions showDelete={false} /></div>}
       </SettingsGroup>
 
-      <SettingsGroup title={isPaywallEnabled() ? "Billing & Refunds" : "Access"}>
-        {isPaywallEnabled() ? (
-          <>
-            <div className="px-4 py-3 text-sm text-muted">{REFUND_PROMISE}</div>
-            <Link href="/refunds" className={actionRow}>
-              Refunds & cancellation
-              <ChevronRight size={18} aria-hidden />
-            </Link>
-            {state.access === "paid" && !localOnly ? (
-              <ManageSubscription className={actionRow} />
-            ) : (
-              <p className="px-4 py-3 text-sm text-muted">Billing tools appear here after you subscribe.</p>
-            )}
-          </>
-        ) : (
-          <p className="flex min-h-[52px] items-center px-4 py-3 text-sm text-muted">
-            {localOnly ? "This session stays on this device." : "Free access. Your plan and progress are saved to your account."}
-          </p>
-        )}
+      <SettingsGroup title="Subscription">
+        <SubscriptionCard offline={localOnly} />
       </SettingsGroup>
 
       <SettingsGroup title="Legal & Support">
@@ -420,7 +402,7 @@ function Settings({ state }: { state: ReadyState }) {
 
       {!localOnly && app.accountEmail && (
         <SettingsGroup title="Delete account">
-          <div><AccountActions subscribed={isPaywallEnabled() && state.access === "paid"} showSignOut={false} /></div>
+          <div><AccountActions showSignOut={false} /></div>
         </SettingsGroup>
       )}
 

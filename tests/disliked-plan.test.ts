@@ -64,7 +64,7 @@ describe("a disliked food never stays in the plan quietly", () => {
     expect(read("app/today/page.tsx").match(/<DislikedMealNote/g)).toHaveLength(2);
     expect(read("components/meals/ThirtyDayPlan.tsx")).toContain("<DislikedMealNote");
     const note = read("components/meals/DislikeNotes.tsx");
-    for (const text of ["(on your dislikes)", "Swap it out", "{NEEDS_LIKES}", "Edit my foods"]) expect(note).toContain(text);
+    for (const text of ["(in your foods to avoid)", "Swap it out", "{NEEDS_LIKES}", "Edit my foods"]) expect(note).toContain(text);
   });
 });
 
@@ -87,7 +87,7 @@ describe("own recipes with a disliked food", () => {
   it("show the note with one tap to remove the dislike", () => {
     expect(read("components/meals/MyRecipes.tsx")).toContain("<RecipeDislikeNote recipe={recipe} state={state} />");
     const note = read("components/meals/DislikeNotes.tsx");
-    expect(note).toContain("Not planned, contains {nameDislikes(found)} (on your dislikes)");
+    expect(note).toContain("Not planned, contains {nameDislikes(found)} (in your foods to avoid)");
     expect(note).toMatch(/saveFoodPrefs\(\(state\.foodDislikes \?\? \[\]\)\.filter\(\(d\) => !found\.includes\(d\)\)/);
     expect(getMeal("m01")).toBeTruthy();
   });

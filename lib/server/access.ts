@@ -2,10 +2,13 @@ import { isPaywallEnabled } from "@/lib/flags";
 import { currentSession, updateAccount } from "./account";
 import type { Account } from "./account";
 import { testCheckout } from "./env";
-import { currentSubscription, customerId, subscriptionId, UNPAID } from "./stripe";
+import { billingProvider, TEST_STATUS } from "./billingProvider";
+import { customerId, subscriptionId, UNPAID, type Subscription } from "./stripe";
+
+export { TEST_STATUS };
 
 /**
- * Who has paid. The account holds a copy of what Stripe says about its subscription. Webhooks
+ * Who has paid. The account holds a copy of what the payment processor says about its subscription. Webhooks
  * refresh the copy at once, and it is read again when it gets old, so a missed webhook heals itself.
  */
 const RECHECK_AFTER = 5 * 60_000;
@@ -14,12 +17,17 @@ const RECHECK_UNPAID_AFTER = 30_000;
 const TRUST = 7 * 86_400_000;
 /** After a failed renewal, how long access lasts while Stripe retries the card. */
 const LATE_PAYMENT_GRACE = 7 * 86_400_000;
-/** The status of pretend purchases (TEST_CHECKOUT). */
-export const TEST_STATUS = "test";
+
+/** A canceled subscription is over at the end of the paid period, even if nobody tells us. */
+export const hasEnded = (a: Account) => !!a.cancels_at && Date.parse(a.cancels_at) <= Date.now();
+
+/** They have a subscription somewhere we know of. */
+export const hasSubscription = (a: Account) => !!a.billing_provider || !!subscriptionId(a);
 
 export function isPaid(a: Account): boolean {
+  if (hasEnded(a)) return false;
   if (a.status === TEST_STATUS) return testCheckout();
-  if (!subscriptionId(a) || Date.now() - Date.parse(a.checked_at ?? "") > TRUST) return false;
+  if (!hasSubscription(a) || Date.now() - Date.parse(a.checked_at ?? "") > TRUST) return false;
   if (a.status === "active" || a.status === "trialing") return true;
   // The period moves on at renewal even when the card fails, so it starts on the day the card first failed.
   return a.status === "past_due" && Date.now() - Date.parse(a.current_period_start ?? "") < LATE_PAYMENT_GRACE;
@@ -37,23 +45,28 @@ export function hasAppAccess(account: Account | null): boolean {
 
 const iso = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 
-/** Copies the subscription from Stripe to the account. Order and repeats don't matter: it always reads the present. */
+/** A subscription as the account's own copy of it. */
+export const billingFields = (sub: Subscription | null) => ({
+  stripe_subscription_id: sub?.id ?? null,
+  status: sub?.status ?? null,
+  plan_interval: sub?.plan ?? null,
+  current_period_start: iso(sub?.periodStart ?? null),
+  current_period_end: iso(sub?.periodEnd ?? null),
+  cancels_at: iso(sub?.cancelsAt ?? null),
+  checked_at: new Date().toISOString(),
+});
+
+/** Copies the subscription from the processor to the account. Order and repeats don't matter: it always reads the present. */
 export async function refreshBilling(account: Account): Promise<Account | "unreachable"> {
-  const customer = customerId(account);
-  if (!customer) return account;
-  const sub = await currentSubscription(customer);
-  if (sub === "unreachable") return "unreachable";
+  const provider = billingProvider(account);
+  if (!provider || provider.store) return account; // an app store tells us, we can't ask
+  const sub = await provider.read(account);
+  return sub === "unreachable" ? sub : saveBilling(account, sub);
+}
+
+export async function saveBilling(account: Account, sub: Subscription | null): Promise<Account | "unreachable"> {
   try {
-    const saved = await updateAccount(account.user_id, {
-      stripe_subscription_id: sub?.id ?? null,
-      status: sub?.status ?? null,
-      plan_interval: sub?.plan ?? null,
-      current_period_start: iso(sub?.periodStart ?? null),
-      current_period_end: iso(sub?.periodEnd ?? null),
-      cancels_at: iso(sub?.cancelsAt ?? null),
-      checked_at: new Date().toISOString(),
-    });
-    return saved ?? "unreachable";
+    return (await updateAccount(account.user_id, billingFields(sub))) ?? "unreachable";
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Could not save the subscription");
     return "unreachable";

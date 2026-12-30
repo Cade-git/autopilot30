@@ -357,7 +357,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
           </div>
           {!goalFocused && goalOk && weightOk && goal && goal !== "lose" && (
             <p className="rounded-control bg-brand-tint p-3 text-sm">
-              {goal === "maintain" ? <>We&apos;ll set you up with a balanced maintenance-style plan.</> : <>We&apos;ll plan bigger portions to help you gain steadily.</>}
+              {goal === "maintain" ? <>We&apos;ll set you up with a balanced maintenance-style plan.</> : <>We&apos;ll plan bigger portions for your goal to gain weight.</>}
             </p>
           )}
         </div>
