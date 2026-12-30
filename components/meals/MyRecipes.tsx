@@ -103,7 +103,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
       <Card className="space-y-3 rounded-[22px]">
         <h2 className="font-serif text-lg font-medium">{recipes.length ? "Add a recipe" : "Add your first favorite recipe"}</h2>
         {!recipes.length && <p className="text-sm">Save the meals you already love, and we can plan your week around them.</p>}
-        <p className="text-sm text-muted">{canImport ? "Bring it from a website, a video, or a photo, or type it in." : "Paste or type it in."} You can edit everything before you save.</p>
+        <p className="text-sm text-muted">{canImport ? (status?.video.enabled ? "Bring it from a website, a video, or a photo, or type it in." : "Bring it from a website or a photo, or type it in.") : "Paste or type it in."} You can edit everything before you save.</p>
         {!checked && <div role="status" aria-label="Loading" className="h-[52px] animate-pulse rounded-full bg-line" />}
         {canImport && (
           <Button onClick={openImport}>

@@ -1,5 +1,6 @@
 import { compressRecipeImages } from "./compressImage";
 import { linkInText, readPageLink, readRecipeLink } from "./recipeLink";
+import { isRecipeVideoPublicEnabled } from "./recipePhoto";
 
 /** The browser's side of recipe import: asks the server what is open, sends the photo, video, or link, and can be cancelled. */
 export interface ImportStatus {
@@ -37,11 +38,13 @@ const WORDS: Record<string, string> = {
   consent_required: "Agree to the updated terms first, then try again.",
   not_paid: "Recipe import is part of the EasyLean plan.",
   photo_disabled: "Photo import is off right now. You can still paste or type a recipe.",
-  video_disabled: "Video import is off right now. You can still paste or type a recipe.",
+  video_disabled: "Video import is not available right now. You can still import from a website or a photo.",
   link_disabled: "Importing from websites is off right now. You can still paste or type a recipe.",
   not_allowed: "Recipe import isn't open for your account yet.",
-  bad_request: "We couldn't use that. Try another link, video, or photo.",
 };
+const badRequestWords = () => isRecipeVideoPublicEnabled()
+  ? "We couldn't use that. Try another link, video, or photo."
+  : "We couldn't use that. Try another link or photo.";
 const FALLBACK = "Something went wrong. Check your connection and try again.";
 
 async function send(path: string, body: unknown, signal: AbortSignal): Promise<Record<string, unknown>> {
@@ -55,7 +58,10 @@ async function send(path: string, body: unknown, signal: AbortSignal): Promise<R
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.ok) return json;
   const code = typeof json.error === "string" ? json.error : "try_again";
-  throw new ImportError(code, typeof json.message === "string" ? json.message : WORDS[code] ?? FALLBACK);
+  const fromServer = typeof json.message === "string" ? json.message.trim() : "";
+  // Never show a bare error code. A missing or code-only message becomes the friendly line for that code.
+  const message = fromServer && fromServer !== code ? fromServer : (code === "bad_request" ? badRequestWords() : WORDS[code] ?? FALLBACK);
+  throw new ImportError(code, message);
 }
 
 /** Null when nothing can be offered: signed out, offline, or not set up. */

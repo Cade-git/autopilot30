@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { RecipeDraft } from "@/lib/logic/customRecipes";
-import { estimateCostUsd, modelFor, recipeAiLimits, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
+import { estimateCostUsd, modelFor, recipeAiEnabled, recipeAiLimits, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
 import { db } from "../supabase";
 import { claudeExtractor } from "./claude";
 import { geminiExtractor } from "./gemini";
@@ -91,4 +91,6 @@ export function refuseExtract(kind: RecipeAiKind, result: Exclude<ExtractResult,
   return refuse(502, "try_again", `We couldn't read that ${what} just now. Try again in a minute. This one didn't count.`);
 }
 
-export const NOT_A_RECIPE = "We couldn't find a recipe in that. Try another link, video, or photo.";
+export const notARecipeMessage = () => recipeAiEnabled("video")
+  ? "We couldn't find a recipe in that. Try another link, video, or photo."
+  : "We couldn't find a recipe in that. Try another link or photo.";
