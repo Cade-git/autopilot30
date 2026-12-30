@@ -22,6 +22,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: smoke-${{ github.event.deployment.sha || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   smoke:
     # Preview and production smoke. Skip failed/pending Vercel statuses.
@@ -71,6 +75,16 @@ jobs:
           case "$url" in
             http://*|https://*) ;;
             *) url="https://$url" ;;
+          esac
+          host="$(python3 -c 'from urllib.parse import urlparse; import sys; print(urlparse(sys.argv[1]).hostname or "")' "$url")"
+          case "$host" in
+            easylean.app|www.easylean.app) ;;
+            *-cade-gits-projects.vercel.app) ;;
+            autopilot30-*.vercel.app) ;;
+            *)
+              echo "Refusing to smoke host '$host'. Allowed: easylean.app, www.easylean.app, *-cade-gits-projects.vercel.app, autopilot30-*.vercel.app."
+              exit 1
+              ;;
           esac
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"

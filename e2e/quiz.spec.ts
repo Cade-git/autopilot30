@@ -23,6 +23,7 @@ test.describe("quiz", () => {
   test("walks valid answers to the sign-up screen without submitting", async ({ page, watch }) => {
     await page.goto("/onboarding");
     await expect(page.getByRole("heading", { name: "Tell us your stats" })).toBeVisible();
+    await expect(page.getByText("Step 1 of 5")).toBeVisible();
 
     await page.getByRole("radio", { name: "Female" }).click();
     await page.getByLabel("Age").fill("32");
@@ -39,19 +40,13 @@ test.describe("quiz", () => {
     await page.getByRole("radio", { name: /Lightly active/ }).click();
     await continueQuiz(page);
 
-    await expect(page.getByRole("heading", { name: "Do you have gym access?" })).toBeVisible();
-    await page.getByRole("radio", { name: /No gym/ }).click();
-    await continueQuiz(page);
-
     await expect(page.getByRole("heading", { name: "How do you like to eat?" })).toBeVisible();
     await page.getByRole("radio", { name: /Eat everything/ }).click();
-    await continueQuiz(page);
-
-    await expect(page.getByRole("heading", { name: "How many meals a day?" })).toBeVisible();
     await page.getByRole("radio", { name: /3 meals \+ snack/ }).click();
     await continueQuiz(page);
 
     await expect(page.getByRole("heading", { name: "Foods you like or avoid" })).toBeVisible();
+    await expect(page.getByText("Step 5 of 5")).toBeVisible();
     await page.getByRole("button", { name: "See my plan" }).click();
 
     await expect(page.getByRole("heading", { name: "Here's your first week" })).toBeVisible({ timeout: 20_000 });
@@ -74,11 +69,10 @@ test.describe("quiz", () => {
     await expect(page.getByRole("heading", { name: /Create your (free )?account/ })).toBeVisible();
     await expect(page.getByLabel("Email")).toBeVisible();
     await expect(page.getByLabel("Password")).toBeVisible();
-    // Clickwrap keeps the submit button on "Agree to continue" until the box is checked.
     await expect(page.getByRole("button", { name: /Agree to continue|Create (Free )?Account/ })).toBeVisible();
-    // Read-only: leave the sign-up form empty and unsent.
 
     expect(watch.consoleErrors, `console errors: ${watch.consoleErrors.join(" | ")}`).toEqual([]);
     expect(watch.failedRequests, `failed same-origin requests: ${watch.failedRequests.join(" | ")}`).toEqual([]);
+    expect(watch.mutatingRequests, `non-GET requests: ${watch.mutatingRequests.join(" | ")}`).toEqual([]);
   });
 });

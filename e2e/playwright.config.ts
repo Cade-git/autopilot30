@@ -1,10 +1,12 @@
 import { defineConfig } from "@playwright/test";
-import { SKIP_PROTECTED_PREVIEW, bypassHeaders, shouldSkipProtectedPreview, smokeBaseUrl } from "./env";
+import { SKIP_PROTECTED_PREVIEW, bypassSecret, shouldSkipProtectedPreview, smokeBaseUrl } from "./env";
 
 const baseURL = smokeBaseUrl();
 if (shouldSkipProtectedPreview()) {
   console.log(SKIP_PROTECTED_PREVIEW);
 }
+
+const hideArtifacts = !!bypassSecret();
 
 export default defineConfig({
   testDir: ".",
@@ -23,9 +25,9 @@ export default defineConfig({
   outputDir: "../test-results",
   use: {
     baseURL,
-    extraHTTPHeaders: bypassHeaders(),
-    trace: "on-first-retry",
-    screenshot: "only-on-failure",
+    // Bypass headers are added per request in fixtures, and only for SMOKE_BASE_URL's origin.
+    trace: hideArtifacts ? "off" : "on-first-retry",
+    screenshot: hideArtifacts ? "off" : "only-on-failure",
     video: "off",
     actionTimeout: 10_000,
     navigationTimeout: 20_000,

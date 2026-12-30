@@ -13,7 +13,7 @@ test.describe("landing", () => {
 
     const finePrint = page.getByText(FINE_PRINT, { exact: true });
     await expect(finePrint.first()).toBeVisible();
-    expect(await finePrint.count(), "FINE_PRINT should appear at least 3 times").toBeGreaterThanOrEqual(3);
+    expect(await finePrint.count(), "FINE_PRINT should appear exactly 4 times").toBe(4);
 
     await expect(page.getByText(/underweight for their height/i).first()).toBeVisible();
 
@@ -33,6 +33,7 @@ test.describe("landing", () => {
 
     expect(watch.consoleErrors, `console errors: ${watch.consoleErrors.join(" | ")}`).toEqual([]);
     expect(watch.failedRequests, `failed same-origin requests: ${watch.failedRequests.join(" | ")}`).toEqual([]);
+    expect(watch.mutatingRequests, `non-GET requests: ${watch.mutatingRequests.join(" | ")}`).toEqual([]);
 
     if (testInfo.project.name === "mobile") {
       await page.setViewportSize({ width: 320, height: 844 });

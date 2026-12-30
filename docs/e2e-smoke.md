@@ -4,11 +4,12 @@ Playwright checks the live EasyLean site after each successful Vercel preview an
 
 ## What it checks
 
-- Landing (`/`): HTTP 200, no console errors, no failed same-origin requests except expected 401s, no horizontal scroll at 320 px, the 18+ fine print at least three times, the underweight disclaimer, every **Get Started** link into `/onboarding`, and CTA tap targets of at least 44 px.
-- Quiz (`/onboarding`): age 17 shows the 18+ block; valid sample answers walk to the Day-1 preview and the sign-up screen **without submitting**.
+- Landing (`/`): HTTP 200, no console errors, no failed same-origin requests except expected 401s, no non-GET page requests, no horizontal scroll at 320 px, the 18+ fine print exactly four times, the underweight disclaimer, every **Get Started** link into `/onboarding`, and CTA tap targets of at least 44 px.
+- Quiz (`/onboarding`): age 17 shows the 18+ block; valid sample answers walk the 5-step quiz to the Day-1 preview and the sign-up screen **without submitting**.
 - `/privacy`, `/terms`, and `/refunds` (when published) return 200 with a heading.
 - `/manifest.json` is JSON with a name and icons; `/sw.js` returns 200.
 - Meal photos `/meals/el001.webp` and `/meals/thumbs/el001.webp` return `image/webp`.
+- `/api/library` returns 238 meals.
 - `/api/version` returns JSON. When `EXPECTED_SHA` is set, `buildId` must equal that SHA.
 - `/demo` is loaded when it is publicly reachable; otherwise the gated route is skipped.
 - Signed-out `/today` and `/meals` redirect instead of returning 500.
@@ -31,9 +32,11 @@ Preview URLs (`*.vercel.app`) are protected by Vercel Authentication.
 1. Vercel → Project Settings → Deployment Protection → **Protection Bypass for Automation**. Create a secret.
 2. GitHub → repo Settings → Secrets and variables → Actions. Add `VERCEL_AUTOMATION_BYPASS_SECRET` with that value.
 
-When the secret is set, every smoke request sends `x-vercel-protection-bypass` and `x-vercel-set-bypass-cookie: true`. If the secret is missing and the URL is not `easylean.app`, the suite **skips** with a clear message instead of failing.
+When the secret is set, those two headers are added only when the request URL's origin equals `SMOKE_BASE_URL`. Cross-origin requests and redirects to another host never receive them. Traces, videos, and screenshots stay off while the secret is set, because this repository is public.
 
-Production `https://easylean.app` is public, so local prod smoke does not need the bypass secret.
+Allowed smoke hosts: `easylean.app`, `www.easylean.app`, `*-cade-gits-projects.vercel.app`, and `autopilot30-*.vercel.app`. Any other host fails immediately.
+
+If the secret is missing and the URL is an allowed preview host, the suite **skips** with a clear message instead of failing. Production `https://easylean.app` is public, so local prod smoke does not need the bypass secret.
 
 ## Never write data
 
