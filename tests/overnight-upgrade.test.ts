@@ -6,7 +6,6 @@ import { createDemoState } from "@/lib/demoSeed";
 import { keepLivedDays } from "@/lib/livedPlan";
 import {
   INSTALL_DISMISS_KEY,
-  installBannerCopy,
   isIosDevice,
   isStandaloneDisplay,
   readInstallDismissed,
@@ -171,14 +170,12 @@ describe("iPhone PWA polish", () => {
     expect(isIosDevice("Mozilla/5.0 (Linux; Android 14)", "Linux armv8l", 5)).toBe(false);
     expect(isStandaloneDisplay(false, true)).toBe(true);
     expect(isStandaloneDisplay(true, false)).toBe(true);
-    expect(installBannerCopy(true, "EasyLean")).toContain("Add to Home Screen");
     const storage = memoryStorage();
     expect(readInstallDismissed(storage)).toBe(false);
     writeInstallDismissed(storage);
     expect(storage.data[INSTALL_DISMISS_KEY]).toBe("1");
     expect(readInstallDismissed(storage)).toBe(true);
-    expect(read("components/pwa/InstallBanner.tsx")).toContain("installBannerCopy");
-    expect(read("app/today/page.tsx")).toContain("writeInstallDismissed");
+    expect(read("components/today/NextStepCard.tsx")).toContain("writeInstallDismissed");
     expect(read("components/layout/BottomNav.tsx")).toContain("Today");
     expect(read("components/layout/BottomNav.tsx")).toContain("Meals");
     expect(read("components/layout/BottomNav.tsx")).toContain("Groceries");

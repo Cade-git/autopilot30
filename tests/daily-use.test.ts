@@ -161,7 +161,7 @@ describe("the words of a reminder", () => {
     expect(pushMessage("breakfast", day())).toBeNull();
     expect(pushMessage("evening_nudge", day({ complete: true }))).toBeNull();
     expect(pushMessage("evening_nudge", day())).not.toBeNull();
-    expect(pushMessage("breakfast", null)?.body).toBe("Your planned breakfast is ready when you are.");
+    expect(pushMessage("breakfast", null)?.body).toBe("Your planned breakfast is waiting on Today.");
   });
   it("leaves the afternoon check-in off until somebody wants it, and keeps a saved choice", () => {
     expect(DEFAULT_PUSH_PREFERENCES.afternoonCheckin).toBe(false);

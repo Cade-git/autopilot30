@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_PUSH_PREFERENCES, LATER_PUSH_COLUMNS, normalizePushPreferences, pushPreferencesRow } from "@/lib/logic/pushSchedule";
+import { DEFAULT_PUSH_PREFERENCES, LATER_PUSH_COLUMNS, missingPreferences, normalizePushPreferences, preferenceOf, pushPreferencesRow } from "@/lib/logic/pushSchedule";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
@@ -18,7 +18,7 @@ export async function GET() {
     const { data, error } = await asPerson(access.token).from("notification_preferences").select("*").eq("user_id", access.account.user_id).maybeSingle();
     if (error) throw error;
     return NextResponse.json(
-      { preferences: data ? normalizePushPreferences(data) : DEFAULT_PUSH_PREFERENCES, saved: !!data, canTest: pushTestAllowed() },
+      { preferences: data ? normalizePushPreferences(data) : DEFAULT_PUSH_PREFERENCES, saved: !!data, held: data ? missingPreferences(data) : [], canTest: pushTestAllowed() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {
@@ -42,14 +42,16 @@ export async function POST(req: Request) {
     const table = asPerson(access.token).from("notification_preferences");
     let row: Record<string, unknown> = { user_id: access.account.user_id, ...pushPreferencesRow(preferences) };
     let { error } = await table.upsert(row);
-    // A later migration has not been applied yet: everything else still saves.
+    // A later migration has not been applied yet: everything else still saves, and the app keeps what is named in `held`.
+    const held: string[] = [];
     for (const columns of LATER_PUSH_COLUMNS) {
       if (error?.code !== "PGRST204") break;
+      held.push(...columns.map(preferenceOf));
       row = Object.fromEntries(Object.entries(row).filter(([column]) => !columns.includes(column)));
       ({ error } = await table.upsert(row));
     }
     if (error) throw error;
-    return NextResponse.json({ ok: true, preferences }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ok: true, preferences, held }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return fail(503, "try_again");
   }

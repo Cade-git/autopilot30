@@ -116,14 +116,14 @@ describe("reminder times", () => {
 
   it("holds late reminders in quiet hours, but keeps a time the person picked there", () => {
     const at = (time: string, p: object) => dueSends(prefs({ timezone: "UTC", ...p }), new Date(`2027-01-11T${time}:00Z`), 15).map((d) => d.slot);
-    expect(at("20:56", { dinnerTime: "20:55" })).toEqual(["dinner"]);
-    expect(at("21:03", { dinnerTime: "20:55" })).toEqual([]);
+    expect(at("20:56", { lunchTime: "20:55" })).toEqual(["lunch"]);
+    expect(at("21:03", { lunchTime: "20:55" })).toEqual([]);
     expect(at("06:02", { mealReminders: false, morningSummary: true, morningTime: "06:00" })).toEqual(["morning_summary"]);
-    expect(at("06:02", { mealReminders: false, hydrationNudge: true, hydrationTime: "06:00" })).toEqual([]);
+    expect(at("06:02", { mealReminders: false, useSoon: false, hydrationNudge: true, hydrationTime: "06:00" })).toEqual([]);
   });
 
   it("counts a reminder sent just after midnight for the day it belongs to", () => {
-    const p = prefs({ timezone: "UTC", mealReminders: false, eveningNudge: true, eveningTime: "23:58" });
+    const p = prefs({ timezone: "UTC", mealReminders: false, useSoon: false, eveningNudge: true, eveningTime: "23:58" });
     expect(dueSends(p, new Date("2027-01-12T00:03:00Z"), 15)).toEqual([{ slot: "evening_nudge", date: "2027-01-11" }]);
   });
 });

@@ -1,4 +1,4 @@
-import { addDays, parseDateKey } from "../dates";
+import { addDays, isDateKey, parseDateKey } from "../dates";
 import { SLOT_LABEL } from "../plan";
 import type { MealSlot } from "../types";
 
@@ -17,21 +17,31 @@ export const PUSH_SLOTS = [
 
 export type PushSlot = (typeof PUSH_SLOTS)[number];
 
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+const isWeekday = (v: unknown): v is Weekday => WEEKDAYS.includes(v as Weekday);
+
 export interface PushPreferences {
   timezone: string;
   enabled: boolean;
   /** What's for dinner, before anybody is hungry. */
   tonightDinner: boolean;
   tonightTime: string;
-  /** Sunday evening: the dinners of the coming week and its grocery list. */
+  /** Once a week, Sunday evening unless they chose another day: the coming dinners and the grocery list. */
   weekReady: boolean;
+  weekReadyDay: Weekday;
   weekReadyTime: string;
-  /** Nothing arrives in between. Left out for people who chose their times before this could be set. */
+  /** Nothing arrives before this day on their own calendar. Left out when nothing is paused. */
+  pausedUntil?: string;
+  /** Nothing arrives in between. Left out when quiet hours are off, as they are for people who chose their times before these could be set. */
   quietStart?: string;
   quietEnd?: string;
   morningSummary: boolean;
   morningTime: string;
+  /** What breakfast, lunch and dinner reminders shared before each had its own switch. Only read for people who never set those. */
   mealReminders: boolean;
+  breakfastReminder: boolean;
+  lunchReminder: boolean;
   breakfastTime: string;
   lunchTime: string;
   dinnerTime: string;
@@ -49,8 +59,8 @@ export interface PushPreferences {
 export const USE_SOON_TIME = "16:00";
 /** A dinner that cooks for hours is announced in the morning instead, while there is still time to start it. */
 export const START_EARLY_TIME = "09:00";
-/** Never more than this many notifications on one day. The database holds to it too (claim_push). */
-export const MOST_A_DAY = 2;
+/** Never more than this many on one day, plus "Your week is ready" once a week. The database holds to it too (claim_push). */
+export const MOST_A_DAY = 1;
 export const QUIET_START = "21:00";
 export const QUIET_END = "07:00";
 
@@ -58,14 +68,17 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   timezone: "UTC",
   enabled: true,
   tonightDinner: true,
-  tonightTime: "16:30",
+  tonightTime: "17:00",
   weekReady: true,
+  weekReadyDay: "Sun",
   weekReadyTime: "18:00",
   quietStart: QUIET_START,
   quietEnd: QUIET_END,
   morningSummary: false,
   morningTime: "07:30",
   mealReminders: false,
+  breakfastReminder: false,
+  lunchReminder: false,
   breakfastTime: "08:00",
   lunchTime: "12:30",
   dinnerTime: "18:30",
@@ -116,20 +129,27 @@ export function normalizePushPreferences(v: unknown): PushPreferences {
   };
   // Rows from before these reminders: dinner and Sunday stay as that person had them.
   const tonight = bool("mealReminders", "meal_reminders", DEFAULT_PUSH_PREFERENCES.tonightDinner);
+  const meals = bool("mealReminders", "meal_reminders", DEFAULT_PUSH_PREFERENCES.mealReminders);
   const sunday = bool("weeklyGrocery", "weekly_grocery", DEFAULT_PUSH_PREFERENCES.weekReady);
   const quietStart = src.quietStart ?? src.quiet_start;
   const quietEnd = src.quietEnd ?? src.quiet_end;
+  const weekReadyDay = src.weekReadyDay ?? src.week_ready_day;
+  const pausedUntil = src.pausedUntil ?? src.paused_until;
   return {
     timezone: isTimeZone(src.timezone) ? src.timezone : DEFAULT_PUSH_PREFERENCES.timezone,
     enabled: bool("enabled", "enabled", DEFAULT_PUSH_PREFERENCES.enabled),
     tonightDinner: bool("tonightDinner", "tonight_dinner", tonight),
     tonightTime: time("tonightTime", "tonight_time", DEFAULT_PUSH_PREFERENCES.tonightTime),
     weekReady: bool("weekReady", "week_ready", sunday),
+    weekReadyDay: isWeekday(weekReadyDay) ? weekReadyDay : DEFAULT_PUSH_PREFERENCES.weekReadyDay,
+    ...(isDateKey(pausedUntil) ? { pausedUntil } : {}),
     weekReadyTime: time("weekReadyTime", "week_ready_time", DEFAULT_PUSH_PREFERENCES.weekReadyTime),
     ...(isClockTime(quietStart) && isClockTime(quietEnd) ? { quietStart, quietEnd } : {}),
     morningSummary: bool("morningSummary", "morning_summary", DEFAULT_PUSH_PREFERENCES.morningSummary),
     morningTime: time("morningTime", "morning_time", DEFAULT_PUSH_PREFERENCES.morningTime),
-    mealReminders: bool("mealReminders", "meal_reminders", DEFAULT_PUSH_PREFERENCES.mealReminders),
+    mealReminders: meals,
+    breakfastReminder: bool("breakfastReminder", "breakfast_reminder", meals),
+    lunchReminder: bool("lunchReminder", "lunch_reminder", meals),
     breakfastTime: time("breakfastTime", "breakfast_time", DEFAULT_PUSH_PREFERENCES.breakfastTime),
     lunchTime: time("lunchTime", "lunch_time", DEFAULT_PUSH_PREFERENCES.lunchTime),
     dinnerTime: time("dinnerTime", "dinner_time", DEFAULT_PUSH_PREFERENCES.dinnerTime),
@@ -150,6 +170,8 @@ export function pushPreferencesRow(prefs: PushPreferences): Record<string, unkno
     morning_summary: prefs.morningSummary,
     morning_time: prefs.morningTime,
     meal_reminders: prefs.mealReminders,
+    breakfast_reminder: prefs.breakfastReminder,
+    lunch_reminder: prefs.lunchReminder,
     breakfast_time: prefs.breakfastTime,
     lunch_time: prefs.lunchTime,
     dinner_time: prefs.dinnerTime,
@@ -164,6 +186,8 @@ export function pushPreferencesRow(prefs: PushPreferences): Record<string, unkno
     tonight_time: prefs.tonightTime,
     week_ready: prefs.weekReady,
     week_ready_time: prefs.weekReadyTime,
+    week_ready_day: prefs.weekReadyDay,
+    paused_until: prefs.pausedUntil ?? null,
     quiet_start: prefs.quietStart ?? null,
     quiet_end: prefs.quietEnd ?? null,
     updated_at: new Date().toISOString(),
@@ -172,9 +196,15 @@ export function pushPreferencesRow(prefs: PushPreferences): Record<string, unkno
 
 /** The columns each later migration added, newest first. A database without them still saves the rest. */
 export const LATER_PUSH_COLUMNS = [
-  ["tonight_dinner", "tonight_time", "week_ready", "week_ready_time", "quiet_start", "quiet_end"], // 118
+  ["tonight_dinner", "tonight_time", "week_ready", "week_ready_time", "week_ready_day", "paused_until", "breakfast_reminder", "lunch_reminder", "quiet_start", "quiet_end"], // 118
   ["use_soon"], // 112
 ];
+
+/** "tonight_time" is `tonightTime` in the app. */
+export const preferenceOf = (column: string) => column.replace(/_(.)/g, (_, letter: string) => letter.toUpperCase());
+
+/** The choices a saved row has no place for yet, because their migration hasn't run. */
+export const missingPreferences = (row: object): string[] => LATER_PUSH_COLUMNS.flat().filter((column) => !(column in row)).map(preferenceOf);
 
 export interface LocalClock {
   date: string;
@@ -208,8 +238,6 @@ export interface DueSend {
   date: string;
 }
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 /** The reminders whose time came less than `latest` minutes ago, on the person's own clock. */
 export function dueSends(prefs: PushPreferences, now: Date, latest: number): DueSend[] {
   const clock = localClock(now, prefs.timezone);
@@ -221,17 +249,16 @@ export function dueSends(prefs: PushPreferences, now: Date, latest: number): Due
   ];
 }
 
-/** Everything they switched on for that day of the week, most useful first. */
+/** Everything they switched on for that day of the week, most useful first. "Your week is ready" comes on top of the one a day. */
 function chosenPushes(prefs: PushPreferences, weekday: string): { slot: PushSlot; time: string }[] {
   const { tonightDinner } = prefs;
   const slots: [PushSlot, boolean, string][] = [
-    ["week_ready", prefs.weekReady && weekday === "Sun", prefs.weekReadyTime],
+    ["week_ready", prefs.weekReady && weekday === prefs.weekReadyDay, prefs.weekReadyTime],
     ["tonight_dinner", tonightDinner, prefs.tonightTime],
     ["morning_summary", prefs.morningSummary, prefs.morningTime],
-    // This one and "Use it soon" are part of "Tonight's dinner" while that is on.
-    ["dinner", prefs.mealReminders && !tonightDinner, prefs.dinnerTime],
-    ["lunch", prefs.mealReminders, prefs.lunchTime],
-    ["breakfast", prefs.mealReminders, prefs.breakfastTime],
+    ["lunch", prefs.lunchReminder, prefs.lunchTime],
+    ["breakfast", prefs.breakfastReminder, prefs.breakfastTime],
+    // Part of "Tonight's dinner" while that is on.
     ["use_soon", prefs.useSoon && !tonightDinner, USE_SOON_TIME],
     ["evening_nudge", prefs.eveningNudge, prefs.eveningTime],
     ["afternoon_checkin", prefs.afternoonCheckin, prefs.afternoonTime],
@@ -245,21 +272,25 @@ export function heldBack(prefs: PushPreferences, time: string): boolean {
   return !!prefs.quietStart && !!prefs.quietEnd && inQuietHours(time, prefs.quietStart, prefs.quietEnd);
 }
 
-/** What really goes out on that day of the week: the first two they chose, outside their quiet hours. */
+/** What really goes out on that day of the week, outside their quiet hours: the first daily one they chose, and the weekly one on its day. */
 export function pushesFor(prefs: PushPreferences, weekday: string): { slot: PushSlot; time: string }[] {
-  return chosenPushes(prefs, weekday).filter(({ slot, time }) =>
-    !heldBack(prefs, time) && !(slot === "hydration_nudge" && inQuietHours(time))).slice(0, MOST_A_DAY);
+  const open = chosenPushes(prefs, weekday).filter(({ slot, time }) =>
+    !heldBack(prefs, time) && !(slot === "hydration_nudge" && inQuietHours(time)));
+  return [...open.filter(({ slot }) => slot === "week_ready"), ...open.filter(({ slot }) => slot !== "week_ready").slice(0, MOST_A_DAY)];
 }
+
+/** Whether they asked for a break that still runs on this day. */
+export const isPaused = (prefs: PushPreferences, date: string): boolean => !!prefs.pausedUntil && date < prefs.pausedUntil;
 
 /** What they switched on that never fits into a day, so Settings can say so. */
 export function crowdedOut(prefs: PushPreferences): PushSlot[] {
-  const sent = new Set(["Sun", "Mon"].flatMap((day) => pushesFor(prefs, day).map(({ slot }) => slot)));
-  return [...new Set(chosenPushes(prefs, "Sun").filter(({ slot, time }) => !sent.has(slot) && !heldBack(prefs, time)).map(({ slot }) => slot))];
+  const sent = new Set(pushesFor(prefs, prefs.weekReadyDay).map(({ slot }) => slot));
+  return [...new Set(chosenPushes(prefs, prefs.weekReadyDay).filter(({ slot, time }) => !sent.has(slot) && !heldBack(prefs, time)).map(({ slot }) => slot))];
 }
 
 /** Quiet hours win over a reminder that is running late. A time chosen before quiet hours could be set is kept. */
 export function duePushSlots(prefs: PushPreferences, clock: LocalClock, windowMinutes = 15, addMinutes = 0): PushSlot[] {
-  if (!prefs.enabled || !isClockTime(clock.time)) return [];
+  if (!prefs.enabled || !isClockTime(clock.time) || isPaused(prefs, clock.date)) return [];
   const now = minutesOf(clock.time) + addMinutes;
   const quiet = inQuietHours(clock.time, prefs.quietStart, prefs.quietEnd);
   const due = (time: string) =>
@@ -272,7 +303,7 @@ export function startEarlyDue(prefs: PushPreferences, now: Date, latest: number)
   const clock = localClock(now, prefs.timezone);
   const at = minutesOf(clock.time) - minutesOf(START_EARLY_TIME);
   const wanted = pushesFor(prefs, clock.weekday).some(({ slot, time }) => slot === "tonight_dinner" && time > START_EARLY_TIME);
-  return wanted && at >= 0 && at < latest && !heldBack(prefs, clock.time) ? clock.date : null;
+  return wanted && at >= 0 && at < latest && !heldBack(prefs, clock.time) && !isPaused(prefs, clock.date) ? clock.date : null;
 }
 
 export function sendKey(userId: string, slot: PushSlot, localDate: string): string {
@@ -295,7 +326,7 @@ export interface PushMessage {
 export type SpecificSlot = "use_soon" | "tonight_dinner" | "week_ready";
 export const PUSH_COPY: Record<Exclude<PushSlot, SpecificSlot>, PushMessage> = {
   morning_summary: { title: "Here's today", body: "Your meals for today are planned.", url: "/today" },
-  breakfast: { title: "Breakfast reminder", body: "Your planned breakfast is ready when you are.", url: "/today" },
+  breakfast: { title: "Breakfast reminder", body: "Your planned breakfast is waiting on Today.", url: "/today" },
   lunch: { title: "Lunch reminder", body: "Your planned lunch is waiting on Today.", url: "/today" },
   dinner: { title: "Dinner reminder", body: "Your planned dinner is waiting on Today.", url: "/today" },
   afternoon_checkin: { title: "Steps and water check-in", body: "A quick look at steps and water, if you like.", url: "/today" },
@@ -433,8 +464,37 @@ export function writeLocalPushPreferences(prefs: PushPreferences, storage: Prefs
   return next;
 }
 
-/** Keep a saved local time when the remote payload is only the default schedule. */
-export function mergePushPreferences(local: unknown, remote: unknown): PushPreferences {
+/** The choices the account hasn't saved yet: their column isn't there, or the request got lost. They wait on the device and are sent again. */
+const PUSH_HELD_KEY = "easylean:push-held";
+export const ALL_PREFERENCES = Object.keys(pushPreferencesRow(DEFAULT_PUSH_PREFERENCES)).filter((column) => column !== "updated_at").map(preferenceOf);
+
+export function readHeldPreferences(storage: PrefsStorage | null = browserStorage()): string[] {
+  try {
+    const held: unknown = JSON.parse(storage?.getItem(PUSH_HELD_KEY) ?? "[]");
+    return Array.isArray(held) ? held.filter((key) => ALL_PREFERENCES.includes(key as string)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeHeldPreferences(held: readonly string[], storage: PrefsStorage | null = browserStorage()): void {
+  try {
+    storage?.setItem(PUSH_HELD_KEY, JSON.stringify(held));
+  } catch {
+    // Private mode or blocked storage: the choices still hold until the page is closed.
+  }
+}
+
+/** Keep a saved local time when the remote payload is only the default schedule. `held`: what the account doesn't have yet, so the device's own choice counts. */
+export function mergePushPreferences(local: unknown, remote: unknown, held: readonly string[] = []): PushPreferences {
+  const merged = mergeSaved(local, remote);
+  if (local == null || remote == null || !held.length) return merged;
+  const own = normalizePushPreferences(local) as unknown as Record<string, unknown>;
+  // A choice that is left out on the device, such as no quiet hours, is left out here too.
+  return normalizePushPreferences({ ...merged, ...Object.fromEntries(held.filter((key) => key !== "timezone").map((key) => [key, own[key]])) });
+}
+
+function mergeSaved(local: unknown, remote: unknown): PushPreferences {
   const localPrefs = local == null ? null : normalizePushPreferences(local);
   const remotePrefs = remote == null ? null : normalizePushPreferences(remote);
   if (localPrefs && remotePrefs) {
@@ -468,20 +528,19 @@ export function clockLabel(time: string): string {
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
+export const DAY_NAMES: Record<Weekday, string> = { Sun: "Sunday", Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday" };
+
 /** What their choices add up to, in one or two sentences. */
 export function pushSummary(prefs: PushPreferences): string {
   const on = { ...prefs, enabled: true };
-  const say = (day: string) => pushesFor(on, day).sort((a, b) => a.time.localeCompare(b.time)).map(({ slot, time }) => `${PUSH_NAMES[slot]} at ${clockLabel(time)}`);
-  const [weekday, sunday] = [say("Mon"), say("Sun")];
-  const daily = weekday.filter((push) => sunday.includes(push));
-  const notSunday = weekday.filter((push) => !sunday.includes(push));
-  const onlySunday = sunday.filter((push) => !weekday.includes(push));
-  if (!weekday.length && !sunday.length) return "Nothing is switched on, so nothing will arrive.";
+  const all = pushesFor(on, prefs.weekReadyDay);
+  const say = (weekly: boolean) => all.filter(({ slot }) => (slot === "week_ready") === weekly).map(({ slot, time }) => `${PUSH_NAMES[slot]} at ${clockLabel(time)}`);
+  const [daily, weekly] = [say(false), say(true)];
+  if (!all.length) return "Nothing is switched on, so nothing will arrive.";
   const crowded = crowdedOut(on).map((slot) => PUSH_NAMES[slot]);
   return [
     daily.length > 0 && `Every day: ${listed(daily)}.`,
-    notSunday.length > 0 && `Monday to Saturday: ${listed(notSunday)}.`,
-    onlySunday.length > 0 && `Sundays: ${listed(onlySunday)}.`,
-    crowded.length > 0 && `We never send more than ${MOST_A_DAY} a day, so ${listed(crowded)} won't come unless you switch another one off.`,
+    weekly.length > 0 && `${DAY_NAMES[prefs.weekReadyDay]}s: ${listed(weekly)}.`,
+    crowded.length > 0 && `We send one a day at most, plus your week, so ${listed(crowded)} won't come unless you switch another one off.`,
   ].filter(Boolean).join(" ");
 }

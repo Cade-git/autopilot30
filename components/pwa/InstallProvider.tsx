@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { todayKey } from "@/lib/dates";
 import { isStandaloneDisplay } from "@/lib/pwa";
+import { takePromptSlot } from "@/lib/ui/promptCoordinator";
 import { InstallGuideModal } from "./InstallGuideModal";
 
 interface InstallPromptEvent extends Event {
@@ -10,17 +12,18 @@ interface InstallPromptEvent extends Event {
 }
 
 interface InstallContextValue {
-  installed: boolean;
+  /** Null until the browser has said. */
+  installed: boolean | null;
   openGuide: () => void;
 }
 
-const InstallContext = createContext<InstallContextValue>({ installed: false, openGuide: () => {} });
+const InstallContext = createContext<InstallContextValue>({ installed: null, openGuide: () => {} });
 export const useInstall = () => useContext(InstallContext);
 
 /** Lives at the root because `beforeinstallprompt` fires once, soon after page load. */
 export function InstallProvider({ children }: { children: ReactNode }) {
   const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
+  const [installed, setInstalled] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -45,7 +48,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const value = useMemo(() => ({ installed, openGuide: () => setOpen(true) }), [installed]);
+  const value = useMemo(() => ({ installed, openGuide: () => { takePromptSlot("install", todayKey()); setOpen(true); } }), [installed]);
 
   return (
     <InstallContext.Provider value={value}>

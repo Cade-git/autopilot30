@@ -80,7 +80,3 @@ export function installPlace(userAgent = "", platform = "", maxTouchPoints = 0):
   if (/FBAN|FBAV|Instagram|TikTok|musical_ly|Snapchat|Pinterest|LinkedInApp|GSA\//i.test(userAgent)) return "iphone_in_app";
   return /CriOS|FxiOS|EdgiOS|DuckDuckGo/i.test(userAgent) ? "iphone_browser" : "iphone_safari";
 }
-
-export function installBannerCopy(ios: boolean, appName: string): string {
-  return ios ? `On iPhone, tap Share, then Add to Home Screen` : `Add ${appName} to your home screen`;
-}

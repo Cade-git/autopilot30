@@ -95,7 +95,7 @@ function OpenInSafari() {
   return (
     <div className="space-y-3">
       <p className="text-[15px]">You&apos;re inside another app, and it can&apos;t add {APP_NAME} to your Home Screen.</p>
-      <p className="flex items-center gap-3 rounded-card bg-inset p-3 text-[15px]"><Compass size={24} className="shrink-0 text-action" aria-hidden />Open Safari and go to easylean.app. Then sign in and tap this again.</p>
+      <p className="flex items-center gap-3 rounded-card bg-inset p-3 text-[15px]"><Compass size={24} className="shrink-0 text-action" aria-hidden />Open Safari, go to easylean.app and tap this again there. If Safari asks, sign in with the same email. Everything you've saved is in your account.</p>
     </div>
   );
 }

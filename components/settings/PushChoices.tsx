@@ -2,7 +2,8 @@
 
 import { useId, type ReactNode } from "react";
 import { SwitchRow } from "@/components/ui/Switch";
-import { heldBack, QUIET_END, QUIET_START, type PushPreferences } from "@/lib/logic/pushSchedule";
+import { addDays, parseDateKey } from "@/lib/dates";
+import { DAY_NAMES, heldBack, isPaused, QUIET_END, QUIET_START, WEEKDAYS, type PushPreferences, type Weekday } from "@/lib/logic/pushSchedule";
 
 type Change = (patch: Partial<PushPreferences>) => void;
 
@@ -13,7 +14,13 @@ export function MainPushChoices({ prefs, onChange }: { prefs: PushPreferences; o
       <PushRow label="Tonight's dinner" hint="What to cook and how long it takes, before you get hungry. On slow cooker days it comes at 9 AM." checked={prefs.tonightDinner} onToggle={(tonightDinner) => onChange({ tonightDinner })}>
         <TimeRow value={prefs.tonightTime} held={heldBack(prefs, prefs.tonightTime)} onChange={(tonightTime) => onChange({ tonightTime })} />
       </PushRow>
-      <PushRow label="Your week is ready" hint="Sunday evenings: the week's dinners and your grocery list" checked={prefs.weekReady} onToggle={(weekReady) => onChange({ weekReady })}>
+      <PushRow label="Your week is ready" hint="Once a week: the coming dinners and your grocery list" checked={prefs.weekReady} onToggle={(weekReady) => onChange({ weekReady })}>
+        <label className="mb-2 flex min-h-11 items-center justify-between gap-3 text-sm">
+          Day
+          <select aria-label="Day" value={prefs.weekReadyDay} onChange={(e) => onChange({ weekReadyDay: e.target.value as Weekday })} className="min-h-11 w-[9.75rem] rounded-control border border-line bg-surface px-3 text-[16px]">
+            {WEEKDAYS.map((day) => <option key={day} value={day}>{DAY_NAMES[day]}</option>)}
+          </select>
+        </label>
         <TimeRow value={prefs.weekReadyTime} held={heldBack(prefs, prefs.weekReadyTime)} onChange={(weekReadyTime) => onChange({ weekReadyTime })} />
       </PushRow>
       <PushRow label="Here's today" hint="Today's meals, each morning" checked={prefs.morningSummary} onToggle={(morningSummary) => onChange({ morningSummary })}>
@@ -24,14 +31,34 @@ export function MainPushChoices({ prefs, onChange }: { prefs: PushPreferences; o
   );
 }
 
+/** Off until they are saved, so what it says is always what happens. */
 export function QuietHours({ prefs, onChange }: { prefs: PushPreferences; onChange: Change }) {
   const { quietStart = QUIET_START, quietEnd = QUIET_END } = prefs;
+  const on = !!prefs.quietStart && !!prefs.quietEnd;
   return (
-    <div className="px-4 py-3">
-      <p className="font-medium">Quiet hours</p>
-      <p className="pb-1 text-xs text-muted">Nothing arrives between these times.</p>
+    <PushRow label="Quiet hours" hint={on ? "Nothing arrives between these times." : "Off. Reminders come at the times you chose."} checked={on} onToggle={(next) => onChange(next ? { quietStart, quietEnd } : { quietStart: undefined, quietEnd: undefined })}>
       <TimeRow label="From" value={quietStart} onChange={(start) => onChange({ quietStart: start, quietEnd })} />
       <TimeRow label="To" value={quietEnd} onChange={(end) => onChange({ quietStart, quietEnd: end })} />
+    </PushRow>
+  );
+}
+
+export const pauseDate = (date: string) => parseDateKey(date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+/** A break that ends by itself. */
+export function PauseRow({ prefs, today, onChange }: { prefs: PushPreferences; today: string; onChange: Change }) {
+  const button = "min-h-11 rounded-full px-3 text-sm font-semibold text-action";
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 px-4 py-2">
+      <div>
+        <p className="font-medium">Pause</p>
+        <p className="text-xs text-muted" role="status">{isPaused(prefs, today) ? `Nothing arrives until ${pauseDate(prefs.pausedUntil!)}.` : "Take a break. They start again by themselves."}</p>
+      </div>
+      <div className="-mr-3 flex">
+        {isPaused(prefs, today)
+          ? <button type="button" className={button} onClick={() => onChange({ pausedUntil: undefined })}>Resume now</button>
+          : [1, 2].map((weeks) => <button key={weeks} type="button" className={button} onClick={() => onChange({ pausedUntil: addDays(today, 7 * weeks) })}>{weeks} {weeks === 1 ? "week" : "weeks"}</button>)}
+      </div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { asServer } from "./supabase";
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
 /** A dish that takes the afternoon was started long ago, so its minutes say nothing useful. */
 const LONG_COOK = 90;
-/** Told about at half past four, this would be a late dinner. */
+/** Told about at five, this would be a late dinner. */
 const START_EARLY = 150;
 
 type Slots = Partial<Record<MealSlot, string>>;
@@ -57,7 +57,7 @@ export async function pushDayFor(userId: string, date: string): Promise<PushDay 
     if (!meal) return { slot, eaten };
     // A lunch that is last night's dinner only needs reheating.
     const minutes = totalMinutes(meal);
-    const timed = !(slot === "lunch" && now.mealId === lastDinner) && minutes <= LONG_COOK;
+    const timed = !(slot === "lunch" && now.mealId === lastDinner) && minutes <= (slot === "dinner" ? START_EARLY : LONG_COOK);
     return { slot, eaten, name: meal.name, ...(timed ? { minutes } : {}), ...(minutes > START_EARLY ? { hours: Math.round(minutes / 60) } : {}) };
   }));
   return { dayNumber, meals, complete: meals.every((m) => m.eaten) && log?.steps_done === true };

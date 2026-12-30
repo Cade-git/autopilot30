@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { MainPushChoices } from "@/components/settings/PushChoices";
 import { Card } from "@/components/ui/Card";
 import { SwitchRow } from "@/components/ui/Switch";
+import { APP_NAME } from "@/lib/config";
 import { DEFAULT_PUSH_PREFERENCES, isClockTime, readLocalPushPreferences, writeLocalPushPreferences, type PushPreferences } from "@/lib/logic/pushSchedule";
 import { isIosDevice, isStandaloneDisplay, readRemindersWanted, writeRemindersWanted } from "@/lib/pwa";
 
@@ -42,8 +43,8 @@ export function ReminderPicks() {
             change({ enabled: true });
           }}
         />
-        <p className="text-sm text-muted">Two a day at most, and nothing to log. Change it anytime in Settings.</p>
-        {wanted && iphone && <p className="mt-2 text-sm text-link">On iPhone, reminders start once EasyLean is on your Home Screen. We&apos;ll show you how after your first day.</p>}
+        <p className="text-sm text-muted">One a day at most, plus your week on Sunday, and nothing to log. Change it anytime in Settings.</p>
+        {wanted && iphone && <p className="mt-2 text-sm text-link">On iPhone, reminders start once {APP_NAME} is on your Home Screen. We&apos;ll show you how after your first day.</p>}
       </div>
       {wanted && <div className="border-t border-line"><MainPushChoices prefs={prefs} onChange={change} /></div>}
     </Card>

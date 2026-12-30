@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { SPLASH_SCREENS } from "@/lib/data/splash";
 import {
   crowdedOut, DEFAULT_PUSH_PREFERENCES, dueSends, inQuietHours, MOST_A_DAY, normalizePushPreferences, pushesFor, pushPreferencesRow, pushSummary,
-  startEarlyDue, tonightMessage, weekReadyMessage, type PushDay, type PushPreferences,
+  mergePushPreferences, missingPreferences, readHeldPreferences, writeHeldPreferences, startEarlyDue, tonightMessage, weekReadyMessage, type PushDay, type PushPreferences,
 } from "@/lib/logic/pushSchedule";
 import { daysFollowed } from "@/lib/progress";
 import { installPlace } from "@/lib/pwa";
 import type { AppState, DailyPlan } from "@/lib/types";
 
 const prefs = (over: Partial<PushPreferences> = {}): PushPreferences => ({ ...DEFAULT_PUSH_PREFERENCES, timezone: "America/New_York", ...over });
-const everything = prefs({ morningSummary: true, mealReminders: true, eveningNudge: true, afternoonCheckin: true, hydrationNudge: true });
+const everything = prefs({ morningSummary: true, breakfastReminder: true, lunchReminder: true, eveningNudge: true, afternoonCheckin: true, hydrationNudge: true });
 const names = (p: PushPreferences, day: string) => pushesFor(p, day).map(({ slot }) => slot);
 
 describe("which reminders go out", () => {
@@ -19,20 +19,22 @@ describe("which reminders go out", () => {
     expect(names(prefs(), "Sun")).toEqual(["week_ready", "tonight_dinner"]);
     expect(names(prefs({ enabled: false }), "Sun")).toEqual([]);
   });
-  it("never plans more than two for one day, whatever is switched on", () => {
-    for (const day of ["Sun", "Mon", "Sat"]) expect(pushesFor(everything, day)).toHaveLength(MOST_A_DAY);
-    expect(names(everything, "Mon")).toEqual(["tonight_dinner", "morning_summary"]);
+  it("never plans more than one a day and one a week, whatever is switched on", () => {
+    expect(MOST_A_DAY).toBe(1);
+    for (const day of ["Mon", "Sat"]) expect(names(everything, day)).toEqual(["tonight_dinner"]);
+    expect(names(everything, "Sun")).toEqual(["week_ready", "tonight_dinner"]);
     expect(crowdedOut(everything)).toContain("lunch");
-    expect(pushSummary(everything)).toContain("We never send more than 2 a day");
+    expect(pushSummary(everything)).toContain("We send one a day at most, plus your week");
     // Every five minutes of a week, in the person's own time zone.
     const days = new Map<string, Set<string>>();
     for (let at = Date.parse("2027-01-03T00:00:00Z"); at < Date.parse("2027-01-10T00:00:00Z"); at += 300_000) {
       for (const { slot, date } of dueSends(everything, new Date(at), 15)) days.set(date, (days.get(date) ?? new Set()).add(slot));
     }
-    expect(Math.max(...[...days.values()].map((slots) => slots.size))).toBe(2);
+    for (const slots of days.values()) expect([...slots].filter((slot) => slot !== "week_ready")).toHaveLength(1);
+    expect([...days.values()].filter((slots) => slots.has("week_ready"))).toHaveLength(1);
   });
   it("says in words what will arrive", () => {
-    expect(pushSummary(prefs())).toBe("Every day: Tonight's dinner at 4:30 PM. Sundays: Your week is ready at 6:00 PM.");
+    expect(pushSummary(prefs())).toBe("Every day: Tonight's dinner at 5:00 PM. Sundays: Your week is ready at 6:00 PM.");
     expect(pushSummary(prefs({ tonightDinner: false, weekReady: false, useSoon: false }))).toBe("Nothing is switched on, so nothing will arrive.");
   });
 });
@@ -45,11 +47,11 @@ describe("quiet hours", () => {
   });
   it("hold everything back, and what is held back takes nobody else's place", () => {
     const early = { ...everything, quietStart: "16:00", quietEnd: "07:00" };
-    expect(names(early, "Mon")).toEqual(["morning_summary", "lunch"]);
-    expect(dueSends(prefs({ quietStart: "16:00" }), new Date("2027-01-05T21:31:00Z"), 15)).toEqual([]);
+    expect(names(early, "Mon")).toEqual(["morning_summary"]);
+    expect(dueSends(prefs({ quietStart: "16:00" }), new Date("2027-01-05T22:01:00Z"), 15)).toEqual([]);
   });
   it("don't take away a time somebody chose before they could be set", () => {
-    const old = normalizePushPreferences({ timezone: "UTC", tonight_dinner: null, meal_reminders: true, morning_summary: true, morning_time: "06:30", weekly_grocery: false, quiet_start: null, quiet_end: null });
+    const old = normalizePushPreferences({ timezone: "UTC", tonight_dinner: null, meal_reminders: false, morning_summary: true, morning_time: "06:30", weekly_grocery: false, quiet_start: null, quiet_end: null });
     expect(old.quietStart).toBeUndefined();
     expect(dueSends(old, new Date("2027-01-05T06:31:00Z"), 15)).toEqual([{ slot: "morning_summary", date: "2027-01-05" }]);
   });
@@ -57,23 +59,66 @@ describe("quiet hours", () => {
 
 describe("time zones", () => {
   it.each([
-    ["America/New_York", "2027-01-05T21:30:00Z"], ["America/Los_Angeles", "2027-01-06T00:30:00Z"], ["Asia/Kolkata", "2027-01-05T11:00:00Z"],
-    ["Australia/Sydney", "2027-01-05T05:30:00Z"], ["Pacific/Kiritimati", "2027-01-05T02:30:00Z"],
-  ])("sends dinner at half past four in %s", (timezone, at) => {
+    ["America/New_York", "2027-01-05T22:00:00Z"], ["America/Los_Angeles", "2027-01-06T01:00:00Z"], ["Asia/Kolkata", "2027-01-05T11:30:00Z"],
+    ["Australia/Sydney", "2027-01-05T06:00:00Z"], ["Pacific/Kiritimati", "2027-01-05T03:00:00Z"],
+  ])("sends dinner at five in %s", (timezone, at) => {
     const p = prefs({ timezone });
     expect(dueSends(p, new Date(at), 15)).toEqual([{ slot: "tonight_dinner", date: "2027-01-05" }]);
     expect(dueSends(p, new Date(Date.parse(at) - 60_000), 15)).toEqual([]);
     expect(dueSends(p, new Date(Date.parse(at) + 15 * 60_000), 15)).toEqual([]);
   });
   it("keeps the local time when the clocks change", () => {
-    expect(dueSends(prefs(), new Date("2027-03-12T21:30:00Z"), 15)).toHaveLength(1); // still winter time
-    expect(dueSends(prefs(), new Date("2027-03-15T20:30:00Z"), 15)).toHaveLength(1); // summer time
-    expect(dueSends(prefs(), new Date("2027-03-15T21:30:00Z"), 15)).toHaveLength(0);
+    expect(dueSends(prefs(), new Date("2027-03-12T22:00:00Z"), 15)).toHaveLength(1); // still winter time
+    expect(dueSends(prefs(), new Date("2027-03-15T21:00:00Z"), 15)).toHaveLength(1); // summer time
+    expect(dueSends(prefs(), new Date("2027-03-15T22:00:00Z"), 15)).toHaveLength(0);
   });
   it("knows it is Sunday there, not here", () => {
     const sydney = prefs({ timezone: "Australia/Sydney" });
     expect(dueSends(sydney, new Date("2027-01-03T07:00:00Z"), 15)).toEqual([{ slot: "week_ready", date: "2027-01-03" }]);
     expect(dueSends(sydney, new Date("2027-01-04T07:00:00Z"), 15)).toEqual([]);
+  });
+});
+
+describe("a break and another day", () => {
+  it("sends the week on the day they chose", () => {
+    const friday = prefs({ weekReadyDay: "Fri", weekReadyTime: "09:00", tonightDinner: false, useSoon: false });
+    expect(names(friday, "Sun")).toEqual([]);
+    expect(names(friday, "Fri")).toEqual(["week_ready"]);
+    expect(pushSummary(friday)).toBe("Fridays: Your week is ready at 9:00 AM.");
+  });
+  it("is quiet while paused and starts again by itself", () => {
+    const paused = prefs({ pausedUntil: "2027-01-05" });
+    expect(dueSends(paused, new Date("2027-01-04T22:00:00Z"), 15)).toEqual([]);
+    expect(startEarlyDue(paused, new Date("2027-01-04T14:00:00Z"), 15)).toBeNull();
+    expect(dueSends(paused, new Date("2027-01-05T22:00:00Z"), 15)).toHaveLength(1);
+  });
+  it("gives breakfast and lunch each a switch, and keeps what the shared one said", () => {
+    expect(normalizePushPreferences({ meal_reminders: true })).toMatchObject({ breakfastReminder: true, lunchReminder: true });
+    expect(names(prefs({ tonightDinner: false, useSoon: false, breakfastReminder: true }), "Mon")).toEqual(["breakfast"]);
+    // Switching tonight's dinner off is final: the old dinner reminder doesn't come back in its place.
+    expect(names(prefs({ tonightDinner: false, useSoon: false, mealReminders: true }), "Mon")).toEqual([]);
+  });
+});
+
+describe("choices the account has no place for yet", () => {
+  const storage = () => { const data: Record<string, string> = {}; return { data, getItem: (key: string) => data[key] ?? null, setItem: (key: string, value: string) => { data[key] = value; } }; };
+  const { tonight_dinner: _a, tonight_time: _b, week_ready: _c, week_ready_time: _d, week_ready_day: _e, paused_until: _f, breakfast_reminder: _g, lunch_reminder: _h, quiet_start: _i, quiet_end: _j, ...before118 } = pushPreferencesRow(prefs({ morningSummary: true })) as Record<string, unknown>;
+  it("are named, and win over the account until it has them", () => {
+    const held = missingPreferences(before118);
+    expect(held).toEqual(["tonightDinner", "tonightTime", "weekReady", "weekReadyTime", "weekReadyDay", "pausedUntil", "breakfastReminder", "lunchReminder", "quietStart", "quietEnd"]);
+    const mine = prefs({ tonightDinner: false, tonightTime: "16:15", quietStart: "20:00", quietEnd: "08:00", pausedUntil: "2027-02-01" });
+    expect(mergePushPreferences(mine, before118, held)).toEqual({ ...mine, morningSummary: true });
+    // Quiet hours switched off on the device stay off.
+    const off = prefs(); delete off.quietStart; delete off.quietEnd;
+    expect(mergePushPreferences(off, pushPreferencesRow(prefs()), held).quietStart).toBeUndefined();
+    expect(missingPreferences(pushPreferencesRow(mine))).toEqual([]);
+  });
+  it("are remembered on the device", () => {
+    const store = storage();
+    writeHeldPreferences(["tonightTime", "quietStart"], store);
+    expect(readHeldPreferences(store)).toEqual(["tonightTime", "quietStart"]);
+    store.data["easylean:push-held"] = '["nonsense", 3]';
+    expect(readHeldPreferences(store)).toEqual([]);
   });
 });
 

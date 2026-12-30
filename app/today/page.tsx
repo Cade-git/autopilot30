@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { ClipboardOffer } from "@/components/meals/ClipboardOffer";
-import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { checklistRows, DailyChecklist, paceLine } from "@/components/today/DailyChecklist";
 import { DayDoneBanner } from "@/components/today/DayDoneBanner";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
@@ -38,7 +37,6 @@ import { toThaw, bestSoon } from "@/lib/kitchen";
 import { offPlanNote } from "@/lib/rebalance";
 import { offPlanSlots } from "@/lib/undoOffPlan";
 import { currentDayNumber, isPlanFinished, SLOT_LABEL } from "@/lib/plan";
-import { isIosDevice, readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
 import { dayPortions, slotBudget, swapDayNote } from "@/lib/portions";
 import { dayChecklist, daysFollowed } from "@/lib/progress";
 import { openShareToday } from "@/lib/shareEvent";
@@ -69,14 +67,6 @@ function Today({ state }: { state: ReadyState }) {
   const [swapping, setSwapping] = useState<MealSlot | null>(null);
   /** A meal the user opened; otherwise the next uneaten one is in focus. */
   const [opened, setOpened] = useState<MealSlot | null>(null);
-  const [installDismissed, setInstallDismissed] = useState(state.settings.installBannerDismissed);
-
-  useEffect(() => {
-    if (readInstallDismissed(window.localStorage) || state.settings.installBannerDismissed) setInstallDismissed(true);
-  }, [state.settings.installBannerDismissed]);
-
-  const [ios, setIos] = useState(true);
-  useEffect(() => setIos(isIosDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)), []);
   const [weekOpen, setWeekOpen] = useState(false);
 
   /** What a screen reader hears after a tap that only changes the picture. */
@@ -182,9 +172,6 @@ function Today({ state }: { state: ReadyState }) {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
           {done && <DayDoneBanner done={done} />}
-          {!past && !isDemo(state) && !isFilming(state) && (
-            <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} onInstallDismissed={() => app.updateSettings({ installBannerDismissed: true })} />
-          )}
           {finished && isDemo(state) && (
             <Card className="space-y-3 text-center">
               <p className="card-title">Day 30 of 30 · Plan complete</p>
@@ -195,6 +182,7 @@ function Today({ state }: { state: ReadyState }) {
           {newTargets && <NewTargetsCard targets={newTargets} units={profile.units} onDone={app.seenNewTargets} />}
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} footer={past ? undefined : paceLine(checklist, logs, app.today, profile.units)} />
+          {!past && !isDemo(state) && !isFilming(state) && <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} />}
 
           <section id="meals" tabIndex={-1} className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2 outline-none" aria-labelledby="meals-heading">
             <h2 id="meals-heading" className="sr-only">Meals</h2>
@@ -280,15 +268,6 @@ function Today({ state }: { state: ReadyState }) {
             Target {targets.calorieTarget.toLocaleString("en-US")} kcal · Protein {targets.proteinFloorG} g+ · Steps {targets.stepTarget.toLocaleString("en-US")}
           </p>
           <WhyThisNumber targets={targets} profile={profile} className="!mt-0" />
-          {hasCompletedDay && !installDismissed && !ios && (
-            <InstallBanner
-              onDismiss={() => {
-                writeInstallDismissed(window.localStorage);
-                setInstallDismissed(true);
-                app.updateSettings({ installBannerDismissed: true });
-              }}
-            />
-          )}
         </div>
       </div>
 

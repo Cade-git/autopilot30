@@ -10,19 +10,23 @@ import { useToast } from "@/components/ui/Toast";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import {
+  ALL_PREFERENCES,
   DEFAULT_PUSH_PREFERENCES,
   heldBack,
   isClockTime,
   mergePushPreferences,
   normalizePushPreferences,
   pushSummary,
+  readHeldPreferences,
   readLocalPushPreferences,
+  writeHeldPreferences,
   writeLocalPushPreferences,
   type PushPreferences,
 } from "@/lib/logic/pushSchedule";
 import { isIosDevice, isStandaloneDisplay, readRemindersWanted, writeRemindersWanted } from "@/lib/pwa";
+import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
-import { MainPushChoices, PushRow, QuietHours, TimeRow } from "./PushChoices";
+import { MainPushChoices, PauseRow, PushRow, QuietHours, TimeRow } from "./PushChoices";
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -74,11 +78,13 @@ export function usePush() {
     if (localOnly) return;
     void fetch("/api/push/preferences", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { preferences?: unknown; saved?: boolean; canTest?: boolean } | null) => {
+      .then((json: { preferences?: unknown; saved?: boolean; held?: string[]; canTest?: boolean } | null) => {
         setCanTest(json?.canTest === true);
         if (!json?.preferences) return;
         const local = readLocalPushPreferences();
-        const next = mergePushPreferences(local, { ...((json.preferences as object) ?? {}), timezone: deviceTimeZone() });
+        // Chosen here, but not saved by the account yet. What it can take now is sent again.
+        const waiting = local ? readHeldPreferences() : [];
+        const next = mergePushPreferences(local, { ...((json.preferences as object) ?? {}), timezone: deviceTimeZone() }, [...waiting, ...(json.held ?? [])]);
         writeLocalPushPreferences(next);
         setPrefs(next);
         setChosen(json.saved === true);
@@ -87,7 +93,8 @@ export function usePush() {
           void persist({ ...next, enabled: true }).then(() => setChosen(true));
         }
         // After a trip, the server must learn the new time zone or every reminder comes at the old one's time.
-        if (json.saved && next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone) void persist(next);
+        const moved = next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone;
+        if (json.saved && (moved || waiting.some((key) => !json.held?.includes(key)))) void persist(next);
       })
       .catch(() => {});
   }, [localOnly]);
@@ -96,11 +103,14 @@ export function usePush() {
     const saved = writeLocalPushPreferences({ ...next, timezone: next.timezone || deviceTimeZone() });
     setPrefs(saved);
     if (localOnly) return;
-    await fetch("/api/push/preferences", {
+    // Until the account says what it saved, all of it waits here.
+    writeHeldPreferences(ALL_PREFERENCES);
+    const answer = await fetch("/api/push/preferences", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(saved),
-    }).catch(() => {});
+    }).then((res) => (res.ok ? res.json() : null)).catch(() => null) as { held?: string[] } | null;
+    if (answer) writeHeldPreferences(answer.held ?? []);
   }
 
   function persistTime(patch: Partial<PushPreferences>) {
@@ -159,6 +169,7 @@ export function PushNotifications() {
   const toast = useToast();
   const { prefs, iosHint, busy, setBusy, subscribed, canTest, persist, persistTime, enablePush } = usePush();
   const { openGuide } = useInstall();
+  const { today } = useApp();
   const [more, setMore] = useState(false);
 
   async function sendTest() {
@@ -179,7 +190,7 @@ export function PushNotifications() {
       {iosHint && (
         <div className="bg-pale px-4 py-3">
           <p className="font-semibold text-link">On iPhone, reminders come from your Home Screen</p>
-          <p className="mt-1 text-sm text-muted">Add EasyLean there first, then switch them on in the app you open from that icon.</p>
+          <p className="mt-1 text-sm text-muted">Add {APP_NAME} there first, then switch them on in the app you open from that icon.</p>
           <Button size="md" variant="outline" className="mt-3" onClick={openGuide}>Show me how</Button>
         </div>
       )}
@@ -195,19 +206,21 @@ export function PushNotifications() {
             void persist({ ...prefs, enabled });
           }}
         />
-        <p className="pb-1 text-xs text-muted">{pushSummary(prefs)}</p>
+        <p className="pb-1 text-xs text-muted">{subscribed && prefs.enabled ? pushSummary(prefs) : `Off on this device, so nothing arrives here. Once it's on: ${pushSummary(prefs)}`}</p>
       </div>
       <MainPushChoices prefs={prefs} onChange={persistTime} />
       <QuietHours prefs={prefs} onChange={persistTime} />
+      <PauseRow prefs={prefs} today={today} onChange={persistTime} />
       <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-12 w-full items-center justify-between px-4 text-left font-medium">
         More reminders <ChevronDown size={18} className={`text-muted transition-transform ${more ? "rotate-180" : ""}`} aria-hidden />
       </button>
       <Collapse open={more}>
         <div className="divide-y divide-line">
-          <PushRow label="Breakfast and lunch" hint="A nudge at each meal, off unless you want it" checked={prefs.mealReminders} onToggle={(mealReminders) => void persist({ ...prefs, mealReminders })}>
-            <TimeRow label="Breakfast" value={prefs.breakfastTime} held={heldBack(prefs, prefs.breakfastTime)} onChange={(breakfastTime) => persistTime({ breakfastTime })} />
-            <TimeRow label="Lunch" value={prefs.lunchTime} held={heldBack(prefs, prefs.lunchTime)} onChange={(lunchTime) => persistTime({ lunchTime })} />
-            {!prefs.tonightDinner && <TimeRow label="Dinner" value={prefs.dinnerTime} held={heldBack(prefs, prefs.dinnerTime)} onChange={(dinnerTime) => persistTime({ dinnerTime })} />}
+          <PushRow label="Breakfast" hint="What's planned, off unless you want it" checked={prefs.breakfastReminder} onToggle={(breakfastReminder) => void persist({ ...prefs, breakfastReminder })}>
+            <TimeRow value={prefs.breakfastTime} held={heldBack(prefs, prefs.breakfastTime)} onChange={(breakfastTime) => persistTime({ breakfastTime })} />
+          </PushRow>
+          <PushRow label="Lunch" hint="What's planned, off unless you want it" checked={prefs.lunchReminder} onToggle={(lunchReminder) => void persist({ ...prefs, lunchReminder })}>
+            <TimeRow value={prefs.lunchTime} held={heldBack(prefs, prefs.lunchTime)} onChange={(lunchTime) => persistTime({ lunchTime })} />
           </PushRow>
           <PushRow label="Evening check-in" hint="Mark off the day, and weigh in if you like" checked={prefs.eveningNudge} onToggle={(eveningNudge) => void persist({ ...prefs, eveningNudge })}>
             <TimeRow value={prefs.eveningTime} held={heldBack(prefs, prefs.eveningTime)} onChange={(eveningTime) => persistTime({ eveningTime })} />

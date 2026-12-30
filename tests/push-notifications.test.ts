@@ -24,7 +24,7 @@ describe("notification time windows", () => {
   it("returns due slots for local time, including the week on Sundays", () => {
     const prefs = normalizePushPreferences({ timezone: "UTC", tonightDinner: false, weekReady: true, morningSummary: true, mealReminders: true });
     expect(duePushSlots(prefs, { date: "2027-01-03", time: "07:30", weekday: "Sun" })).toContain("morning_summary");
-    expect(duePushSlots(prefs, { date: "2027-01-04", time: "18:30", weekday: "Mon" })).toContain("dinner");
+    expect(duePushSlots(prefs, { date: "2027-01-04", time: "12:30", weekday: "Mon" })).toEqual([]); // the morning was today's one
     expect(duePushSlots(prefs, { date: "2027-01-03", time: "18:05", weekday: "Sun" })).toContain("week_ready");
     expect(duePushSlots(prefs, { date: "2027-01-04", time: "18:05", weekday: "Mon" })).not.toContain("week_ready");
     expect(duePushSlots({ ...prefs, enabled: false }, { date: "2027-01-03", time: "07:30", weekday: "Sun" })).toEqual([]);
