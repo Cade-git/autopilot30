@@ -54,9 +54,13 @@ test.describe("quiz", () => {
     await expect(page.getByText("Protein floor")).toBeVisible();
     await expect(page.getByText("Daily steps")).toBeVisible();
 
-    const calories = Number((await page.getByText("Daily calories").locator("xpath=preceding-sibling::p[1]").innerText()).replace(/,/g, ""));
-    const protein = Number((await page.getByText("Protein floor").locator("xpath=preceding-sibling::p[1]").innerText()).replace(/[^\d.]/g, ""));
-    const steps = Number((await page.getByText("Daily steps").locator("xpath=preceding-sibling::p[1]").innerText()).replace(/,/g, ""));
+    const readStat = async (label: string) =>
+      Number((await page.getByText(label).locator("xpath=preceding-sibling::p[1]").innerText()).replace(/[^\d.]/g, ""));
+    // The reveal counts the tiles up from 0, so wait until the calorie figure has landed.
+    await expect.poll(() => readStat("Daily calories"), { timeout: 10_000 }).toBeGreaterThanOrEqual(1200);
+    const calories = await readStat("Daily calories");
+    const protein = await readStat("Protein floor");
+    const steps = await readStat("Daily steps");
     expect(calories, "calorie target should be plausible").toBeGreaterThanOrEqual(1200);
     expect(calories, "calorie target should be plausible").toBeLessThanOrEqual(3500);
     expect(protein, "protein floor should be plausible").toBeGreaterThanOrEqual(50);

@@ -26,6 +26,7 @@ import {
 import { furthestQuizStep, heightAllowed, missingAnswer, paceToSave, QUIZ_TOPICS, readHeightCm, readWeightKg } from "@/lib/logic/quizSteps";
 import { leaveQuizHistory, leavingQuiz, openQuizAt, pushQuizStep, quizEntryStep } from "@/lib/ui/quizHistory";
 import { goalOf } from "@/lib/calc";
+import { startNewPlanRevealQuiz } from "@/lib/ui/planRevealSeen";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
@@ -239,6 +240,8 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     if (failure === "unpaid") return router.push(isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH);
     if (failure) return toast(failureText(failure));
     finished.current = true;
+    // Each finished quiz gets its own reveal; a reload of the plan keeps the same id and does not replay it.
+    if (!existing || changing) startNewPlanRevealQuiz();
     if (demo) {
       await leaveQuizHistory();
       return router.replace(existing ? "/today" : "/demo/plan");
