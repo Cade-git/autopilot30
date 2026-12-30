@@ -1,4 +1,5 @@
 import { FAST_FOOD } from "./data/fastFood";
+import { contentsOf } from "./data/fastFoodContents";
 import { mealAllowedByPrefs } from "./logic/foodPrefs";
 import { fastFoodAllowed } from "./plan";
 import type { DietPreference, FastFoodOrder, Meal } from "./types";
@@ -14,9 +15,13 @@ export interface RankedEatingOutOrder {
   proteinGap: number;
 }
 
+/** "No cheese" and a lettuce wrap say what is not in it, and the chain's name isn't food. */
+const inOrder = (order: FastFoodOrder) =>
+  `${order.order}, ${order.tip ?? ""}`.replace(/\([^)]*\bno\b[^)]*\)|\blettuce wraps?\b|\bunwich\b/gi, "").split(/[,;]/).map((part) => part.trim()).filter((part) => part && !/^no\b|\bnone$/i.test(part));
+
 const orderAsMeal = (order: FastFoodOrder): Meal => ({
   id: order.id,
-  name: `${order.chain} ${order.order}`,
+  name: "",
   slot: "lunch",
   prepMinutes: 0,
   calories: order.calories,
@@ -28,8 +33,13 @@ const orderAsMeal = (order: FastFoodOrder): Meal => ({
     ...(order.vegetarian ? (["vegetarian"] as const) : []),
     ...(order.containsPork ? (["contains_pork"] as const) : []),
   ],
-  ingredients: [{ name: `${order.chain} ${order.order} ${order.tip ?? ""}`, qty: 1, unit: "count", aisle: "pantry_frozen" }],
-  steps: [order.order],
+  ingredients: [
+    ...inOrder(order),
+    ...contentsOf(order.id),
+    ...(order.protein && order.protein !== "vegetarian" ? [order.protein] : []),
+    ...(order.containsSeafood ? ["fish"] : []),
+  ].map((name) => ({ name, qty: 1, unit: "count", aisle: "pantry_frozen" as const })),
+  steps: [],
 });
 
 export function fastFoodAllowedByPrefs(order: FastFoodOrder, foodDislikes: readonly string[] | undefined): boolean {
