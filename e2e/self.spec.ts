@@ -1,8 +1,7 @@
 import http from "node:http";
 import { chromium, type Browser } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { BYPASS_COOKIE_HEADER, BYPASS_HEADER, fetchTargetOrigin, installSmokeGuards } from "./guards";
-import { scopedRequestForTest } from "./requestGuard";
+import { BYPASS_COOKIE_HEADER, BYPASS_HEADER, installSmokeGuards, probeLocalApiRedirect } from "./guards";
 
 const DUMMY_SECRET = "smoke-self-test-secret";
 
@@ -85,11 +84,9 @@ test.describe("smoke self-tests", () => {
     });
   });
 
-  test("API redirect to another origin does not carry the bypass header", async ({ playwright }) => {
+  test("API redirect to another origin does not carry the bypass header", async () => {
     await withRedirectServers(async (target, seen) => {
-      const request = await playwright.request.newContext();
-      await fetchTargetOrigin(request, `${target}/start`, new URL(target).origin, DUMMY_SECRET);
-      await request.dispose();
+      await probeLocalApiRedirect(target, DUMMY_SECRET);
 
       expect(seen.some((row) => row.origin === "target" && row.bypass === DUMMY_SECRET)).toBe(true);
       const leaked = seen.filter((row) => row.origin === "other" && (row.bypass || row.cookieFlag));
@@ -122,34 +119,26 @@ test.describe("smoke self-tests", () => {
     });
   });
 
-  test("API POST is rejected and never reaches the server", async ({ playwright }) => {
+  test("API POST is rejected and never reaches the server", async ({ request, readOnly }) => {
     await withPostServer(async (origin, posts) => {
-      const inner = await playwright.request.newContext();
-      const blocked: string[] = [];
-      const request = scopedRequestForTest(inner, origin, blocked);
       expect(() => request.post(`${origin}/write`, { data: "nope" })).toThrow(/Read-only smoke blocked POST/);
-      await inner.dispose();
-
-      expect(blocked.some((entry) => entry.startsWith("POST "))).toBe(true);
+      expect(readOnly.blocked.some((entry) => entry.startsWith("POST "))).toBe(true);
+      // This probe is intentional. Clear it so the suite teardown does not fail the self-test.
+      readOnly.blocked.length = 0;
       expect(posts, "blocked API POST must not reach the server").toEqual([]);
     });
   });
 
-  test("service workers are blocked so an SW POST cannot run", async () => {
+  test("service workers are blocked so an SW POST cannot run", async ({ page, context }) => {
+    expect(test.info().project.use.serviceWorkers, "smoke config must block service workers").toBe("block");
     await withPostServer(async (origin, posts) => {
-      const browser = await chromium.launch();
-      const context = await browser.newContext({ serviceWorkers: "block" });
-      const page = await context.newPage();
       await page.goto(`${origin}/`);
       await page.evaluate(async () => {
         if (!("serviceWorker" in navigator)) return;
         await navigator.serviceWorker.register("/sw.js").catch(() => null);
         await new Promise((resolve) => setTimeout(resolve, 500));
       });
-      const workers = context.serviceWorkers().length;
-      await browser.close();
-
-      expect(workers, "smoke config blocks service workers").toBe(0);
+      expect(context.serviceWorkers(), "default smoke context must not start a service worker").toEqual([]);
       expect(posts, "blocked service worker must not POST").toEqual([]);
     });
   });

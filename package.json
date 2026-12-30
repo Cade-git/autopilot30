@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "playwright test -c e2e/playwright.config.ts",
+    "check:smoke-requests": "node scripts/check-smoke-requests.mjs",
+    "smoke": "npm run check:smoke-requests && playwright test -c e2e/playwright.config.ts",
     "check:launch": "node --env-file=.env.launch scripts/check-launch.mjs"
   },
   "dependencies": {

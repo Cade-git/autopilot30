@@ -1,6 +1,7 @@
-import { test as base, expect, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { test as base, expect, type APIRequestContext } from "@playwright/test";
 import { bypassSecret, smokeBaseUrl } from "./env";
-import { fetchTargetOrigin, installSmokeGuards, type GuardState } from "./guards";
+import { installSmokeGuards, type GuardState } from "./guards";
+import { scopedRequest } from "./requestGuard";
 
 type Watch = {
   consoleErrors: string[];
@@ -11,41 +12,8 @@ function targetOrigin(): string {
   return new URL(smokeBaseUrl()).origin;
 }
 
-const WRITE_METHODS = new Set(["post", "put", "patch", "delete"]);
-
-function scopedRequest(inner: APIRequestContext, blocked: string[]): APIRequestContext {
-  const origin = targetOrigin();
-  const secret = bypassSecret();
-  const call = (url: string, options?: Parameters<APIRequestContext["fetch"]>[1]) =>
-    fetchTargetOrigin(inner, new URL(url, smokeBaseUrl()).toString(), origin, secret, options);
-  return new Proxy(inner, {
-    get(target, prop, receiver) {
-      if (typeof prop === "string" && WRITE_METHODS.has(prop)) {
-        return (url: string) => {
-          const absolute = new URL(url, smokeBaseUrl()).toString();
-          blocked.push(`${prop.toUpperCase()} ${absolute}`);
-          throw new Error(`Read-only smoke blocked ${prop.toUpperCase()} ${absolute}`);
-        };
-      }
-      if (prop === "get" || prop === "head") {
-        return (url: string, options?: Parameters<APIRequestContext["fetch"]>[1]) =>
-          call(url, { ...options, method: prop.toUpperCase() });
-      }
-      if (prop === "fetch") {
-        return (url: string, options?: Parameters<APIRequestContext["fetch"]>[1]) => {
-          const method = (options?.method ?? "GET").toUpperCase();
-          if (method !== "GET" && method !== "HEAD") {
-            const absolute = new URL(url, smokeBaseUrl()).toString();
-            blocked.push(`${method} ${absolute}`);
-            throw new Error(`Read-only smoke blocked ${method} ${absolute}`);
-          }
-          return call(url, options);
-        };
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+function replaceRequest(owner: { request: APIRequestContext }, guarded: APIRequestContext) {
+  Object.defineProperty(owner, "request", { configurable: true, value: guarded });
 }
 
 export const test = base.extend<{ watch: Watch; readOnly: GuardState & { attach: (page: import("@playwright/test").Page) => Promise<void> } }>({
@@ -56,6 +24,7 @@ export const test = base.extend<{ watch: Watch; readOnly: GuardState & { attach:
         attach: async () => {},
       };
       state.attach = await installSmokeGuards(context, targetOrigin(), bypassSecret(), state);
+      replaceRequest(context, scopedRequest(context.request, state.blocked, smokeBaseUrl(), bypassSecret()));
       await provide(state);
       expect(state.blocked, `non-GET requests were aborted: ${state.blocked.join(" | ")}`).toEqual([]);
     },
@@ -63,11 +32,12 @@ export const test = base.extend<{ watch: Watch; readOnly: GuardState & { attach:
   ],
   page: async ({ page, readOnly }, provide) => {
     await readOnly.attach(page);
+    replaceRequest(page, scopedRequest(page.request, readOnly.blocked, smokeBaseUrl(), bypassSecret()));
     await provide(page);
   },
   request: async ({ playwright, readOnly }, provide) => {
     const inner = await playwright.request.newContext({ baseURL: smokeBaseUrl() });
-    await provide(scopedRequest(inner, readOnly.blocked));
+    await provide(scopedRequest(inner, readOnly.blocked, smokeBaseUrl(), bypassSecret()));
     await inner.dispose();
   },
   watch: async ({ page }, provide) => {

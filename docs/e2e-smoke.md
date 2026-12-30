@@ -34,9 +34,9 @@ Preview URLs (`*.vercel.app`) are protected by Vercel Authentication.
 
 When the secret is set, those two headers are added only when the request URL's origin equals `SMOKE_BASE_URL`. The suite does not set them globally. Each redirect hop is intercepted on its own, so a hop to another host never inherits the header. Cross-origin requests never receive them. Traces, videos, and screenshots stay off while the secret is set, because this repository is public.
 
-Every test installs a read-only guard. Page requests other than GET, HEAD, or OPTIONS are aborted. The API request fixture throws on `post`, `put`, `patch`, `delete`, and on `fetch` with any method other than GET or HEAD, and the test fails. Service workers are blocked in the smoke config.
+Every test installs a read-only guard. Page requests other than GET, HEAD, or OPTIONS are aborted. The `request` fixture, `page.request`, `context.request`, and `playwright.request.newContext()` all throw on `post`, `put`, `patch`, `delete`, and on `fetch` with any method other than GET or HEAD, and the test fails. `npm run check:smoke-requests` fails if a spec uses those request APIs directly. Service workers are blocked in the smoke config.
 
-Local self-tests cover the cross-origin bypass rule, a page POST abort, an API POST rejection, and blocked service-worker registration. Those self-tests may use `127.0.0.1`; the live smoke run still refuses that host as `SMOKE_BASE_URL`.
+Local self-tests cover the cross-origin bypass rule, a page POST abort, an API POST rejection through the real `request` fixture, and service-worker blocking from the suite config. Those self-tests may use `127.0.0.1`; the live smoke run still refuses that host as `SMOKE_BASE_URL`.
 
 Allowed smoke hosts: `easylean.app`, `www.easylean.app`, `*-cade-gits-projects.vercel.app`, and `autopilot30-*.vercel.app`. Any other host fails immediately.
 
