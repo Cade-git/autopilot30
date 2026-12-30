@@ -88,6 +88,17 @@ export async function installSmokeGuards(
   return attach;
 }
 
+/** Local self-test helper. Specs must not open their own request contexts. */
+export async function probeLocalApiRedirect(target: string, secret: string): Promise<void> {
+  const { request } = await import("@playwright/test");
+  const inner = await request.newContext();
+  try {
+    await fetchTargetOrigin(inner, `${target}/start`, new URL(target).origin, secret);
+  } finally {
+    await inner.dispose();
+  }
+}
+
 export async function fetchTargetOrigin(
   request: APIRequestContext,
   url: string,
