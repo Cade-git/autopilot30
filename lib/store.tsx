@@ -10,7 +10,6 @@ import { isDemo, isFilming } from "./demo";
 import { clearOnboardingDraft, reconcileOnboardingDraftOwner } from "./onboardingDraft";
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
-import { applyCycleAdaptation } from "./adaptation";
 import { removeRecipe } from "./composePlan";
 import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildUpcomingPlan, recipePlanOf, restartDemoPlan } from "./demoPlan";
 import { fitRecipes, type RecipePlanMode } from "./logic/recipePlan";
@@ -827,14 +826,6 @@ function useAppStore() {
           cycleNumber: (cur.cycleNumber ?? 1) + 1,
           cycleStartDate: profile.startDate,
         }));
-        return null;
-      },
-
-      startNextCycle: async (): Promise<Failure | null> => {
-        const next = applyCycleAdaptation(ref.current, todayKey());
-        if (!next) return "offline";
-        offered.current.clear();
-        update(() => next);
         return null;
       },
 

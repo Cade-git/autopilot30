@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { SwitchRow } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { isDemo, isFilming } from "@/lib/demo";
@@ -165,47 +164,47 @@ export function PushNotifications() {
   const timeClass = "min-h-11 max-w-[9.75rem] rounded-control border border-line bg-surface px-3 text-[16px]";
 
   return (
-    <div className="space-y-3">
+    <div className="divide-y divide-line">
       {iosHint && (
-        <Card className="rounded-[22px] bg-pale">
+        <div className="bg-pale px-4 py-3">
           <p className="font-semibold text-link">Add to Home Screen for iPhone notifications</p>
           <p className="mt-1 text-sm text-muted">On iPhone, add EasyLean to your Home Screen to get notifications. Tap Share, then Add to Home Screen, and open the app from that icon.</p>
-        </Card>
+        </div>
       )}
-      <Card className="divide-y divide-line overflow-hidden rounded-[22px] p-0">
-        <div className="px-4 py-2">
-          <SwitchRow
-            label="Push notifications"
-            checked={subscribed && prefs.enabled}
-            onChange={(enabled) => {
-              if (enabled && !subscribed) {
-                void enablePush();
-                return;
-              }
-              void persist({ ...prefs, enabled });
-            }}
-          />
-        </div>
-        <PrefRow label="Morning plan summary" hint="Today's meals, calories, and step target" checked={prefs.morningSummary} time={prefs.morningTime} onToggle={(morningSummary) => void persist({ ...prefs, morningSummary })} onTime={(morningTime) => persistTime({ morningTime })} timeClass={timeClass} />
-        <div className="px-4 py-2">
-          <SwitchRow label="Meal reminders" checked={prefs.mealReminders} onChange={(mealReminders) => void persist({ ...prefs, mealReminders })} />
-          <p className="pb-1 text-xs text-muted">Breakfast, lunch, and dinner</p>
-          <TimeRow label="Breakfast" value={prefs.breakfastTime} onChange={(breakfastTime) => persistTime({ breakfastTime })} timeClass={timeClass} />
-          <TimeRow label="Lunch" value={prefs.lunchTime} onChange={(lunchTime) => persistTime({ lunchTime })} timeClass={timeClass} />
-          <TimeRow label="Dinner" value={prefs.dinnerTime} onChange={(dinnerTime) => persistTime({ dinnerTime })} timeClass={timeClass} />
-        </div>
-        <PrefRow label="Afternoon step & water check-in" hint="Steps and water before the day gets away" checked={prefs.afternoonCheckin} time={prefs.afternoonTime} onToggle={(afternoonCheckin) => void persist({ ...prefs, afternoonCheckin })} onTime={(afternoonTime) => persistTime({ afternoonTime })} timeClass={timeClass} />
-        <PrefRow label="Afternoon hydration nudge" hint="Optional. Off by default. Quiet hours 9 pm–7 am stay silent." checked={prefs.hydrationNudge} time={prefs.hydrationTime} onToggle={(hydrationNudge) => void persist({ ...prefs, hydrationNudge })} onTime={(hydrationTime) => persistTime({ hydrationTime })} timeClass={timeClass} />
-        <PrefRow label="Evening weigh-in / streak / bonus workout" hint="Log weight and keep the streak" checked={prefs.eveningNudge} time={prefs.eveningTime} onToggle={(eveningNudge) => void persist({ ...prefs, eveningNudge })} onTime={(eveningTime) => persistTime({ eveningTime })} timeClass={timeClass} />
-        <PrefRow label="Weekly grocery list ready" hint="Sunday reminder to shop the week" checked={prefs.weeklyGrocery} time={prefs.weeklyGroceryTime} onToggle={(weeklyGrocery) => void persist({ ...prefs, weeklyGrocery })} onTime={(weeklyGroceryTime) => persistTime({ weeklyGroceryTime })} timeClass={timeClass} />
-        <div className="px-4 py-2">
-          <SwitchRow label="Use it soon" checked={prefs.useSoon} onChange={(useSoon) => void persist({ ...prefs, useSoon })} />
-          <p className="pb-1 text-xs text-muted">Once a day at most, with a meal idea for food you already bought</p>
-        </div>
-      </Card>
-      <p className="px-1 text-xs text-muted">Times use {prefs.timezone}.</p>
-      {!iosHint && !subscribed && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
-      {canTest && <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send test reminder</Button>}
+      <div className="px-4 py-2">
+        <SwitchRow
+          label="Push notifications"
+          checked={subscribed && prefs.enabled}
+          onChange={(enabled) => {
+            if (enabled && !subscribed) {
+              void enablePush();
+              return;
+            }
+            void persist({ ...prefs, enabled });
+          }}
+        />
+      </div>
+      <PrefRow label="Morning plan summary" hint="Today's meals, calories, and step target" checked={prefs.morningSummary} time={prefs.morningTime} onToggle={(morningSummary) => void persist({ ...prefs, morningSummary })} onTime={(morningTime) => persistTime({ morningTime })} timeClass={timeClass} />
+      <div className="px-4 py-2">
+        <SwitchRow label="Meal reminders" checked={prefs.mealReminders} onChange={(mealReminders) => void persist({ ...prefs, mealReminders })} />
+        <p className="pb-1 text-xs text-muted">Breakfast, lunch, and dinner</p>
+        <TimeRow label="Breakfast" value={prefs.breakfastTime} onChange={(breakfastTime) => persistTime({ breakfastTime })} timeClass={timeClass} />
+        <TimeRow label="Lunch" value={prefs.lunchTime} onChange={(lunchTime) => persistTime({ lunchTime })} timeClass={timeClass} />
+        <TimeRow label="Dinner" value={prefs.dinnerTime} onChange={(dinnerTime) => persistTime({ dinnerTime })} timeClass={timeClass} />
+      </div>
+      <PrefRow label="Afternoon step & water check-in" hint="Steps and water before the day gets away" checked={prefs.afternoonCheckin} time={prefs.afternoonTime} onToggle={(afternoonCheckin) => void persist({ ...prefs, afternoonCheckin })} onTime={(afternoonTime) => persistTime({ afternoonTime })} timeClass={timeClass} />
+      <PrefRow label="Afternoon hydration nudge" hint="Optional. Off by default. Quiet hours 9 pm–7 am stay silent." checked={prefs.hydrationNudge} time={prefs.hydrationTime} onToggle={(hydrationNudge) => void persist({ ...prefs, hydrationNudge })} onTime={(hydrationTime) => persistTime({ hydrationTime })} timeClass={timeClass} />
+      <PrefRow label="Evening weigh-in / streak / bonus workout" hint="Log weight and keep the streak" checked={prefs.eveningNudge} time={prefs.eveningTime} onToggle={(eveningNudge) => void persist({ ...prefs, eveningNudge })} onTime={(eveningTime) => persistTime({ eveningTime })} timeClass={timeClass} />
+      <PrefRow label="Weekly grocery list ready" hint="Sunday reminder to shop the week" checked={prefs.weeklyGrocery} time={prefs.weeklyGroceryTime} onToggle={(weeklyGrocery) => void persist({ ...prefs, weeklyGrocery })} onTime={(weeklyGroceryTime) => persistTime({ weeklyGroceryTime })} timeClass={timeClass} />
+      <div className="px-4 py-2">
+        <SwitchRow label="Use it soon" checked={prefs.useSoon} onChange={(useSoon) => void persist({ ...prefs, useSoon })} />
+        <p className="pb-1 text-xs text-muted">Once a day at most, with a meal idea for food you already bought</p>
+      </div>
+      <div className="space-y-3 px-4 py-3">
+        <p className="text-xs text-muted">Times use {prefs.timezone}.</p>
+        {!iosHint && !subscribed && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
+        {canTest && <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send test reminder</Button>}
+      </div>
     </div>
   );
 }

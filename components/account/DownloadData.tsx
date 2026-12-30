@@ -12,6 +12,7 @@ export function DownloadData({ className }: { className: string }) {
     setBusy(true);
     const result = await downloadMyData();
     setBusy(false);
+    if (result === "done") toast("Your data file is ready.");
     if (result === "slow_down") toast("You've downloaded your data several times. Try again in an hour.");
     if (result === "failed") toast(NO_CONNECTION);
   }
