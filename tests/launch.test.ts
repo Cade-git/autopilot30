@@ -67,7 +67,7 @@ describe("public launch routes", () => {
     const { default: AppEntryPage } = await import("@/app/app/page");
     expect(() => AppEntryPage()).toThrow("REDIRECT:/today");
     const manifest = JSON.parse(read("public/manifest.json")) as { start_url: string };
-    expect(["/today", "/app"]).toContain(manifest.start_url);
+    expect(["/today", "/app"]).toContain(manifest.start_url.split("?")[0]);
   });
 
   it("sends /login on to /signin with the same query", async () => {

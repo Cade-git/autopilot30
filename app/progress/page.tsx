@@ -40,7 +40,7 @@ function Progress({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
   const router = useRouter();
-  const { openGuide } = useInstall();
+  const { installed, openGuide } = useInstall();
   const [confirming, setConfirming] = useState(false);
   const { profile, plan, logs } = state;
   const demo = isDemo(state);
@@ -112,7 +112,7 @@ function Progress({ state }: { state: ReadyState }) {
           });
         }}
       />
-      <Button variant="outline" onClick={openGuide}><Smartphone size={18} aria-hidden /> Add to Home Screen</Button>
+      {installed !== true && <Button variant="outline" onClick={openGuide}><Smartphone size={18} aria-hidden /> Add to Home Screen</Button>}
       </div>
       </div>
 

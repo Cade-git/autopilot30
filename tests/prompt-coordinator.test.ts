@@ -39,6 +39,18 @@ describe("one prompt at a time", () => {
     expect(promptTurn({ ...due, review: true }, "2027-01-03", "2027-01-05", "reminders")).toBe("review");
     expect(promptTurn({}, null, "2027-01-05", null)).toBeNull();
   });
+  it("lets the one-time welcome go before everything", () => {
+    const due = { welcome: true, install: true, review: true, reminders: true };
+    expect(claimPrompt("reminders", "2027-01-04", due)).toBe(false);
+    expect(claimPrompt("review", "2027-01-04", due)).toBe(false);
+    expect(claimPrompt("welcome", "2027-01-04", { welcome: true })).toBe(true);
+    newSession();
+    expect(claimPrompt("reminders", "2027-01-04", { reminders: true })).toBe(false);
+    expect(claimPrompt("reminders", "2027-01-05", { reminders: true })).toBe(true);
+    // On a day that is taken already, the welcome waits.
+    newSession();
+    expect(claimPrompt("welcome", "2027-01-05", { welcome: true })).toBe(false);
+  });
   it("counts something they opened themself", () => {
     takePromptSlot("install", "2027-01-04");
     expect(claimPrompt("review", "2027-01-04", { review: true })).toBe(false);

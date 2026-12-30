@@ -49,6 +49,7 @@ export function CheckInCard({ checkIn, onAnswer }: { checkIn: CheckIn; onAnswer:
   const reduce = useReducedMotion();
   return (
     <motion.section
+      data-asking=""
       aria-label="Plan check-in"
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}

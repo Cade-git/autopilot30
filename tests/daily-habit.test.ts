@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { SPLASH_SCREENS } from "@/lib/data/splash";
+import { SPLASH_SCREENS } from "@/lib/ui/splash";
 import {
   crowdedOut, DEFAULT_PUSH_PREFERENCES, dueSends, inQuietHours, MOST_A_DAY, normalizePushPreferences, pushesFor, pushPreferencesRow, pushSummary,
   mergePushPreferences, missingPreferences, readHeldPreferences, writeHeldPreferences, startEarlyDue, tonightMessage, weekReadyMessage, type PushDay, type PushPreferences,
@@ -191,8 +191,8 @@ describe("the Home Screen", () => {
     expect(installPlace(iphone + "Version/18.5 Mobile/15E148 Safari/604.1")).toBe("iphone_safari");
     expect(installPlace(iphone + "CriOS/143.0 Mobile/15E148 Safari/604.1")).toBe("iphone_browser");
     expect(installPlace(iphone + "Mobile/15E148 Instagram 360.0")).toBe("iphone_in_app");
-    expect(installPlace("Mozilla/5.0 (Linux; Android 15) Chrome/143.0 Mobile")).toBe("other");
-    expect(installPlace("Mozilla/5.0 (Macintosh) Version/18.5 Safari/605.1", "MacIntel", 5)).toBe("iphone_safari");
+    expect(installPlace("Mozilla/5.0 (Linux; Android 15) Chrome/143.0 Mobile")).toBe("android");
+    expect(installPlace("Mozilla/5.0 (Macintosh) Version/18.5 Safari/605.1", "MacIntel", 5)).toBe("ipad");
   });
   it("has a start picture for every screen it names", () => {
     expect(SPLASH_SCREENS.length).toBeGreaterThanOrEqual(12);

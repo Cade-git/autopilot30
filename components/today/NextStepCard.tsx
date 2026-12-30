@@ -1,15 +1,15 @@
 "use client";
 
-import { Bell, Smartphone, X } from "lucide-react";
+import { Bell, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import { InstallCard } from "@/components/install/InstallCard";
 import { useInstall } from "@/components/pwa/InstallProvider";
 import { usePush } from "@/components/settings/PushNotifications";
-import { APP_NAME } from "@/lib/config";
-import { isIosDevice, readRemindersAsked, readRemindersWanted, sawReminderPicks, writeInstallDismissed, writeRemindersAsked } from "@/lib/pwa";
+import { readRemindersAsked, readRemindersWanted, sawReminderPicks, writeRemindersAsked } from "@/lib/pwa";
 import { useApp } from "@/lib/store";
 import { claimPrompt } from "@/lib/ui/promptCoordinator";
-import { useInstallDue, useReviewDue } from "@/lib/ui/usePromptsDue";
+import { useReviewDue } from "@/lib/ui/usePromptsDue";
 
 /**
  * One small ask at a time, and at most one a day (lib/ui/promptCoordinator.ts): the Home Screen after the first day, or
@@ -18,15 +18,13 @@ import { useInstallDue, useReviewDue } from "@/lib/ui/usePromptsDue";
 export function NextStepCard({ firstDayDone }: { firstDayDone: boolean }) {
   const app = useApp();
   const { localOnly, chosen, prefs, iosHint, busy, subscribed, enablePush } = usePush();
-  const { openGuide } = useInstall();
-  const install = useInstallDue();
+  const { installDue: install, welcomeDue: welcome } = useInstall();
   const { due: review } = useReviewDue();
-  const [device, setDevice] = useState<{ ios: boolean; asked: boolean; wanted: boolean; picks: boolean } | null>(null);
+  const [device, setDevice] = useState<{ asked: boolean; wanted: boolean; picks: boolean } | null>(null);
   const [shown, setShown] = useState<"install" | "reminders" | null>(null);
   useEffect(() => {
     const store = window.localStorage;
     setDevice({
-      ios: isIosDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints),
       asked: readRemindersAsked(store), wanted: readRemindersWanted(store), picks: sawReminderPicks(store),
     });
   }, []);
@@ -34,31 +32,17 @@ export function NextStepCard({ firstDayDone }: { firstDayDone: boolean }) {
   const picked = !!device?.wanted || chosen === true;
   const canAsk = !!device && !localOnly && !iosHint && !device.asked && !!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && "Notification" in window && "PushManager" in window && Notification.permission !== "denied";
   /** Until the account has answered, a due review isn't known, nor what they chose. */
-  const waiting = !app.checked || !device || install === null || (canAsk && chosen === null);
+  const waiting = !app.checked || !device || install === null || welcome === null || (canAsk && chosen === null);
   const turnedOff = chosen === true && !prefs.enabled;
   const reminders = canAsk && chosen !== null && !turnedOff && !(subscribed && prefs.enabled) && (picked || firstDayDone || !device.picks);
 
   useEffect(() => {
     if (waiting) return;
-    const due = { install: !!install, reminders, review };
+    const due = { welcome: !!welcome, install: !!install, reminders, review };
     setShown(install && claimPrompt("install", app.today, due) ? "install" : reminders && claimPrompt("reminders", app.today, due) ? "reminders" : null);
-  }, [app.today, install, reminders, review, waiting]);
+  }, [app.today, install, reminders, review, waiting, welcome]);
 
-  if (shown === "install" && install) {
-    return (
-      <Ask
-        icon={<Smartphone size={20} aria-hidden />}
-        title={device?.ios ? `Put ${APP_NAME} on your Home Screen` : `Add ${APP_NAME} to your home screen`}
-        body={device?.ios ? "It opens in one tap, and it's how an iPhone can remind you what's for dinner." : "It opens in one tap, like any other app."}
-        yes="Show me how"
-        onYes={openGuide}
-        onNo={() => {
-          writeInstallDismissed(window.localStorage);
-          app.updateSettings({ installBannerDismissed: true });
-        }}
-      />
-    );
-  }
+  if (shown === "install" && install) return <InstallCard />;
   if (shown !== "reminders" || !reminders) return null;
   const answered = () => {
     writeRemindersAsked(window.localStorage);

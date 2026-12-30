@@ -1,4 +1,4 @@
-/** Device-only dismiss so a closed install hint stays gone after reload. */
+/** Left by the banner before the guide. Only read: whoever closed that gets one offer of the guide (lib/ui/a2hsState.ts). */
 export const INSTALL_DISMISS_KEY = "easyLean.installBannerDismissed";
 
 export function isIosDevice(userAgent = "", platform = "", maxTouchPoints = 0): boolean {
@@ -14,14 +14,6 @@ export function readInstallDismissed(storage?: Pick<Storage, "getItem"> | null):
     return storage?.getItem(INSTALL_DISMISS_KEY) === "1";
   } catch {
     return false;
-  }
-}
-
-export function writeInstallDismissed(storage?: Pick<Storage, "setItem"> | null): void {
-  try {
-    storage?.setItem(INSTALL_DISMISS_KEY, "1");
-  } catch {
-    // Private mode can block storage; the in-memory dismiss still hides the banner.
   }
 }
 
@@ -72,11 +64,20 @@ export function writeRemindersWanted(wanted: boolean, storage?: Pick<Storage, "s
   }
 }
 
-export type InstallPlace = "iphone_safari" | "iphone_browser" | "iphone_in_app" | "other";
+export type InstallPlace = "iphone_safari" | "iphone_browser" | "iphone_in_app" | "ipad" | "android" | "android_in_app" | "other";
 
-/** Where the Share button is, or whether there is one. A page opened inside another app can't be added at all. */
+/** Pages opened inside another app. Many of them name Safari or Chrome too, so this is asked first. */
+const IN_APP = /FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|BytedanceWebview|trill_|Snapchat|LinkedInApp|Pinterest|Twitter|\bLine\/|GSA\//i;
+const NAMED = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|OPX\/|DuckDuckGo|Ddg\/|YaBrowser|Brave|Focus\/|UCBrowser|Mercury|Aloha/i;
+
+/** Which way to the Home Screen this browser has. Only an iPhone's Safari and Android get a card; the rest can open the guide themselves. */
 export function installPlace(userAgent = "", platform = "", maxTouchPoints = 0): InstallPlace {
-  if (!isIosDevice(userAgent, platform, maxTouchPoints)) return "other";
-  if (/FBAN|FBAV|Instagram|TikTok|musical_ly|Snapchat|Pinterest|LinkedInApp|GSA\//i.test(userAgent)) return "iphone_in_app";
-  return /CriOS|FxiOS|EdgiOS|DuckDuckGo/i.test(userAgent) ? "iphone_browser" : "iphone_safari";
+  if (/Android/i.test(userAgent)) return IN_APP.test(userAgent) || /; wv\)/.test(userAgent) ? "android_in_app" : "android";
+  if (/iPhone|iPod/.test(userAgent)) {
+    if (IN_APP.test(userAgent)) return "iphone_in_app";
+    if (NAMED.test(userAgent)) return "iphone_browser";
+    // Safari says both. A page shown inside an app usually leaves one out.
+    return /Version\/[\d.]+.*Safari\//.test(userAgent) ? "iphone_safari" : "iphone_in_app";
+  }
+  return isIosDevice(userAgent, platform, maxTouchPoints) ? "ipad" : "other";
 }

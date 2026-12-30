@@ -9,7 +9,6 @@ import {
   isIosDevice,
   isStandaloneDisplay,
   readInstallDismissed,
-  writeInstallDismissed,
 } from "@/lib/pwa";
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "@/lib/syncRetry";
 import { fromEntries, toEntries } from "@/lib/sync";
@@ -159,8 +158,8 @@ describe("iPhone PWA polish", () => {
     expect(layout).toContain('themeColor: "#F5F5F7"');
     expect(layout).toContain("appleWebApp");
     expect(manifest.display).toBe("standalone");
-    expect(manifest.theme_color).toBe("#F5F5F7");
-    expect(manifest.start_url).toBe("/today");
+    expect(manifest.theme_color).toBe("#f5f5f7");
+    expect(manifest.start_url).toBe("/today?source=homescreen");
     expect(manifest.icons.some((icon) => icon.src === "/apple-touch-icon.png" && icon.sizes === "180x180")).toBe(true);
     expect(existsSync(path.join(root, "public/apple-touch-icon.png"))).toBe(true);
   });
@@ -172,10 +171,11 @@ describe("iPhone PWA polish", () => {
     expect(isStandaloneDisplay(true, false)).toBe(true);
     const storage = memoryStorage();
     expect(readInstallDismissed(storage)).toBe(false);
-    writeInstallDismissed(storage);
+    storage.setItem("easyLean.installBannerDismissed", "1");
     expect(storage.data[INSTALL_DISMISS_KEY]).toBe("1");
     expect(readInstallDismissed(storage)).toBe(true);
-    expect(read("components/today/NextStepCard.tsx")).toContain("writeInstallDismissed");
+    // Only read now: the guide keeps its own notes, and nothing about it goes to the account.
+    expect(read("components/today/NextStepCard.tsx")).not.toContain("installBannerDismissed");
     expect(read("components/layout/BottomNav.tsx")).toContain("Today");
     expect(read("components/layout/BottomNav.tsx")).toContain("Meals");
     expect(read("components/layout/BottomNav.tsx")).toContain("Groceries");
