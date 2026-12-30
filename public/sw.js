@@ -1,17 +1,20 @@
 // Small app-shell cache. Bump CACHE to drop everything stored by older versions.
-const CACHE = "autopilot30-v8";
+const CACHE = "autopilot30-v9";
 // Meal photos are cached as they are viewed, not precached. Oldest entries drop first.
 const MEALS = "autopilot30-meals-v1";
 const MEAL_LIMIT = 80;
 // A photo or video sent from the phone's share menu waits here until the import screen picks it up and deletes it.
 // The name and paths are also in lib/recipeImport.ts.
 const SHARED = "easylean-shared";
-const SHELL = ["/", "/today", "/meals", "/groceries", "/progress", "/manifest.json"];
+const APP_PAGES = ["/today", "/meals", "/groceries", "/progress", "/settings"];
+const SHELL = ["/", ...APP_PAGES, "/manifest.json"];
+/** How long a page may load before the saved copy opens instead. */
+const SLOW_MS = 3000;
 const KEEP = new Set([CACHE, MEALS, SHARED]);
 
 self.addEventListener("install", (event) => {
   // Stay waiting until the page asks, so the update banner can offer a refresh.
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+  event.waitUntil(saveShell(SHELL));
 });
 
 self.addEventListener("message", (event) => {
@@ -28,9 +31,72 @@ self.addEventListener("activate", (event) => {
 });
 
 async function store(request, response) {
-  // A redirected copy cannot be replayed for a page visit.
   if (response.ok && !response.redirected) (await caches.open(CACHE)).put(request, response.clone());
   return response;
+}
+
+/** Saves a page with the scripts and styles it names, so it opens without a connection. Pages hold no personal data. */
+async function savePage(path, response) {
+  const cache = await caches.open(CACHE);
+  const html = await response.clone().text();
+  await cache.put(path, response);
+  const files = new Set(html.match(/\/_next\/static\/[\w./~()%@-]+\.(?:js|css|woff2)(?:\?[\w=.-]+)?/g));
+  await Promise.all(
+    [...files].map(async (file) => {
+      if (await cache.match(file)) return;
+      const answer = await fetch(file);
+      if (answer.ok) await cache.put(file, answer);
+    }),
+  );
+}
+
+/**
+ * Before sign-in the app pages answer with a redirect, and a redirected copy cannot be replayed for a page visit.
+ * "manual" gives an answer without a body: following it and dropping the page left the worker stuck installing.
+ */
+async function saveShell(paths) {
+  await Promise.all(
+    paths.map(async (path) => {
+      try {
+        const response = await fetch(path, { redirect: "manual" });
+        if (response.ok) await savePage(path, response);
+        else await response.body?.cancel();
+      } catch {
+        // No connection. The next visit fills it in.
+      }
+    }),
+  );
+}
+
+let filling = null;
+/** Once somebody is signed in, saves the app pages that are still missing. */
+function fillShell() {
+  filling ??= (async () => {
+    const cache = await caches.open(CACHE);
+    const saved = await Promise.all(APP_PAGES.map((path) => cache.match(path)));
+    await saveShell(APP_PAGES.filter((_, i) => !saved[i]));
+  })().finally(() => {
+    filling = null;
+  });
+  return filling;
+}
+
+/** Network first, so deploys show up at once. The saved copy opens when there is no connection or it takes too long. */
+function openPage(event, path) {
+  const { request } = event;
+  const saved = () => caches.match(path);
+  const offline = async () => (await saved()) || (await caches.match("/today")) || Response.error();
+  if (!SHELL.includes(path)) return fetch(request).catch(offline);
+  const network = fetch(request).then((response) => {
+    if (response.ok && !response.redirected) {
+      const save = savePage(path, response.clone());
+      event.waitUntil((APP_PAGES.includes(path) ? save.then(fillShell) : save).catch(() => {}));
+    }
+    return response;
+  });
+  event.waitUntil(network.catch(() => {})); // it may still arrive after the saved copy opened
+  const slow = new Promise((done) => setTimeout(done, SLOW_MS)).then(saved).then((copy) => copy || network);
+  return Promise.race([network, slow]).catch(offline);
 }
 
 async function storeMeal(request, response) {
@@ -75,14 +141,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Pages: network first, so deploys show up at once; cached copy when offline.
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((r) => (SHELL.includes(url.pathname) ? store(url.pathname, r) : r))
-        .catch(async () => (await caches.match(url.pathname)) || (await caches.match("/today")) || Response.error()),
-    );
+  // The tab bar asking for a page means somebody is signed in, also when they got here without a full page load.
+  if (url.searchParams.has("_rsc") && APP_PAGES.includes(url.pathname)) {
+    event.waitUntil(fillShell().catch(() => {}));
+    return;
   }
+
+  if (request.mode === "navigate") event.respondWith(openPage(event, url.pathname));
 });
 
 self.addEventListener("push", (event) => {

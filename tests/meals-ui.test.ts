@@ -71,10 +71,10 @@ describe("meal photos", () => {
 });
 
 describe("service worker cache", () => {
-  it("bumps the cache name to autopilot30-v8 and caps meal photos at runtime", () => {
+  it("bumps the cache name to autopilot30-v9 and caps meal photos at runtime", () => {
     const sw = read("public/sw.js");
-    expect(sw).toContain('const CACHE = "autopilot30-v8"');
-    expect(sw).not.toContain("autopilot30-v7");
+    expect(sw).toContain('const CACHE = "autopilot30-v9"');
+    expect(sw).not.toContain("autopilot30-v8");
     expect(sw).toContain('const MEALS = "autopilot30-meals-v1"');
     expect(sw).toContain("const MEAL_LIMIT = 80");
     expect(sw).toContain("SHELL = [");

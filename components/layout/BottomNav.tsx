@@ -2,8 +2,8 @@
 
 import { CalendarCheck, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { startTransition, useEffect, useOptimistic, useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { getCheckIn } from "@/lib/checkin";
@@ -44,7 +44,10 @@ export function BottomNav() {
 
 /** A floating glass bar on phones and tablets; a side rail on desktop. */
 function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alertOnToday: boolean; keyboardOpen: boolean }) {
-  const bar = useSlidingPill<HTMLDivElement>("[aria-current]", pathname);
+  const router = useRouter();
+  // Moves the highlight on the tap. It goes back by itself when the visit fails or is replaced by another one.
+  const [shown, setShown] = useOptimistic(pathname);
+  const bar = useSlidingPill<HTMLDivElement>("[aria-current]", shown);
   const rail = useDesktopRail();
   const hideForKeyboard = keyboardOpen && !rail;
   useEffect(() => bendGlass(bar.current!), [bar]);
@@ -79,11 +82,12 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
         </svg>
         <span className="sled nav-sled" aria-hidden />
         {TABS.map(({ href, label, Icon }) => {
-          const active = pathname === href;
+          const active = shown === href;
           return (
             <Link
               key={href}
               href={href}
+              prefetch={true}
               draggable={false}
               aria-current={active ? "page" : undefined}
               onClick={(event) => {
@@ -91,6 +95,13 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
                   event.preventDefault();
                   window.location.assign(href);
                 }
+              }}
+              onNavigate={(event) => {
+                event.preventDefault();
+                startTransition(() => {
+                  setShown(href);
+                  router.push(href);
+                });
               }}
               className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-[12px] font-semibold lg:min-h-12 lg:flex-none lg:text-[15px] ${active ? "text-action" : "text-ink/75 hover:text-action"}`}
             >
