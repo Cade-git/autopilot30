@@ -219,8 +219,10 @@ export function revealFocusedField(field: HTMLElement): void {
   const fieldRect = field.getBoundingClientRect();
   const actionRect = action?.getBoundingClientRect() ?? null;
   const viewport = window.visualViewport;
-  const viewportTop = viewport?.offsetTop ?? 0;
-  const viewportHeight = viewport?.height ?? window.innerHeight;
+  const screenTop = viewport?.offsetTop ?? 0;
+  // A sheet's title row stays on top of its fields.
+  const viewportTop = Math.max(screenTop, field.closest("dialog")?.querySelector("[data-sheet-head]")?.getBoundingClientRect().bottom ?? 0);
+  const viewportHeight = screenTop + (viewport?.height ?? window.innerHeight) - viewportTop;
   const delta = keyboardRevealScrollDelta(
     fieldRect.top,
     fieldRect.bottom,

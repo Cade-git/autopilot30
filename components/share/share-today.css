@@ -17,11 +17,22 @@
 .share-today-overlay {
   position: fixed;
   inset: 0;
-  z-index: 50;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
   background: rgb(29 29 31 / 0.4);
+}
+
+.share-today-overlay::backdrop {
+  background: transparent;
 }
 
 .share-today-sheet {

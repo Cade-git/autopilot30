@@ -1,4 +1,3 @@
-import { toBlob } from "html-to-image";
 import { targetsOn } from "./checkin";
 import { SITE_URL } from "./config";
 import { cycleStartDateOf } from "./cycle";
@@ -137,6 +136,14 @@ async function waitForCardImages(node: HTMLElement): Promise<void> {
   );
 }
 
+/** The picture library is 100 KB, so it stays out of Today's first download. */
+const pictureLibrary = () => import("html-to-image");
+
+/** Fetches the picture library ahead of time, so sharing also works without a connection. */
+export function warmShareCard(): void {
+  pictureLibrary().catch(() => {}); // it is asked for again when a picture is made
+}
+
 /** Rasterize the card node to a PNG Blob. Call this before the share tap so iOS keeps transient activation. */
 export async function renderShareCardBlob(node: HTMLElement): Promise<Blob | null> {
   if (typeof window === "undefined") return null;
@@ -150,6 +157,7 @@ export async function renderShareCardBlob(node: HTMLElement): Promise<Blob | nul
     skipAutoScale: true,
     filter: includeSameOriginNode,
   };
+  const { toBlob } = await pictureLibrary();
   await waitForCardImages(node);
   // iOS Safari can leave images blank on the first paint; keep the second result.
   await toBlob(node, options);

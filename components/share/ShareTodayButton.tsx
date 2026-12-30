@@ -2,16 +2,19 @@
 
 import { Share, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { TodayShareCard } from "@/components/share/TodayShareCard";
 import { spring } from "@/components/ui/springs";
+import { useModalDialog } from "@/components/ui/useModalDialog";
+import { afterIdle } from "@/lib/idle";
 import {
   SHARE_CARD_HEADLINE,
   SHARE_CARD_HEIGHT,
   SHARE_CARD_WIDTH,
   renderShareCardBlob,
   shareOrDownloadBlob,
+  warmShareCard,
   type ShareCardResult,
   type TodayShareData,
 } from "@/lib/shareCard";
@@ -29,7 +32,40 @@ function shareText(data: TodayShareData): string {
   return `${SHARE_CARD_HEADLINE} ${data.refUrl}`;
 }
 
-/** Opens a scaled preview of the 1080×1920 card, then shares or downloads the PNG. */
+function ShareDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useModalDialog();
+  const reduce = useReducedMotion();
+  const transition = reduce ? { duration: 0 } : spring;
+  return (
+    <motion.dialog
+      ref={ref}
+      aria-label="Share today's plan"
+      className="share-today-overlay"
+      initial={reduce ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={reduce ? undefined : { opacity: 0 }}
+      transition={transition}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={onClose}
+    >
+      <motion.div
+        className="share-today-sheet"
+        initial={reduce ? false : { opacity: 0, transform: "translateY(28px)" }}
+        animate={{ opacity: 1, transform: "translateY(0px)" }}
+        exit={reduce ? undefined : { opacity: 0, transform: "translateY(28px)" }}
+        transition={transition}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {children}
+      </motion.div>
+    </motion.dialog>
+  );
+}
+
+/** Opens a scaled preview of the 1080×1920 card, then shares or downloads the PNG. `iconOnly` is for the top bar. */
 export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const { data, isShareHidden } = useTodayShareData();
   const exportRef = useRef<HTMLDivElement>(null);
@@ -40,7 +76,7 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const [scale, setScale] = useState(320 / SHARE_CARD_WIDTH);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [preparing, setPreparing] = useState(false);
-  const reduce = useReducedMotion();
+  useEffect(() => (isShareHidden ? undefined : afterIdle(warmShareCard)), [isShareHidden]);
 
   useEffect(() => {
     if (!open) return;
@@ -71,7 +107,7 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
         }
         return;
       }
-      void renderShareCardBlob(node).then((next) => {
+      void renderShareCardBlob(node).catch(() => null).then((next) => {
         if (cancelled) return;
         setBlob(next);
         setPreparing(false);
@@ -83,20 +119,6 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
       window.cancelAnimationFrame(frame);
     };
   }, [open, data]);
-
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
 
   useEffect(() => {
     const show = () => {
@@ -135,7 +157,7 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
           setStatus(null);
           setOpen(true);
         }}
-        aria-label="Share"
+        aria-label={iconOnly ? "Share today" : undefined}
         className={iconOnly ? "grid size-11 place-items-center rounded-full text-ink" : "share-today-entry"}
       >
         <Share size={iconOnly ? 20 : 18} aria-hidden />
@@ -166,63 +188,44 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
 
       <AnimatePresence>
         {open && (
-          <motion.div
-            className="share-today-overlay"
-            initial={reduce ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={reduce ? undefined : { opacity: 0 }}
-            transition={reduce ? { duration: 0 } : spring}
-            onClick={() => setOpen(false)}
-          >
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Share today's plan"
-              className="share-today-sheet"
-              initial={reduce ? false : { opacity: 0, transform: "translateY(28px)" }}
-              animate={{ opacity: 1, transform: "translateY(0px)" }}
-              exit={reduce ? undefined : { opacity: 0, transform: "translateY(28px)" }}
-              transition={reduce ? { duration: 0 } : spring}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="share-today-grabber" />
-              <div className="share-today-sheet-head">
-                <h2 className="share-today-sheet-title">Share today&apos;s plan</h2>
-                <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="share-today-close">
-                  <X size={22} aria-hidden />
-                </button>
-              </div>
-              <div ref={previewRef} className="share-today-preview">
+          <ShareDialog onClose={() => setOpen(false)}>
+            <div className="share-today-grabber" />
+            <div className="share-today-sheet-head">
+              <h2 className="share-today-sheet-title">Share today&apos;s plan</h2>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="share-today-close">
+                <X size={22} aria-hidden />
+              </button>
+            </div>
+            <div ref={previewRef} className="share-today-preview">
+              <div
+                style={{
+                  width: SHARE_CARD_WIDTH * scale,
+                  height: SHARE_CARD_HEIGHT * scale,
+                  overflow: "hidden",
+                }}
+              >
                 <div
                   style={{
-                    width: SHARE_CARD_WIDTH * scale,
-                    height: SHARE_CARD_HEIGHT * scale,
-                    overflow: "hidden",
+                    width: SHARE_CARD_WIDTH,
+                    height: SHARE_CARD_HEIGHT,
+                    transform: `scale(${scale})`,
+                    transformOrigin: "top left",
                   }}
                 >
-                  <div
-                    style={{
-                      width: SHARE_CARD_WIDTH,
-                      height: SHARE_CARD_HEIGHT,
-                      transform: `scale(${scale})`,
-                      transformOrigin: "top left",
-                    }}
-                  >
-                    <TodayShareCard data={data} />
-                  </div>
+                  <TodayShareCard data={data} />
                 </div>
               </div>
-              <button type="button" className="share-today-primary" disabled={shareDisabled} onClick={share}>
-                {preparing ? <span className="share-today-spinner" aria-hidden /> : <Share size={18} aria-hidden />}
-                {preparing ? "Preparing…" : "Share"}
-              </button>
-              {statusCopy(status) && (
-                <p className="mt-2 text-center text-sm text-muted" role="status">
-                  {statusCopy(status)}
-                </p>
-              )}
-            </motion.div>
-          </motion.div>
+            </div>
+            <button type="button" className="share-today-primary" disabled={shareDisabled} onClick={share}>
+              {preparing ? <span className="share-today-spinner" aria-hidden /> : <Share size={18} aria-hidden />}
+              {preparing ? "Preparing…" : "Share"}
+            </button>
+            {statusCopy(status) && (
+              <p className="mt-2 text-center text-sm text-muted" role="status">
+                {statusCopy(status)}
+              </p>
+            )}
+          </ShareDialog>
         )}
       </AnimatePresence>
       </>, document.body)}
