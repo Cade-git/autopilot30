@@ -1,46 +1,25 @@
 import { test as base, expect, type APIRequestContext, type APIResponse } from "@playwright/test";
-import { headersForUrl, smokeBaseUrl } from "./env";
+import { bypassSecret, smokeBaseUrl } from "./env";
+import { fetchTargetOrigin, installSmokeGuards, type GuardState } from "./guards";
 
 type Watch = {
   consoleErrors: string[];
   failedRequests: string[];
-  mutatingRequests: string[];
 };
 
-async function fetchWithOriginBypass(
-  inner: APIRequestContext,
-  method: "get" | "head" | "fetch",
-  url: string,
-  options: Parameters<APIRequestContext["fetch"]>[1] = {},
-): Promise<APIResponse> {
-  const follow = options.maxRedirects !== 0;
-  let current = new URL(url, smokeBaseUrl()).toString();
-  let hops = 0;
-  while (hops < 10) {
-    const headers = headersForUrl(current, (options.headers ?? {}) as Record<string, string>);
-    const response = await inner.fetch(current, {
-      ...options,
-      method: method === "fetch" ? options.method : method.toUpperCase(),
-      headers,
-      maxRedirects: 0,
-    });
-    if (!follow) return response;
-    const status = response.status();
-    if (status < 300 || status >= 400) return response;
-    const location = response.headers()["location"];
-    if (!location) return response;
-    current = new URL(location, current).toString();
-    hops += 1;
-  }
-  throw new Error(`Too many redirects for ${url}`);
+function targetOrigin(): string {
+  return new URL(smokeBaseUrl()).origin;
 }
 
 function scopedRequest(inner: APIRequestContext): APIRequestContext {
+  const origin = targetOrigin();
+  const secret = bypassSecret();
+  const call = (url: string, options?: Parameters<APIRequestContext["fetch"]>[1]) =>
+    fetchTargetOrigin(inner, new URL(url, smokeBaseUrl()).toString(), origin, secret, options);
   return new Proxy(inner, {
     get(target, prop, receiver) {
       if (prop === "get" || prop === "head" || prop === "fetch") {
-        return (url: string, options?: Parameters<APIRequestContext["fetch"]>[1]) =>
-          fetchWithOriginBypass(target, prop, url, options);
+        return (url: string, options?: Parameters<APIRequestContext["fetch"]>[1]) => call(url, options);
       }
       const value = Reflect.get(target, prop, receiver);
       return typeof value === "function" ? value.bind(target) : value;
@@ -48,13 +27,22 @@ function scopedRequest(inner: APIRequestContext): APIRequestContext {
   });
 }
 
-export const test = base.extend<{ watch: Watch }>({
-  context: async ({ context }, provide) => {
-    await context.route("**/*", async (route) => {
-      const request = route.request();
-      await route.continue({ headers: headersForUrl(request.url(), request.headers()) });
-    });
-    await provide(context);
+export const test = base.extend<{ watch: Watch; readOnly: GuardState & { attach: (page: import("@playwright/test").Page) => Promise<void> } }>({
+  readOnly: [
+    async ({ context }, provide) => {
+      const state: GuardState & { attach: (page: import("@playwright/test").Page) => Promise<void> } = {
+        blocked: [],
+        attach: async () => {},
+      };
+      state.attach = await installSmokeGuards(context, targetOrigin(), bypassSecret(), state);
+      await provide(state);
+      expect(state.blocked, `non-GET requests were aborted: ${state.blocked.join(" | ")}`).toEqual([]);
+    },
+    { auto: true },
+  ],
+  page: async ({ page, readOnly }, provide) => {
+    await readOnly.attach(page);
+    await provide(page);
   },
   request: async ({ playwright }, provide) => {
     const inner = await playwright.request.newContext({ baseURL: smokeBaseUrl() });
@@ -62,21 +50,15 @@ export const test = base.extend<{ watch: Watch }>({
     await inner.dispose();
   },
   watch: async ({ page }, provide) => {
-    const origin = new URL(smokeBaseUrl()).origin;
+    const origin = targetOrigin();
     const consoleErrors: string[] = [];
     const failedRequests: string[] = [];
-    const mutatingRequests: string[] = [];
 
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
     page.on("pageerror", (err) => {
       consoleErrors.push(err.message);
-    });
-    page.on("request", (req) => {
-      const method = req.method().toUpperCase();
-      if (method === "GET" || method === "HEAD") return;
-      mutatingRequests.push(`${method} ${req.url()}`);
     });
     page.on("response", (res) => {
       const url = res.url();
@@ -93,7 +75,7 @@ export const test = base.extend<{ watch: Watch }>({
       failedRequests.push(`${reason} ${url}`);
     });
 
-    await provide({ consoleErrors, failedRequests, mutatingRequests });
+    await provide({ consoleErrors, failedRequests });
   },
 });
 

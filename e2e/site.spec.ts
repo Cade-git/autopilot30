@@ -76,6 +76,5 @@ test.describe("public pages and assets", () => {
     await expect(page.getByText(/Breakfast|Lunch|Dinner|Snack/).first()).toBeVisible();
     expect(watch.consoleErrors, `console errors: ${watch.consoleErrors.join(" | ")}`).toEqual([]);
     expect(watch.failedRequests, `failed same-origin requests: ${watch.failedRequests.join(" | ")}`).toEqual([]);
-    expect(watch.mutatingRequests, `non-GET requests: ${watch.mutatingRequests.join(" | ")}`).toEqual([]);
   });
 });

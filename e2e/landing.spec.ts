@@ -33,7 +33,6 @@ test.describe("landing", () => {
 
     expect(watch.consoleErrors, `console errors: ${watch.consoleErrors.join(" | ")}`).toEqual([]);
     expect(watch.failedRequests, `failed same-origin requests: ${watch.failedRequests.join(" | ")}`).toEqual([]);
-    expect(watch.mutatingRequests, `non-GET requests: ${watch.mutatingRequests.join(" | ")}`).toEqual([]);
 
     if (testInfo.project.name === "mobile") {
       await page.setViewportSize({ width: 320, height: 844 });
