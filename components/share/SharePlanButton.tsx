@@ -8,11 +8,9 @@ import { ensureShareRef, planShareText, shareOrCopy } from "@/lib/sharePlan";
 export function SharePlanButton({
   calorieTarget,
   proteinFloorG,
-  compact = false,
 }: {
   calorieTarget: number;
   proteinFloorG: number;
-  compact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -30,7 +28,7 @@ export function SharePlanButton({
   }
 
   return (
-    <Button variant={compact ? "neutral" : "outline"} size="md" className={compact ? "w-full" : "w-full"} onClick={() => void share()}>
+    <Button variant="outline" size="md" className="w-full" onClick={() => void share()}>
       <Share2 size={16} aria-hidden />
       {copied ? "Copied!" : "Share My 2027 Plan"}
     </Button>
