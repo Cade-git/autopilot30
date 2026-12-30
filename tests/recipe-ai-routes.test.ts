@@ -24,6 +24,7 @@ import { POST as parse } from "@/app/api/recipes/parse/route";
 import { POST as video } from "@/app/api/recipes/video/route";
 import { POST as uploadUrl } from "@/app/api/recipes/video/upload-url/route";
 import { addressesOf, getPage } from "@/lib/server/recipeWeb/http";
+import { VIDEO_NOT_AVAILABLE } from "@/lib/server/recipeAiConfig";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 import { AGREED } from "./agreed";
 
@@ -122,7 +123,7 @@ describe("recipe import routes", () => {
     for (const [k, v] of Object.entries({
       SUPABASE_URL: SUPABASE, SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x", SITE_URL: "https://real.example",
       NEXT_PUBLIC_PAYWALL_ENABLED: "false", ANTHROPIC_API_KEY: "claude-key", GEMINI_API_KEY: "gemini-key", RECIPE_AI_KILL_SWITCH: "", RECIPE_AI_ALLOWLIST: "",
-      RECIPE_PHOTO_ENABLED: "", RECIPE_VIDEO_ENABLED: "", RECIPE_PHOTO_PROVIDER: "", CRON_SECRET: "cron-secret",
+      RECIPE_PHOTO_ENABLED: "", RECIPE_VIDEO_ENABLED: "true", RECIPE_PHOTO_PROVIDER: "", CRON_SECRET: "cron-secret",
       RECIPE_VIDEO_DAILY_LIMIT_PER_USER: "", RECIPE_VIDEO_GLOBAL_DAILY_LIMIT: "", RECIPE_PHOTO_DAILY_LIMIT_PER_USER: "", RECIPE_PHOTO_GLOBAL_DAILY_LIMIT: "", RECIPE_VIDEO_MAX_MB: "",
     })) vi.stubEnv(k, v);
     await person("cook@example.com");
@@ -254,9 +255,21 @@ describe("recipe import routes", () => {
     });
   });
 
+  it("returns a quiet not-available answer from the video routes when video import is off", async () => {
+    for (const value of ["", "false"]) {
+      vi.stubEnv("RECIPE_VIDEO_ENABLED", value);
+      for (const res of [await video(post("/v", { url: YOUTUBE })), await uploadUrl(post("/u", { mimeType: "video/mp4", size: 5 }))]) {
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({ error: "video_disabled", message: VIDEO_NOT_AVAILABLE });
+      }
+      expect(await (await status()).json()).toMatchObject({ photo: { enabled: true }, video: { enabled: false, remainingToday: 0 } });
+    }
+    expect(sent).toEqual([]);
+  });
+
   it("stops both at once with the kill switch", async () => {
     vi.stubEnv("RECIPE_AI_KILL_SWITCH", "true");
-    expect(await (await video(post("/v", { url: YOUTUBE }))).json()).toEqual({ error: "video_disabled" });
+    expect(await (await video(post("/v", { url: YOUTUBE }))).json()).toEqual({ error: "video_disabled", message: VIDEO_NOT_AVAILABLE });
     expect(await (await parse(post("/p", PHOTO))).json()).toEqual({ error: "photo_disabled" });
     expect(await (await status()).json()).toMatchObject({ photo: { enabled: false, remainingToday: 0 }, video: { enabled: false, remainingToday: 0 } });
     const pasted = await parse(post("/p", { text: "Soup\n1 cup broth" }));

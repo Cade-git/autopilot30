@@ -1,14 +1,17 @@
 "use client";
 
+import { Beef, Flame, Footprints } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { buttonClass } from "@/components/ui/Button";
 import { SharePlanButton } from "@/components/share/SharePlanButton";
 import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { failureText, useToast } from "@/components/ui/Toast";
+import { revealSpring, softSpring } from "@/components/ui/springs";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
@@ -17,9 +20,14 @@ import { FirstWeek } from "./FirstWeek";
 import { ReminderPicks } from "./ReminderPicks";
 import { shortTime } from "@/lib/mealTime";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
-import { dayPortions } from "@/lib/portions";
 import { useApp } from "@/lib/store";
 import type { DailyPlan, Targets, UserProfile } from "@/lib/types";
+import { currentPlanRevealQuizId, hasSeenPlanReveal, markPlanRevealSeen } from "@/lib/ui/planRevealSeen";
+import { CountUp } from "./CountUp";
+import { PlanBuilding } from "./PlanBuilding";
+import { ProjectedCurve } from "./ProjectedCurve";
+
+let builtQuizId: string | null = null;
 
 interface Props {
   profile: UserProfile;
@@ -35,14 +43,28 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   const router = useRouter();
   const { commitOnboarding } = useApp();
   const toast = useToast();
+  const reduce = useReducedMotion();
+  const quizId = typeof window === "undefined" ? "session" : currentPlanRevealQuizId();
   const [busy, setBusy] = useState(false);
+  const [replay, setReplay] = useState(builtQuizId === quizId);
+  const [building, setBuilding] = useState(() => builtQuizId !== quizId && !reduce);
+  const [skip, setSkip] = useState(false);
+
+  useLayoutEffect(() => {
+    const id = currentPlanRevealQuizId();
+    if (builtQuizId === id || hasSeenPlanReveal(id)) {
+      builtQuizId = id;
+      setReplay(true);
+      setBuilding(false);
+    }
+  }, []);
+
   const dayNumber = preview || demo ? 1 : currentDayNumber(profile.startDate, today);
   const day = plan[dayNumber - 1];
-  const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const stats = [
-    { label: "Daily calories", value: targets.calorieTarget.toLocaleString("en-US") },
-    { label: "Protein floor", value: `${targets.proteinFloorG} g` },
-    { label: "Daily steps", value: targets.stepTarget.toLocaleString("en-US") },
+    { label: "Daily calories", value: targets.calorieTarget, icon: Flame, suffix: "" },
+    { label: "Protein floor", value: targets.proteinFloorG, icon: Beef, suffix: " g" },
+    { label: "Daily steps", value: targets.stepTarget, icon: Footprints, suffix: "" },
   ];
   const previewCta = preview && !demo ? planPreviewCta(signedIn, isPaywallEnabled()) : null;
   const startPlan = previewCta?.action === "sync-today";
@@ -56,6 +78,13 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
         : dayNumber === 1
           ? "Start Day 1"
           : `Back to Day ${dayNumber}`;
+
+  const finishBuild = useCallback(() => {
+    const id = currentPlanRevealQuizId();
+    builtQuizId = id;
+    markPlanRevealSeen(id);
+    setBuilding(false);
+  }, []);
 
   async function saveAndOpenToday() {
     setBusy(true);
@@ -73,19 +102,44 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
     router.push("/today");
   }
 
+  if (building) return <PlanBuilding onDone={finishBuild} />;
+
+  const instant = skip || reduce || replay;
+
   return (
-    <main className="mx-auto max-w-md animate-fade px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10">
-      <h1 className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight">
+    <main
+      className="mx-auto max-w-md px-4 pb-[calc(64px+env(safe-area-inset-bottom))] pt-10"
+      onClick={() => {
+        setSkip(true);
+        markPlanRevealSeen(currentPlanRevealQuizId());
+      }}
+    >
+      <motion.h1
+        className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight"
+        initial={instant ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={instant ? { duration: 0 } : revealSpring}
+      >
         {dayNumber === 1 ? "Here's your first week" : "Your 30-day EasyLean plan is ready."}
-      </h1>
+      </motion.h1>
       <div className="mt-6 grid grid-cols-3 gap-2">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-card bg-pale px-1 py-4 text-center">
-            <p className="text-[28px] font-bold leading-none tracking-tight tabular-nums">{s.value}</p>
+        {stats.map((s, i) => (
+          <motion.div
+            key={s.label}
+            className="surface-card rounded-card px-1 py-4 text-center"
+            initial={instant ? false : { opacity: 0, y: 10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={instant ? { duration: 0 } : { ...revealSpring, delay: 0.15 + i * 0.08 }}
+          >
+            <s.icon size={20} strokeWidth={1.75} className="mx-auto text-action" aria-hidden />
+            <p className="mt-2 text-[28px] font-bold leading-none tracking-tight tabular-nums">
+              {instant ? `${s.value.toLocaleString("en-US")}${s.suffix}` : <CountUp value={s.value} suffix={s.suffix} delay={150 + i * 80} />}
+            </p>
             <p className="mt-2 text-xs text-muted">{s.label}</p>
-          </div>
+          </motion.div>
         ))}
       </div>
+      <ProjectedCurve startKg={profile.startWeightKg} goalKg={profile.goalWeightKg} units={profile.units} targets={targets} animate={!instant} />
       <p className="mt-4">No counting needed. Your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
@@ -101,16 +155,23 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} /> : (<>
       <h2 className="card-title mb-3 mt-8">Day {dayNumber} meals</h2>
       <div className="space-y-2">
-        {day.meals.map((pm) => {
+        {day.meals.map((pm, i) => {
           const meal = getMeal(pm.mealId);
           return (
-            <Card key={pm.slot} className="flex items-center gap-3 !p-3">
-              <Dish meal={meal} className="size-14" />
-              <div>
-                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {shortTime(meal)} · 1 plate</p>
-                <p className="font-semibold leading-snug">{meal.name}</p>
-              </div>
-            </Card>
+            <motion.div
+              key={pm.slot}
+              initial={instant ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={instant ? { duration: 0 } : { ...softSpring, delay: 1.6 + i * 0.06 }}
+            >
+              <Card className="flex items-center gap-3 !p-3">
+                <Dish meal={meal} className="size-14" />
+                <div>
+                  <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {shortTime(meal)} · 1 plate</p>
+                  <p className="font-semibold leading-snug">{meal.name}</p>
+                </div>
+              </Card>
+            </motion.div>
           );
         })}
       </div>

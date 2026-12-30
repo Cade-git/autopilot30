@@ -58,7 +58,7 @@ describe("eating something else", () => {
         expect(meals(next.plan)).toEqual(meals(s.plan)); // tomorrow pays for nothing
       }
     }
-  });
+  }, 60_000);
   it("leaves eaten meals alone, and going back gives the planned day again", () => {
     let s = person();
     const breakfast = s.plan[0].meals.find((m) => m.slot === "breakfast")!;

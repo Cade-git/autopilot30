@@ -3,7 +3,7 @@ import { ESTIMATED_MACROS_NOTE } from "@/lib/logic/customRecipes";
 import { readRecipeLink } from "@/lib/recipeLink";
 import { VIDEO_TIMEOUT_MS, videoMaxMb, videoMaxSeconds, type RecipeProviderName } from "@/lib/server/recipeAiConfig";
 import { importGate, readAccess } from "@/lib/server/recipeAi/gate";
-import { extractWithinQuota, NOT_A_RECIPE, refuse, refuseExtract, type ExtractResult } from "@/lib/server/recipeAi/quota";
+import { extractWithinQuota, notARecipeMessage, refuse, refuseExtract, type ExtractResult } from "@/lib/server/recipeAi/quota";
 import { deleteUpload, ownsUpload, readUpload, typeOfUpload, uploadSize } from "@/lib/server/recipeAi/storage";
 import { looksLikeRecipe, tiktokCaption } from "@/lib/server/recipeAi/tiktok";
 import { RecipeAiError } from "@/lib/server/recipeAi/types";
@@ -18,7 +18,7 @@ const TIKTOK = "We couldn't read this TikTok. Paste the caption or save the vide
 
 function finish(result: ExtractResult, provider: RecipeProviderName): Response {
   if (!("recipe" in result)) return refuseExtract("video", result);
-  if (!result.recipe.isRecipe) return refuse(422, "not_a_recipe", NOT_A_RECIPE);
+  if (!result.recipe.isRecipe) return refuse(422, "not_a_recipe", notARecipeMessage());
   return NextResponse.json(
     { recipe: result.recipe, source: provider, note: ESTIMATED_MACROS_NOTE, remainingToday: result.remaining },
     { headers: { "Cache-Control": "no-store" } },

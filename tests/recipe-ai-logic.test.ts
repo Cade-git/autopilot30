@@ -6,13 +6,14 @@ import {
 } from "@/lib/logic/customRecipes";
 import { recipeWarnings } from "@/lib/logic/recipeFit";
 import { minutesText, videoType } from "@/lib/recipeImport";
+import { isRecipePhotoPublicEnabled, isRecipeVideoPublicEnabled } from "@/lib/recipePhoto";
 import { linkInText, readCreatorHandle, readRecipeLink } from "@/lib/recipeLink";
 import { extractRecipe, FIX_PROMPT } from "@/lib/server/recipeAi/extract";
 import { claudeExtractor } from "@/lib/server/recipeAi/claude";
 import { geminiExtractor, youtubeVideoUnreadable } from "@/lib/server/recipeAi/gemini";
 import { ownsUpload } from "@/lib/server/recipeAi/storage";
 import { looksLikeRecipe, tiktokCaption } from "@/lib/server/recipeAi/tiktok";
-import { claudeModel, estimateCostUsd, geminiModel, recipeAiAllowed, recipeAiEnabled, recipeAiLimits, recipeProvider, videoMaxMb, videoMaxSeconds } from "@/lib/server/recipeAiConfig";
+import { claudeModel, estimateCostUsd, geminiModel, recipeAiAllowed, recipeAiEnabled, recipeAiLimits, recipeProvider, VIDEO_NOT_AVAILABLE, videoMaxMb, videoMaxSeconds } from "@/lib/server/recipeAiConfig";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
 
 const read = (file: string) => readFileSync(file, "utf8");
@@ -39,17 +40,31 @@ afterEach(() => {
 });
 
 describe("recipe import settings", () => {
-  it("is on with the documented defaults when nothing is set", () => {
+  it("keeps photo on and video off with the documented defaults when nothing is set", () => {
     env();
-    expect([recipeAiEnabled("photo"), recipeAiEnabled("video")]).toEqual([true, true]);
+    expect([recipeAiEnabled("photo"), recipeAiEnabled("video")]).toEqual([true, false]);
     expect(recipeAiLimits("photo")).toEqual({ perUser: 10, global: 3000 });
     expect(recipeAiLimits("video")).toEqual({ perUser: 3, global: 1000 });
     expect([videoMaxSeconds(), videoMaxMb(), claudeModel(), geminiModel()]).toEqual([180, 50, "claude-haiku-5-5", "gemini-3.5-flash-lite"]);
   });
 
-  it('turns off only for exactly "false"', () => {
+  it('turns photo off only for exactly "false", and turns video on only for exactly "true"', () => {
     env({ RECIPE_PHOTO_ENABLED: "no", RECIPE_VIDEO_ENABLED: "false" });
     expect([recipeAiEnabled("photo"), recipeAiEnabled("video")]).toEqual([true, false]);
+    env({ RECIPE_VIDEO_ENABLED: "true" });
+    expect(recipeAiEnabled("video")).toBe(true);
+    env({ RECIPE_VIDEO_ENABLED: "yes" });
+    expect(recipeAiEnabled("video")).toBe(false);
+  });
+
+  it("keeps the browser video flag off unless it is exactly true, and leaves the photo flag alone", () => {
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "");
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "");
+    expect([isRecipePhotoPublicEnabled(), isRecipeVideoPublicEnabled()]).toEqual([true, false]);
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "false");
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "true");
+    expect([isRecipePhotoPublicEnabled(), isRecipeVideoPublicEnabled()]).toEqual([false, true]);
+    expect(VIDEO_NOT_AVAILABLE).toBe("Video import is not available right now. You can still import from a website or a photo.");
   });
 
   it("lets the kill switch override everything", () => {
@@ -312,7 +327,11 @@ describe("browser side", () => {
 
   it("shows the estimate note, the rights note, and what is sent", () => {
     expect(read("components/meals/RecipeImportReview.tsx")).toContain("{ESTIMATED_MACROS_NOTE}");
-    expect(read("components/meals/RecipeImport.tsx")).toContain("Only import recipes you&apos;re allowed to use. We save the recipe, not the video.");
+    expect(read("components/meals/RecipeImport.tsx")).toContain("Only import recipes you're allowed to use. We save the recipe, not the video.");
+    expect(read("components/meals/RecipeImport.tsx")).toContain("Only import recipes you're allowed to use.");
+    expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from a website or a photo, or type it in.");
+    expect(read("components/meals/RecipeImport.tsx")).toContain("Any recipe website");
+    expect(read("lib/recipeImport.ts")).toContain("Video import is not available right now. You can still import from a website or a photo.");
     expect(read("app/privacy/privacy.md")).toContain("Google Gemini and Anthropic Claude");
   });
 });
