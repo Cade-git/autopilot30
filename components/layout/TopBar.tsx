@@ -1,6 +1,7 @@
 "use client";
 
 import { Settings, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -9,6 +10,11 @@ import { demoSessionActive } from "@/lib/demoSession";
 import { APP_NAME } from "@/lib/config";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
+
+/** Only Today has it, so the other tabs don't load it. */
+const ShareTodayButton = dynamic(() => import("@/components/share/ShareTodayButton").then((mod) => mod.ShareTodayButton), {
+  loading: () => <span className="size-11" aria-hidden />,
+});
 
 export function TopBar() {
   const { state, today, updateSettings } = useApp();
@@ -39,6 +45,7 @@ export function TopBar() {
             </span>
           </button>
         )}
+        {onToday && <ShareTodayButton iconOnly />}
         <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full text-ink">
           <Settings size={20} aria-hidden />
         </Link>

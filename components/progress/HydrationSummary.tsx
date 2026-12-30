@@ -24,7 +24,7 @@ export function HydrationSummary({
       <h2 className="card-title">Hydration</h2>
       {summary.freshStart ? (
         <div className="mt-2 space-y-3">
-          <p className="text-sm text-muted">Fresh start. Log a glass whenever you want — there is no catch-up.</p>
+          <p className="text-sm text-muted">Fresh start. Log a glass whenever you want. There is no catch-up.</p>
           <Link href="/today" className={`${buttonClass("outline", "md")} w-full`}>
             <Droplets size={16} aria-hidden /> Log water on Today
           </Link>

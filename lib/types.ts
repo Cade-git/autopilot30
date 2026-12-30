@@ -230,6 +230,8 @@ export interface AppState {
     notifications: NotificationPrefs;
     /** The latest automatic change of targets, shown on Today until they tap "Got it". */
     newTargets?: NewTargets | null;
+    /** Complete days in a row up to the end of the last 30 days. */
+    streak?: { through: string; days: number };
   };
 }
 

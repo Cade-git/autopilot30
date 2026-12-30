@@ -38,7 +38,7 @@ describe("branded recovery screens", () => {
     expect(read("app/error.tsx")).toContain("RecoveryScreen");
     expect(read("app/global-error.tsx")).toContain("<html");
     expect(read("app/global-error.tsx")).toContain("Try again");
-    expect(read("app/not-found.tsx")).toContain("Back to Today");
+    expect(read("app/not-found.tsx")).toContain('primaryHref="/"');
     expect(read("components/layout/RecoveryScreen.tsx")).toContain("Back to Today");
     expect(read("components/layout/RecoveryScreen.tsx")).toContain("APP_NAME");
   });

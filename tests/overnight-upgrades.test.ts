@@ -122,7 +122,8 @@ describe("share text and referral capture", () => {
     );
     expect(planShareContainsPrivateWeight(text, [180, 155, 81.6])).toBe(false);
     expect(text).not.toMatch(/180|155|lb|kg|weight/i);
-    expect(read("app/today/page.tsx")).toContain("SharePlanButton");
+    // Today shares the picture instead, which carries no calorie target.
+    expect(read("app/today/page.tsx")).not.toContain("SharePlanButton");
     expect(read("components/onboarding/PlanReveal.tsx")).toContain("SharePlanButton");
     expect(read("components/share/SharePlanButton.tsx")).toContain("Share My 2027 Plan");
   });

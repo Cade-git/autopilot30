@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
-import { ProgressBar } from "@/components/ui/ProgressBar";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { formatWeekday } from "@/lib/dates";
 import { weekRange, weekIndexFor } from "@/lib/groceries";
@@ -26,7 +25,7 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
 
   return (
     <section>
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-1">
         <div className="-ml-3 flex min-w-0 items-center">
           <button type="button" aria-label="Previous day" className={arrow} disabled={day.dayNumber === 1} onClick={() => onChangeDay(day.dayNumber - 1)}>
             <ChevronLeft size={22} aria-hidden />
@@ -53,10 +52,8 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
         ariaLabel="Plan day"
         role="group"
         scroll
-        className="mb-3"
-        itemClassName="min-w-11 px-0"
+        itemClassName="min-w-11 flex-1 px-0"
       />
-      <ProgressBar value={finished ? 30 : currentDay} max={30} label="Plan progress" />
     </section>
   );
 }

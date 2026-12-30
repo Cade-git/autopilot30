@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { Sheet } from "@/components/ui/Sheet";
-import { ManageSubscription } from "@/components/account/ManageSubscription";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { NO_CONNECTION, useToast } from "@/components/ui/Toast";
@@ -61,7 +60,7 @@ function Progress({ state }: { state: ReadyState }) {
   const tiles = [
     { label: "7-day average", value: latest === undefined ? "—" : formatWeight(latest, profile.units) },
     { label: "Since start", value: change === null ? "—" : formatWeightChange(change, profile.units), good: change !== null && change < 0 },
-    { label: "Current streak", value: `${streak(plan, logs, today)} d` },
+    { label: "Current streak", value: `${streak(plan, logs, today, state.settings.streak)} d` },
     { label: "Adherence", value: isFreshStartDay(plan, logs, today) ? "Day 1" : `${adherence(plan, logs, today)}%` },
   ];
   const footerLink = "flex min-h-11 items-center text-sm font-medium text-muted underline underline-offset-4";
@@ -135,7 +134,7 @@ function Progress({ state }: { state: ReadyState }) {
               <Link href="/account" className={footerLink}>Account</Link>
             </>
           )}
-          {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <ManageSubscription className={footerLink} />}
+          {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <Link href="/settings" className={footerLink}>Manage or cancel subscription</Link>}
           {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <p className="w-full text-center text-sm text-muted">{REFUND_PROMISE}</p>}
           {demo && <button type="button" className={footerLink} onClick={async () => { if (await app.reloadDemo(16)) router.push("/today"); else toast(NO_CONNECTION); }}>Preview a plan check-in</button>}
           {demo && <button type="button" className={footerLink} onClick={() => setConfirming(true)}>Reset demo data</button>}

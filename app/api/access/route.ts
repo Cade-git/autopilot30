@@ -16,8 +16,7 @@ export async function GET(req: Request) {
   if (access === "unreachable") return fail(503, "try_again");
   const user = access.account?.user_id ?? null;
   if (tooFast("access", user, 120)) return fail(429, "slow_down");
-  const consented = user ? await hasConsent(user) : false;
-  const currentConsent = user ? await hasCurrentConsent(user) : false;
+  const [consented, currentConsent] = user ? await Promise.all([hasConsent(user), hasCurrentConsent(user)]) : [false, false];
   const device = req.headers.get("x-device-user") ?? "";
   const deleted = !user && USER_ID.test(device) && !limited(req, "access-device", 240) && (await accountIsGone(device));
   return NextResponse.json(

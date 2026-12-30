@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { SwitchRow } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { isDemo, isFilming } from "@/lib/demo";
@@ -31,11 +30,21 @@ function isIosSafariNotStandalone() {
   return ios && !standalone;
 }
 
+const canReceivePush = () => "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+
+/** Whether this browser itself gets notifications. The saved choices belong to the account, on every device. */
+async function deviceSubscribed(): Promise<boolean> {
+  if (!canReceivePush() || Notification.permission !== "granted") return false;
+  const registration = await navigator.serviceWorker.getRegistration();
+  return !!(await registration?.pushManager.getSubscription());
+}
+
 function deviceTimeZone() {
   return typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
 }
 
-export function PushNotifications() {
+/** The reminder choices and turning them on, for Settings and the question on Today. */
+export function usePush() {
   const app = useApp();
   const toast = useToast();
   const localOnly = !app.accountEmail || demoSessionActive() || isDemo(app.state) || isFilming(app.state);
@@ -48,28 +57,27 @@ export function PushNotifications() {
   const [busy, setBusy] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
   const [canTest, setCanTest] = useState(false);
+  /** Null until the account has answered. False: they never chose any reminders. */
+  const [chosen, setChosen] = useState<boolean | null>(null);
 
   useEffect(() => {
     setIosHint(isIosSafariNotStandalone());
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") setSubscribed(true);
     const stored = readLocalPushPreferences();
-    if (stored) {
-      setPrefs({ ...stored, timezone: deviceTimeZone() });
-      setSubscribed(stored.enabled);
-    }
+    if (stored) setPrefs({ ...stored, timezone: deviceTimeZone() });
+    void deviceSubscribed().then(setSubscribed, () => setSubscribed(false));
     if (localOnly) return;
     void fetch("/api/push/preferences", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { preferences?: unknown; canTest?: boolean } | null) => {
+      .then((json: { preferences?: unknown; saved?: boolean; canTest?: boolean } | null) => {
         setCanTest(json?.canTest === true);
         if (!json?.preferences) return;
         const local = readLocalPushPreferences();
         const next = mergePushPreferences(local, { ...((json.preferences as object) ?? {}), timezone: deviceTimeZone() });
         writeLocalPushPreferences(next);
         setPrefs(next);
-        setSubscribed(next.enabled);
+        setChosen(json.saved === true);
         // After a trip, the server must learn the new time zone or every reminder comes at the old one's time.
-        if (next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone) void persist(next);
+        if (json.saved && next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone) void persist(next);
       })
       .catch(() => {});
   }, [localOnly]);
@@ -92,23 +100,24 @@ export function PushNotifications() {
     void persist(next);
   }
 
-  async function enablePush() {
-    if (iosHint) return;
-    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+  /** `only`: the reminders they asked for, when that isn't all of them. True once they are on. */
+  async function enablePush(only: Partial<PushPreferences> = {}): Promise<boolean> {
+    if (iosHint) return false;
+    if (!canReceivePush()) {
       toast("This browser cannot receive push notifications.");
-      return;
+      return false;
     }
     const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
     if (!key) {
       toast("Push keys are not configured yet.");
-      return;
+      return false;
     }
     setBusy(true);
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
         toast("Notifications stay off until you allow them.");
-        return;
+        return false;
       }
       const reg = await navigator.serviceWorker.register("/sw.js");
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
@@ -120,14 +129,24 @@ export function PushNotifications() {
       });
       if (!kept.ok) throw new Error("The device was not saved");
       setSubscribed(true);
-      await persist({ ...prefs, enabled: true, timezone: deviceTimeZone() });
+      await persist({ ...prefs, ...only, enabled: true, timezone: deviceTimeZone() });
+      setChosen(true);
       toast("Push notifications are on.");
+      return true;
     } catch {
       toast("Could not turn on push notifications.");
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  return { localOnly, prefs, chosen, iosHint, busy, setBusy, subscribed, canTest, persist, persistTime, enablePush };
+}
+
+export function PushNotifications() {
+  const toast = useToast();
+  const { prefs, iosHint, busy, setBusy, subscribed, canTest, persist, persistTime, enablePush } = usePush();
 
   async function sendTest() {
     setBusy(true);
@@ -145,47 +164,47 @@ export function PushNotifications() {
   const timeClass = "min-h-11 max-w-[9.75rem] rounded-control border border-line bg-surface px-3 text-[16px]";
 
   return (
-    <div className="space-y-3">
+    <div className="divide-y divide-line">
       {iosHint && (
-        <Card className="rounded-[22px] bg-pale">
+        <div className="bg-pale px-4 py-3">
           <p className="font-semibold text-link">Add to Home Screen for iPhone notifications</p>
           <p className="mt-1 text-sm text-muted">On iPhone, add EasyLean to your Home Screen to get notifications. Tap Share, then Add to Home Screen, and open the app from that icon.</p>
-        </Card>
+        </div>
       )}
-      <Card className="divide-y divide-line overflow-hidden rounded-[22px] p-0">
-        <div className="px-4 py-2">
-          <SwitchRow
-            label="Push notifications"
-            checked={subscribed && prefs.enabled}
-            onChange={(enabled) => {
-              if (enabled && !subscribed) {
-                void enablePush();
-                return;
-              }
-              void persist({ ...prefs, enabled });
-            }}
-          />
-        </div>
-        <PrefRow label="Morning plan summary" hint="Today's meals, calories, and step target" checked={prefs.morningSummary} time={prefs.morningTime} onToggle={(morningSummary) => void persist({ ...prefs, morningSummary })} onTime={(morningTime) => persistTime({ morningTime })} timeClass={timeClass} />
-        <div className="px-4 py-2">
-          <SwitchRow label="Meal reminders" checked={prefs.mealReminders} onChange={(mealReminders) => void persist({ ...prefs, mealReminders })} />
-          <p className="pb-1 text-xs text-muted">Breakfast, lunch, and dinner</p>
-          <TimeRow label="Breakfast" value={prefs.breakfastTime} onChange={(breakfastTime) => persistTime({ breakfastTime })} timeClass={timeClass} />
-          <TimeRow label="Lunch" value={prefs.lunchTime} onChange={(lunchTime) => persistTime({ lunchTime })} timeClass={timeClass} />
-          <TimeRow label="Dinner" value={prefs.dinnerTime} onChange={(dinnerTime) => persistTime({ dinnerTime })} timeClass={timeClass} />
-        </div>
-        <PrefRow label="Afternoon step & water check-in" hint="Steps and water before the day gets away" checked={prefs.afternoonCheckin} time={prefs.afternoonTime} onToggle={(afternoonCheckin) => void persist({ ...prefs, afternoonCheckin })} onTime={(afternoonTime) => persistTime({ afternoonTime })} timeClass={timeClass} />
-        <PrefRow label="Afternoon hydration nudge" hint="Optional. Off by default. Quiet hours 9 pm–7 am stay silent." checked={prefs.hydrationNudge} time={prefs.hydrationTime} onToggle={(hydrationNudge) => void persist({ ...prefs, hydrationNudge })} onTime={(hydrationTime) => persistTime({ hydrationTime })} timeClass={timeClass} />
-        <PrefRow label="Evening weigh-in / streak / bonus workout" hint="Log weight and keep the streak" checked={prefs.eveningNudge} time={prefs.eveningTime} onToggle={(eveningNudge) => void persist({ ...prefs, eveningNudge })} onTime={(eveningTime) => persistTime({ eveningTime })} timeClass={timeClass} />
-        <PrefRow label="Weekly grocery list ready" hint="Sunday reminder to shop the week" checked={prefs.weeklyGrocery} time={prefs.weeklyGroceryTime} onToggle={(weeklyGrocery) => void persist({ ...prefs, weeklyGrocery })} onTime={(weeklyGroceryTime) => persistTime({ weeklyGroceryTime })} timeClass={timeClass} />
-        <div className="px-4 py-2">
-          <SwitchRow label="Use it soon" checked={prefs.useSoon} onChange={(useSoon) => void persist({ ...prefs, useSoon })} />
-          <p className="pb-1 text-xs text-muted">Once a day at most, with a meal idea for food you already bought</p>
-        </div>
-      </Card>
-      <p className="px-1 text-xs text-muted">Times use {prefs.timezone}.</p>
-      {!iosHint && !subscribed && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
-      {canTest && <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send test reminder</Button>}
+      <div className="px-4 py-2">
+        <SwitchRow
+          label="Push notifications"
+          checked={subscribed && prefs.enabled}
+          onChange={(enabled) => {
+            if (enabled && !subscribed) {
+              void enablePush();
+              return;
+            }
+            void persist({ ...prefs, enabled });
+          }}
+        />
+      </div>
+      <PrefRow label="Morning plan summary" hint="Today's meals, calories, and step target" checked={prefs.morningSummary} time={prefs.morningTime} onToggle={(morningSummary) => void persist({ ...prefs, morningSummary })} onTime={(morningTime) => persistTime({ morningTime })} timeClass={timeClass} />
+      <div className="px-4 py-2">
+        <SwitchRow label="Meal reminders" checked={prefs.mealReminders} onChange={(mealReminders) => void persist({ ...prefs, mealReminders })} />
+        <p className="pb-1 text-xs text-muted">Breakfast, lunch, and dinner</p>
+        <TimeRow label="Breakfast" value={prefs.breakfastTime} onChange={(breakfastTime) => persistTime({ breakfastTime })} timeClass={timeClass} />
+        <TimeRow label="Lunch" value={prefs.lunchTime} onChange={(lunchTime) => persistTime({ lunchTime })} timeClass={timeClass} />
+        <TimeRow label="Dinner" value={prefs.dinnerTime} onChange={(dinnerTime) => persistTime({ dinnerTime })} timeClass={timeClass} />
+      </div>
+      <PrefRow label="Afternoon step & water check-in" hint="Steps and water before the day gets away" checked={prefs.afternoonCheckin} time={prefs.afternoonTime} onToggle={(afternoonCheckin) => void persist({ ...prefs, afternoonCheckin })} onTime={(afternoonTime) => persistTime({ afternoonTime })} timeClass={timeClass} />
+      <PrefRow label="Afternoon hydration nudge" hint="Optional. Off by default. Quiet hours 9 pm–7 am stay silent." checked={prefs.hydrationNudge} time={prefs.hydrationTime} onToggle={(hydrationNudge) => void persist({ ...prefs, hydrationNudge })} onTime={(hydrationTime) => persistTime({ hydrationTime })} timeClass={timeClass} />
+      <PrefRow label="Evening weigh-in / streak / bonus workout" hint="Log weight and keep the streak" checked={prefs.eveningNudge} time={prefs.eveningTime} onToggle={(eveningNudge) => void persist({ ...prefs, eveningNudge })} onTime={(eveningTime) => persistTime({ eveningTime })} timeClass={timeClass} />
+      <PrefRow label="Weekly grocery list ready" hint="Sunday reminder to shop the week" checked={prefs.weeklyGrocery} time={prefs.weeklyGroceryTime} onToggle={(weeklyGrocery) => void persist({ ...prefs, weeklyGrocery })} onTime={(weeklyGroceryTime) => persistTime({ weeklyGroceryTime })} timeClass={timeClass} />
+      <div className="px-4 py-2">
+        <SwitchRow label="Use it soon" checked={prefs.useSoon} onChange={(useSoon) => void persist({ ...prefs, useSoon })} />
+        <p className="pb-1 text-xs text-muted">Once a day at most, with a meal idea for food you already bought</p>
+      </div>
+      <div className="space-y-3 px-4 py-3">
+        <p className="text-xs text-muted">Times use {prefs.timezone}.</p>
+        {!iosHint && !subscribed && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
+        {canTest && <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send test reminder</Button>}
+      </div>
     </div>
   );
 }

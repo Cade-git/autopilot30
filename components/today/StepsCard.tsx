@@ -10,17 +10,19 @@ interface Props {
   steps: number | undefined;
   target: number;
   done: boolean;
+  /** False on a day that is over. */
+  isToday: boolean;
   onChange: (steps: number | undefined) => void;
   onToggleDone: () => void;
 }
 
-export function StepsCard({ steps, target, done, onChange, onToggleDone }: Props) {
+export function StepsCard({ steps, target, done, isToday, onChange, onToggleDone }: Props) {
   const reached = (steps ?? 0) >= target;
   return (
     <Card id="steps" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-3">
       <h2 className="card-title flex items-center gap-2"><Footprints size={20} className="text-brand" aria-hidden /> Steps</h2>
       <NumberField
-        label="Steps today"
+        label={isToday ? "Steps today" : "Steps that day"}
         unit="steps"
         placeholder="0"
         value={steps === undefined ? "" : String(steps)}

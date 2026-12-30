@@ -6,8 +6,10 @@ import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem } from "./typ
 
 /** Namespaced so it never collides with the account copy, demo, or filming keys. */
 export const ONBOARDING_DRAFT_KEY = "easylean:onboarding-draft";
-export const ONBOARDING_DRAFT_VERSION = 1;
-export const ONBOARDING_STEP_COUNT = 7;
+export const ONBOARDING_DRAFT_VERSION = 2;
+export const ONBOARDING_STEP_COUNT = 5;
+/** Version 1 had seven pages: gym access was page 4, eating style 5, meals a day 6, foods 7. */
+const STEPS_OF_V1: Record<number, number> = { 4: 4, 5: 4, 6: 4, 7: 5 };
 
 const UNITS: UnitSystem[] = ["imperial", "metric"];
 const SEXES: Sex[] = ["female", "male"];
@@ -26,7 +28,8 @@ export interface OnboardingDraftAnswers {
   weight: string;
   goal: string;
   activity: ActivityLevel | null;
-  gym: boolean | null;
+  /** Only in drafts from when the quiz still asked. Today and Settings offer the choice now. */
+  gym?: boolean | null;
   diet: DietPreference | null;
   meals: 2 | 3 | null;
   pace: Pace;
@@ -73,7 +76,7 @@ function isAnswers(v: unknown): v is OnboardingDraftAnswers {
   if (typeof a.age !== "string" || typeof a.feet !== "string" || typeof a.inches !== "string") return false;
   if (typeof a.cm !== "string" || typeof a.weight !== "string" || typeof a.goal !== "string") return false;
   if (a.activity !== null && !ACTIVITIES.includes(a.activity as ActivityLevel)) return false;
-  if (a.gym !== null && typeof a.gym !== "boolean") return false;
+  if (a.gym != null && typeof a.gym !== "boolean") return false;
   if (a.diet !== null && !DIETS.includes(a.diet as DietPreference) && !isOldDiet(a.diet)) return false;
   if (a.meals !== null && a.meals !== 2 && a.meals !== 3) return false;
   if (a.pace !== undefined && !PACES.includes(a.pace as Pace)) return false;
@@ -87,14 +90,14 @@ function isOwner(v: unknown): v is string | null {
 function parseDraft(raw: string): OnboardingDraft | null {
   try {
     const parsed = JSON.parse(raw) as Partial<OnboardingDraft>;
-    if (parsed?.version !== ONBOARDING_DRAFT_VERSION) return null;
+    if (parsed?.version !== ONBOARDING_DRAFT_VERSION && parsed?.version !== 1) return null;
     if (!isOwner(parsed.owner)) return null;
     if (typeof parsed.step !== "number" || !Number.isFinite(parsed.step)) return null;
     if (!isAnswers(parsed.answers)) return null;
     return {
       version: ONBOARDING_DRAFT_VERSION,
       owner: parsed.owner,
-      step: parsed.step,
+      step: parsed.version === 1 ? STEPS_OF_V1[clampOnboardingStep(parsed.step, 7)] ?? parsed.step : parsed.step,
       answers: { ...parsed.answers, diet: parsed.answers.diet === null ? null : fromSavedDiet(parsed.answers.diet).style, pace: parsed.answers.pace ?? "steady" },
     };
   } catch {
@@ -138,6 +141,25 @@ export function resolveOnboardingDraftOwner(
   if (accountUser) return accountUser;
   if (sessionKnown) return null;
   return readStoredSyncUser(storage);
+}
+
+/**
+ * No account on this device and no account's draft, so the quiz can open before `/api/access` answers.
+ * Any other draft waits, because it may belong to somebody else.
+ */
+export function draftIsSignedOut(storage: OnboardingDraftStorage | null = browserStorage()): boolean {
+  if (!storage || readStoredSyncUser(storage)) return false;
+  const raw = readRaw(storage);
+  return !raw || parseDraft(raw)?.owner === null;
+}
+
+/** Nothing was ever saved here, so there is no plan the quiz could be shown in front of. */
+export function quizMayOpenEarly(storage: OnboardingDraftStorage | null = browserStorage()): boolean {
+  try {
+    return onboardingDraftsAllowed() && draftIsSignedOut(storage) && !storage?.getItem(STORAGE_KEY);
+  } catch {
+    return false;
+  }
 }
 
 export function clearOnboardingDraft(

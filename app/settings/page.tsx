@@ -4,11 +4,11 @@ import { ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
+import { ChangePassword } from "@/components/account/ChangePassword";
 import { DownloadData } from "@/components/account/DownloadData";
-import { ManageSubscription } from "@/components/account/ManageSubscription";
+import { SubscriptionCard } from "@/components/account/SubscriptionCard";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
-import { CycleAdaptSheet } from "@/components/plan/CycleAdaptSheet";
 import { PacePicker } from "@/components/plan/PacePicker";
 import { PushNotifications } from "@/components/settings/PushNotifications";
 import type { ReadyState } from "@/components/layout/AppScreen";
@@ -19,12 +19,11 @@ import { Collapse } from "@/components/ui/Collapse";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { SwitchRow } from "@/components/ui/Switch";
 import { Segmented } from "@/components/ui/Segmented";
-import { Sheet } from "@/components/ui/Sheet";
+import { Sheet, SheetError } from "@/components/ui/Sheet";
 import { failureText, NEEDS_LIKES, useToast } from "@/components/ui/Toast";
 import { calcTargets, effectivePace, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { latestWeightKg, resolveWaterTargetOz, roundWaterTargetOz, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "@/lib/logic/water";
 import { WORKOUT_MODE_LABELS, WORKOUT_MODES } from "@/lib/logic/workouts";
-import { REFUND_PROMISE } from "@/lib/clickwrap";
 import { shortBuildId } from "@/lib/buildId";
 import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
@@ -37,9 +36,26 @@ import type { DietPreference, Pace } from "@/lib/types";
 import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
 import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
 
-const section = "mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted";
 const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
-const group = "divide-y divide-line overflow-hidden rounded-[22px] p-0";
+const actionRow = `${row} w-full text-left font-semibold text-action`;
+const divided = "divide-y divide-line";
+
+/** A titled card of rows. Every part of Settings is one of these. */
+function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2 px-1 font-sans text-[13px] font-semibold tracking-normal text-muted">{title}</h2>
+      <div className={`surface-card overflow-hidden rounded-[22px] ${divided}`}>{children}</div>
+    </section>
+  );
+}
+
+function LinkRow({ href, children }: { href: string; children: ReactNode }) {
+  const inner = <>{children}<ChevronRight size={18} className="shrink-0 text-muted" aria-hidden /></>;
+  return href.startsWith("mailto:")
+    ? <a href={href} className={`${row} font-semibold`}>{inner}</a>
+    : <Link href={href} className={`${row} font-semibold`}>{inner}</Link>;
+}
 
 function SettingsFold({
   title,
@@ -55,21 +71,18 @@ function SettingsFold({
   children: ReactNode;
 }) {
   return (
-    <section>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="mb-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-[18px] px-1 text-left"
-      >
-        <span>
-          <span className={section + " mb-0 block"}>{title}</span>
-          <span className="block text-sm text-muted">{summary}</span>
-        </span>
-        <ChevronDown size={18} className={`shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
-      </button>
-      <Collapse open={open}>{children}</Collapse>
-    </section>
+    <div>
+      <h3 className="font-sans text-base tracking-normal">
+        <button type="button" aria-expanded={open} onClick={onToggle} className={`${row} w-full text-left active:bg-inset`}>
+          <span className="min-w-0">
+            <span className="block font-semibold">{title}</span>
+            <span className="block text-sm font-normal text-muted">{summary}</span>
+          </span>
+          <ChevronDown size={18} className={`shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
+        </button>
+      </h3>
+      <Collapse open={open}><div className="border-t border-line">{children}</div></Collapse>
+    </div>
   );
 }
 
@@ -104,7 +117,7 @@ function Settings({ state }: { state: ReadyState }) {
   const [likes, setLikes] = useState(state.foodLikes);
   const [busy, setBusy] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
-  const [adaptOpen, setAdaptOpen] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
   const [openFold, setOpenFold] = useState<"plan" | "food" | "water" | "notes" | null>(null);
 
   const preview = useMemo(() => {
@@ -138,8 +151,9 @@ function Settings({ state }: { state: ReadyState }) {
     setWeightTouched(true);
     setGoalTouched(true);
     if (!planWeightsOk) return;
-    if (start === null || nextGoal === null || stepTarget === null) return toast("Check the numbers and try again.");
+    if (start === null || nextGoal === null || stepTarget === null) return setPlanError("Check the numbers and try again.");
     setBusy(true);
+    setPlanError(null);
     const failure = await app.updatePlanSettings({
       startWeightKg: fromDisplayWeight(start, units),
       goalWeightKg: fromDisplayWeight(nextGoal, units),
@@ -150,9 +164,14 @@ function Settings({ state }: { state: ReadyState }) {
       dailyStepTarget: Math.min(STEP_TARGET_MAX, Math.max(STEP_TARGET_MIN, Math.round(stepTarget))),
     });
     setBusy(false);
-    if (failure) return toast(failureText(failure));
+    if (failure) return setPlanError(failureText(failure));
     setPlanOpen(false);
     toast("Saved · Plan updated");
+  }
+
+  function openPlan() {
+    setPlanError(null);
+    setPlanOpen(true);
   }
 
   const savePrefs = useCallback(async (next: { dislikes: string[]; likes: string[] }) => {
@@ -166,7 +185,7 @@ function Settings({ state }: { state: ReadyState }) {
 
   const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();
   const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
-  const prefSummary = `${likes.length} like${likes.length === 1 ? "" : "s"} · ${dislikes.length} dislike${dislikes.length === 1 ? "" : "s"}`;
+  const prefSummary = `${dislikes.length} to avoid · ${likes.length} liked`;
 
   return (
     <>
@@ -184,145 +203,137 @@ function Settings({ state }: { state: ReadyState }) {
         </div>
       </Card>
 
-      <SettingsFold
-        title="Plan & Targets"
-        summary={`${state.targets.calorieTarget.toLocaleString("en-US")} kcal · ${state.targets.proteinFloorG} g protein · ${(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")} steps`}
-        open={openFold === "plan"}
-        onToggle={() => setOpenFold((cur) => (cur === "plan" ? null : "plan"))}
-      >
-        <Card className={group}>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
-            <span>Current weight</span>
-            <span className="flex items-center gap-1 tabular-nums text-muted">
-              {formatWeight(profile.startWeightKg, units)}
-              <ChevronRight size={18} aria-hidden />
-            </span>
-          </button>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
-            <span>Goal weight</span>
-            <span className="flex items-center gap-1 tabular-nums text-muted">
-              {formatWeight(profile.goalWeightKg, units)}
-              <ChevronRight size={18} aria-hidden />
-            </span>
-          </button>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setPlanOpen(true)}>
-            <span>Step goal</span>
-            <span className="flex items-center gap-1 tabular-nums text-muted">
-              {(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")}
-              <ChevronRight size={18} aria-hidden />
-            </span>
-          </button>
-          <div className={row}>
-            <span>Calories</span>
-            <span className="tabular-nums text-muted">{state.targets.calorieTarget.toLocaleString("en-US")} kcal</span>
-          </div>
-          <div className={row}>
-            <span>Protein floor</span>
-            <span className="tabular-nums text-muted">{state.targets.proteinFloorG} g</span>
-          </div>
-          <div className={row}>
-            <span>Meals per day</span>
-            <span className="text-muted">{profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack"}</span>
-          </div>
-          <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={() => setAdaptOpen(true)}>
-            <span>Review & Adapt Next Month</span>
-            <ChevronRight size={18} className="text-muted" aria-hidden />
-          </button>
-        </Card>
-      </SettingsFold>
-
-      <SettingsFold
-        title="Water & Workouts"
-        summary={`${state.waterUnit === "cups" ? `${Number(((state.waterTargetOz ?? suggestedWater) / 8).toFixed(1))} cups` : `${state.waterTargetOz ?? suggestedWater} oz`} · ${WORKOUT_MODE_LABELS[state.workoutMode]}`}
-        open={openFold === "water"}
-        onToggle={() => setOpenFold((cur) => (cur === "water" ? null : "water"))}
-      >
-        <Card className="space-y-4 overflow-hidden rounded-[22px]">
-          <div>
-            <p className="font-semibold">Daily water target</p>
-            <p className="mt-0.5 text-sm text-muted">
-              Suggested <span className="tabular-nums">{suggestedWater} oz</span> from your weight. Optional — skipping never breaks your streak.
-            </p>
-          </div>
-          <Segmented
-            label="Water unit"
-            options={[["oz", "oz"], ["cups", "cups"]]}
-            value={state.waterUnit}
-            onChange={(waterUnit) => app.setWaterPrefs({ waterUnit })}
-          />
-          <NumberField
-            label="Daily target"
-            unit={state.waterUnit === "cups" ? "cups" : "oz"}
-            value={state.waterUnit === "cups" ? String(Number(waterTarget) / 8) : waterTarget}
-            onChange={(text) => {
-              const n = Number(text);
-              if (!Number.isFinite(n)) {
-                setWaterTarget(text);
-                return;
-              }
-              setWaterTarget(String(state.waterUnit === "cups" ? Math.round(n * 8) : Math.round(n)));
-            }}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              data-keyboard-action=""
-              variant="outline"
-              size="md"
-              onClick={() => {
-                const next = roundWaterTargetOz(Number(waterTarget) || suggestedWater);
-                setWaterTarget(String(next));
-                app.setWaterPrefs({ waterTargetOz: next });
-                toast("Water target saved.");
-              }}
-            >
-              Save target
-            </Button>
-            <Button
-              variant="neutral"
-              size="md"
-              onClick={() => {
-                setWaterTarget(String(suggestedWater));
-                app.setWaterPrefs({ waterTargetOz: null });
-                toast("Using the suggested target from your weight.");
-              }}
-            >
-              Use suggested
-            </Button>
-          </div>
-          <p className="text-xs text-muted">
-            Targets stay between <span className="tabular-nums">{state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}</span>.
-          </p>
-          <div>
-            <p className="mb-1.5 text-sm font-medium">Default workout style</p>
-            <div className="grid grid-cols-2 gap-2">
-              {WORKOUT_MODES.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={state.workoutMode === id}
-                  onClick={() => app.setWorkoutMode(id)}
-                  className={`min-h-11 min-w-11 rounded-full px-3 text-[13px] font-semibold ${state.workoutMode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
-                >
-                  {WORKOUT_MODE_LABELS[id]}
-                </button>
-              ))}
+      <SettingsGroup title="Your plan">
+        <SettingsFold
+          title="Plan & Targets"
+          summary={`${state.targets.calorieTarget.toLocaleString("en-US")} kcal · ${state.targets.proteinFloorG} g protein · ${(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")} steps`}
+          open={openFold === "plan"}
+          onToggle={() => setOpenFold((cur) => (cur === "plan" ? null : "plan"))}
+        >
+          <div className={divided}>
+            <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={openPlan}>
+              <span>Current weight</span>
+              <span className="flex items-center gap-1 tabular-nums text-muted">
+                {formatWeight(profile.startWeightKg, units)}
+                <ChevronRight size={18} aria-hidden />
+              </span>
+            </button>
+            <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={openPlan}>
+              <span>Goal weight</span>
+              <span className="flex items-center gap-1 tabular-nums text-muted">
+                {formatWeight(profile.goalWeightKg, units)}
+                <ChevronRight size={18} aria-hidden />
+              </span>
+            </button>
+            <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={openPlan}>
+              <span>Step goal</span>
+              <span className="flex items-center gap-1 tabular-nums text-muted">
+                {(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")}
+                <ChevronRight size={18} aria-hidden />
+              </span>
+            </button>
+            <div className={row}>
+              <span>Calories</span>
+              <span className="tabular-nums text-muted">{state.targets.calorieTarget.toLocaleString("en-US")} kcal</span>
+            </div>
+            <div className={row}>
+              <span>Protein floor</span>
+              <span className="tabular-nums text-muted">{state.targets.proteinFloorG} g</span>
+            </div>
+            <div className={row}>
+              <span>Meals per day</span>
+              <span className="text-muted">{profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack"}</span>
             </div>
           </div>
-        </Card>
-      </SettingsFold>
+        </SettingsFold>
 
-      <SettingsFold
-        title="Food Preferences"
-        summary={prefSummary}
-        open={openFold === "food"}
-        onToggle={() => setOpenFold((cur) => (cur === "food" ? null : "food"))}
-      >
-        <div className="-mx-4 lg:mx-0">
-          <Card className="space-y-4 overflow-visible rounded-[22px] p-5">
+        <SettingsFold
+          title="Water & Workouts"
+          summary={`${state.waterUnit === "cups" ? `${Number(((state.waterTargetOz ?? suggestedWater) / 8).toFixed(1))} cups` : `${state.waterTargetOz ?? suggestedWater} oz`} · ${WORKOUT_MODE_LABELS[state.workoutMode]}`}
+          open={openFold === "water"}
+          onToggle={() => setOpenFold((cur) => (cur === "water" ? null : "water"))}
+        >
+          <div className="space-y-4 p-4">
             <div>
-              <p className="font-semibold">Foods you like or avoid</p>
-              <p className="mt-0.5 text-sm text-muted">{prefSummary}</p>
+              <p className="font-semibold">Daily water target</p>
+              <p className="mt-0.5 text-sm text-muted">
+                Suggested <span className="tabular-nums">{suggestedWater} oz</span> from your weight. Optional. Skipping never breaks your streak.
+              </p>
             </div>
+            <Segmented
+              label="Water unit"
+              options={[["oz", "oz"], ["cups", "cups"]]}
+              value={state.waterUnit}
+              onChange={(waterUnit) => app.setWaterPrefs({ waterUnit })}
+            />
+            <NumberField
+              label="Daily target"
+              unit={state.waterUnit === "cups" ? "cups" : "oz"}
+              value={state.waterUnit === "cups" ? String(Number(waterTarget) / 8) : waterTarget}
+              onChange={(text) => {
+                const n = Number(text);
+                if (!Number.isFinite(n)) {
+                  setWaterTarget(text);
+                  return;
+                }
+                setWaterTarget(String(state.waterUnit === "cups" ? Math.round(n * 8) : Math.round(n)));
+              }}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                data-keyboard-action=""
+                variant="outline"
+                size="md"
+                onClick={() => {
+                  const next = roundWaterTargetOz(Number(waterTarget) || suggestedWater);
+                  setWaterTarget(String(next));
+                  app.setWaterPrefs({ waterTargetOz: next });
+                  toast("Water target saved.");
+                }}
+              >
+                Save target
+              </Button>
+              <Button
+                variant="neutral"
+                size="md"
+                onClick={() => {
+                  setWaterTarget(String(suggestedWater));
+                  app.setWaterPrefs({ waterTargetOz: null });
+                  toast("Using the suggested target from your weight.");
+                }}
+              >
+                Use suggested
+              </Button>
+            </div>
+            <p className="text-xs text-muted">
+              Targets stay between <span className="tabular-nums">{state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}</span>.
+            </p>
+            <div>
+              <p className="mb-1.5 text-sm font-medium">Default workout style</p>
+              <div className="grid grid-cols-2 gap-2">
+                {WORKOUT_MODES.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={state.workoutMode === id}
+                    onClick={() => app.setWorkoutMode(id)}
+                    className={`min-h-11 min-w-11 rounded-full px-3 text-[13px] font-semibold ${state.workoutMode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+                  >
+                    {WORKOUT_MODE_LABELS[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </SettingsFold>
+
+        <SettingsFold
+          title="Food Preferences"
+          summary={prefSummary}
+          open={openFold === "food"}
+          onToggle={() => setOpenFold((cur) => (cur === "food" ? null : "food"))}
+        >
+          <div className="p-4">
             <FoodPrefEditor
               dislikes={dislikes}
               likes={likes}
@@ -344,102 +355,55 @@ function Settings({ state }: { state: ReadyState }) {
                 setLikes(nextLikes);
               }}
             />
-          </Card>
+          </div>
+        </SettingsFold>
+
+        <SettingsFold
+          title="Notifications"
+          summary="Morning plan, meals, streak, and hydration reminders"
+          open={openFold === "notes"}
+          onToggle={() => setOpenFold((cur) => (cur === "notes" ? null : "notes"))}
+        >
+          <PushNotifications />
+        </SettingsFold>
+      </SettingsGroup>
+
+      <SettingsGroup title="Account">
+        <div className={row}>
+          <span className="text-muted">Last synced</span>
+          <span className="max-w-[58%] truncate text-right font-semibold">
+            {app.syncPending ? "Not yet" : app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
+          </span>
         </div>
-      </SettingsFold>
+        {!localOnly && app.accountEmail && (
+          <>
+            <DownloadData className={actionRow} />
+            <ChangePassword email={app.accountEmail} className={actionRow} />
+          </>
+        )}
+        {!localOnly && <LinkRow href="/account">Account details</LinkRow>}
+        {!localOnly && <div><AccountActions showDelete={false} /></div>}
+      </SettingsGroup>
 
-      <SettingsFold
-        title="Notifications"
-        summary="Morning plan, meals, streak, and hydration reminders"
-        open={openFold === "notes"}
-        onToggle={() => setOpenFold((cur) => (cur === "notes" ? null : "notes"))}
-      >
-        <PushNotifications />
-      </SettingsFold>
+      <SettingsGroup title="Subscription">
+        <SubscriptionCard offline={localOnly} />
+      </SettingsGroup>
 
-      <section>
-        <p className={section}>Account & Sync</p>
-        <Card className={group}>
-          <div className={row}>
-            <span className="text-muted">Status</span>
-            <span className="font-semibold">{status}</span>
-          </div>
-          {app.accountEmail && !localOnly && (
-            <div className={row}>
-              <span className="text-muted">Email</span>
-              <span className="max-w-[60%] truncate font-semibold">{app.accountEmail}</span>
-            </div>
-          )}
-          <div className={row}>
-            <span className="text-muted">Last synced</span>
-            <span className="max-w-[58%] truncate text-right font-semibold">
-              {app.syncPending ? "Not yet" : app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
-            </span>
-          </div>
-          {!localOnly && app.accountEmail && <DownloadData className={`${row} w-full font-semibold text-action`} />}
-          {!localOnly && (
-            <Link href="/account" className={`${row} font-semibold text-action`}>
-              Sign out & account
-              <ChevronRight size={18} aria-hidden />
-            </Link>
-          )}
-        </Card>
-      </section>
-
-      <section>
-        <p className={section}>{isPaywallEnabled() ? "Billing & Refunds" : "Access"}</p>
-        <Card className={group}>
-          {isPaywallEnabled() ? (
-            <>
-              <div className="px-4 py-3 text-sm text-muted">{REFUND_PROMISE}</div>
-              <Link href="/refunds" className={`${row} font-semibold text-action`}>
-                Refunds & cancellation
-                <ChevronRight size={18} aria-hidden />
-              </Link>
-              {state.access === "paid" && !localOnly ? (
-                <div className="divide-y divide-line">
-                  <ManageSubscription className={`${row} w-full font-semibold text-action`} />
-                </div>
-              ) : (
-                <p className="px-4 py-3 text-sm text-muted">Billing tools appear here after you subscribe.</p>
-              )}
-            </>
-          ) : (
-            <div className="px-4 py-3 text-sm text-muted">
-              {localOnly ? "This session stays on this device." : "Free access. Your plan and progress are saved to your account."}
-            </div>
-          )}
-        </Card>
-      </section>
-
-      <section>
-        <p className={section}>Legal & Support</p>
-        <Card className={group}>
-          <Link href="/privacy" className={`${row} font-semibold`}>
-            Privacy
-            <ChevronRight size={18} className="text-muted" aria-hidden />
-          </Link>
-          <Link href="/terms" className={`${row} font-semibold`}>
-            Terms
-            <ChevronRight size={18} className="text-muted" aria-hidden />
-          </Link>
-          <a href={`mailto:${SUPPORT_EMAIL}`} className={`${row} font-semibold`}>
-            {SUPPORT_EMAIL}
-            <ChevronRight size={18} className="text-muted" aria-hidden />
-          </a>
-          <div className="px-4 py-3">
-            <Disclaimer />
-          </div>
-        </Card>
-      </section>
+      <SettingsGroup title="Legal & Support">
+        <LinkRow href="/privacy">Privacy</LinkRow>
+        <LinkRow href="/consumer-health-data">Consumer Health Data Privacy Policy</LinkRow>
+        <LinkRow href="/terms">Terms</LinkRow>
+        <LinkRow href="/refunds">Refunds</LinkRow>
+        <LinkRow href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</LinkRow>
+        <div className="px-4 py-3">
+          <Disclaimer />
+        </div>
+      </SettingsGroup>
 
       {!localOnly && app.accountEmail && (
-        <section>
-          <p className={section}>Danger Zone</p>
-          <Card className={group}>
-            <AccountActions subscribed={isPaywallEnabled() && state.access === "paid"} showSignOut={false} showDelete />
-          </Card>
-        </section>
+        <SettingsGroup title="Delete account">
+          <div><AccountActions showSignOut={false} /></div>
+        </SettingsGroup>
       )}
 
       <p className="px-1 pb-1 text-center text-[11px] text-muted">Build {shortBuildId()}</p>
@@ -510,14 +474,13 @@ function Settings({ state }: { state: ReadyState }) {
               <p className="mt-1 text-[15px] tabular-nums">
                 {preview.calorieTarget.toLocaleString("en-US")} kcal · {preview.proteinFloorG} g protein · {preview.stepTarget.toLocaleString("en-US")} steps
               </p>
-              <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of start and goal, clamped 90–210 g.</p>
+              <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of your start and goal weight. It is never under 90 g or over 210 g.</p>
             </div>
+            <SheetError>{planError}</SheetError>
             <Button data-keyboard-action="" disabled={busy || !planWeightsOk} onClick={savePlan}>Save plan</Button>
           </div>
         </Sheet>
       )}
-
-      {adaptOpen && <CycleAdaptSheet state={state} today={app.today} onClose={() => setAdaptOpen(false)} />}
 
     </>
   );

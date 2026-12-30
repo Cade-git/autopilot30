@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { dueSends, normalizePushPreferences, PUSH_COPY } from "@/lib/logic/pushSchedule";
+import { dueSends, normalizePushPreferences, pushMessage, type PushSlot } from "@/lib/logic/pushSchedule";
+import { pushDayFor } from "@/lib/server/pushDay";
 import { smartReminderFor } from "@/lib/server/smartReminder";
 import { db } from "@/lib/server/supabase";
 import { prunePushEndpoint, sendWebPush, vapidReady, type StoredPush } from "@/lib/server/webpush";
@@ -28,16 +29,26 @@ function authorized(req: Request): boolean {
 
 const answer = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
+/** What to say, or null when there is nothing left to remind them of. */
+async function messageFor(slot: PushSlot, userId: string, date: string) {
+  if (slot === "use_soon") {
+    return smartReminderFor(userId, date).catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : "Could not work out a food reminder");
+      return null; // the other reminders still go out
+    });
+  }
+  const day = await pushDayFor(userId, date).catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : "Could not read a day for a reminder");
+    return null; // it goes out in general words
+  });
+  return pushMessage(slot, day);
+}
+
 async function remind(person: Person, now: Date, count: Count) {
   let devices = person.devices;
   for (const { slot, date } of dueSends(normalizePushPreferences(person.prefs), now, LATEST)) {
     if (!devices.length) return;
-    const message = slot === "use_soon"
-      ? await smartReminderFor(person.user_id, date).catch((error: unknown) => {
-          console.error(error instanceof Error ? error.message : "Could not work out a food reminder");
-          return null; // the other reminders still go out
-        })
-      : PUSH_COPY[slot];
+    const message = await messageFor(slot, person.user_id, date);
     if (!message) continue;
     const key = { p_user: person.user_id, p_slot: slot, p_date: date };
     // Claimed before sending: a run that dies half way loses one reminder, but nobody ever gets it twice.

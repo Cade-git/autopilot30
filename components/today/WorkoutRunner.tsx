@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { WorkoutSafetyNote } from "@/components/legal/WorkoutSafetyNote";
 import { Button } from "@/components/ui/Button";
+import { useModalDialog } from "@/components/ui/useModalDialog";
 import {
   estimateSessionKcal,
   moveTargetLabel,
@@ -64,16 +65,12 @@ export function WorkoutRunner({
   const [remaining, setRemaining] = useState(0);
   const [span, setSpan] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [mounted, setMounted] = useState(false);
+  const dialog = useModalDialog();
   const started = useRef<number | null>(null);
 
   const move = routine.moves[exercise];
   const total = totalSets(routine);
   const timed = !!move?.durationSec;
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     beginGuidedWorkout();
@@ -165,8 +162,15 @@ export function WorkoutRunner({
 
   if (!move && phase !== "done") return null;
 
-  const overlay = (
-    <div className="fixed inset-0 z-50 !mt-0 overflow-y-auto bg-[rgb(var(--page))] px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))]">
+  return createPortal(
+    <dialog
+      ref={dialog}
+      aria-label={routine.title}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      className="m-0 !mt-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[rgb(var(--page))] px-4 text-ink pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))]">
       <div className="mx-auto flex min-h-[calc(100dvh-32px)] w-full max-w-md flex-col">
         <div className="mb-3 flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
@@ -249,9 +253,7 @@ export function WorkoutRunner({
           </div>
         )}
       </div>
-    </div>
+    </dialog>,
+    document.body,
   );
-
-  if (!mounted) return null;
-  return createPortal(overlay, document.body);
 }

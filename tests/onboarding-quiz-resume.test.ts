@@ -67,6 +67,12 @@ describe("onboarding quiz resume", () => {
     expect(clampOnboardingStep(-3)).toBe(1);
     expect(clampOnboardingStep(99)).toBe(ONBOARDING_STEP_COUNT);
     expect(clampOnboardingStep(3.2)).toBe(3);
+
+    // Drafts from the seven-page quiz open on the page that now asks the same thing.
+    for (const [then, now] of [[1, 1], [2, 2], [3, 3], [4, 4], [5, 4], [6, 4], [7, 5], [99, 5]]) {
+      const old = memoryStorage({ [ONBOARDING_DRAFT_KEY]: JSON.stringify({ version: 1, owner: null, step: then, answers: { ...ANSWERS, gym: true } }) });
+      expect(readOnboardingDraft(null, old), `old page ${then}`).toEqual({ step: now, answers: { ...ANSWERS, gym: true } });
+    }
     const storage = memoryStorage();
     saveOnboardingDraft({ owner: null, step: 4, answers: ANSWERS }, storage);
     storage.setItem(

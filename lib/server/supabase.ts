@@ -8,6 +8,10 @@ import { supabaseKey, supabasePublicKey, supabaseUrl } from "./env";
  * in the page cannot read, and the secret key never leaves the server.
  */
 export const SESSION_COOKIE = "__Host-easylean";
+/** Large sign-ins are split over numbered cookies. Our other cookies start with the same name. */
+const SESSION_COOKIE_NAME = new RegExp(`^${SESSION_COOKIE}(\\.\\d+)?$`);
+/** A sign-in cookie is there. It is not checked, so use this only for which links to show. */
+export const hasSessionCookie = (names: readonly string[]): boolean => names.some((name) => SESSION_COOKIE_NAME.test(name));
 export const cookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const;
 
 export interface CookieStore {

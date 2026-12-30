@@ -3,7 +3,7 @@
 import { Check, ChevronLeft, ChevronRight, Share, ShoppingCart, type LucideIcon } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
@@ -11,15 +11,15 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { gentle, softSpring } from "@/components/ui/springs";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { DATES_NOTE } from "@/lib/freshness";
-import { AISLES, buildGroceryList, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
-import { freezeTip } from "@/lib/kitchen";
+import { AISLES, buildGroceryList, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekRange } from "@/lib/groceries";
+import { freezeTip, groceryItems } from "@/lib/kitchen";
 import { currentDayNumber } from "@/lib/plan";
+import { groceryWeekToOpen, nextShopWeek, weekFromParam } from "@/lib/planView";
 import { shareOrCopy } from "@/lib/sharePlan";
 import { sundayPrepTips } from "@/lib/sundayPrep";
 import { useApp } from "@/lib/store";
@@ -32,10 +32,20 @@ export default function GroceriesPage() {
 function Groceries({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
-  const [week, setWeek] = useState(() => weekIndexFor(currentDayNumber(state.profile.startDate, app.today)));
-  const [confirming, setConfirming] = useState(false);
+  const currentDay = currentDayNumber(state.profile.startDate, app.today);
+  const next = nextShopWeek(currentDay);
+  const [week, setWeek] = useState(() => {
+    if (next === null) return groceryWeekToOpen(currentDay, 0);
+    return groceryWeekToOpen(currentDay, splitPantryStaples(groceryItems(state, next - 1, app.today)).mains.filter((item) => !item.checked).length);
+  });
   const [hideChecked, setHideChecked] = useState(false);
   const reduce = useReducedMotion();
+
+  // The Sunday reminder opens the week it talks about.
+  useEffect(() => {
+    const asked = weekFromParam(new URLSearchParams(window.location.search).get("week"));
+    if (asked !== null) setWeek(asked);
+  }, []);
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLButtonElement>(null);
 
@@ -126,6 +136,11 @@ function Groceries({ state }: { state: ReadyState }) {
         className="w-full"
         itemClassName="min-w-11 flex-1 px-1 text-[13px] sm:text-sm"
       />
+      {next !== null && week === next - 1 && (
+        <Button variant="outline" size="md" className="w-full" onClick={() => setWeek(next)}>
+          Shop for days {weekRange(next).from} to {weekRange(next).to}
+        </Button>
+      )}
 
       {items.length ? (
         <>
@@ -190,10 +205,10 @@ function Groceries({ state }: { state: ReadyState }) {
               ) : (
                 <>
                   {visibleMains.length > 0 && (
-                    <div className="grid items-start gap-4 lg:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
                       {/* Keep the long Pantry & Frozen aisle in its own column instead of rebalancing on each tap. */}
-                      <div className="grid min-w-0 gap-4 empty:hidden">{aisles.slice(0, -1)}</div>
-                      <div className="grid min-w-0 gap-4 empty:hidden">{aisles.slice(-1)}</div>
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">{aisles.slice(0, -1)}</div>
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">{aisles.slice(-1)}</div>
                     </div>
                   )}
                   <PantryStaples items={visibleStaples} onToggle={onToggle} />
@@ -209,17 +224,13 @@ function Groceries({ state }: { state: ReadyState }) {
           ))}
           {checked > 0 && <Button variant="outline" onClick={finishShopping}>Done shopping</Button>}
           <SundayPrepTips tips={prepTips} />
-          <div className="lg:max-w-md">
-            <p className="mb-2 text-sm font-medium text-muted">Reset / Regenerate Week</p>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="neutral" size="md" disabled={!checked} onClick={() => {
-                const previous = { groceryChecks: state.groceryChecks, stock: state.stock };
-                app.clearGroceryWeek(week);
-                toast("All items unchecked.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });
-              }}>Uncheck all</Button>
-              <Button variant="neutral" size="md" onClick={() => setConfirming(true)}>Regenerate Week</Button>
-            </div>
-          </div>
+          {checked > 0 && (
+            <Button variant="neutral" size="md" className="w-full lg:max-w-md" onClick={() => {
+              const previous = { groceryChecks: state.groceryChecks, stock: state.stock };
+              app.clearGroceryWeek(week);
+              toast("All items unchecked. That food is out of your kitchen too.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });
+            }}>Uncheck all</Button>
+          )}
         </>
       ) : (
         <ListEmpty
@@ -229,21 +240,6 @@ function Groceries({ state }: { state: ReadyState }) {
         >
           <Link href="/meals" className={`${buttonClass("outline", "md")} w-full`}>See this week’s meals</Link>
         </ListEmpty>
-      )}
-
-      {confirming && (
-        <Sheet title={`Regenerate week ${week + 1}?`} onClose={() => setConfirming(false)}>
-          <p className="mb-4 text-muted">This rebuilds the list from your current meals and clears this week&apos;s checks.</p>
-          <div className="space-y-2">
-            <Button onClick={() => {
-              const previous = { groceryChecks: state.groceryChecks, stock: state.stock };
-              app.clearGroceryWeek(week);
-              setConfirming(false);
-              toast("List rebuilt from your plan.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });
-            }}>Regenerate Week</Button>
-            <Button variant="neutral" onClick={() => setConfirming(false)}>Keep my list</Button>
-          </div>
-        </Sheet>
       )}
     </>
   );

@@ -54,9 +54,9 @@ export function readRecipePlan(v: unknown): RecipePlan {
 
 const weekOf = (dayNumber: number) => Math.floor((dayNumber - 1) / 7);
 
-/** What a rebuild has to leave alone: the days before today and what was eaten today, or all of today with `keepToday`. */
-export function livedRecipes(plan: readonly DailyPlan[], today: string, keepToday = false): Pick<RecipePlan, "from" | "used" | "done"> {
-  const from = plan.find((day) => (keepToday ? day.date > today : day.date >= today))?.dayNumber ?? (plan.length ? plan.length + 1 : 1);
+/** What a rebuild has to leave alone: the days before today and what was eaten today. */
+export function livedRecipes(plan: readonly DailyPlan[], today: string): Pick<RecipePlan, "from" | "used" | "done"> {
+  const from = plan.find((day) => day.date >= today)?.dayNumber ?? (plan.length ? plan.length + 1 : 1);
   const used = plan
     .filter((day) => day.dayNumber <= from && weekOf(day.dayNumber) === weekOf(from))
     .flatMap((day) => day.meals.filter((m) => day.dayNumber < from || m.eaten).map((m) => m.mealId))

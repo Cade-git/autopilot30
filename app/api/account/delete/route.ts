@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { currentSession, deleteUser, endOtherSessions, endSession } from "@/lib/server/account";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
-import { customerId, endBilling } from "@/lib/server/stripe";
+import { billingProvider } from "@/lib/server/billingProvider";
+import { isRunning } from "@/lib/server/subscription";
 
 /** Ends the subscription and every sign-in, then deletes the account and everything logged. Other devices find out through /api/access. There is no way back. Body: { confirm: "DELETE" }. */
 export async function POST(req: Request) {
@@ -16,8 +17,10 @@ export async function POST(req: Request) {
   if (tooFast("delete", account.user_id, 5)) return fail(429, "slow_down");
   try {
     // First, so that nobody is ever charged for an account that is gone.
-    const customer = customerId(account);
-    if (customer) await endBilling(customer);
+    const provider = billingProvider(account);
+    // An app store keeps charging whatever we do; the delete sheet says so.
+    if (provider?.ready()) await provider.endNow(account);
+    else if (provider?.endsWithAccount && isRunning(account)) return fail(409, "subscription_running");
     await endOtherSessions(token);
     if (!(await deleteUser(account.user_id))) throw new Error("Supabase could not delete the account");
   } catch (error) {

@@ -155,7 +155,9 @@ export function buildGroceryList(
     const checked = !!checks[checkKey(weekIndex, need.key)];
     const atHome = kitchen?.stock[need.key];
     if (!kitchen || !atHome || atHome.unit !== need.unit || need.toTaste || isStapleName(need.name)) {
-      items.push(row(need.key, need.qty, checked));
+      // Not bought yet: only what the meals still to come need.
+      if (checked || !kitchen) items.push(row(need.key, need.qty, checked));
+      else if (need.ahead > 0) items.push(row(need.key, need.ahead, false));
       continue;
     }
     // Food bought for this week is trusted all week. For a later week only what is still at its best counts.

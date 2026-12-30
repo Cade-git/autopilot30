@@ -224,4 +224,24 @@ export const MEAL_PHOTO_IDS: ReadonlySet<string> = new Set([
   "el222",
   "el223",
   "el224",
+  "el225",
+  "el226",
+  "el227",
+  "el228",
+  "el229",
+  "el230",
+  "el231",
+  "el232",
+  "el233",
+  "el234",
+  "el235",
+  "el236",
+  "el237",
+  "el238",
 ]);
+
+/**
+ * Photo wanted: these meals show their emoji and ask the server for nothing. When a photo is approved, add
+ * public/meals/<id>.webp and public/meals/thumbs/<id>.webp and move the id up into MEAL_PHOTO_IDS.
+ */
+export const MEAL_PHOTO_WANTED: ReadonlySet<string> = new Set();

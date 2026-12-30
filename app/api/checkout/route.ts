@@ -34,7 +34,11 @@ export async function POST(req: Request) {
   if (tooFast("checkout", signedIn.user_id, 10)) return fail(429, "slow_down");
   try {
     if (!live) {
-      await updateAccount(signedIn.user_id, { status: TEST_STATUS, plan_interval: plan });
+      const start = new Date();
+      const end = new Date(start);
+      if (plan === "yearly") end.setFullYear(end.getFullYear() + 1);
+      else end.setMonth(end.getMonth() + 1);
+      await updateAccount(signedIn.user_id, { status: TEST_STATUS, plan_interval: plan, current_period_start: start.toISOString(), current_period_end: end.toISOString(), cancels_at: null });
       return to("/success");
     }
     // Nobody gets a second subscription while they still have one, or when they paid but never came back.
@@ -42,7 +46,7 @@ export async function POST(req: Request) {
     if (account === "unreachable") return fail(502, "checkout_failed");
     if (isPaid(account)) return to("/today");
     let customer = customerId(account);
-    if (customer && needsCard(account)) return to(await portalUrl(customer, `${site}/account`));
+    if (customer && needsCard(account)) return to(await portalUrl(customer, `${site}/settings`));
 
     // One payment page per account, so two tabs or devices cannot both be paid.
     if (account.checkout_session_id) {

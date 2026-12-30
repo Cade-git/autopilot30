@@ -3,14 +3,14 @@ import { LegalPage, LegalText } from "@/components/legal/LegalPage";
 import { APP_NAME } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 
-export const metadata = { title: `Refunds: ${APP_NAME}` };
+export const metadata = { title: `Refunds: ${APP_NAME}`, alternates: { canonical: "/refunds" } };
 
-/** Always available so Settings → Billing & Refunds never 404s. */
+/** Always available so Settings → Request a refund never 404s. */
 export default function RefundsPage() {
   return (
     <LegalPage
       title="Refunds"
-      updated="December 28, 2026"
+      updated="December 29, 2026"
       sections={[
         ...(isPaywallEnabled()
           ? []
@@ -30,7 +30,9 @@ export default function RefundsPage() {
           heading: isPaywallEnabled() ? "1. Cancel anytime" : "2. Cancel anytime",
           body: (
             <LegalText>
-              Cancel anytime online · Easy refunds (support@easylean.app). Open EasyLean Settings or Account, tap Cancel subscription, then confirm on Stripe's page. You'll keep EasyLean access through the end of the period you already paid for.
+              {isPaywallEnabled()
+                ? "Cancel anytime online · Easy refunds (support@easylean.app). Open EasyLean Settings or Account, tap Cancel subscription, then confirm. You'll keep EasyLean access through the end of the period you already paid for. A subscription bought in an app store is canceled in that store's subscription settings."
+                : "EasyLean is free to use, and paid subscriptions aren't on sale, so there is no subscription to cancel. If paid subscriptions are offered later, this page will explain how to cancel. A subscription bought on the website would be canceled in EasyLean Settings or Account, through Stripe's billing page. A subscription bought in an app store would be canceled in that store's subscription settings. You can write to support@easylean.app with a billing question."}
             </LegalText>
           ),
         },

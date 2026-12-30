@@ -5,6 +5,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { swapGroups, type SwapChoice } from "@/lib/kitchen";
 import { isFavoriteMeal } from "@/lib/logic/favorites";
+import { shortTime } from "@/lib/mealTime";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import type { MealSlot } from "@/lib/types";
@@ -76,7 +77,7 @@ export function SwapMealSheet({
                           {isFavoriteMeal(state.favoriteMealIds, meal.id) && <FavoriteBadge />}
                         </span>
                         <span className="mt-0.5 block text-[13px] tabular-nums text-muted">
-                          {Math.round(meal.calories * portion)} kcal · {Math.round(meal.proteinG * portion)} g protein
+                          {shortTime(meal)} · {Math.round(meal.calories * portion)} kcal · {Math.round(meal.proteinG * portion)} g protein
                         </span>
                         {missing.length === 1 && <span className="block text-[13px] text-link">Adds {missing[0]} to your list</span>}
                       </span>

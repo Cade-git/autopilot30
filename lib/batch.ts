@@ -10,7 +10,7 @@ import type { DailyPlan, Meal, MealSlot, PlannedMeal } from "./types";
  * on both plates and neither changed, so a swap of either half ends it for both, and nothing extra has to be saved.
  */
 
-const NOT_REHEATED = /\b(salads?|sandwich(es)?|wraps?|burgers?|hamburgers?|cheeseburgers|sliders?|quesadillas?|tacos?|tostadas?|sloppy joes|cheesesteak|nachos|smoothies?|parfait|toast|bagels?|fried eggs|egg|eggs|omelets?|tenders|crispy|air fryer|lettuce)\b/i;
+const NOT_REHEATED = /\b(salads?|sandwich(es)?|wraps?|burgers?|hamburgers?|cheeseburgers|sliders?|quesadillas?|tacos?|tostadas?|sloppy joes|cheesesteak|nachos|smoothies?|parfait|toast|bagels?|fried eggs|egg|eggs|omelets?|tenders|crispy|air fryer|lettuce|shakshuka|pitas?)\b/i;
 
 /** Named after a taco or a burger, but cooked in a pot or a pan. */
 const STILL_REHEATS = /\b(soup|chili|stew|casserole|hamburger (helper|steak))\b/i;
@@ -35,6 +35,8 @@ function isPair(day: DailyPlan | undefined, next: DailyPlan | undefined): boolea
   const dinner = day.meals.find((m) => m.slot === "dinner");
   const lunch = next.meals.find((m) => m.slot === "lunch");
   if (!untouched(dinner) || !untouched(lunch) || dinner.mealId !== lunch.mealId || isCustomRecipeId(dinner.mealId)) return false;
+  // Eaten as one plate, so nothing was saved: a rebuilt plan that happens to repeat it tomorrow means cooking again.
+  if (dinner.eaten && dinner.batchRole !== "cook") return false;
   // A phone that hasn't downloaded the library yet doesn't know the dish. The plan does.
   const meal = libraryMeal(dinner.mealId);
   return !meal || isBatchable(meal);

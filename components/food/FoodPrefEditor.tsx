@@ -9,6 +9,7 @@ import {
   extraSavedFoods,
   foodPickerFoods,
   foodPickerQueryMatch,
+  openingFoods,
   listHasPickerFood,
   savedMatchesPickerFood,
   type FoodPickerFood,
@@ -26,12 +27,10 @@ interface Props {
   dislikes: string[];
   likes: string[];
   onChange: (next: { dislikes: string[]; likes: string[] }) => void;
-  /** Onboarding wraps the editor in the collapsible Favorites and dislikes card. */
+  /** Onboarding wraps the editor in the collapsible card. */
   collapsible?: boolean;
-  /** Start the onboarding accordion expanded so Step 6 is filled in on first paint. */
+  /** Start the onboarding accordion expanded so the last step is filled in on first paint. */
   defaultOpen?: boolean;
-  /** Kept for call-site compatibility. The list now wraps in normal page flow. */
-  scrollSuggestions?: boolean;
   /** Settings persists after each change. Quiz leaves this off and keeps draft state only. */
   autoSave?: boolean;
   /** Immediate device write on every tap. Server sync stays on the debounced onAutoSave path. */
@@ -51,11 +50,9 @@ const TOAST_MS = 3000;
 const BATCH_MS = 1500;
 
 function ChipIcon({
-  selected,
   tone,
   reduce,
 }: {
-  selected: boolean;
   tone: "likes" | "dislikes";
   reduce: boolean | null;
 }) {
@@ -70,16 +67,16 @@ function ChipIcon({
             strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
-            initial={false}
-            animate={{ pathLength: selected ? 1 : 0, opacity: selected ? 1 : 0 }}
+            initial={reduce ? false : { pathLength: 0 }}
+            animate={{ pathLength: 1 }}
             transition={reduce ? { duration: 0 } : { duration: 0.18, ease: "easeOut" }}
           />
         </svg>
       ) : (
         <motion.span
           className="text-[15px] font-semibold leading-none"
-          initial={false}
-          animate={{ opacity: selected ? 1 : 0 }}
+          initial={reduce ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
           transition={reduce ? { duration: 0 } : { duration: 0.18 }}
         >
           ×
@@ -124,7 +121,7 @@ function FoodChip({
       transition={CHIP_SPRING}
       className="food-chip"
     >
-      <ChipIcon selected={selected} tone={tone} reduce={reduce} />
+      {selected && <ChipIcon tone={tone} reduce={reduce} />}
       {label}
     </motion.button>
   );
@@ -144,17 +141,21 @@ function FoodSection({
   onAddTyped: (field: "likes" | "dislikes", raw: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const flashTimer = useRef<number>(0);
   const saved = field === "likes" ? likes : dislikes;
-  const title = field === "likes" ? "Likes" : "Dislikes";
-  const placeholder = field === "likes" ? "Add a favorite" : "Add a dislike";
-  const extras = useMemo(() => extraSavedFoods(saved), [saved]);
+  const title = field === "likes" ? "Likes" : "Foods to avoid";
+  const placeholder = field === "likes" ? "Add a favorite" : "Add a food to avoid";
+  const extras = useMemo(() => extraSavedFoods(saved, field), [field, saved]);
   const typed = query.trim();
-  const visibleFoods = useMemo(() => foodPickerFoods().filter((item) => foodPickerQueryMatch(item, query)), [query]);
+  const visibleFoods = useMemo(
+    () => (typed ? foodPickerFoods(field).filter((item) => foodPickerQueryMatch(item, query)) : openingFoods(field, saved, showAll)),
+    [field, query, saved, showAll, typed],
+  );
   const visibleExtras = extras.filter((item) => foodPickerQueryMatch(item, query));
   const exactMatch =
-    foodPickerFoods().some((item) => sameFoodTerm(item.label, typed) || sameFoodTerm(item.saveAs, typed)) ||
+    foodPickerFoods(field).some((item) => sameFoodTerm(item.label, typed) || sameFoodTerm(item.saveAs, typed)) ||
     extras.some((item) => sameFoodTerm(item.label, typed) || sameFoodTerm(item.saveAs, typed));
   const showCustom = !!typed && !exactMatch;
 
@@ -219,7 +220,7 @@ function FoodSection({
           type="button"
           disabled={!typed}
           data-keyboard-action=""
-          aria-label={field === "likes" ? "Save favorite" : "Save dislike"}
+          aria-label={field === "likes" ? "Save favorite" : "Save food to avoid"}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (!typed) return;
@@ -268,6 +269,16 @@ function FoodSection({
           />
         )}
       </div>
+      {!typed && (
+        <button
+          type="button"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((now) => !now)}
+          className="min-h-11 justify-self-start px-1 text-[15px] font-semibold text-link"
+        >
+          {showAll ? "Show fewer" : "Show all"}
+        </button>
+      )}
     </section>
   );
 }
@@ -365,7 +376,7 @@ export function FoodPrefEditor({
         ? current.field === "likes"
           ? "Added to likes"
           : current.field === "dislikes"
-            ? "Added to dislikes"
+            ? "Added to foods to avoid"
             : "1 food saved"
         : `${current.count} foods saved`;
     toast(
@@ -392,7 +403,9 @@ export function FoodPrefEditor({
       return;
     }
     const snapshot = { likes: [...likes], dislikes: [...dislikes] };
-    const next = applyFoodPrefAdd(likes, dislikes, field, item.saveAs);
+    // Nobody likes and avoids the same food, whichever name each list saved it under.
+    const without = (list: string[]) => list.filter((value) => !savedMatchesPickerFood(value, item));
+    const next = applyFoodPrefAdd(field === "likes" ? likes : without(likes), field === "dislikes" ? dislikes : without(dislikes), field, item.saveAs);
     const grew = (field === "likes" ? next.likes : next.dislikes).length > saved.length;
     emitChange(next);
     if (grew) confirmAdd(field, snapshot);
@@ -410,8 +423,8 @@ export function FoodPrefEditor({
 
   const body = (
     <div className="food-pref-editor grid min-w-0 gap-8">
-      <FoodSection field="likes" likes={likes} dislikes={dislikes} onToggleFood={toggleFood} onAddTyped={addTyped} />
       <FoodSection field="dislikes" likes={likes} dislikes={dislikes} onToggleFood={toggleFood} onAddTyped={addTyped} />
+      <FoodSection field="likes" likes={likes} dislikes={dislikes} onToggleFood={toggleFood} onAddTyped={addTyped} />
     </div>
   );
 
@@ -425,13 +438,13 @@ export function FoodPrefEditor({
     >
       <summary className="flex min-h-[54px] cursor-pointer list-none items-center gap-2.5 px-3.5 text-[15px] font-semibold tracking-[-0.015em]">
         <Heart size={19} className="text-action" aria-hidden />
-        <span>Favorites and dislikes</span>
+        <span>Foods to avoid and likes</span>
         <small className="ml-auto whitespace-nowrap text-[13px] font-medium text-muted">
           {savedCount ? `${savedCount} saved` : "Optional"}
         </small>
         <ChevronDown size={18} className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
       </summary>
-      <div className="mt-1">{body}</div>
+      <div className="mt-1 px-3.5">{body}</div>
     </details>
   );
 }

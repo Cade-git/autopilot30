@@ -25,6 +25,25 @@ export function writeInstallDismissed(storage?: Pick<Storage, "setItem"> | null)
   }
 }
 
+/** "Want tomorrow's meals each morning?" is asked once on a device. */
+const REMINDERS_ASKED_KEY = "easyLean.remindersAsked";
+
+export function readRemindersAsked(storage?: Pick<Storage, "getItem"> | null): boolean {
+  try {
+    return storage?.getItem(REMINDERS_ASKED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeRemindersAsked(storage?: Pick<Storage, "setItem"> | null): void {
+  try {
+    storage?.setItem(REMINDERS_ASKED_KEY, "1");
+  } catch {
+    // Private mode can block storage; it stays hidden until the page is opened again.
+  }
+}
+
 export function installBannerCopy(ios: boolean, appName: string): string {
   return ios ? `On iPhone, tap Share, then Add to Home Screen` : `Add ${appName} to your home screen`;
 }

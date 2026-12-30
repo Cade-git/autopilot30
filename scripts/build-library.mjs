@@ -3,6 +3,8 @@
 //   lib/data/sampleLibrary.json              a few meals and orders for the signed-out pages
 //   supabase/migrations/110_meal_library.sql the tables and their rows
 //   supabase/migrations/113_meal_servings.sql how many servings each recipe makes
+//   supabase/migrations/114_vegetarian_meals.sql the meals in vegetarian-additions.json
+// 110 and 113 are live and hold recipe-library.json only. New meals go in a file and a migration of their own.
 // Run it with `node scripts/build-library.mjs` after changing docs/food. tests/meal-library.test.ts fails when they drift apart.
 import fs from "node:fs";
 import path from "node:path";
@@ -30,6 +32,7 @@ const EMOJI = [
   [/pancake/i, "🥞"], [/waffle/i, "🧇"], [/bagel|bite/i, "🥯"], [/sandwich|cheesesteak|sloppy|roll-up/i, "🥪"], [/oat|granola/i, "🥣"], [/yogurt|parfait/i, "🥣"],
   [/shrimp/i, "🍤"], [/salmon|tilapia|cod|fish|tuna/i, "🐟"], [/pie|quiche/i, "🥧"], [/egg|omelet|frittata/i, "🍳"], [/kabob|satay|shawarma/i, "🍢"],
   [/steak|roast|barbacoa|jerky|beef/i, "🥩"], [/chicken/i, "🍗"], [/bowl|rice/i, "🍚"], [/apple/i, "🍎"], [/hummus|dip/i, "🥕"], [/potato/i, "🥔"],
+  [/masala|\bdal\b/i, "🍛"], [/shakshuka/i, "🍳"], [/\bpitas?\b/i, "🥙"], [/tofu|tempeh/i, "🥦"],
 ];
 const emojiFor = (name, slot) => EMOJI.find(([pattern]) => pattern.test(name))?.[1] ?? { breakfast: "🍳", snack: "🥜" }[slot] ?? "🍽️";
 
@@ -109,24 +112,29 @@ export function orderFromRow(row) {
 
 export function buildLibrary() {
   const recipes = read("docs/food/recipe-library.json").meals;
+  const added = read("docs/food/vegetarian-additions.json").meals;
   const slices = recipes.flatMap((r) => r.ingredients).filter((i) => i.name === BREAD.name && i.unit === BREAD.unit);
   const one = slices.sort((a, b) => b.amount - a.amount)[0];
   const bread = Object.fromEntries(["kcal", "protein", "carbs", "fat", "fiber", "grams"].map((k) => [k, one[k] / one.amount]));
-  const meals = recipes.map((r) => mealFromRecipe(r, bread));
+  const first = recipes.map((r) => mealFromRecipe(r, bread));
+  const vegetarian = added.map((r) => mealFromRecipe(r, bread));
+  const meals = [...first, ...vegetarian];
   const fastFood = read("docs/food/fast-food.json").orders.map(orderFromRow);
   for (const list of [meals, fastFood]) if (new Set(list.map((x) => x.id)).size !== list.length) throw new Error("Two rows share an id");
-  return { meals, fastFood };
+  return { meals, first, vegetarian, fastFood };
 }
 
 const text = (v) => (v == null ? "null" : `'${String(v).replaceAll("'", "''")}'`);
 const json = (v) => `${text(JSON.stringify(v))}::jsonb`;
 const list = (v) => `array[${v.map(text).join(", ")}]::text[]`;
 
+const mealValues = (m) => [
+  text(m.id), text(m.name), text(m.slot), list(m.alsoFits ?? []), text(m.protein), m.prepMinutes, m.calories, m.proteinG, m.carbs, m.fat, m.fiber,
+  list(m.tags), json(m.ingredients), json(m.steps), text(m.emoji),
+];
+
 export function buildSql({ meals, fastFood }) {
-  const mealRows = meals.map((m, i) => `  (${[
-    text(m.id), text(m.name), text(m.slot), list(m.alsoFits ?? []), text(m.protein), m.prepMinutes, m.calories, m.proteinG, m.carbs, m.fat, m.fiber,
-    list(m.tags), json(m.ingredients), json(m.steps), text(m.emoji), i + 1,
-  ].join(", ")})`);
+  const mealRows = meals.map((m, i) => `  (${[...mealValues(m), i + 1].join(", ")})`);
   const orderRows = fastFood.map((o, i) => `  (${[
     text(o.id), text(o.chain), text(o.order), text(o.tip), o.calories, o.proteinG, o.carbs, o.fat, o.fiber, o.vegetarian, o.containsPork, o.containsSeafood,
     text(o.protein), o.breakfastOnly, text(o.source), text(o.checked), i + 1,
@@ -231,12 +239,26 @@ ${library.meals.map((m) => `update public.meals set recipe_servings = ${m.recipe
 `;
 }
 
+/** Meals added after 110 and 113 were live, servings included. A row that is already there keeps its dashboard edits. */
+export function buildVegetarianSql({ first, vegetarian }) {
+  return `-- More vegetarian lunches and dinners, with more protein. Made by scripts/build-library.mjs from docs/food/vegetarian-additions.json.
+-- Needs 110_meal_library.sql and 113_meal_servings.sql. Only adds rows, and is safe to run again.
+
+insert into public.meals
+  (id, name, slot, also_fits, protein, prep_minutes, calories, protein_g, carbs_g, fat_g, fiber_g, tags, ingredients, steps, emoji, sort, recipe_servings)
+values
+${vegetarian.map((m, i) => `  (${[...mealValues(m), first.length + i + 1, m.recipeServings].join(", ")})`).join(",\n")}
+on conflict (id) do nothing;
+`;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const library = buildLibrary();
   const write = (file, body) => fs.writeFileSync(path.join(root, file), body);
-  write("lib/server/librarySeed.json", `${JSON.stringify(library)}\n`);
+  write("lib/server/librarySeed.json", `${JSON.stringify({ meals: library.meals, fastFood: library.fastFood })}\n`);
   write("lib/data/sampleLibrary.json", `${JSON.stringify(buildSample(library))}\n`);
-  write("supabase/migrations/110_meal_library.sql", buildSql(library));
-  write("supabase/migrations/113_meal_servings.sql", buildServingsSql(library));
+  write("supabase/migrations/110_meal_library.sql", buildSql({ meals: library.first, fastFood: library.fastFood }));
+  write("supabase/migrations/113_meal_servings.sql", buildServingsSql({ meals: library.first }));
+  write("supabase/migrations/114_vegetarian_meals.sql", buildVegetarianSql(library));
   console.log(`${library.meals.length} meals, ${library.fastFood.length} fast food orders`);
 }

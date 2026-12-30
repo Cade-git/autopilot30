@@ -8,6 +8,7 @@ import { isMainSlot, suitsStyle } from "./eatingStyle";
 import { customRecipesToMeals, isCustomRecipeId, type CustomRecipe } from "./logic/customRecipes";
 import { mealIsPlannable, mealLikeScore } from "./logic/foodPrefs";
 import { fitsSlot } from "./mealPool";
+import { isMuchSlower } from "./mealTime";
 
 export { generatePlan, type PlanPrefs } from "./planner";
 export { fitsSlot };
@@ -153,6 +154,7 @@ function rankSwapOptions(
       Number(favorites.has(b.id)) - Number(favorites.has(a.id)) ||
       LIKE_MATCH_BOOST * mealLikeScore(b, foodLikes) - LIKE_MATCH_BOOST * mealLikeScore(a, foodLikes) ||
       Number(recentMealIds?.has(a.id) ?? false) - Number(recentMealIds?.has(b.id) ?? false) ||
+      Number(isMuchSlower(a, current)) - Number(isMuchSlower(b, current)) ||
       b.proteinG - a.proteinG ||
       Math.abs(a.calories - current.calories) - Math.abs(b.calories - current.calories) ||
       a.id.localeCompare(b.id),

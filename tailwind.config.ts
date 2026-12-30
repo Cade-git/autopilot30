@@ -23,6 +23,7 @@ const config: Config = {
         pale: rgb("--pale"),
         action: { DEFAULT: rgb("--action"), dark: rgb("--action-dark") },
         brand: { DEFAULT: rgb("--brand"), tint: rgb("--brand-tint"), bright: rgb("--brand-bright") },
+        danger: rgb("--danger"),
         streak: { DEFAULT: rgb("--streak"), dark: rgb("--streak-dark"), tint: rgb("--streak-tint") },
       },
       fontFamily: {

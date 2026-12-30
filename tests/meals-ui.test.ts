@@ -1,9 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { Dish } from "@/components/meals/Dish";
 import { formatEatenSummary, formatMacroPair, formatMealMacroLine, roundMacro } from "@/components/meals/macroFormat";
 import { libraryMeal, setLibrary } from "@/lib/data/library";
-import { MEAL_PHOTO_IDS } from "@/lib/data/mealPhotoIds";
+import { MEAL_PHOTO_IDS, MEAL_PHOTO_WANTED } from "@/lib/data/mealPhotoIds";
 import { MEALS, mealPhotoSrc } from "@/lib/data/meals";
 import { createFilmingState } from "@/lib/demoSeed";
 import { isFavoriteMeal, toggleFavoriteMealIds } from "@/lib/logic/favorites";
@@ -19,10 +22,18 @@ describe("meal photos", () => {
   afterEach(() => setLibrary(bundledLibrary()));
 
   it("shows our photo when there is one and the meal's emoji when there isn't", () => {
-    expect(MEAL_PHOTO_IDS.size).toBe(224);
+    expect(MEAL_PHOTO_IDS.size).toBe(238);
     for (const id of MEAL_PHOTO_IDS) {
       expect(existsSync(path.join(root, "public/meals", `${id}.webp`)), id).toBe(true);
       expect(existsSync(path.join(root, "public/meals/thumbs", `${id}.webp`)), id).toBe(true);
+    }
+    // Every library meal has its photo or is on the list of photos we still want. Those never ask for a file.
+    expect(MEALS.filter((meal) => !MEAL_PHOTO_IDS.has(meal.id)).map((meal) => meal.id)).toEqual([...MEAL_PHOTO_WANTED]);
+    for (const id of MEAL_PHOTO_WANTED) {
+      expect([mealPhotoSrc(id), mealPhotoSrc(id, "full")], id).toEqual([null, null]);
+      const html = renderToStaticMarkup(createElement(Dish, { meal: libraryMeal(id)! }));
+      expect(html, id).not.toContain("<img");
+      expect(html, id).toContain(libraryMeal(id)!.emoji!);
     }
     for (const meal of MEALS) {
       const photo = mealPhotoSrc(meal.id);
@@ -71,10 +82,10 @@ describe("meal photos", () => {
 });
 
 describe("service worker cache", () => {
-  it("bumps the cache name to autopilot30-v8 and caps meal photos at runtime", () => {
+  it("bumps the cache name to autopilot30-v9 and caps meal photos at runtime", () => {
     const sw = read("public/sw.js");
-    expect(sw).toContain('const CACHE = "autopilot30-v8"');
-    expect(sw).not.toContain("autopilot30-v7");
+    expect(sw).toContain('const CACHE = "autopilot30-v9"');
+    expect(sw).not.toContain("autopilot30-v8");
     expect(sw).toContain('const MEALS = "autopilot30-meals-v1"');
     expect(sw).toContain("const MEAL_LIMIT = 80");
     expect(sw).toContain("SHELL = [");

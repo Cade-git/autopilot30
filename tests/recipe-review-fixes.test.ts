@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { calcTargets } from "@/lib/calc";
 import { removeRecipe } from "@/lib/composePlan";
 import { addDays } from "@/lib/dates";
-import { applyLocalQuiz, buildPersonalizedPlan, rebuildFuturePlan, rebuildUpcomingPlan, recipePlanOf } from "@/lib/demoPlan";
+import { applyLocalQuiz, buildPersonalizedPlan, rebuildUpcomingPlan, recipePlanOf } from "@/lib/demoPlan";
 import { computeDayMacros } from "@/lib/logic";
 import { normalizeCustomRecipes, normalizeDraft, type CustomRecipe } from "@/lib/logic/customRecipes";
 import { foodKey } from "@/lib/logic/groceryMerge";
@@ -115,14 +115,11 @@ describe("bugs found in review", () => {
       expect(dinners(made, 3, 7)).toContain("cr-00000001");
     }
   });
-  it("never goes over twice a week after rebuilds, hearts and quiz edits", () => {
+  it("never goes over twice a week after rebuilds and quiz edits", () => {
     let state = living([recipe(1), recipe(2), recipe(3)]);
     for (let turn = 1; turn < 5; turn++) {
       state = rebuildUpcomingPlan(state, TODAY, PROFILE, { recipePlan: { ...recipePlanOf(state, TODAY), turn } }) as AppState;
       expect(mostInAWeek(state)).toBeLessThanOrEqual(2);
-      const hearted = rebuildFuturePlan(state, TODAY, { favoriteMealIds: ["m01"] });
-      expect(hearted.plan.slice(0, 3)).toEqual(state.plan.slice(0, 3));
-      expect(mostInAWeek(hearted)).toBeLessThanOrEqual(2);
       expect(mostInAWeek(applyLocalQuiz(state, PROFILE, TODAY, true) as AppState)).toBeLessThanOrEqual(2);
     }
   });

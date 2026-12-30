@@ -13,10 +13,10 @@ import type { DailyLog, DailyPlan, Targets, UnitSystem } from "@/lib/types";
 const DOT: Record<DayStatus, { className: string; label: string }> = {
   complete: { className: "bg-action text-white", label: "Complete" },
   partial: { className: "bg-streak text-ink", label: "Partial" },
-  missed: { className: "bg-disabled text-muted", label: "Missed" },
+  missed: { className: "bg-disabled text-ink", label: "Missed" },
   forgiven: { className: "border-2 border-streak bg-white text-streak-dark", label: "Fresh start" },
   today: { className: "border-2 border-ink bg-white text-ink", label: "Today" },
-  future: { className: "bg-inset text-dot", label: "Coming up" },
+  future: { className: "bg-inset text-muted", label: "Coming up" },
 };
 
 interface Props {

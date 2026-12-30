@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Close } from "@/components/site/Close";
@@ -9,6 +9,8 @@ import { Hero } from "@/components/site/Hero";
 import { PlanProvider } from "@/components/site/PlanChoice";
 import { Problem } from "@/components/site/Problem";
 import { GALLERY, SAMPLE_DAY } from "@/components/site/sampleDay";
+import { SignedInProvider } from "@/components/site/SignedIn";
+import { SiteNav } from "@/components/site/SiteNav";
 import { Solution } from "@/components/site/Solution";
 import { LEGACY_MEALS } from "@/lib/data/legacyMeals";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -40,13 +42,13 @@ describe("landing page", () => {
     const order = ["<h1", 'id="problem"', 'id="how"', 'id="features"', 'id="price"', "Put the food diary down", "<footer"].map((mark) => html.indexOf(mark));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain("Tracking food burns people out. EasyLean plans meals for your goal, and you just follow along. No food diary to fill in.");
+    expect(html).toContain("Tracking food burns people out. EasyLean plans 30 days of meals for your goal, and you just follow along. No food diary to fill in.");
     expect(html).toContain("No gym required.");
   });
 
   it("uses Legal's wording for the study and the targets, and none of the old lines", () => {
     const html = page();
-    expect(html).toContain("In two six-month studies with 124 adults, among those who finished, fewer than half were still tracking their food after week 10.");
+    expect(html).toContain("In two six-month studies with 124 adults, among those who finished, fewer than half were still tracking their food after week\u00a010.");
     expect(html).toContain("Your check-ins and weigh-ins shape your next targets, and the app tells you what changed and why.");
     expect(html + read("app/page.tsx")).not.toMatch(/best meals|no scanning|every 30 days|before the new month/i);
   });
@@ -99,8 +101,24 @@ describe("landing page", () => {
 
   it("keeps the footer's legal links and wellness disclaimer", () => {
     const footer = page().split("<footer")[1];
-    for (const link of ["/privacy", "/terms", "/consumer-health-data"]) expect(footer).toContain(`href="${link}"`);
+    for (const link of ["/privacy", "/terms", "/refunds", "/consumer-health-data", "mailto:support@easylean.app"]) expect(footer).toContain(`href="${link}"`);
     expect(footer).toContain("results are not guaranteed");
+  });
+
+  it("shows somebody signed in one way back to their plan, in the bar and in the hero", () => {
+    const top = (signedIn: boolean) =>
+      renderToStaticMarkup(createElement(SignedInProvider, { value: signedIn } as ComponentProps<typeof SignedInProvider>, createElement(ToastProvider, null, createElement(PlanProvider, null, createElement(SiteNav), createElement(Hero)))));
+    expect(top(true).match(/<a[^>]*href="\/today"[^>]*>Open my plan<\/a>/g)).toHaveLength(2);
+    expect(top(true)).not.toMatch(/Log in|Get Started|No credit card/);
+    expect(top(false)).toContain("Log in");
+    expect(top(false)).not.toContain("Open my plan");
+  });
+
+  it("says what the quiz offers, and nothing about allergies", () => {
+    const close = read("components/site/Close.tsx");
+    const answer = close.match(/"Can it work around how I eat\?", "([^"]+)"/)![1];
+    expect(answer).toContain("vegetarian");
+    expect(answer).not.toMatch(/allerg|gluten|celiac|safe/i);
   });
 
   it("makes no invented, urgent or guaranteed claims", () => {

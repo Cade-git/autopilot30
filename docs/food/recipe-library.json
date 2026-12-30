@@ -22016,7 +22016,7 @@
      "aisle": "produce"
     },
     {
-     "name": "grated Parmesan cheese",
+     "name": "grated vegetarian hard cheese",
      "amount": 0.5,
      "unit": "cup",
      "state": "raw",
@@ -22067,7 +22067,7 @@
    },
    "steps": [
     "Cook pasta, adding vegetables for the last 4 minutes.",
-    "Toss with oil, tomatoes and Parmesan.",
+    "Toss with oil, tomatoes and vegetarian hard cheese.",
     "Serve each bowl with a fried egg for protein."
    ],
    "quick": false,
@@ -24138,7 +24138,7 @@
      "aisle": "produce"
     },
     {
-     "name": "grated Parmesan cheese",
+     "name": "grated vegetarian hard cheese",
      "amount": 0.25,
      "unit": "cup",
      "state": "raw",
@@ -24161,7 +24161,7 @@
    },
    "steps": [
     "Whisk eggs with ricotta.",
-    "Fold in spinach and Parmesan.",
+    "Fold in spinach and vegetarian hard cheese.",
     "Bake at 350F for 30 minutes."
    ],
    "quick": false,

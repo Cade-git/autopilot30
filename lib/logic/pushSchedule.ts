@@ -1,4 +1,8 @@
 import { addDays, parseDateKey } from "../dates";
+import { weekRange } from "../groceries";
+import { SLOT_LABEL } from "../plan";
+import { nextShopWeek } from "../planView";
+import type { MealSlot } from "../types";
 
 export const PUSH_SLOTS = [
   "morning_summary",
@@ -47,7 +51,7 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   breakfastTime: "08:00",
   lunchTime: "12:30",
   dinnerTime: "18:30",
-  afternoonCheckin: true,
+  afternoonCheckin: false,
   afternoonTime: "15:00",
   hydrationNudge: false,
   hydrationTime: "15:00",
@@ -226,6 +230,41 @@ export const PUSH_COPY: Record<Exclude<PushSlot, "use_soon">, { title: string; b
   evening_nudge: { title: "Evening check-in", body: "Log weight, keep the streak, or add a bonus workout.", url: "/today" },
   weekly_grocery: { title: "Grocery list ready", body: "This week's groceries are ready to shop.", url: "/groceries" },
 };
+
+/** What the server knows about somebody's day when a reminder is due. */
+export interface PushDay {
+  dayNumber: number;
+  /** Without a name the reminder stays general. Minutes are left out when they would mislead. */
+  meals: { slot: MealSlot; eaten: boolean; name?: string; minutes?: number }[];
+  /** Meals and steps are done. The weigh-in is a bonus. */
+  complete: boolean;
+}
+
+/** The words of a reminder, or null when what it is about is already done. Without a day it stays general. */
+export function pushMessage(slot: Exclude<PushSlot, "use_soon">, day: PushDay | null): { title: string; body: string; url: string } | null {
+  const copy = PUSH_COPY[slot];
+  if (!day) return copy;
+  if (slot === "breakfast" || slot === "lunch" || slot === "dinner") {
+    const meal = day.meals.find((m) => m.slot === slot);
+    if (!meal || meal.eaten) return null;
+    if (!meal.name) return copy;
+    const minutes = meal.minutes ? ` ${meal.minutes} ${meal.minutes === 1 ? "minute" : "minutes"} to make.` : "";
+    return { ...copy, body: `${SLOT_LABEL[slot]} is ${meal.name}.${minutes}` };
+  }
+  if (slot === "morning_summary") {
+    const names = day.meals.filter((m) => m.slot !== "snack").map((m) => m.name);
+    if (names.length < 2 || !names.every(Boolean)) return copy;
+    return { ...copy, body: `Today: ${names.slice(0, -1).join(", ")} and ${names.at(-1)}.` };
+  }
+  if (slot === "evening_nudge" || slot === "afternoon_checkin") return day.complete ? null : copy;
+  if (slot === "weekly_grocery") {
+    const next = nextShopWeek(day.dayNumber);
+    if (next === null) return copy;
+    const { from, to } = weekRange(next);
+    return { ...copy, body: `Your list for days ${from} to ${to} is ready to shop.`, url: `/groceries?week=${next + 1}` };
+  }
+  return copy;
+}
 
 /** Device copy of reminder times so Settings survives reload even when unsigned. */
 export const PUSH_PREFS_STORAGE_KEY = "autopilot30:notification_preferences";

@@ -8,7 +8,7 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { Collapse } from "@/components/ui/Collapse";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { REFUND_PROMISE } from "@/lib/clickwrap";
-import { APP_NAME, PRICES } from "@/lib/config";
+import { APP_NAME, PRICES, SUPPORT_EMAIL } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { CloseCtas } from "./Ctas";
 import { FinePrint } from "./FinePrint";
@@ -20,6 +20,7 @@ const FAQ: [string, string][] = [
   ["Who is it not for?", "Anyone under 18, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them. If you're pregnant or breastfeeding, have a medical condition, or have had an eating disorder, talk to a doctor first."],
   ["Do I need a gym?", "No gym required. EasyLean works whether you walk at home or already lift. The daily plan is simple meals, a step goal, and optional workouts, with no calorie counting or macro math."],
   ["Do I have to count calories or log food?", "No. Your meals are already planned and sized, so there's no food diary to fill in. You tap a meal when you've eaten it, and the app shows the calories and protein it already worked out. You can also record your weight, steps and water, or search for an extra food and log it."],
+  ["Can it work around how I eat?", "Yes. In the quiz you pick a style: eat everything, mostly beef, mostly chicken, or vegetarian. You can also list foods to avoid, like pork or mushrooms, and your plan leaves out meals made with them."],
   ["How is this different from tracking apps?", "Most of those apps wait for you to look up and enter what you ate. This one plans the meals first, and you tap each one when you've eaten it."],
   ["What if I eat out?", "Use the Stuck Out / Fast Food list. The order is already written. Pick it and it takes the place of that meal."],
   ["What if I miss a day?", "Tap once to reset without guilt. Your weigh-ins stay, and you carry on from today."],
@@ -55,6 +56,8 @@ function FaqItem({ q, a }: { q: string; a: string }) {
   );
 }
 
+const footerLink = "inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2";
+
 export function Close({ legal }: { legal: boolean }) {
   const faq = isPaywallEnabled() ? FAQ : FREE_FAQ;
   return (
@@ -87,13 +90,17 @@ export function Close({ legal }: { legal: boolean }) {
           <div className="max-w-3xl [&_p]:text-white/70">
             <Disclaimer adults={false} />
           </div>
-          {legal && (
-            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/80">
-              <Link href="/privacy" className="inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2">Privacy</Link>
-              <Link href="/terms" className="inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2">Terms</Link>
-              <Link href="/consumer-health-data" className="inline-flex min-h-11 min-w-11 items-center px-1 underline underline-offset-2">Consumer Health Data Privacy Policy</Link>
-            </p>
-          )}
+          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/80">
+            {legal && (
+              <>
+                <Link href="/privacy" className={footerLink}>Privacy</Link>
+                <Link href="/terms" className={footerLink}>Terms</Link>
+              </>
+            )}
+            <Link href="/refunds" className={footerLink}>Refunds</Link>
+            {legal && <Link href="/consumer-health-data" className={footerLink}>Consumer Health Data Privacy Policy</Link>}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={footerLink}>{SUPPORT_EMAIL}</a>
+          </p>
         </div>
       </footer>
     </>

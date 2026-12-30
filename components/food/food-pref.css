@@ -1,6 +1,5 @@
 .food-pref-editor {
   overflow-anchor: none;
-  padding-bottom: calc(var(--bottom-nav-height, 74px) + env(safe-area-inset-bottom, 0px) + 24px);
 }
 
 .food-pref-section {
@@ -20,9 +19,10 @@
 .food-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 48px;
-  padding: 12px 18px;
+  /* The same width as a chosen chip with its mark, so a tap never moves the chips after it. */
+  padding: 12px 25px;
   border-radius: 999px;
   border: 1px solid rgb(var(--line));
   background: rgb(var(--inset));
@@ -33,6 +33,10 @@
   line-height: 1.2;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+.food-chip[data-state="selected"] {
+  padding-inline: 14px;
 }
 
 .food-chip[data-state="selected"][data-tone="like"] {

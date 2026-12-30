@@ -83,6 +83,31 @@ describe("buildTodayShareData", () => {
     }
   });
 
+  it("shows the emoji of a meal that has no photo", () => {
+    const state = readyState();
+    const recipe = {
+      id: "cr-nophoto1",
+      title: "Home skillet",
+      slot: "dinner" as const,
+      servings: 1,
+      prepMinutes: 20,
+      calories: 480,
+      proteinG: 36,
+      carbs: 40,
+      fat: 15,
+      fiber: 6,
+      ingredients: [{ name: "rice", qty: 1, unit: "cup", aisle: "pantry_frozen" as const }],
+      steps: ["Cook it."],
+      source: "manual" as const,
+      portionMultiplier: 1 as const,
+      createdAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+    };
+    const plan = state.plan.map((d) => (d.date === TODAY ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: recipe.id } : m)) } : d));
+    const dinner = buildTodayShareData({ ...state, plan, customRecipes: [recipe] }, TODAY).meals.find((meal) => meal.slot === "dinner")!;
+    expect(dinner).toEqual({ slot: "dinner", name: recipe.title, emoji: "📝" });
+  });
+
   it("omits weight and other personal keys from the share payload", () => {
     const state = readyState();
     const data = buildTodayShareData(state, TODAY);

@@ -54,6 +54,13 @@ const nextConfig: NextConfig = {
   redirects: async () => [{ source: "/restore", destination: "/account", permanent: false }],
   headers: async () => [
     { source: "/:path*", headers: securityHeaders },
+    // Meal photos only, never the /meals page. A changed photo shows up within a week.
+    {
+      source: "/meals/:file(.+\\.webp)",
+      headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }],
+    },
+    // Sites that show a shared link load this picture from their own pages.
+    { source: "/opengraph-image.png", headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }] },
     // Pages get their policy from proxy.ts. These are only ever files, so nothing may run in them.
     ...["/_next/static/:path*", "/_next/image"].map((source) => ({
       source,

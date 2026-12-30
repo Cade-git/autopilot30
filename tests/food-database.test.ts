@@ -19,10 +19,12 @@ import { GET as libraryRoute } from "@/app/api/library/route";
 import { POST as savePrefs } from "@/app/api/push/preferences/route";
 import { POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as sync } from "@/app/api/sync/route";
-import { FAST_FOOD, MEALS } from "@/lib/data/library";
+import { FAST_FOOD, libraryMeal, MEALS } from "@/lib/data/library";
+import { mealPhotoSrc } from "@/lib/data/meals";
 import { shelfLife } from "@/lib/freshness";
 import { foodAmount } from "@/lib/logic/storeFoods";
-import { forgetLibrary, loadLibrary } from "@/lib/server/library";
+import { generatePlan, getMeal } from "@/lib/plan";
+import { bundledLibrary, forgetLibrary, loadLibrary } from "@/lib/server/library";
 import { SESSION_COOKIE } from "@/lib/server/supabase";
 import { fromEntries, toEntries, type Entries } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
@@ -63,10 +65,10 @@ beforeEach(async () => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("the library tables", () => {
-  it("hold all 224 meals and 90 orders, and can be applied twice", async () => {
+  it("hold all 238 meals and 90 orders, and can be applied twice", async () => {
     const count = async (table: string) => Number((await supabase.pg.query<{ c: string }>(`select count(*) c from public.${table}`)).rows[0].c);
-    for (const name of ["110_meal_library.sql", "111_food_state.sql", "112_use_soon_reminder.sql"]) await supabase.pg.exec(migration(name));
-    expect([await count("meals"), await count("fast_food_orders")]).toEqual([224, 90]);
+    for (const name of ["110_meal_library.sql", "111_food_state.sql", "112_use_soon_reminder.sql", "114_vegetarian_meals.sql"]) await supabase.pg.exec(migration(name));
+    expect([await count("meals"), await count("fast_food_orders")]).toEqual([238, 90]);
   });
   it("can be read by everybody and changed by nobody", async () => {
     const { token } = await join();
@@ -107,7 +109,34 @@ describe("the library tables", () => {
   it("fall back on the copy we ship when the database can't answer", async () => {
     supabase.down = true;
     const library = await loadLibrary();
-    expect(library.meals).toHaveLength(224);
+    expect(library.meals).toHaveLength(238);
+  });
+  it("keep today's meals until migration 114 runs, which then adds the rest and leaves edited rows alone", async () => {
+    const rows = "id between 'el225' and 'el238'";
+    await supabase.pg.exec(`delete from public.meals where ${rows}`);
+    try {
+      const before = await loadLibrary();
+      expect(before.meals.map((m) => m.id)).toEqual(bundledLibrary().meals.slice(0, 224).map((m) => m.id));
+      expect(mealPhotoSrc("el225")).toBe("/meals/thumbs/el225.webp");
+      const plan = generatePlan({ dietPreference: "vegetarian", mealsPerDay: 3, startDate: START });
+      expect(plan).toHaveLength(30);
+      expect(plan.flatMap((d) => d.meals).every((m) => before.meals.some((meal) => meal.id === m.mealId))).toBe(true);
+      // A plan made on a server that already had the new meals still opens.
+      expect(getMeal("el230").calories).toBeGreaterThan(0);
+
+      await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
+      forgetLibrary();
+      expect((await loadLibrary()).meals).toEqual(bundledLibrary().meals);
+      await supabase.pg.exec("update public.meals set name = 'Edited' where id = 'el230'");
+      await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
+      forgetLibrary();
+      expect((await loadLibrary()).meals.find((m) => m.id === "el230")!.name).toBe("Edited");
+    } finally {
+      await supabase.pg.exec(`delete from public.meals where ${rows}`);
+      await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
+      forgetLibrary();
+      await loadLibrary();
+    }
   });
 });
 
@@ -178,6 +207,73 @@ describe("syncing food", () => {
     for (const changes of [{ "stock:rice": { qty: "lots" } }, { eatingStyle: "carnivore" }, { "portion:p:1:lunch": 900 }]) {
       expect((await sync(post("/api/sync", { v: 2, user, since: 0, changes }))).status, JSON.stringify(changes)).toBe(400);
     }
+  });
+});
+
+describe("reminders that know the day", () => {
+  const run = async () => cron(get("/api/cron/notifications", { authorization: "Bearer cron-test" }));
+  const at = (time: string) => vi.setSystemTime(new Date(`${time}:00Z`));
+  const setUp = async (state: AppState | null) => {
+    const { user } = await join();
+    if (state) await save(user, toEntries(state));
+    expect((await subscribe(post("/x", { endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } }))).status).toBe(200);
+    expect((await savePrefs(post("/x", { enabled: true, timezone: "UTC", useSoon: false }))).status).toBe(200);
+  };
+  const said = () => push.send.mock.calls.map(([, body]) => JSON.parse(body) as { title: string; body: string; url: string });
+  const meal = (s: AppState, day: number, slot: string) => libraryMeal(s.plan[day - 1].meals.find((m) => m.slot === slot)!.mealId)!;
+  const eat = (s: AppState, slots: string[], log = {}): AppState => ({
+    ...s,
+    plan: s.plan.map((d) => (d.date === START ? { ...d, meals: d.meals.map((m) => ({ ...m, eaten: slots.includes(m.slot) })) } : d)),
+    logs: { [START]: { date: START, stepsDone: false, ...log } },
+  });
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+
+  it("names the meals of the day", async () => {
+    const s = person();
+    await setUp(s);
+    at(`${START}T07:31`);
+    await run();
+    expect(said()[0].body).toBe(`Today: ${meal(s, 1, "breakfast").name}, ${meal(s, 1, "lunch").name} and ${meal(s, 1, "dinner").name}.`);
+    at(`${START}T08:01`);
+    await run();
+    expect(said()[1]).toMatchObject({ title: "Breakfast reminder", url: "/today" });
+    expect(said()[1].body.startsWith(`Breakfast is ${meal(s, 1, "breakfast").name}.`)).toBe(true);
+  });
+  it("skips a meal that is eaten and the evening of a finished day", async () => {
+    await setUp(eat(person(), ["lunch"]));
+    at(`${START}T12:31`);
+    await run();
+    expect(said()).toEqual([]);
+    at(`${START}T18:31`);
+    await run();
+    expect(said()).toHaveLength(1);
+    at(`${START}T20:01`);
+    await run();
+    expect(said()).toHaveLength(2);
+
+    push.send.mockClear();
+    await supabase.clear();
+    await setUp(eat(person(), ["breakfast", "lunch", "dinner", "snack"], { stepsDone: true }));
+    for (const time of ["12:31", "18:31", "20:01"]) { at(`${START}T${time}`); await run(); }
+    expect(said()).toEqual([]);
+  });
+  it("says the swapped meal and stays general without a plan", async () => {
+    const s = person();
+    const other = s.plan[9].meals.find((m) => m.slot === "dinner")!.mealId;
+    await setUp({ ...s, plan: s.plan.map((d) => (d.date === START ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: other, swapCount: 1 } : m)) } : d)) });
+    await setUp(null);
+    at(`${START}T18:31`);
+    await run();
+    expect(said().map((m) => m.body.split(".")[0]).sort()).toEqual([`Dinner is ${libraryMeal(other)!.name}`, "Your planned dinner is waiting on Today"].sort());
+  });
+  it("still goes out in general words when the day can't be read", async () => {
+    await setUp(person());
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    supabase.before = (_method, path) => { if (path.endsWith("/daily_logs")) throw new TypeError("down"); };
+    at(`${START}T12:31`);
+    await run();
+    expect(said()[0].body).toBe("Your planned lunch is waiting on Today.");
+    quiet.mockRestore();
   });
 });
 

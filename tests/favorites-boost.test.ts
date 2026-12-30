@@ -2,8 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { MEALS } from "@/lib/data/meals";
-import { rebuildFuturePlan } from "@/lib/demoPlan";
-import { applyLocalQuiz } from "@/lib/demoPlan";
+import { applyLocalQuiz, rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
 import { findSwap, fitsSlot, generatePlan, getMeal, listSwapOptions } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
@@ -57,8 +56,8 @@ describe("favorite meal weighting", () => {
   });
 });
 
-describe("immediate future-day reweighting", () => {
-  it("rebuilds tomorrow onward and leaves today intact", () => {
+describe("a heart", () => {
+  it("leaves the plan alone and counts in the next one", () => {
     const built = applyLocalQuiz(emptyState(), {
       units: "imperial",
       sex: "female",
@@ -73,14 +72,12 @@ describe("immediate future-day reweighting", () => {
     expect(built).not.toBe("unhealthy");
     if (typeof built === "string") return;
     const today = "2027-01-12";
-    const todayMeals = built.plan.find((day) => day.date === today)!.meals.map((meal) => meal.mealId);
-    const next = rebuildFuturePlan({ ...built, favoriteMealIds: FAVORITES }, today, { favoriteMealIds: FAVORITES });
-    expect(next.plan.find((day) => day.date === today)!.meals.map((meal) => meal.mealId)).toEqual(todayMeals);
+    const next = rebuildUpcomingPlan({ ...built, favoriteMealIds: FAVORITES }, today, built.profile!);
+    if (typeof next === "string") throw new Error(next);
     const futureFavoriteCount = next.plan.filter((day) => day.date > today).flatMap((day) => day.meals).filter((meal) => FAVORITES.includes(meal.mealId)).length;
     const beforeFuture = built.plan.filter((day) => day.date > today).flatMap((day) => day.meals).filter((meal) => FAVORITES.includes(meal.mealId)).length;
     expect(futureFavoriteCount).toBeGreaterThan(beforeFuture);
-    expect(read("lib/store.tsx")).toContain("rebuildFuturePlan");
-    expect(read("lib/store.tsx")).toContain("toggleFavoriteMeal");
+    expect(read("lib/store.tsx")).toContain("update((s) => ({ ...s, favoriteMealIds: toggleFavoriteMealIds(s.favoriteMealIds, mealId) }))");
   });
 });
 

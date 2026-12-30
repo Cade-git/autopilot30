@@ -10,9 +10,8 @@ import { isDemo, isFilming } from "./demo";
 import { clearOnboardingDraft, reconcileOnboardingDraftOwner } from "./onboardingDraft";
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
-import { applyCycleAdaptation } from "./adaptation";
 import { removeRecipe } from "./composePlan";
-import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildFuturePlan, rebuildUpcomingPlan, recipePlanOf, restartDemoPlan } from "./demoPlan";
+import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildUpcomingPlan, recipePlanOf, restartDemoPlan } from "./demoPlan";
 import { fitRecipes, type RecipePlanMode } from "./logic/recipePlan";
 import { createQuickDemoState } from "./demoSeed";
 import type { PlanBuildPrefs } from "./demoPlan";
@@ -830,14 +829,6 @@ function useAppStore() {
         return null;
       },
 
-      startNextCycle: async (): Promise<Failure | null> => {
-        const next = applyCycleAdaptation(ref.current, todayKey());
-        if (!next) return "offline";
-        offered.current.clear();
-        update(() => next);
-        return null;
-      },
-
       toggleEaten: (date: string, slot: MealSlot) =>
         update((s) => {
           const meal = s.plan.find((d) => d.date === date)?.meals.find((m) => m.slot === slot);
@@ -853,10 +844,10 @@ function useAppStore() {
 
       /** "I ate something else": an order, a quick estimate or one of their recipes. The rest of the day is resized. */
       ateSomethingElse: (date: string, slot: MealSlot, what: { orderId: string } | { mealId: string }) =>
-        update((s) => ateSomethingElse(s, date, slot, what)),
+        update((s) => ateSomethingElse(s, date, slot, what, { today: todayKey() })),
 
       /** Puts the planned meal back, with the rest of that day as it was. */
-      undoOffPlan: (date: string, slot: MealSlot) => update((s) => undoOffPlan(s, date, slot)),
+      undoOffPlan: (date: string, slot: MealSlot) => update((s) => undoOffPlan(s, date, slot, todayKey())),
 
       /** Hides the "Your new targets" card. */
       seenNewTargets: () => update((s) => ({ ...s, settings: { ...s.settings, newTargets: null } })),
@@ -936,7 +927,8 @@ function useAppStore() {
       toggleStepsDone: (date: string) =>
         update((s) => patchLog(s, date, { stepsDone: !s.logs[date]?.stepsDone })),
 
-      setWeight: (date: string, weightKg: number) => update((s) => patchLog(s, date, { weightKg })),
+      /** Undefined takes the weigh-in back, here and on the account. */
+      setWeight: (date: string, weightKg: number | undefined) => update((s) => patchLog(s, date, { weightKg })),
 
       /** Bottles of water on a day. Kept for older callers; new UI writes ounces. */
       setWater: (date: string, water: number) =>
@@ -1107,12 +1099,9 @@ function useAppStore() {
       updateSettings: (patch: Partial<AppState["settings"]>) =>
         update((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
 
-      /** Heart or unheart a library meal, then re-weight tomorrow onward. Today stays intact. */
+      /** Heart or unheart a meal. It leads the swaps at once and counts in the next plan; the plan they shopped for stays. */
       toggleFavoriteMeal: (mealId: string) =>
-        update((s) => {
-          const favoriteMealIds = toggleFavoriteMealIds(s.favoriteMealIds, mealId);
-          return rebuildFuturePlan({ ...s, favoriteMealIds }, todayKey(), { favoriteMealIds });
-        }),
+        update((s) => ({ ...s, favoriteMealIds: toggleFavoriteMealIds(s.favoriteMealIds, mealId) })),
 
       saveFoodPrefs: async (foodDislikes: string[], foodLikes: string[]): Promise<Failure | null> => {
         const nextDislikes = normalizeFoodPrefList(foodDislikes);

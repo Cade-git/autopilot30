@@ -19,7 +19,7 @@ export function EmptyState({
           {icon}
         </span>
       )}
-      <p className="card-title">{title}</p>
+      <h2 className="card-title font-sans">{title}</h2>
       <p className="mt-1.5 max-w-[28ch] text-sm leading-snug text-muted">{body}</p>
       {action && <div className="mt-4 w-full max-w-xs">{action}</div>}
     </Card>

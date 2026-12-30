@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { checkPop, checkSpring } from "@/components/ui/springs";
+import { todayPaceStatus, trendLabel, weekTrend } from "@/components/progress/pace";
 import type { DayChecklist } from "@/lib/progress";
 import type { DailyLog, Targets, UnitSystem } from "@/lib/types";
 import { formatWeight } from "@/lib/units";
@@ -16,7 +17,7 @@ export function checklistRows(c: DayChecklist, log: DailyLog | undefined, target
       id: "weigh-in",
       label: "Morning Weigh-In",
       done: c.weighInDone,
-      detail: log?.weightKg === undefined ? "Not yet" : `Logged ${formatWeight(log.weightKg, units)}`,
+      detail: log?.weightKg === undefined ? "When you like" : `Logged ${formatWeight(log.weightKg, units)}`,
       share: 0,
     },
   ];
@@ -25,41 +26,51 @@ export function checklistRows(c: DayChecklist, log: DailyLog | undefined, target
 const R = 19;
 const AROUND = 2 * Math.PI * R;
 
-/** Three rings that fill through the day. Tapping one jumps to its card. */
-export function DailyChecklist({ rows }: { rows: ReturnType<typeof checklistRows> }) {
+/** How today and the week are going, in one line. */
+export function paceLine(c: DayChecklist, logs: Record<string, DailyLog>, today: string, units: UnitSystem): string {
+  const trend = trendLabel(weekTrend(logs, today), units);
+  if (trend) return `${todayPaceStatus(c.doneCount, c.mealsEaten, c.complete)} · ${trend}`;
+  return Object.values(logs).some((l) => l.weightKg !== undefined) ? "Log another weigh-in to see the trend." : "Weigh in to start a 7-day trend.";
+}
+
+/** Meals and steps make the day. The weigh-in is a bonus. Tapping one jumps to its card. */
+export function DailyChecklist({ rows, footer }: { rows: ReturnType<typeof checklistRows>; footer?: string }) {
   const reduce = useReducedMotion();
   return (
-    <ul className="surface-card grid grid-cols-3 rounded-card py-0.5 sm:py-1">
-      {rows.map((r) => {
-        const share = r.done ? 1 : Math.min(r.share, 0.97);
-        return (
-          <li key={r.id} className="border-line [&+li]:border-l">
-            <button
-              type="button"
-              aria-label={`${r.id === "weigh-in" ? "Weigh-in" : r.label}: jump to card`}
-              onClick={() => document.getElementById(r.id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })}
-              className="flex min-h-11 min-w-11 w-full flex-col items-center gap-1 px-1 py-2.5 text-center transition-transform duration-150 active:scale-[0.98] sm:py-3"
-            >
-              <span className={`relative grid size-12 place-items-center rounded-full transition-colors ${r.done ? "bg-action text-white" : ""}`}>
-                {r.done ? (
-                  <motion.span initial={reduce ? false : { scale: 1 }} animate={reduce ? { scale: 1 } : checkPop} transition={checkSpring}>
-                    <Check size={22} strokeWidth={3} aria-hidden />
-                  </motion.span>
-                ) : (
-                  <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90" aria-hidden>
-                    <circle cx="24" cy="24" r={R} fill="none" stroke="rgb(var(--inset))" strokeWidth="6" />
-                    {share > 0 && (
-                      <circle cx="24" cy="24" r={R} fill="none" stroke="rgb(var(--accent))" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${share * AROUND} ${AROUND}`} className="transition-[stroke-dasharray] duration-300" />
-                    )}
-                  </svg>
-                )}
-              </span>
-              <span className="text-sm font-semibold leading-tight">{r.id === "weigh-in" ? "Weigh-in" : r.label}{r.done && <span className="sr-only"> (done)</span>}</span>
-              <span className="text-xs tabular-nums text-muted">{r.detail.replace("Logged ", "")}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="surface-card rounded-card">
+      <ul className="grid grid-cols-3 py-0.5 sm:py-1">
+        {rows.map((r) => {
+          const share = r.done ? 1 : Math.min(r.share, 0.97);
+          return (
+            <li key={r.id} className="border-line [&+li]:border-l">
+              <button
+                type="button"
+                aria-label={`${r.id === "weigh-in" ? "Weigh-in" : r.label}: jump to card`}
+                onClick={() => document.getElementById(r.id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })}
+                className="flex min-h-11 min-w-11 w-full flex-col items-center gap-1 px-1 py-2.5 text-center transition-transform duration-150 active:scale-[0.98] sm:py-3"
+              >
+                <span className={`relative grid size-12 place-items-center rounded-full transition-colors ${r.done ? "bg-action text-white" : ""}`}>
+                  {r.done ? (
+                    <motion.span initial={reduce ? false : { scale: 1 }} animate={reduce ? { scale: 1 } : checkPop} transition={checkSpring}>
+                      <Check size={22} strokeWidth={3} aria-hidden />
+                    </motion.span>
+                  ) : (
+                    <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90" aria-hidden>
+                      <circle cx="24" cy="24" r={R} fill="none" stroke="rgb(var(--inset))" strokeWidth="6" />
+                      {share > 0 && (
+                        <circle cx="24" cy="24" r={R} fill="none" stroke="rgb(var(--accent))" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${share * AROUND} ${AROUND}`} className="transition-[stroke-dasharray] duration-300" />
+                      )}
+                    </svg>
+                  )}
+                </span>
+                <span className="text-sm font-semibold leading-tight">{r.id === "weigh-in" ? "Weigh-in" : r.label}{r.done && <span className="sr-only"> (done)</span>}</span>
+                <span className="text-xs tabular-nums text-muted">{r.detail.replace("Logged ", "")}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {footer && <p className="border-t border-line px-3 py-2 text-center text-[13px] tabular-nums text-muted">{footer}</p>}
+    </div>
   );
 }

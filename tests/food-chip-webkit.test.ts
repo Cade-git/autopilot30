@@ -55,13 +55,8 @@ describe("food chip WebKit touch taps", () => {
       await page.getByText("How active are you right now?").waitFor();
       await page.locator("button", { hasText: "Lightly active" }).first().tap();
       await page.locator("button", { hasText: "Continue" }).first().tap();
-      await page.getByText("Do you have gym access?").waitFor();
-      await page.locator("button", { hasText: "No gym" }).first().tap();
-      await page.locator("button", { hasText: "Continue" }).first().tap();
-      await page.getByText("Any food preferences?").waitFor();
-      await page.locator("button", { hasText: "Standard" }).first().tap();
-      await page.locator("button", { hasText: "Continue" }).first().tap();
-      await page.getByText("How many meals a day?").waitFor();
+      await page.getByText("How do you like to eat?").waitFor();
+      await page.locator("button", { hasText: "Eat everything" }).first().tap();
       await page.locator("button", { hasText: "3 meals + snack" }).first().tap();
       await page.locator("button", { hasText: "Continue" }).first().tap();
       await page.getByText("Likes", { exact: true }).waitFor();

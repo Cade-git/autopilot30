@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
+import { ToastProvider } from "@/components/ui/Toast";
 import { calcTargets } from "@/lib/calc";
 import { STORAGE_KEY } from "@/lib/config";
 import { MEALS } from "@/lib/data/meals";
@@ -24,7 +28,10 @@ import {
 } from "@/lib/logic/foodPrefPlan";
 import { parseRetryAfterMs, rateLimitRetryMs } from "@/lib/syncRetry";
 import {
+  COMMON_FOODS,
+  extraSavedFoods,
   foodPickerFoods,
+  openingFoods,
   pickerFoodMatchesMealDb,
 } from "@/lib/logic/foodPicker";
 import {
@@ -213,9 +220,9 @@ describe("dislike exclusion and like boost", () => {
 describe("ConnecTable food preference UI", () => {
   it("uses the collapsible onboarding card and an expanded settings editor", () => {
     expect(read("components/onboarding/Onboarding.tsx")).toContain("collapsible");
-    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Favorites and dislikes");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Foods to avoid and likes");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain('"Likes"');
-    expect(read("components/food/FoodPrefEditor.tsx")).toContain('"Dislikes"');
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain('"Foods to avoid"');
     expect(read("components/food/FoodPrefEditor.tsx")).not.toContain("food-pref-category");
     expect(read("components/food/FoodPrefEditor.tsx")).not.toContain("FOOD_PICKER_CATEGORIES");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("food-pref-section");
@@ -224,7 +231,7 @@ describe("ConnecTable food preference UI", () => {
     expect(read("components/food/food-pref.css")).toContain("gap: 12px");
     expect(read("components/food/food-pref.css")).not.toContain("food-pref-category-title");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("Add a favorite");
-    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Add a dislike");
+    expect(read("components/food/FoodPrefEditor.tsx")).toContain("Add a food to avoid");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("maxLength={64}");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("text-[16px]");
     expect(read("app/settings/page.tsx")).toContain("Food Preferences");
@@ -605,7 +612,7 @@ describe("settings food preference autosave", () => {
     expect(picks).toEqual({ likes: ["Chicken"], dislikes: ["Tofu"] });
     expect(read("app/settings/page.tsx")).toContain("if (failure) return;");
     expect(read("app/settings/page.tsx")).not.toMatch(/savePrefs[\s\S]*failureText\(failure\)/);
-    expect(read("app/settings/page.tsx")).toContain("if (failure) return toast(failureText(failure));");
+    expect(read("app/settings/page.tsx")).toContain("if (failure) return setPlanError(failureText(failure));");
   });
 
   it("retries a 429 pref regen once with backoff and shows no toast", async () => {
@@ -805,11 +812,40 @@ describe("settings food preference autosave", () => {
 
 describe("food picker catalog", () => {
   it("matches every picker food to at least one meal or ingredient in the database", () => {
-    const foods = foodPickerFoods();
-    expect(foods.length).toBeGreaterThan(20);
-    for (const food of foods) {
-      expect(pickerFoodMatchesMealDb(food), `${food.label} (${food.saveAs})`).toBe(true);
+    for (const field of ["likes", "dislikes"] as const) {
+      const foods = foodPickerFoods(field);
+      expect(foods.length).toBeGreaterThan(20);
+      for (const food of foods) {
+        expect(pickerFoodMatchesMealDb(food), `${food.label} (${food.saveAs})`).toBe(true);
+      }
     }
+  });
+
+  it("offers only foods to avoid that leave out a meal, and only likes that favor one", () => {
+    for (const food of foodPickerFoods("dislikes")) expect(MEALS.some((meal) => mealMatchesDislike(meal, food.saveAs)), food.label).toBe(true);
+    for (const food of foodPickerFoods("likes")) expect(MEALS.some((meal) => mealMatchesLike(meal, food.saveAs)), food.label).toBe(true);
+    const labels = (field: "likes" | "dislikes") => foodPickerFoods(field).map((food) => food.label);
+    expect(labels("dislikes").slice(0, 7)).toEqual(["Gluten", "Dairy", "Nuts", "Fish & Seafood", "Pork", "Mushrooms", "Eggs"]);
+    expect(labels("likes")).not.toContain("Gluten");
+    expect(labels("dislikes")).not.toContain("Bowls & Tacos");
+    expect(new Set(foodPickerFoods("dislikes").map((food) => food.id)).size).toBe(labels("dislikes").length);
+  });
+
+  it("opens with ten chips and everything already chosen", () => {
+    expect(openingFoods("dislikes", [], false)).toHaveLength(COMMON_FOODS);
+    expect(openingFoods("dislikes", ["Celery", "pork"], false).map((food) => food.label).slice(COMMON_FOODS)).toEqual(["Celery"]);
+    expect(openingFoods("likes", [], true)).toEqual(foodPickerFoods("likes"));
+    // A "Gluten" that was once saved as a favorite by mistake stays on screen, so it can be taken off.
+    expect(extraSavedFoods(["gluten"], "likes").map((food) => food.label)).toEqual(["Gluten"]);
+  });
+
+  it("puts foods to avoid before likes", () => {
+    const html = renderToStaticMarkup(createElement(ToastProvider, null, createElement(FoodPrefEditor, { dislikes: ["pork"], likes: [], onChange() {}, collapsible: true, defaultOpen: true })));
+    expect(html.indexOf(">Foods to avoid<")).toBeGreaterThan(-1);
+    expect(html.indexOf(">Foods to avoid<")).toBeLessThan(html.indexOf(">Likes<"));
+    expect(html.match(/class="food-chip"/g)).toHaveLength(2 * COMMON_FOODS);
+    expect(html.match(/Show all/g)).toHaveLength(2);
+    expect(html.match(/food-chip-icon/g)).toHaveLength(1);
   });
 });
 

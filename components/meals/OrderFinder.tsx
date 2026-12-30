@@ -2,8 +2,8 @@
 
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { rankEatingOutOrders, searchOrders, type EatingOutBudget } from "@/lib/eatingOut";
-import type { DietPreference, FastFoodOrder } from "@/lib/types";
+import { rankEatingOutOrders, searchOrders, type EatingOutBudget, type RankedEatingOutOrder } from "@/lib/eatingOut";
+import type { DietPreference, FastFoodOrder, MealSlot } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { FAST_FOOD_NOTE, FastFoodCard, NO_ORDERS } from "./FastFoodCard";
 
@@ -12,6 +12,7 @@ const PAGE = 8;
 interface Props {
   diet: DietPreference;
   foodDislikes?: readonly string[];
+  slot: MealSlot;
   /** What the meal has room for. */
   room: EatingOutBudget;
   action: string;
@@ -21,14 +22,20 @@ interface Props {
   className?: string;
 }
 
+/** Orders only sold in the morning come first at breakfast and last at any other meal, among those that fit the same. */
+export function forMealTime(rows: readonly RankedEatingOutOrder[], slot: MealSlot): RankedEatingOutOrder[] {
+  const suits = ({ order }: RankedEatingOutOrder) => Number((slot === "breakfast") === !!order.breakfastOnly);
+  return [...rows].sort((a, b) => Number(b.fitsBudget) - Number(a.fitsBudget) || suits(b) - suits(a));
+}
+
 /** The orders worth knowing, the best ones for the calories that are left first. */
-export function OrderFinder({ diet, foodDislikes, room, action, onPick, secondaryAction, onSecondary, className = "space-y-3" }: Props) {
+export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, secondaryAction, onSecondary, className = "space-y-3" }: Props) {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   const { remainingCalories, remainingProteinG } = room;
   const ranked = useMemo(
-    () => rankEatingOutOrders(diet, foodDislikes, { remainingCalories, remainingProteinG }),
-    [diet, foodDislikes, remainingCalories, remainingProteinG],
+    () => forMealTime(rankEatingOutOrders(diet, foodDislikes, { remainingCalories, remainingProteinG }), slot),
+    [diet, foodDislikes, remainingCalories, remainingProteinG, slot],
   );
   if (!ranked.length) return <p className="py-6 text-center text-muted">{NO_ORDERS}</p>;
   const found = searchOrders(ranked, query);

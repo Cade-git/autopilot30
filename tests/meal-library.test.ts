@@ -17,6 +17,7 @@ const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 type Food = { name: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number };
 type Recipe = { id: string; name: string; slot: string; servings: number; main_protein: string; ingredients: Food[]; per_serving: Omit<Food, "name">; evidence: { metric: string; url: string }[] };
 const recipes = (JSON.parse(read("docs/food/recipe-library.json")) as { meals: Recipe[] }).meals;
+const added = (JSON.parse(read("docs/food/vegetarian-additions.json")) as { meals: Recipe[] }).meals;
 const KEYS = ["kcal", "protein", "carbs", "fat", "fiber"] as const;
 
 describe("the researched numbers (compute_macros.py --check)", () => {
@@ -51,8 +52,10 @@ describe("the library the app serves", () => {
   it("is built from the research files, in the migration too", () => {
     const seed = JSON.parse(read("lib/server/librarySeed.json")) as { meals: { id: string }[]; fastFood: { id: string; fiber: number }[] };
     const sql = read("supabase/migrations/110_meal_library.sql");
-    expect(seed.meals.map((m) => m.id)).toEqual(recipes.map((r) => r.id));
-    for (const row of [...seed.meals, ...seed.fastFood]) expect(sql, row.id).toContain(`'${row.id}'`);
+    expect(seed.meals.map((m) => m.id)).toEqual([...recipes, ...added].map((r) => r.id));
+    // 110 and 113 are live, so meals added later never go in them.
+    for (const { id } of added) for (const live of ["110_meal_library.sql", "113_meal_servings.sql"]) expect(read(`supabase/migrations/${live}`), id).not.toContain(id);
+    for (const row of [...seed.meals.slice(0, 224), ...seed.fastFood]) expect(sql, row.id).toContain(`'${row.id}'`);
     expect(sql).not.toMatch(/\bNaN\b|\bundefined\b|\bInfinity\b/);
     expect(typeof mealFromRecipe).toBe("function");
     // The live table was made before servings were kept, so they arrive in a migration of their own.

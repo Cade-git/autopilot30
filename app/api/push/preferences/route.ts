@@ -18,7 +18,7 @@ export async function GET() {
     const { data, error } = await asPerson(access.token).from("notification_preferences").select("*").eq("user_id", access.account.user_id).maybeSingle();
     if (error) throw error;
     return NextResponse.json(
-      { preferences: data ? normalizePushPreferences(data) : DEFAULT_PUSH_PREFERENCES, canTest: pushTestAllowed() },
+      { preferences: data ? normalizePushPreferences(data) : DEFAULT_PUSH_PREFERENCES, saved: !!data, canTest: pushTestAllowed() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {

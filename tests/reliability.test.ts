@@ -4,7 +4,7 @@ import { listSwapOptions, findSwap, generatePlan, getMeal, mealsForPlan, passesD
 import { calcTargets } from "@/lib/calc";
 import { MEALS } from "@/lib/data/meals";
 import { STAPLES } from "@/lib/data/staples";
-import { applyLocalQuiz, rebuildFuturePlan, rebuildUpcomingPlan } from "@/lib/demoPlan";
+import { applyLocalQuiz, rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { customRecipesToMeals, type CustomRecipe } from "@/lib/logic/customRecipes";
 import { DISLIKE_CHIPS, filterMealsForSlot, MAX_PREFS, mealIsDisliked } from "@/lib/logic/foodPrefs";
 import { dueSends, normalizePushPreferences } from "@/lib/logic/pushSchedule";
@@ -236,7 +236,6 @@ describe("disliked foods are never planned", () => {
     const before = applyLocalQuiz(emptyState(), answers, "2027-01-01", false, "u");
     if (typeof before === "string") throw new Error(before);
     expect(rebuildUpcomingPlan(before, "2027-01-03", before.profile!, { foodDislikes })).toBe("needs_likes");
-    expect(rebuildFuturePlan(before, "2027-01-03", { foodDislikes }).plan).toBe(before.plan);
     expect(failureText("needs_likes")).toBe(NEEDS_LIKES);
     expect(NEEDS_LIKES).toBe("The foods you avoid rule out every meal we can plan. Remove a few of them, or change your eating style, and try again.");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "needs_likes" }, { status: 422 })));

@@ -8,13 +8,15 @@ import {
   formatWaterAmount,
   latestWeightKg,
   resolveWaterTargetOz,
+  undoWaterIntake,
   waterOzFromLog,
   waterPresets,
   type WaterUnit,
 } from "@/lib/logic/water";
 import { useApp } from "@/lib/store";
 
-export function WaterCard({ date }: { date: string }) {
+/** `onSaid` gets a line for screen readers after water was added or taken back. */
+export function WaterCard({ date, onSaid }: { date: string; onSaid: (line: string) => void }) {
   const app = useApp();
   const state = app.state;
   const log = state?.logs[date];
@@ -76,7 +78,10 @@ export function WaterCard({ date }: { date: string }) {
             key={preset.label}
             type="button"
             className="press flex min-h-11 min-w-11 flex-col items-center justify-center rounded-full border border-line bg-surface px-1 text-[13px] font-semibold tabular-nums text-ink"
-            onClick={() => app.addWater(date, preset.amountOz)}
+            onClick={() => {
+              app.addWater(date, preset.amountOz);
+              onSaid(`Water added, ${formatWaterAmount(oz + preset.amountOz, unit)} of ${formatWaterAmount(target, unit)}`);
+            }}
             aria-label={`${preset.label} ${preset.hint}`}
           >
             <span>{preset.label}</span>
@@ -87,7 +92,10 @@ export function WaterCard({ date }: { date: string }) {
       <button
         type="button"
         disabled={!canUndo}
-        onClick={() => app.undoWater(date)}
+        onClick={() => {
+          app.undoWater(date);
+          onSaid(`Water taken back, ${formatWaterAmount(undoWaterIntake(oz, log?.waterAdds ?? []).waterOz, unit)} of ${formatWaterAmount(target, unit)}`);
+        }}
         className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm font-semibold text-ink disabled:text-dot"
       >
         <Undo2 size={16} aria-hidden />

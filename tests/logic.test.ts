@@ -63,9 +63,9 @@ describe("dates", () => {
 });
 
 describe("seed data", () => {
-  it("has the 224 researched meals and 90 orders", () => {
-    expect(MEALS).toHaveLength(224);
-    expect(new Set(MEALS.map((m) => m.id)).size).toBe(224);
+  it("has the 224 researched meals, the 14 vegetarian ones added later, and 90 orders", () => {
+    expect(MEALS).toHaveLength(238);
+    expect(new Set(MEALS.map((m) => m.id)).size).toBe(238);
     expect(FAST_FOOD).toHaveLength(90);
     expect(new Set(FAST_FOOD.map((f) => f.chain)).size).toBe(23);
     for (const chain of ["Chipotle", "Chick-fil-A", "Starbucks", "Panera Bread", "Subway", "Panda Express", "McDonald's", "Wendy's"]) {
@@ -223,11 +223,11 @@ describe("favorites", () => {
 
 describe("demo user", () => {
   const demo = createDemoState(TODAY);
-  it("is on day 7 with a 3-day streak and 71% adherence", () => {
+  it("is on day 7 with a 3-day streak and 64% adherence", () => {
     expect(currentDayNumber(demo.profile!.startDate, TODAY)).toBe(7);
     expect(demo.logs[TODAY]).toBeUndefined();
     expect(streak(demo.plan, demo.logs, TODAY)).toBe(3);
-    expect(adherence(demo.plan, demo.logs, TODAY)).toBe(71); // 15 of 21
+    expect(adherence(demo.plan, demo.logs, TODAY)).toBe(64); // 9 of 14
   });
   it("forgiven days bridge the streak without adding to it", () => {
     const missed = missedDays(demo.plan, demo.logs, TODAY);

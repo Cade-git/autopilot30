@@ -12,6 +12,7 @@ import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
+import { MAIN_CLASS, ScreenSkeleton } from "./ScreenSkeleton";
 import { TopBar } from "./TopBar";
 
 export type ReadyState = AppState & { profile: UserProfile; targets: Targets };
@@ -73,17 +74,18 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
     else if (needsProfile) router.replace("/onboarding");
   }, [checked, commitOnboarding, demo, filming, finishSetup, holdForQuiz, locked, needsProfile, pathname, router, sessionKnown, signedIn, state]);
 
-  if (!state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <Skeleton />;
+  if (!state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <ScreenSkeleton pathname={pathname} />;
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />
-      <main className="app-main mx-auto max-w-xl animate-fade space-y-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-4 lg:max-w-6xl lg:px-10 lg:pb-16">
+      <main className={`app-main ${MAIN_CLASS} animate-fade`}>
         {children(state)}
       </main>
     </div>
   );
 }
 
+/** For screens outside the tabs. */
 export function Skeleton() {
   return (
     <div className="mx-auto max-w-xl animate-pulse space-y-3 px-4 pt-16" role="status" aria-label="Loading">

@@ -275,16 +275,16 @@ describe("fit to plan", () => {
   });
 
   it("warns about dislikes and offers a swap the person does eat", () => {
-    expect(recipeWarnings(recipe(["Mushrooms", "Rice"]), ["mushrooms"], "everything")).toEqual([{ text: "Contains mushrooms (on your dislikes)", swap: "Try zucchini instead." }]);
+    expect(recipeWarnings(recipe(["Mushrooms", "Rice"]), ["mushrooms"], "everything")).toEqual([{ text: "Contains mushrooms (in your foods to avoid)", swap: "Try zucchini instead." }]);
     expect(recipeWarnings(recipe(["Mushrooms"]), ["mushrooms", "zucchini"], "everything")[0].swap).toBe("Try eggplant instead.");
-    expect(recipeWarnings(recipe(["Salmon fillet"]), ["fish_seafood"], "everything")[0].text).toMatch(/^Contains salmon fillet \(.*on your dislikes\)$/);
+    expect(recipeWarnings(recipe(["Salmon fillet"]), ["fish_seafood"], "everything")[0].text).toMatch(/^Contains salmon fillet \(.*in your foods to avoid\)$/);
     expect(recipeWarnings(recipe(["Rice"]), ["mushrooms"], "everything")).toEqual([]);
   });
 
   it("warns about the diet once per food", () => {
     expect(recipeWarnings(recipe(["Chicken breast", "Rice"]), ["chicken"], "vegetarian")).toEqual([{ text: "Contains chicken breast (you eat vegetarian)", swap: "Try tofu instead." }]);
     expect(recipeWarnings(recipe(["Vegan sausage", "Turkey bacon"]), ["pork"], "everything")).toEqual([]);
-    expect(recipeWarnings(recipe(["Bacon"]), ["pork"], "everything")[0].text).toMatch(/^Contains bacon \(.*on your dislikes\)$/);
+    expect(recipeWarnings(recipe(["Bacon"]), ["pork"], "everything")[0].text).toMatch(/^Contains bacon \(.*in your foods to avoid\)$/);
   });
 });
 

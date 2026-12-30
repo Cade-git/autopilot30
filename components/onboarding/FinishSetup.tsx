@@ -20,6 +20,8 @@ import {
   quizWeightTooLowError,
   showCommittedError,
 } from "@/lib/logic/quizFieldErrors";
+import { heightAllowed, missingAnswer, paceToSave, readHeightCm, readWeightKg, type QuizTopic } from "@/lib/logic/quizSteps";
+import { goalOf } from "@/lib/calc";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { missingRequiredQuizFields, type RequiredQuizField } from "@/lib/profile/required";
@@ -29,8 +31,6 @@ import { EATING_STYLES } from "@/lib/eatingStyle";
 import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem, UserProfile } from "@/lib/types";
 import {
   cmToIn,
-  fromDisplayWeight,
-  inToCm,
   parseNumber,
   toDisplayWeight,
   weightUnit,
@@ -44,8 +44,6 @@ const ACTIVITIES: { id: ActivityLevel; label: string; description: string }[] = 
 ];
 
 const STATS_FIELDS: RequiredQuizField[] = ["sex", "age", "heightCm", "startWeightKg"];
-
-type StepId = "stats" | "goal" | "activity" | "diet" | "meals" | "food";
 
 interface Draft {
   units: UnitSystem;
@@ -72,18 +70,6 @@ function heightText(cm: number) {
   return { feet: String(Math.floor(total / 12)), inches: String(total % 12), cm: String(Math.round(cm)) };
 }
 
-function readHeightCm(d: Draft): number | null {
-  if (d.units === "metric") return parseNumber(d.cm);
-  const ft = parseNumber(d.feet);
-  const inch = d.inches.trim() === "" ? 0 : parseNumber(d.inches);
-  return ft === null || inch === null || inch >= 12 ? null : inToCm(ft * 12 + inch);
-}
-
-function readWeightKg(text: string, units: UnitSystem): number | null {
-  const v = parseNumber(text);
-  return v === null ? null : fromDisplayWeight(v, units);
-}
-
 function draftFrom(profile: Partial<UserProfile> | null, foodDislikes: string[], foodLikes: string[]): Draft {
   const units = profile?.units === "metric" ? "metric" : "imperial";
   const height = typeof profile?.heightCm === "number" ? heightText(profile.heightCm) : { feet: "", inches: "", cm: "" };
@@ -103,23 +89,21 @@ function draftFrom(profile: Partial<UserProfile> | null, foodDislikes: string[],
   };
 }
 
-function stepsFor(missing: readonly RequiredQuizField[]): StepId[] {
-  const steps: StepId[] = [];
+function stepsFor(missing: readonly RequiredQuizField[]): QuizTopic[] {
+  const steps: QuizTopic[] = [];
   if (missing.some((field) => STATS_FIELDS.includes(field))) steps.push("stats");
   if (missing.includes("goalWeightKg")) steps.push("goal");
   if (missing.includes("activityLevel")) steps.push("activity");
-  if (missing.includes("dietPreference")) steps.push("diet");
-  if (missing.includes("mealsPerDay")) steps.push("meals");
+  if (missing.includes("dietPreference") || missing.includes("mealsPerDay")) steps.push("eating");
   steps.push("food");
   return steps;
 }
 
-const STEP_TITLE: Record<StepId, string> = {
+const STEP_TITLE: Record<QuizTopic, string> = {
   stats: "Finish setting up your plan",
   goal: "What's your goal weight?",
   activity: "How active are you right now?",
-  diet: "How do you like to eat?",
-  meals: "How many meals a day?",
+  eating: "How do you like to eat?",
   food: "Foods you like or avoid",
 };
 
@@ -181,7 +165,7 @@ export function FinishSetup() {
   const weightKg = readWeightKg(d.weight, d.units);
   const goalKg = readWeightKg(d.goal, d.units);
   const ageOk = quizAgeAllowed(d.age);
-  const heightOk = heightCm !== null && heightCm >= 120 && heightCm <= 230;
+  const heightOk = heightAllowed(heightCm);
   const weightOk = quizWeightAllowed(d.weight, d.units);
   const goalOk = quizWeightAllowed(d.goal, d.units);
   const weightTooLow = !!quizWeightTooLowError(d.weight, d.units, heightOk ? heightCm : null, true, "current");
@@ -204,9 +188,8 @@ export function FinishSetup() {
     current === "stats" ? statsOk
       : current === "goal" ? goalOk && !goalTooLow
         : current === "activity" ? !!d.activity
-          : current === "diet" ? !!d.diet
-            : current === "meals" ? !!d.meals
-              : true;
+          : current === "eating" ? (!missing.includes("dietPreference") || !!d.diet) && (!missing.includes("mealsPerDay") || !!d.meals)
+            : true;
 
   async function submit() {
     const profile = state?.profile;
@@ -232,7 +215,7 @@ export function FinishSetup() {
         activityLevel: nextActivity,
         dietPreference: nextDiet,
         mealsPerDay: nextMeals,
-        pace: d.pace,
+        pace: paceToSave(d.pace, nextWeight, nextGoal),
         dailyStepTarget: profile.dailyStepTarget,
       },
       { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes },
@@ -245,7 +228,6 @@ export function FinishSetup() {
   async function next() {
     if (step < steps.length) {
       setStep(step + 1);
-      window.scrollTo(0, 0);
       return;
     }
     await submit();
@@ -257,6 +239,7 @@ export function FinishSetup() {
       total={steps.length}
       title={STEP_TITLE[current]}
       valid={valid && !busy}
+      hint={valid ? null : missingAnswer(current, d, missing)}
       continueLabel={step === steps.length ? "Save and rebuild my plan" : "Continue"}
       onBack={() => (step === 1 ? undefined : setStep(step - 1))}
       onContinue={next}
@@ -273,12 +256,12 @@ export function FinishSetup() {
               <OptionCard label="Male" selected={d.sex === "male"} onSelect={() => set({ sex: "male" })} />
             </div>
           )}
-          {missing.includes("age") && <NumberField label="Age" unit="years" value={d.age} onChange={(v) => set({ age: v })} onBlur={() => setTouched((prev) => ({ ...prev, age: true }))} error={ageError} />}
+          {missing.includes("age") && <NumberField label="Age" unit="years" whole value={d.age} onChange={(v) => set({ age: v })} onBlur={() => setTouched((prev) => ({ ...prev, age: true }))} error={ageError} />}
           {missing.includes("heightCm") && (
             d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
-                <NumberField label="Inches" unit="in" value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Height" unit="ft" whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Inches" unit="in" whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
               </div>
             ) : (
               <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
@@ -330,17 +313,18 @@ export function FinishSetup() {
           {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
         </div>
       )}
-      {current === "diet" && (
-        <div role="radiogroup" aria-label={STEP_TITLE.diet} className="space-y-3">
+      {current === "eating" && missing.includes("dietPreference") && (
+        <div role="radiogroup" aria-label={STEP_TITLE.eating} className="space-y-3">
           {EATING_STYLES.map((o) => <OptionCard key={o.id} label={`${o.emoji} ${o.label}`} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
         </div>
       )}
-      {current === "meals" && (
-        <div role="radiogroup" aria-label={STEP_TITLE.meals} className="space-y-3">
+      {current === "eating" && missing.includes("mealsPerDay") && (<>
+        <h2 className="card-title mb-3 mt-8">How many meals a day?</h2>
+        <div role="radiogroup" aria-label="How many meals a day?" className="space-y-3">
           <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
           <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
-      )}
+      </>)}
       {current === "food" && (
         <div className="space-y-3">
           {(() => {
@@ -352,12 +336,16 @@ export function FinishSetup() {
             const nextGoal = goalOk ? goalKg! : profile?.goalWeightKg;
             const nextActivity = d.activity ?? profile?.activityLevel;
             if (!sex || nextAge == null || nextHeight == null || nextWeight == null || nextGoal == null || !nextActivity) return null;
+            if (goalOf({ startWeightKg: nextWeight, goalWeightKg: nextGoal }) !== "lose") return null;
             return (
-              <PacePicker
-                value={d.pace}
-                onChange={(pace) => set({ pace })}
-                body={{ sex, age: nextAge, heightCm: nextHeight, startWeightKg: nextWeight, goalWeightKg: nextGoal, activityLevel: nextActivity }}
-              />
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">Pace</p>
+                <PacePicker
+                  value={d.pace}
+                  onChange={(pace) => set({ pace })}
+                  body={{ sex, age: nextAge, heightCm: nextHeight, startWeightKg: nextWeight, goalWeightKg: nextGoal, activityLevel: nextActivity }}
+                />
+              </div>
             );
           })()}
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
@@ -367,7 +355,6 @@ export function FinishSetup() {
             likes={d.foodLikes}
             collapsible
             defaultOpen
-            scrollSuggestions
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
         </div>
