@@ -30,13 +30,17 @@ interface Props {
   /** For a dinner that is tomorrow's lunch too. */
   pair?: PairSplit;
   eater: Eater;
-  onSwap: () => void;
+  /** Left out for a day that is over. */
+  onSwap?: () => void;
   onToggleEaten: () => void;
   onSomethingElse: () => void;
   onUsePlanned: () => void;
   /** Shown under the meal, above the buttons. */
   note?: ReactNode;
 }
+
+/** Focus comes here when the meal before it is done. */
+export const MEAL_HEADING_ID = "meal-now";
 
 /** The meal to act on now: one big action, two quiet ones. */
 export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note }: Props) {
@@ -66,7 +70,7 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
             transition={spring}
             className="mt-2"
           >
-            <h3 className="font-serif text-2xl font-medium tracking-[-0.035em]">{order.chain}</h3>
+            <h3 id={MEAL_HEADING_ID} tabIndex={-1} className="font-serif text-2xl font-medium tracking-[-0.035em] outline-none">{order.chain}</h3>
             <p className="mt-1 text-[17px] leading-snug">{order.order}</p>
             <p className="mt-2 text-sm tabular-nums text-muted">approx. {order.calories} kcal · {order.proteinG} g protein</p>
             {order.tip && <p className="mt-1 text-sm text-action">Tip: {order.tip}</p>}
@@ -88,7 +92,7 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
             <div className="mt-3 flex items-center gap-4">
               <Dish meal={meal} className="size-28 sm:size-36" priority />
               <div className="min-w-0">
-                <h3 className="text-balance font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] sm:text-[28px]">{meal.name}</h3>
+                <h3 id={MEAL_HEADING_ID} tabIndex={-1} className="text-balance break-words font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] outline-none sm:text-[28px]">{meal.name}</h3>
                 <p className="mt-2 text-sm leading-relaxed tabular-nums text-muted">
                   {timeToMake(meal)}
                   <br />
@@ -108,16 +112,16 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
         )}
       </AnimatePresence>
       {note && <div className="mb-4">{note}</div>}
-      <div className={`grid grid-cols-2 gap-2 ${order ? "mt-4" : ""}`}>
-        <Button className="col-span-2" variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${order ? "mt-4" : ""}`}>
+        <Button variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
           <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
         </Button>
         {order ? (
-          <Button variant="neutral" size="md" className="whitespace-nowrap px-2 text-[13px] sm:px-4 sm:text-sm" onClick={onUsePlanned}>My planned meal</Button>
+          <Button variant="neutral" size="md" onClick={onUsePlanned}>My planned meal</Button>
         ) : (
-          <Button variant="neutral" size="md" className="whitespace-nowrap px-2 text-[13px] sm:px-4 sm:text-sm" onClick={onSwap}><RefreshCw size={16} aria-hidden /> Swap Meal</Button>
+          onSwap && <Button variant="neutral" size="md" onClick={onSwap}><RefreshCw size={16} aria-hidden /> Swap Meal</Button>
         )}
-        <Button variant="neutral" size="md" className="px-2 text-[13px] leading-tight sm:px-4 sm:text-sm" onClick={onSomethingElse}>{order ? "Change it" : "I ate something else"}</Button>
+        <button type="button" onClick={onSomethingElse} className="min-h-11 rounded-full px-4 text-sm font-semibold text-muted">{order ? "Change it" : "I ate something else"}</button>
       </div>
     </Card>
   );

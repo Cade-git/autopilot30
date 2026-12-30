@@ -1,23 +1,21 @@
 "use client";
 
-import { CircleCheck } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { ClipboardOffer } from "@/components/meals/ClipboardOffer";
-import { SharePlanButton } from "@/components/share/SharePlanButton";
-import { ShareTodayButton } from "@/components/share/ShareTodayButton";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
-import { checklistRows, DailyChecklist } from "@/components/today/DailyChecklist";
+import { checklistRows, DailyChecklist, paceLine } from "@/components/today/DailyChecklist";
+import { DayDoneBanner } from "@/components/today/DayDoneBanner";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { NewTargetsCard } from "@/components/today/NewTargetsCard";
 import { OffPlanSheet } from "@/components/today/OffPlanSheet";
-import { MealCard, MealRow } from "@/components/today/MealCard";
+import { MEAL_HEADING_ID, MealCard, MealRow } from "@/components/today/MealCard";
 import { OptionalExtras } from "@/components/today/OptionalExtras";
 import { TodayMacros } from "@/components/today/TodayMacros";
-import { PaceCard } from "@/components/today/PaceCard";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
 import { WeighInCard } from "@/components/today/WeighInCard";
@@ -29,7 +27,10 @@ import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { pairSplit } from "@/lib/batch";
 import { CALORIE_FLOOR } from "@/lib/calc";
 import { getCheckIn, isProposal, targetsOn } from "@/lib/checkin";
-import { isDemo } from "@/lib/demo";
+import { weekdayOf } from "@/lib/dates";
+import { dayDone } from "@/lib/dayDone";
+import { isDemo, isFilming } from "@/lib/demo";
+import { demoSessionActive } from "@/lib/demoSession";
 import { dislikesOnPlate } from "@/lib/dislikedPlan";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { DATES_NOTE } from "@/lib/freshness";
@@ -37,11 +38,17 @@ import { toThaw, bestSoon } from "@/lib/kitchen";
 import { offPlanNote } from "@/lib/rebalance";
 import { offPlanSlots } from "@/lib/undoOffPlan";
 import { currentDayNumber, isPlanFinished, SLOT_LABEL } from "@/lib/plan";
-import { readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
+import { readInstallDismissed, readRemindersAsked, writeInstallDismissed, writeRemindersAsked } from "@/lib/pwa";
 import { dayPortions, slotBudget, swapDayNote } from "@/lib/portions";
 import { dayChecklist, streak } from "@/lib/progress";
+import { openShareToday } from "@/lib/shareEvent";
 import { useApp } from "@/lib/store";
-import type { MealSlot } from "@/lib/types";
+import type { DailyLog, MealSlot } from "@/lib/types";
+
+const ReminderOffer = dynamic(() => import("@/components/today/ReminderOffer").then((mod) => mod.ReminderOffer));
+
+/** The day that was already cheered for, so a second tick of the same thing stays quiet. */
+let cheered = "";
 
 export default function TodayPage() {
   return <AppScreen>{(state) => <Today state={state} />}</AppScreen>;
@@ -67,13 +74,13 @@ function Today({ state }: { state: ReadyState }) {
     if (readInstallDismissed(window.localStorage) || state.settings.installBannerDismissed) setInstallDismissed(true);
   }, [state.settings.installBannerDismissed]);
 
-  // A reminder about food to use opens the swap it suggests.
-  useEffect(() => {
-    const slot = new URLSearchParams(window.location.search).get("swap");
-    if (slot && ["breakfast", "lunch", "dinner", "snack"].includes(slot)) setSwapping(slot as MealSlot);
-  }, []);
+  const [remindersAsked, setRemindersAsked] = useState(true);
+  useEffect(() => setRemindersAsked(readRemindersAsked(window.localStorage)), []);
 
+  /** What a screen reader hears after a tap that only changes the picture. */
+  const [said, setSaid] = useState("");
   const day = plan[Math.min(viewed ?? currentDay, currentDay) - 1];
+  const past = day.date < app.today;
   const log = logs[day.date];
   const targets = targetsOn(state, day.date);
   // The sample shows the check-in as a question. Real targets follow the weigh-ins by themselves (lib/recheck.ts).
@@ -87,6 +94,40 @@ function Today({ state }: { state: ReadyState }) {
   const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const checklist = dayChecklist(day, log);
   const hasCompletedDay = plan.some((d) => d.date <= app.today && dayChecklist(d, logs[d.date]).complete);
+
+  const done = dayDone(state, day, app.today);
+
+  // A reminder about food to use opens the swap it suggests, once, unless that meal is eaten by now.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const slot = url.searchParams.get("swap");
+    if (!slot) return;
+    url.searchParams.delete("swap");
+    window.history.replaceState(null, "", url);
+    const meal = day.meals.find((m) => m.slot === slot);
+    if (meal && !meal.eaten) setSwapping(meal.slot);
+  }, [day]);
+
+  // Only for something they just did: not when a finished day opens, or arrives from another device.
+  const acted = useRef(false);
+  const before = useRef({ date: day.date, complete: checklist.complete });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { date: day.date, complete: checklist.complete };
+    if (!acted.current || was.date !== day.date || was.complete || !checklist.complete || day.date !== app.today || cheered === day.date) return;
+    cheered = day.date;
+    const canShare = !isDemo(state) && !isFilming(state) && !demoSessionActive();
+    toast(`Day ${day.dayNumber} complete.`, canShare ? { actionLabel: "Share", onAction: openShareToday } : undefined);
+  }, [app.today, checklist.complete, day, state, toast]);
+
+  // Marking a meal eaten takes its button off the screen. Whoever was on it goes on at the next meal.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (document.getElementById(MEAL_HEADING_ID) ?? document.getElementById("meals"))?.focus({ preventScroll: true });
+  });
 
   async function startOver() {
     if (!(await app.reloadDemo())) return toast(failureText("offline"));
@@ -106,8 +147,18 @@ function Today({ state }: { state: ReadyState }) {
   }
 
   function toggleEaten(slot: MealSlot) {
+    const eaten = !day.meals.find((m) => m.slot === slot)?.eaten;
+    acted.current = true;
+    refocus.current = true;
     app.toggleEaten(day.date, slot);
     setOpened(null);
+    setSaid(`${SLOT_LABEL[slot]} ${eaten ? "eaten" : "not eaten"}, ${checklist.mealsEaten + (eaten ? 1 : -1)} of ${checklist.mealsTotal}`);
+  }
+
+  function saveWeight(weightKg: number | undefined) {
+    const saved = log?.weightKg;
+    app.setWeight(day.date, weightKg);
+    toast(weightKg === undefined ? "Weigh-in removed." : "Weigh-in saved.", { actionLabel: "Undo", onAction: () => app.setWeight(day.date, saved) });
   }
 
   return (
@@ -119,12 +170,17 @@ function Today({ state }: { state: ReadyState }) {
         streak={streak(plan, logs, app.today, state.settings.streak)}
         onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
       />
-      <div className="flex justify-end">
-        <ShareTodayButton />
-      </div>
+      <p role="status" className="sr-only">{said}</p>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
+          {done && (
+            <DayDoneBanner done={done}>
+              {done.complete && !past && !remindersAsked && (
+                <ReminderOffer onAnswered={() => { writeRemindersAsked(window.localStorage); setRemindersAsked(true); }} />
+              )}
+            </DayDoneBanner>
+          )}
           {finished && isDemo(state) && (
             <Card className="space-y-3 text-center">
               <p className="card-title">Day 30 of 30 · Plan complete</p>
@@ -134,10 +190,10 @@ function Today({ state }: { state: ReadyState }) {
           )}
           {newTargets && <NewTargetsCard targets={newTargets} units={profile.units} onDone={app.seenNewTargets} />}
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}
-          <PaceCard checklist={checklist} logs={logs} today={app.today} units={profile.units} />
-          <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} />
+          <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} footer={past ? undefined : paceLine(checklist, logs, app.today, profile.units)} />
 
-          <section id="meals" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2" aria-label="Meals">
+          <section id="meals" tabIndex={-1} className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2 outline-none" aria-labelledby="meals-heading">
+            <h2 id="meals-heading" className="sr-only">Meals</h2>
             {dayNote && <p className="px-1 text-sm text-muted">{dayNote}</p>}
             {offPlan.map((slot) => (
               <div key={slot} className="flex min-h-11 items-center justify-between gap-3 rounded-[18px] border border-line bg-surface py-1 pl-4 pr-1">
@@ -155,9 +211,9 @@ function Today({ state }: { state: ReadyState }) {
                 slotBudgetKcal={slotBudget(day, focus.slot, targets.calorieTarget)}
                 pair={pairSplit(plan, day, focus.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[profile.sex])}
                 eater={{ dislikes: state.foodDislikes, diet: profile.dietPreference }}
-                onSwap={() => { setOpened(focus.slot); setSwapping(focus.slot); }}
+                onSwap={past ? undefined : () => { setOpened(focus.slot); setSwapping(focus.slot); }}
                 onToggleEaten={() => toggleEaten(focus.slot)}
-                onSomethingElse={() => setPickingFor(focus.slot)}
+                onSomethingElse={() => { acted.current = true; setPickingFor(focus.slot); }}
                 onUsePlanned={() => {
                   const undo = app.rememberDay(day.date);
                   app.setFastFood(day.date, focus.slot, undefined);
@@ -181,19 +237,8 @@ function Today({ state }: { state: ReadyState }) {
             </ul>
           </section>
 
-          {checklist.complete && (
-            <p className="flex animate-fade items-center justify-center gap-2 rounded-card bg-brand-tint p-5 text-lg font-semibold text-action">
-              <CircleCheck size={24} aria-hidden /> Day {day.dayNumber} complete. EasyLean on.
-            </p>
-          )}
-
-          <TodayMacros day={day} calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} extraFoods={log?.extraFoods} />
-          <div className="flex items-center justify-between gap-3 px-1">
-            <Link href="/meals?eatingOut=1" className="min-h-11 text-sm font-semibold text-action">Eating out?</Link>
-            <div className="min-w-[11rem]">
-              <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} compact />
-            </div>
-          </div>
+          <TodayMacros dayName={past ? weekdayOf(day.date) : undefined} day={day} calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} extraFoods={log?.extraFoods} />
+          {!past && <Link href="/meals?eatingOut=1" className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-action">Eating out?</Link>}
           {!isDemo(state) && <ClipboardOffer />}
           {(log?.extraFoods?.length ?? 0) > 0 && (
             <Card className="space-y-2 rounded-[22px]">
@@ -214,7 +259,7 @@ function Today({ state }: { state: ReadyState }) {
             </Card>
           )}
 
-          <OptionalExtras date={day.date} dayNumber={day.dayNumber} />
+          <OptionalExtras date={day.date} dayNumber={day.dayNumber} onSaid={setSaid} />
         </div>
 
         <div className="space-y-4">
@@ -222,10 +267,11 @@ function Today({ state }: { state: ReadyState }) {
             steps={log?.steps}
             target={targets.stepTarget}
             done={checklist.stepsDone}
-            onChange={(steps) => app.setSteps(day.date, steps)}
-            onToggleDone={() => app.toggleStepsDone(day.date)}
+            isToday={!past}
+            onChange={(steps) => { acted.current = true; app.setSteps(day.date, steps); }}
+            onToggleDone={() => { acted.current = true; app.toggleStepsDone(day.date); }}
           />
-          <WeighInCard key={day.date} weightKg={log?.weightKg} units={profile.units} heightCm={profile.heightCm} onSave={(kg) => app.setWeight(day.date, kg)} />
+          <WeighInCard key={day.date} weightKg={log?.weightKg} units={profile.units} heightCm={profile.heightCm} lastKg={lastWeightKg(logs, day.date) ?? profile.startWeightKg} onSave={saveWeight} onRemove={() => saveWeight(undefined)} />
           <p className="text-center text-[13px] tabular-nums text-muted">
             Target {targets.calorieTarget.toLocaleString("en-US")} kcal · Protein {targets.proteinFloorG} g+ · Steps {targets.stepTarget.toLocaleString("en-US")}
           </p>
@@ -247,6 +293,10 @@ function Today({ state }: { state: ReadyState }) {
     </>
   );
 }
+
+/** The weigh-in before a date. */
+const lastWeightKg = (logs: Record<string, DailyLog>, date: string): number | undefined =>
+  Object.values(logs).filter((l) => l.date < date && l.weightKg !== undefined).sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg;
 
 const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 

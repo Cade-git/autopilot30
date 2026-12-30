@@ -3,6 +3,7 @@
 import { Share, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { TodayShareCard } from "@/components/share/TodayShareCard";
 import { spring } from "@/components/ui/springs";
 import {
@@ -14,6 +15,7 @@ import {
   type ShareCardResult,
   type TodayShareData,
 } from "@/lib/shareCard";
+import { OPEN_SHARE_EVENT } from "@/lib/shareEvent";
 import { useTodayShareData } from "@/lib/useTodayShareData";
 import "./share-today.css";
 
@@ -28,7 +30,7 @@ function shareText(data: TodayShareData): string {
 }
 
 /** Opens a scaled preview of the 1080×1920 card, then shares or downloads the PNG. */
-export function ShareTodayButton() {
+export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const { data, isShareHidden } = useTodayShareData();
   const exportRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -96,6 +98,15 @@ export function ShareTodayButton() {
     };
   }, [open]);
 
+  useEffect(() => {
+    const show = () => {
+      setStatus(null);
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_SHARE_EVENT, show);
+    return () => window.removeEventListener(OPEN_SHARE_EVENT, show);
+  }, []);
+
   if (isShareHidden || !data) return null;
 
   function share() {
@@ -124,11 +135,15 @@ export function ShareTodayButton() {
           setStatus(null);
           setOpen(true);
         }}
-        className="share-today-entry"
+        aria-label="Share"
+        className={iconOnly ? "grid size-11 place-items-center rounded-full text-ink" : "share-today-entry"}
       >
-        <Share size={18} aria-hidden />
-        Share
+        <Share size={iconOnly ? 20 : 18} aria-hidden />
+        {!iconOnly && "Share"}
       </button>
+
+      {/* The top bar is a layer of its own, which would keep a fixed sheet inside it. */}
+      {createPortal(<>
 
       {open && (
         <div
@@ -210,6 +225,7 @@ export function ShareTodayButton() {
           </motion.div>
         )}
       </AnimatePresence>
+      </>, document.body)}
     </>
   );
 }

@@ -17,7 +17,7 @@ const ROWS = [
 ] as const;
 
 /** Low-noise daily totals. Collapsed by default so Today stays calm. */
-export function TodayMacros({ day, calorieTarget, proteinFloorG = 0, extraFoods }: { day: DailyPlan; calorieTarget: number; proteinFloorG?: number; extraFoods?: DailyLog["extraFoods"] }) {
+export function TodayMacros({ dayName, day, calorieTarget, proteinFloorG = 0, extraFoods }: { /** For a day that is over. */ dayName?: string; day: DailyPlan; calorieTarget: number; proteinFloorG?: number; extraFoods?: DailyLog["extraFoods"] }) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const eaten = computeEatenMacros(day, calorieTarget, extraFoods, proteinFloorG);
@@ -33,7 +33,7 @@ export function TodayMacros({ day, calorieTarget, proteinFloorG = 0, extraFoods 
         className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold tracking-[-0.015em]">Today&apos;s totals</span>
+          <span className="block text-[15px] font-semibold tracking-[-0.015em]">{dayName ? `${dayName}'s totals` : <>Today&apos;s totals</>}</span>
           <span className="mt-0.5 block text-[13px] tabular-nums text-muted">
             {formatEatenSummary(eaten)}
             <span className="text-detail"> · Auto-calculated</span>

@@ -936,7 +936,8 @@ function useAppStore() {
       toggleStepsDone: (date: string) =>
         update((s) => patchLog(s, date, { stepsDone: !s.logs[date]?.stepsDone })),
 
-      setWeight: (date: string, weightKg: number) => update((s) => patchLog(s, date, { weightKg })),
+      /** Undefined takes the weigh-in back, here and on the account. */
+      setWeight: (date: string, weightKg: number | undefined) => update((s) => patchLog(s, date, { weightKg })),
 
       /** Bottles of water on a day. Kept for older callers; new UI writes ounces. */
       setWater: (date: string, water: number) =>

@@ -2,7 +2,7 @@
 
 import { Scale } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -14,8 +14,15 @@ interface Props {
   weightKg: number | undefined;
   units: UnitSystem;
   heightCm?: number;
+  /** The weight before this one: the last weigh-in, or the one they started at. */
+  lastKg?: number;
   onSave: (weightKg: number) => void;
+  onRemove: () => void;
 }
+
+/** Further than this from the last weight is more often a typo than a change. */
+const FAR_OFF = 0.05;
+export const isFarOff = (kg: number, lastKg: number | undefined): boolean => !!lastKg && Math.abs(kg - lastKg) / lastKg > FAR_OFF;
 
 function weighInError(text: string, units: UnitSystem, heightCm: number | undefined, show: boolean): string | null {
   return (
@@ -25,29 +32,49 @@ function weighInError(text: string, units: UnitSystem, heightCm: number | undefi
 }
 
 /** Render with a `key` per day so the draft resets when the day changes. */
-export function WeighInCard({ weightKg, units, heightCm, onSave }: Props) {
+export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemove }: Props) {
   const saved = weightKg === undefined ? "" : toDisplayWeight(weightKg, units).toFixed(1);
   const [text, setText] = useState(saved);
+  const [shown, setShown] = useState(saved);
+  /** The number they are asked about before it is saved. */
+  const [asking, setAsking] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
+  // Undo and Remove change the saved weight from outside the field.
+  if (saved !== shown) {
+    setShown(saved);
+    setText(saved);
+    setAsking(false);
+  }
   const [focused, setFocused] = useState(false);
   const [touched, setTouched] = useState(false);
   const liveError = weighInError(text, units, heightCm, true);
   const error = !focused && touched ? liveError : null;
   const canSave = !!text && !liveError;
 
-  function save() {
+  function save(sure: boolean) {
     setTouched(true);
     if (!canSave) return;
     const value = parseNumber(text);
     const kg = value === null ? null : fromDisplayWeight(value, units);
     if (kg === null) return;
+    if (!sure && isFarOff(kg, lastKg)) return setAsking(true);
+    setAsking(false);
     onSave(kg);
+  }
+
+  function fix() {
+    setAsking(false);
+    const input = field.current?.querySelector("input");
+    input?.focus();
+    input?.select();
   }
 
   return (
     <Card id="weigh-in" className="scroll-mt-[calc(72px+env(safe-area-inset-top))]">
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(false); }}>
         <h2 className="card-title flex items-center gap-2"><Scale size={20} className="text-brand" aria-hidden /> Morning weigh-in</h2>
         <div
+          ref={field}
           onFocus={() => setFocused(true)}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -61,15 +88,28 @@ export function WeighInCard({ weightKg, units, heightCm, onSave }: Props) {
             unit={weightUnit(units)}
             value={text}
             error={error}
-            onChange={(v) => { setText(v); }}
+            onChange={(v) => { setText(v); setAsking(false); }}
           />
         </div>
-        <Button data-keyboard-action="" type="submit" variant="outline" size="md" className="w-full" disabled={!canSave}>{saved ? "Update" : "Save"}</Button>
+        {asking ? (
+          <div role="group" aria-label="Check your weight" className="rounded-control bg-inset p-3">
+            <p role="alert" className="text-[15px] font-semibold">Is {parseNumber(text)} {weightUnit(units)} right?</p>
+            <div className="mt-2 flex gap-2">
+              <Button size="md" className="flex-1" onClick={() => save(true)}>Yes</Button>
+              <Button size="md" variant="neutral" className="flex-1" autoFocus onClick={fix}>Fix it</Button>
+            </div>
+          </div>
+        ) : (
+          <Button data-keyboard-action="" type="submit" variant="outline" size="md" className="w-full" disabled={!canSave}>{saved ? "Update" : "Save"}</Button>
+        )}
         {saved && (
-          <p className="text-sm text-muted">
-            Logged. Daily jumps are normal — trust the 7-day trend.{" "}
-            <Link href="/progress" className="-my-3 inline-block py-3 font-semibold text-action">See my trend</Link>
-          </p>
+          <div className="text-sm text-muted">
+            <p>Logged. Daily jumps are normal: trust the 7-day trend.</p>
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <Link href="/progress" className="inline-flex min-h-11 items-center font-semibold text-action">See my trend</Link>
+              <button type="button" onClick={onRemove} className="min-h-11 min-w-11 font-semibold">Remove</button>
+            </div>
+          </div>
         )}
       </form>
     </Card>

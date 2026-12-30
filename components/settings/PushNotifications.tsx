@@ -31,11 +31,21 @@ function isIosSafariNotStandalone() {
   return ios && !standalone;
 }
 
+const canReceivePush = () => "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+
+/** Whether this browser itself gets notifications. The saved choices belong to the account, on every device. */
+async function deviceSubscribed(): Promise<boolean> {
+  if (!canReceivePush() || Notification.permission !== "granted") return false;
+  const registration = await navigator.serviceWorker.getRegistration();
+  return !!(await registration?.pushManager.getSubscription());
+}
+
 function deviceTimeZone() {
   return typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
 }
 
-export function PushNotifications() {
+/** The reminder choices and turning them on, for Settings and the question on Today. */
+export function usePush() {
   const app = useApp();
   const toast = useToast();
   const localOnly = !app.accountEmail || demoSessionActive() || isDemo(app.state) || isFilming(app.state);
@@ -48,28 +58,27 @@ export function PushNotifications() {
   const [busy, setBusy] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
   const [canTest, setCanTest] = useState(false);
+  /** Null until the account has answered. False: they never chose any reminders. */
+  const [chosen, setChosen] = useState<boolean | null>(null);
 
   useEffect(() => {
     setIosHint(isIosSafariNotStandalone());
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") setSubscribed(true);
     const stored = readLocalPushPreferences();
-    if (stored) {
-      setPrefs({ ...stored, timezone: deviceTimeZone() });
-      setSubscribed(stored.enabled);
-    }
+    if (stored) setPrefs({ ...stored, timezone: deviceTimeZone() });
+    void deviceSubscribed().then(setSubscribed, () => setSubscribed(false));
     if (localOnly) return;
     void fetch("/api/push/preferences", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { preferences?: unknown; canTest?: boolean } | null) => {
+      .then((json: { preferences?: unknown; saved?: boolean; canTest?: boolean } | null) => {
         setCanTest(json?.canTest === true);
         if (!json?.preferences) return;
         const local = readLocalPushPreferences();
         const next = mergePushPreferences(local, { ...((json.preferences as object) ?? {}), timezone: deviceTimeZone() });
         writeLocalPushPreferences(next);
         setPrefs(next);
-        setSubscribed(next.enabled);
+        setChosen(json.saved === true);
         // After a trip, the server must learn the new time zone or every reminder comes at the old one's time.
-        if (next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone) void persist(next);
+        if (json.saved && next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone) void persist(next);
       })
       .catch(() => {});
   }, [localOnly]);
@@ -92,23 +101,24 @@ export function PushNotifications() {
     void persist(next);
   }
 
-  async function enablePush() {
-    if (iosHint) return;
-    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+  /** `only`: the reminders they asked for, when that isn't all of them. True once they are on. */
+  async function enablePush(only: Partial<PushPreferences> = {}): Promise<boolean> {
+    if (iosHint) return false;
+    if (!canReceivePush()) {
       toast("This browser cannot receive push notifications.");
-      return;
+      return false;
     }
     const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
     if (!key) {
       toast("Push keys are not configured yet.");
-      return;
+      return false;
     }
     setBusy(true);
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
         toast("Notifications stay off until you allow them.");
-        return;
+        return false;
       }
       const reg = await navigator.serviceWorker.register("/sw.js");
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
@@ -120,14 +130,24 @@ export function PushNotifications() {
       });
       if (!kept.ok) throw new Error("The device was not saved");
       setSubscribed(true);
-      await persist({ ...prefs, enabled: true, timezone: deviceTimeZone() });
+      await persist({ ...prefs, ...only, enabled: true, timezone: deviceTimeZone() });
+      setChosen(true);
       toast("Push notifications are on.");
+      return true;
     } catch {
       toast("Could not turn on push notifications.");
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  return { localOnly, prefs, chosen, iosHint, busy, setBusy, subscribed, canTest, persist, persistTime, enablePush };
+}
+
+export function PushNotifications() {
+  const toast = useToast();
+  const { prefs, iosHint, busy, setBusy, subscribed, canTest, persist, persistTime, enablePush } = usePush();
 
   async function sendTest() {
     setBusy(true);

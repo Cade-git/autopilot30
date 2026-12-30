@@ -10,7 +10,7 @@ import { useDayExtras } from "./useDayExtras";
 const pill =
   "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold tracking-[-0.01em] sm:px-3 sm:text-sm";
 
-export function OptionalExtras({ date, dayNumber }: { date: string; dayNumber: number }) {
+export function OptionalExtras({ date, dayNumber, onSaid }: { date: string; dayNumber: number; onSaid: (line: string) => void }) {
   const app = useApp();
   const { extras } = useDayExtras(date);
   const [workoutOpen, setWorkoutOpen] = useState(false);
@@ -19,7 +19,7 @@ export function OptionalExtras({ date, dayNumber }: { date: string; dayNumber: n
   return (
     <section aria-label="Optional extras" className="scroll-mb-28 space-y-3">
       <p className="px-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted">Optional extras</p>
-      <WaterCard date={date} />
+      <WaterCard date={date} onSaid={onSaid} />
       <button
         type="button"
         aria-pressed={extras.workout}
