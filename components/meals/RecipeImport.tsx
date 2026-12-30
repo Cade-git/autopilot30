@@ -64,7 +64,8 @@ export function RecipeImportPanel({
   onChecked: () => void;
   onDone?: () => void;
 }) {
-  const sharedVideo = shared?.files.find((f) => f.type.startsWith("video/")) ?? null;
+  const videoOn = status.video.enabled;
+  const sharedVideo = videoOn ? shared?.files.find((f) => f.type.startsWith("video/")) ?? null : null;
   const sharedPhotos = shared?.files.filter((f) => f.type.startsWith("image/")) ?? [];
   const [step, setStep] = useState<Step>(sharedVideo ? "video" : shared?.link && !sharedPhotos.length ? "link" : justSaved && status.link.enabled ? "link" : "choose");
   const [link, setLink] = useState(shared?.link ?? "");
@@ -84,7 +85,7 @@ export function RecipeImportPanel({
   const videoLeft = status.video.remainingToday > 0;
   const photoLeft = status.photo.remainingToday > 0;
   const isVideo = !!readRecipeLink(link.trim()) || isVideoSite(link.trim());
-  const linkReady = !!link.trim() && !full && (isVideo ? status.video.enabled && videoLeft : status.link.enabled);
+  const linkReady = !!link.trim() && !full && (isVideo ? videoOn && videoLeft : status.link.enabled);
 
   async function run(kind: Work["kind"], read: (signal: AbortSignal) => Promise<unknown>) {
     last.current = () => void run(kind, read);
@@ -165,13 +166,13 @@ export function RecipeImportPanel({
 
   return (
     <div className="space-y-3">
-      {problem && problem.message === "We couldn't read this TikTok. Paste the caption or save the video and upload it." ? (
+      {videoOn && problem && problem.message === "We couldn't read this TikTok. Paste the caption or save the video and upload it." ? (
         <p role="status" className="text-sm text-muted">{problem.message}</p>
       ) : problem && (
         <div role="alert" className="space-y-2 rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
           <p>{problem.message}</p>
           {RETRY.has(problem.code) && last.current && <Button size="md" variant="neutral" onClick={() => last.current?.()}>Try again</Button>}
-          {problem.code === "needs_upload" && step === "link" && (
+          {problem.code === "needs_upload" && step === "link" && videoOn && (
             <Button size="md" variant="neutral" onClick={() => { setStep("video"); setProblem(null); }}>Upload the video</Button>
           )}
         </div>
@@ -191,7 +192,7 @@ export function RecipeImportPanel({
         </p>
       )}
 
-      {step === "choose" && (
+      {(step === "choose" || (step === "video" && !videoOn)) && (
         <div className="space-y-2">
           {photos.length > 0 && status.photo.enabled && (
             <Button disabled={full || !photoLeft} onClick={() => readPhotos(photos)}>
@@ -202,12 +203,12 @@ export function RecipeImportPanel({
             <Choice
               icon={<Link2 size={20} />}
               title="Paste a link"
-              detail={!status.video.enabled ? "Any recipe website" : status.link.enabled ? "Recipe site, YouTube, TikTok, Instagram" : "YouTube, TikTok, or Instagram"}
+              detail={!videoOn ? "Any recipe website" : status.link.enabled ? "Recipe site, YouTube, TikTok, Instagram" : "YouTube, TikTok, or Instagram"}
               disabled={full || (!status.link.enabled && !videoLeft)}
               onClick={() => { setStep("link"); if (!link) void pasteLink(); }}
             />
           )}
-          {status.video.enabled && (
+          {videoOn && (
               <Choice icon={<Video size={20} />} title="Upload video" detail={`MP4, MOV, or WebM, up to ${minutesText(status.video.maxSeconds)}`} disabled={full || !videoLeft} onClick={() => setStep("video")} />
           )}
           {status.photo.enabled && (
@@ -229,13 +230,13 @@ export function RecipeImportPanel({
             </Choice>
           )}
           <div className="space-y-0.5 pt-1 text-[13px] leading-5 text-muted">
-            {status.video.enabled && <p>{left("video", status.video)}</p>}
+            {videoOn && <p>{left("video", status.video)}</p>}
             {status.photo.enabled && <p>{left("photo", status.photo)}</p>}
           </div>
         </div>
       )}
 
-      {step === "video" && (
+      {step === "video" && videoOn && (
         <div className="space-y-3">
           {back}
           <Choice icon={<Video size={20} />} title={video ? "Choose another video" : "Choose a video"} detail={video ? `Ready: ${video.name === "shared" ? "the video you shared" : video.name}` : `Up to ${minutesText(status.video.maxSeconds)} and ${status.video.maxMb} MB`}>
@@ -264,8 +265,8 @@ export function RecipeImportPanel({
             e.preventDefault();
             const url = link.trim();
             if (!linkReady) return;
-            if (isVideo) void run("link", (signal) => importLink(url, caption, signal));
-            else void run("website", (signal) => importPage(url, signal));
+            if (isVideo && videoOn) void run("link", (signal) => importLink(url, caption, signal));
+            else if (!isVideo) void run("website", (signal) => importPage(url, signal));
           }}
         >
           {back}
@@ -277,21 +278,28 @@ export function RecipeImportPanel({
             Paste link
           </Button>
           {offered && link && <p role="status" className="card-title">Import this recipe?</p>}
-          {isVideo && status.video.enabled && captionField}
-          {isVideo && !status.video.enabled && <p className="text-sm text-muted">Video links are off right now. A link to a recipe page still works.</p>}
-          {!!link.trim() && !isVideo && !status.link.enabled && <p className="text-sm text-muted">Website links are off right now. A YouTube, TikTok, or Instagram link still works.</p>}
+          {isVideo && videoOn && captionField}
+          {isVideo && !videoOn && <p className="text-sm text-muted">Paste a link from a recipe site or food blog.</p>}
+          {!!link.trim() && !isVideo && !status.link.enabled && <p className="text-sm text-muted">{videoOn ? "Website links are off right now. A YouTube, TikTok, or Instagram link still works." : "Website links are off right now. You can still paste or type a recipe."}</p>}
           <Button type="submit" data-keyboard-action="" disabled={!linkReady}>{offered ? "Import this recipe" : "Get the recipe"}</Button>
-          <p className="text-[13px] text-muted">{isVideo && status.video.enabled ? left("video", status.video) : "Works with most recipe sites and food blogs."}</p>
+          <p className="text-[13px] text-muted">{isVideo && videoOn ? left("video", status.video) : "Works with most recipe sites and food blogs."}</p>
         </form>
       )}
 
       <div className="space-y-1.5 border-t border-line pt-3 text-[13px] leading-5 text-muted">
-        <p>Only import recipes you&apos;re allowed to use. We save the recipe, not the video.</p>
+        <p>{videoOn ? "Only import recipes you're allowed to use. We save the recipe, not the video." : "Only import recipes you're allowed to use."}</p>
         <p>
-          We send your photos and any caption you add to them to Anthropic (Claude). Only Google (Gemini) receives your videos, including their sound, your YouTube links, TikTok captions, and any caption you add to a video. For TikTok, our server asks TikTok for the public caption.
+          {videoOn
+            ? "We send your photos and any caption you add to them to Anthropic (Claude). Only Google (Gemini) receives your videos, including their sound, your YouTube links, TikTok captions, and any caption you add to a video. For TikTok, our server asks TikTok for the public caption."
+            : "We send your photos and any caption you add to them to Anthropic (Claude)."}
+          {" "}
           For a website, our server opens the page, and sends its text to Anthropic (Claude) only when the page has no recipe details we can read.
           If Anthropic is not set up, or Gemini is selected instead, photos, captions added to them, and website text go to Google (Gemini).
-          We do not store your photos. Uploaded videos are deleted from our storage right after they are read, or normally within 24 hours if that is interrupted.
+          {" "}
+          {videoOn
+            ? "We do not store your photos. Uploaded videos are deleted from our storage right after they are read, or normally within 24 hours if that is interrupted."
+            : "We do not store your photos."}
+          {" "}
           We currently use Google&apos;s unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.
         </p>
         <a href="/privacy" target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">Privacy Policy</a>
