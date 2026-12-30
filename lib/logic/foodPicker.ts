@@ -39,6 +39,7 @@ export const FOOD_PICKER_CATEGORIES: readonly FoodPickerCategory[] = [
       food("Chicken", ["chicken"]),
       food("Turkey"),
       food("Beef", ["beef"]),
+      food("Pork", ["Pork"], "pork"),
       food("Salmon"),
       food("Tuna"),
       food("Shrimp"),
@@ -66,6 +67,7 @@ export const FOOD_PICKER_CATEGORIES: readonly FoodPickerCategory[] = [
       food("Banana"),
       food("Apple"),
       food("Spinach"),
+      food("Mushrooms", ["Mushroom"], "mushrooms"),
       food("Cucumber"),
       food("Tomato", ["Cherry tomato", "Tomatoes"]),
       food("Broccoli"),
@@ -120,8 +122,37 @@ export const FOOD_PICKER_CATEGORIES: readonly FoodPickerCategory[] = [
   },
 ];
 
-export function foodPickerFoods(): FoodPickerFood[] {
-  return FOOD_PICKER_CATEGORIES.flatMap((category) => [...category.foods]);
+type PrefField = "likes" | "dislikes";
+
+/** How many chips a list shows before "Show all". */
+export const COMMON_FOODS = 10;
+const COMMON_FIRST: Record<PrefField, readonly string[]> = {
+  dislikes: ["gluten", "dairy", "nuts", "fish_seafood", "pork", "mushrooms", "Eggs", "tofu_soy", "spicy", "Beef"],
+  likes: ["Chicken", "Beef", "Salmon", "Shrimp", "Eggs", "Pasta", "Rice", "Potato", "Berries", "bowls_tacos"],
+};
+/** Ways of eating, not foods: avoiding one would leave out no meal. */
+const ONLY_LIKED: readonly string[] = ["bowls_tacos", "no_cook", "sweet_breakfasts"];
+/** Things people leave out. As a favorite, "Gluten" is nearly always a slip. */
+const ONLY_AVOIDED: readonly string[] = ["gluten", "dairy", "nuts", "tofu_soy", "spicy"];
+
+const ALL_FOODS = FOOD_PICKER_CATEGORIES.flatMap((category) => [...category.foods]);
+function listFor(field: PrefField): FoodPickerFood[] {
+  const hidden = field === "likes" ? ONLY_AVOIDED : ONLY_LIKED;
+  const first = COMMON_FIRST[field];
+  const rank = (item: FoodPickerFood) => (first.includes(item.id) ? first.indexOf(item.id) : first.length);
+  return ALL_FOODS.filter((item) => !hidden.includes(item.id))
+    // The likes matcher knows this one as "seafood".
+    .map((item) => (field === "likes" && item.id === "fish_seafood" ? { ...item, saveAs: "seafood" } : item))
+    .sort((a, b) => rank(a) - rank(b));
+}
+const LISTS: Record<PrefField, FoodPickerFood[]> = { likes: listFor("likes"), dislikes: listFor("dislikes") };
+
+/** The chips one list offers, the common ones first. */
+export const foodPickerFoods = (field: PrefField): readonly FoodPickerFood[] => LISTS[field];
+
+/** What to show before anything is typed: the common foods, and everything already chosen. */
+export function openingFoods(field: PrefField, saved: readonly string[], all: boolean): readonly FoodPickerFood[] {
+  return all ? LISTS[field] : LISTS[field].filter((item, i) => i < COMMON_FOODS || listHasPickerFood(saved, item));
 }
 
 export function savedMatchesPickerFood(saved: string, item: FoodPickerFood): boolean {
@@ -147,8 +178,8 @@ export function pickerFoodMatchesMealDb(item: FoodPickerFood, meals: readonly Me
   return meals.some((meal) => pickerFoodMatchesMeal(meal, item));
 }
 
-export function extraSavedFoods(saved: readonly string[]): FoodPickerFood[] {
-  const catalog = foodPickerFoods();
+export function extraSavedFoods(saved: readonly string[], field: PrefField): FoodPickerFood[] {
+  const catalog = foodPickerFoods(field);
   return saved
     .filter((value) => !catalog.some((item) => savedMatchesPickerFood(value, item)))
     .map((value) => food(foodPrefLabel(value), [value], value));
