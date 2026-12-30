@@ -1,3 +1,4 @@
+import { swappedAway } from "./logic/taste";
 import { calcTargets, CALORIE_FLOOR, clamp, goalOf, lowestCalories, rollingAverage, STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
@@ -247,6 +248,8 @@ export function applyCycleAdaptation(state: AppState, today: string, preview = p
     favoriteMealIds: state.favoriteMealIds,
     foodDislikes: state.foodDislikes,
     foodLikes: state.foodLikes,
+    taste: state.taste,
+    away: swappedAway(state.plan),
     customRecipes: state.customRecipes,
     recipePlan: recipePlanOf(state),
   });

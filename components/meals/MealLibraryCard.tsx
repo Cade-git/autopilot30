@@ -13,6 +13,7 @@ import type { Meal } from "@/lib/types";
 import { Dish } from "./Dish";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { MealDetails } from "./MealDetails";
+import { TasteButtons } from "./TasteButtons";
 
 export const MealLibraryCard = memo(function MealLibraryCard({ meal, fitsDiet, eater, onUse, priority = false }: { meal: Meal; fitsDiet: boolean; eater: Eater; onUse: (mealId: string) => void; priority?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -40,6 +41,7 @@ export const MealLibraryCard = memo(function MealLibraryCard({ meal, fitsDiet, e
       <Collapse open={open}>
         <div className="mt-3 space-y-4">
           <MealDetails meal={meal} eater={eater} />
+          <TasteButtons words mealId={meal.id} name={meal.name} />
           <Button size="md" className="w-full" onClick={() => onUse(meal.id)}>Use for today</Button>
         </div>
       </Collapse>

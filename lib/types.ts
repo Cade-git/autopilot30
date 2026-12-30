@@ -1,4 +1,5 @@
 import type { CustomRecipe } from "./logic/customRecipes";
+import type { Taste } from "./logic/taste";
 import type { RecipePlanMode } from "./logic/recipePlan";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { NotificationPrefs } from "./logic/notifications";
@@ -226,16 +227,6 @@ export interface LinkedPerson {
   dinners: Record<string, [mealId: string, portion: number]>;
 }
 
-/** A line of the shared list that is for one person's own meals. */
-export interface OwnMealItem {
-  key: string;
-  name: string;
-  qty: number;
-  unit: string;
-  aisle: Aisle;
-  who: string;
-}
-
 export interface AppState {
   version: number;
   access: "none" | "demo" | "paid"; // a copy of the server's answer, for offline use
@@ -248,6 +239,10 @@ export interface AppState {
   adjustments: Adjustment[]; // oldest first
   favoriteMealIds: string[]; // hearted library meals; default []
   foodDislikes: string[]; // saved dislike terms and legacy category ids; default []
+  /** Thumbs up and down on meals. */
+  taste?: Taste;
+  /** A thumb since the coming weeks were last planned. On this device only. */
+  tasteWaiting?: boolean;
   foodLikes: string[]; // saved like terms and legacy preference ids; default []
   customRecipes: CustomRecipe[]; // user recipes; default []
   recipePlanMode: RecipePlanMode | null; // null = not chosen yet, see recipePlanMode()

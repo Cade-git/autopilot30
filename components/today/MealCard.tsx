@@ -8,6 +8,7 @@ import { Dish } from "@/components/meals/Dish";
 import { BatchPill } from "@/components/meals/BatchPill";
 import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
 import { MealDetails } from "@/components/meals/MealDetails";
+import { TasteButtons } from "@/components/meals/TasteButtons";
 import { YourRecipeBadge } from "@/components/meals/RecipePlanControl";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -106,12 +107,16 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
             </div>
             {planned.batchRole && <p className="mb-1 mt-3"><BatchPill role={planned.batchRole} table={table} /></p>}
             {table && <Plates table={table} portion={size.portion} />}
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action">
-              {open ? "Hide recipe" : "How to make it"}
-              <ChevronDown size={18} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
-            </button>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action">
+                {open ? "Hide recipe" : "How to make it"}
+                <ChevronDown size={18} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+              {!open && <TasteButtons mealId={meal.id} name={meal.name} onSwap={onSwap} />}
+            </div>
             <Collapse open={open}>
               <div className="mb-4"><MealDetails key={`${planned.batchRole ?? "single"}-${table?.count ?? 1}`} table={table} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
+              <div className="mb-4"><TasteButtons words mealId={meal.id} name={meal.name} /></div>
             </Collapse>
           </motion.div>
         )}

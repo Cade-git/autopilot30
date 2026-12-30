@@ -4,6 +4,7 @@ import { composePlan, type ComposePrefs } from "./composePlan";
 import { withSize } from "./household";
 import { settlePlan } from "./kitchen";
 import { livedRecipes, recipePlanMode, type RecipePlan } from "./logic/recipePlan";
+import { swappedAway } from "./logic/taste";
 import { normalizeWorkoutMode, type WorkoutMode } from "./logic/workouts";
 import { keepLivedDays } from "./livedPlan";
 import { emptyState } from "./state";
@@ -34,7 +35,7 @@ export const recipePlanOf = (state: AppState, today?: string): RecipePlan => ({
   ...(today ? livedRecipes(state.plan, today) : {}),
 });
 
-function prefsOf(state: AppState, extra?: PlanBuildPrefs, today?: string): PlanBuildPrefs {
+export function prefsOf(state: AppState, extra?: PlanBuildPrefs, today?: string): PlanBuildPrefs {
   return {
     recipePlan: extra?.recipePlan ?? recipePlanOf(state, today),
     favoriteMealIds: extra?.favoriteMealIds ?? state.favoriteMealIds,
@@ -42,6 +43,8 @@ function prefsOf(state: AppState, extra?: PlanBuildPrefs, today?: string): PlanB
     foodLikes: extra?.foodLikes ?? state.foodLikes,
     customRecipes: extra?.customRecipes ?? state.customRecipes,
     workoutMode: extra?.workoutMode ?? state.workoutMode,
+    taste: state.taste,
+    away: swappedAway(state.plan),
   };
 }
 
@@ -93,6 +96,7 @@ export function applyLocalQuiz(
     reviewPromptDismissCount: keep ? state.reviewPromptDismissCount : 0,
     reviewPromptLastDismissedAt: keep ? state.reviewPromptLastDismissedAt : null,
     reviewSubmittedAt: keep ? state.reviewSubmittedAt : null,
+    taste: state.taste,
     household: prefs?.householdSize ? withSize(state.household, prefs.householdSize) : state.household,
     linked: state.linked,
     sharedDinners: state.sharedDinners,

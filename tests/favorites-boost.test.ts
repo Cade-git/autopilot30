@@ -20,14 +20,14 @@ const count = (plan: ReturnType<typeof generatePlan>, id: string) =>
 
 describe("favorite meal weighting", () => {
 
-  it("serves favorites clearly more often, and never more than twice a week", () => {
+  it("serves favorites clearly more often, at most twice a week, or three times for a breakfast or snack", () => {
     const plain = generatePlan(PROFILE);
     const boosted = generatePlan(PROFILE, MEALS, FAVORITES);
     const total = (plan: typeof plain) => FAVORITES.reduce((sum, id) => sum + count(plan, id), 0);
     expect(total(boosted)).toBeGreaterThanOrEqual(total(plain) * 2);
     for (const id of FAVORITES) {
       expect(count(boosted, id), id).toBeGreaterThanOrEqual(4);
-      for (let week = 0; week < 4; week++) expect(count(boosted.slice(week * 7, week * 7 + 7), id)).toBeLessThanOrEqual(2);
+      for (let week = 0; week < 4; week++) expect(count(boosted.slice(week * 7, week * 7 + 7), id)).toBeLessThanOrEqual(["breakfast", "snack"].includes(MEALS.find((m) => m.id === id)!.slot) ? 3 : 2);
     }
   });
 

@@ -7,6 +7,7 @@ import { loadLibrary } from "@/lib/server/library";
 import { normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { normalizeFavoriteMealIds } from "@/lib/logic/favorites";
 import { isFoodPrefList, normalizeFoodPrefList } from "@/lib/logic/foodPrefs";
+import { isTaste } from "@/lib/logic/taste";
 import { readRecipePlan } from "@/lib/logic/recipePlan";
 import { readPlanInput } from "@/lib/planRequest";
 import { checkAccess } from "@/lib/server/access";
@@ -69,11 +70,13 @@ export async function POST(req: Request) {
   const foodLikes = readFoodPrefs(json, "foodLikes");
   if (!foodDislikes || !foodLikes) return fail(400, "bad_request");
   const customRecipes = normalizeCustomRecipes((json as { customRecipes?: unknown }).customRecipes);
+  // What they liked only changes the order of things, so anything malformed is left out.
+  const { taste, away } = json as { taste?: unknown; away?: unknown };
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
   if (tooFast("plan", account.user_id, 10)) return fail(429, "slow_down");
   const targets = calcTargets(input);
-  const { plan } = composePlan(input, targets, { favoriteMealIds, foodDislikes, foodLikes, customRecipes, recipePlan: readRecipePlan((json as { recipePlan?: unknown }).recipePlan) });
+  const { plan } = composePlan(input, targets, { favoriteMealIds, foodDislikes, foodLikes, customRecipes, taste: isTaste(taste) ? taste : undefined, away: Array.isArray(away) ? away.filter((id) => typeof id === "string").slice(0, 200) : undefined, recipePlan: readRecipePlan((json as { recipePlan?: unknown }).recipePlan) });
   // Checked first, so a list of dislikes that leaves nothing does not use up one of the month's plans.
   if (!plan.length) return fail(422, "needs_likes");
   try {

@@ -5,12 +5,12 @@ import { fitRecipes, placeRecipes, recipesForPlan, type RecipePlan } from "./log
 import { MEALS } from "./data/meals";
 import { mealIsPlannable } from "./logic/foodPrefs";
 import { isMuchSlower } from "./mealTime";
-import { fitsSlot, generatePlan, getMeal, listSwapOptions, passesDietFilter, recentMealIds, setCustomMeals } from "./plan";
+import { fitsSlot, generatePlan, getMeal, listSwapOptions, passesDietFilter, recentMealIds, setCustomMeals, type PlanPrefs } from "./plan";
 import { portionFor } from "./portions";
 import { fitCalories, raiseProtein } from "./protein";
 import type { AppState, DailyPlan, Meal, Targets } from "./types";
 
-export interface ComposePrefs {
+export interface ComposePrefs extends Pick<PlanPrefs, "taste" | "away" | "kept"> {
   favoriteMealIds?: readonly string[];
   foodDislikes?: readonly string[];
   foodLikes?: readonly string[];
@@ -25,12 +25,12 @@ export function composePlan(profile: Parameters<typeof generatePlan>[0] & Parame
   const foodLikes = prefs.foodLikes ?? [];
   const customRecipes = fitRecipes(prefs.customRecipes, targets);
   setCustomMeals(customRecipes);
-  const library = generatePlan(profile, undefined, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes });
+  const library = generatePlan(profile, undefined, favoriteMealIds, { favoriteMealIds, foodDislikes, foodLikes, taste: prefs.taste, away: prefs.away, kept: prefs.kept });
   const recipePlan = prefs.recipePlan ?? { mode: "off" };
   const placed = placeRecipes(library, recipesForPlan(customRecipes, profile.dietPreference, foodDislikes), recipePlan);
   // A recipe of their own on either half ends that pair.
-  const raised = raiseProtein(markBatches(placed), profile, targets, favoriteMealIds, foodDislikes, foodLikes);
-  return { plan: markBatches(fitCalories(raised, profile, targets, favoriteMealIds, foodDislikes, foodLikes)), customRecipes };
+  const raised = raiseProtein(markBatches(placed), profile, targets, favoriteMealIds, foodDislikes, foodLikes, prefs.taste);
+  return { plan: markBatches(fitCalories(raised, profile, targets, favoriteMealIds, foodDislikes, foodLikes, prefs.taste)), customRecipes };
 }
 
 /**
@@ -62,7 +62,7 @@ export function replaceMeal(state: AppState, id: string, today: string): AppStat
         .sort((a, b) => Math.abs(a.calories - getMeal(id).calories) - Math.abs(b.calories - getMeal(id).calories))[0];
       const uses = (m: Meal) => plan.reduce((sum, d) => sum + Number(d.meals.some((x) => x.mealId === m.id)), 0);
       const swap = listSwapOptions(plan[i], meal.slot, profile, MEALS, {
-        recentMealIds: recentMealIds(plan, day.dayNumber), favoriteMealIds: state.favoriteMealIds, foodDislikes: state.foodDislikes, foodLikes: state.foodLikes,
+        recentMealIds: recentMealIds(plan, day.dayNumber), favoriteMealIds: state.favoriteMealIds, foodDislikes: state.foodDislikes, foodLikes: state.foodLikes, taste: state.taste,
         // About as quick to cook, then whatever the month has least of.
       }).sort((a, b) => Number(isMuchSlower(a, getMeal(id))) - Number(isMuchSlower(b, getMeal(id))) || uses(a) - uses(b))[0] ?? near();
       if (!swap) continue;

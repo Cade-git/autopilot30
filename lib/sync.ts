@@ -8,6 +8,7 @@ import { upgradeEntry, withPorkDisliked } from "./legacyState";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { isHousehold } from "./household";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
+import { isTaste } from "./logic/taste";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
 import { clampWaterTargetOz, normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
@@ -33,6 +34,7 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal, StockItem, U
  *   followedBefore                days followed in earlier months
  *   household                     who else eats this person's dinners
  *   sharedDinners                 for somebody who joined a household: its dinners on their plan
+ *   taste                         thumbs up and down on meals
  *   portion:<plan>:<day>:<slot>   servings of a meal resized after eating off plan
  *   stock:<food>                  one food at home
  *
@@ -50,8 +52,8 @@ export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water"
 
 /** Values the `sync_my_data` function does not know. Our server saves them through `sync_my_data_v2`. */
 export const isNewerKey = (key: string) => key === "eatingStyle" || key === "quickMeals" || isLatestKey(key) || key.startsWith("portion:") || key.startsWith("stock:");
-/** The ones the food_state table only takes since migrations 118 and 119. */
-export const isLatestKey = (key: string) => key === "followedBefore" || key === "household" || key === "sharedDinners";
+/** The ones the food_state table only takes since migrations 118 to 120. */
+export const isLatestKey = (key: string) => key === "followedBefore" || key === "household" || key === "sharedDinners" || key === "taste";
 
 /** The profile in words every version of the app understands. */
 function savedProfile(profile: UserProfile) {
@@ -83,6 +85,7 @@ export function toEntries(s: AppState): Entries {
   if (s.followedBefore) out.followedBefore = s.followedBefore;
   if (s.household) out.household = s.household;
   if (s.sharedDinners) out.sharedDinners = s.sharedDinners;
+  if (s.taste) out.taste = s.taste;
   if (!s.profile || !s.targets || !s.planId) return out;
   // Incomplete quiz columns stay on the device until finish-setup fills them; uploading them would fail validation.
   if (!readPlanInput(s.profile)) return out;
@@ -154,6 +157,7 @@ export function fromEntries(received: Entries, device: AppState): AppState {
     profile: core?.profile ? { ...withoutQuick(core.profile), dietPreference: style, ...(quickMeals ? { quickMeals: true } : {}) } : null,
     stock,
     household: isHousehold(entries.household) ? entries.household : undefined,
+    taste: isTaste(entries.taste) ? entries.taste : undefined,
     sharedDinners: isSharedDinners(entries.sharedDinners) ? entries.sharedDinners : undefined,
     followedBefore: typeof entries.followedBefore === "number" ? entries.followedBefore : device.followedBefore,
     targets: core?.targets ?? null,
