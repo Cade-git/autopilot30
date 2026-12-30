@@ -20,9 +20,11 @@ import { POST as savePrefs } from "@/app/api/push/preferences/route";
 import { POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as sync } from "@/app/api/sync/route";
 import { FAST_FOOD, libraryMeal, MEALS } from "@/lib/data/library";
+import { mealPhotoSrc } from "@/lib/data/meals";
 import { shelfLife } from "@/lib/freshness";
 import { foodAmount } from "@/lib/logic/storeFoods";
-import { forgetLibrary, loadLibrary } from "@/lib/server/library";
+import { generatePlan, getMeal } from "@/lib/plan";
+import { bundledLibrary, forgetLibrary, loadLibrary } from "@/lib/server/library";
 import { SESSION_COOKIE } from "@/lib/server/supabase";
 import { fromEntries, toEntries, type Entries } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
@@ -63,10 +65,10 @@ beforeEach(async () => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("the library tables", () => {
-  it("hold all 224 meals and 90 orders, and can be applied twice", async () => {
+  it("hold all 238 meals and 90 orders, and can be applied twice", async () => {
     const count = async (table: string) => Number((await supabase.pg.query<{ c: string }>(`select count(*) c from public.${table}`)).rows[0].c);
-    for (const name of ["110_meal_library.sql", "111_food_state.sql", "112_use_soon_reminder.sql"]) await supabase.pg.exec(migration(name));
-    expect([await count("meals"), await count("fast_food_orders")]).toEqual([224, 90]);
+    for (const name of ["110_meal_library.sql", "111_food_state.sql", "112_use_soon_reminder.sql", "114_vegetarian_meals.sql"]) await supabase.pg.exec(migration(name));
+    expect([await count("meals"), await count("fast_food_orders")]).toEqual([238, 90]);
   });
   it("can be read by everybody and changed by nobody", async () => {
     const { token } = await join();
@@ -107,7 +109,34 @@ describe("the library tables", () => {
   it("fall back on the copy we ship when the database can't answer", async () => {
     supabase.down = true;
     const library = await loadLibrary();
-    expect(library.meals).toHaveLength(224);
+    expect(library.meals).toHaveLength(238);
+  });
+  it("keep today's meals until migration 114 runs, which then adds the rest and leaves edited rows alone", async () => {
+    const rows = "id between 'el225' and 'el238'";
+    await supabase.pg.exec(`delete from public.meals where ${rows}`);
+    try {
+      const before = await loadLibrary();
+      expect(before.meals.map((m) => m.id)).toEqual(bundledLibrary().meals.slice(0, 224).map((m) => m.id));
+      expect(mealPhotoSrc("el225")).toBeNull();
+      const plan = generatePlan({ dietPreference: "vegetarian", mealsPerDay: 3, startDate: START });
+      expect(plan).toHaveLength(30);
+      expect(plan.flatMap((d) => d.meals).every((m) => before.meals.some((meal) => meal.id === m.mealId))).toBe(true);
+      // A plan made on a server that already had the new meals still opens.
+      expect(getMeal("el230").calories).toBeGreaterThan(0);
+
+      await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
+      forgetLibrary();
+      expect((await loadLibrary()).meals).toEqual(bundledLibrary().meals);
+      await supabase.pg.exec("update public.meals set name = 'Edited' where id = 'el230'");
+      await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
+      forgetLibrary();
+      expect((await loadLibrary()).meals.find((m) => m.id === "el230")!.name).toBe("Edited");
+    } finally {
+      await supabase.pg.exec(`delete from public.meals where ${rows}`);
+      await supabase.pg.exec(migration("114_vegetarian_meals.sql"));
+      forgetLibrary();
+      await loadLibrary();
+    }
   });
 });
 
