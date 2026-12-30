@@ -23,7 +23,7 @@ import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as parseRecipe } from "@/app/api/recipes/parse/route";
 import { isShowReviewsEnabled } from "@/lib/flags";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
-import { isRecipePhotoPublicEnabled } from "@/lib/recipePhoto";
+import { isRecipePhotoPublicEnabled, isRecipeVideoPublicEnabled } from "@/lib/recipePhoto";
 import { recipeAiEnabled } from "@/lib/server/recipeAiConfig";
 import { CONSENT_COOKIE } from "@/lib/server/consent";
 import { proxy } from "@/proxy";
@@ -144,6 +144,18 @@ describe("legal launch flags", () => {
     expect(pasted.status).toBe(200);
     expect(read("components/meals/RecipeImport.tsx")).toContain("isRecipePhotoPublicEnabled");
     expect(read("components/meals/MyRecipes.tsx")).toContain("useImportStatus");
+  });
+
+  it("keeps recipe video reading off unless RECIPE_VIDEO_ENABLED is exactly true", () => {
+    vi.stubEnv("RECIPE_VIDEO_ENABLED", "");
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "");
+    expect(recipeAiEnabled("video")).toBe(false);
+    expect(isRecipeVideoPublicEnabled()).toBe(false);
+    vi.stubEnv("RECIPE_VIDEO_ENABLED", "true");
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "true");
+    expect(recipeAiEnabled("video")).toBe(true);
+    expect(isRecipeVideoPublicEnabled()).toBe(true);
+    expect(read("components/meals/RecipeImport.tsx")).toContain("isRecipeVideoPublicEnabled");
   });
 
   it("hides public reviews unless NEXT_PUBLIC_SHOW_REVIEWS is exactly true", () => {

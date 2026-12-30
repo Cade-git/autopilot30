@@ -92,6 +92,7 @@ describe("recipe import re-consent", () => {
     for (const [k, v] of Object.entries({
       SUPABASE_URL: SUPABASE, SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x", SITE_URL: "https://real.example",
       NEXT_PUBLIC_PAYWALL_ENABLED: "false", ANTHROPIC_API_KEY: "claude-key", GEMINI_API_KEY: "gemini-key", CLIENT_IP_HEADER: "x-ip",
+      RECIPE_VIDEO_ENABLED: "true",
     })) vi.stubEnv(k, v);
     vi.mocked(addressesOf).mockReset().mockResolvedValue(["93.184.216.34"]);
     vi.mocked(getPage).mockReset().mockResolvedValue({ status: 200, location: null, type: "text/html", body: DATA });
@@ -160,7 +161,8 @@ describe("recipe import re-consent", () => {
   it("shows the Legal re-consent prompt with an unchecked box, and keeps the pasted-text notice", () => {
     const prompt = read("components/meals/ImportConsentPrompt.tsx");
     expect(prompt).toContain("Updated Terms and Privacy Policy");
-    expect(prompt).toContain("Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. Videos, including their sound, YouTube links, and TikTok captions go only to Google. We currently use Google&apos;s unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.");
+    expect(prompt).toContain("Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. Videos, including their sound, YouTube links, and TikTok captions go only to Google. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.");
+    expect(prompt).toContain("Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.");
     expect(prompt).toContain("I agree to the updated");
     expect(prompt).toContain("including the recipe import processing described above.");
     expect(prompt).toContain("Agree and continue");
@@ -169,6 +171,7 @@ describe("recipe import re-consent", () => {
     expect(prompt).not.toContain("defaultChecked");
     expect(prompt).toContain("agreed: true, consentVersion: CONSENT_VERSION");
     expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from a website, a video, or a photo, or type it in.");
+    expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from a website or a photo, or type it in.");
     expect(read("components/meals/MyRecipes.tsx")).toContain("If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude)");
     expect(read("components/meals/RecipePlanControl.tsx")).toContain("<AllergenNote />");
   });

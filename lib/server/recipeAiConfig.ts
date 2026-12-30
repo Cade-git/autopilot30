@@ -10,6 +10,9 @@ const text = (name: string) => process.env[name]?.trim() || null;
 /** On unless the value is exactly "false". */
 const onByDefault = (name: string) => text(name) !== "false";
 
+/** Off unless the value is exactly "true". Unset counts as off. */
+const onWhenTrue = (name: string) => text(name) === "true";
+
 /** Whole numbers from 0 up. Anything else falls back, so a typo cannot remove a cap. */
 function wholeNumber(name: string, fallback: number): number {
   const raw = text(name);
@@ -27,8 +30,11 @@ export const recipeAiKilled = () => text("RECIPE_AI_KILL_SWITCH") === "true";
 /** The switches alone. Says nothing about one person, their caps, or whether a provider key exists. */
 export function recipeAiEnabled(kind: RecipeAiKind): boolean {
   if (recipeAiKilled()) return false;
-  return onByDefault(kind === "photo" ? "RECIPE_PHOTO_ENABLED" : "RECIPE_VIDEO_ENABLED");
+  return kind === "photo" ? onByDefault("RECIPE_PHOTO_ENABLED") : onWhenTrue("RECIPE_VIDEO_ENABLED");
 }
+
+/** Shown when a video route is asked to run while video import is off. */
+export const VIDEO_NOT_AVAILABLE = "Video import is not available right now. You can still import from a website or a photo.";
 
 /** Recipes from web pages. The kill switch leaves this on, because reading a page's own recipe data uses no AI. */
 export const recipeLinkEnabled = () => onByDefault("RECIPE_LINK_ENABLED");
