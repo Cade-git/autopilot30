@@ -1,15 +1,18 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { checkSpring } from "@/components/ui/springs";
-import { formatWeight } from "@/lib/units";
-import type { UnitSystem } from "@/lib/types";
+import { displayedWeeklyPace } from "@/lib/calorieWhy";
+import { dropFraction, thirtyDayEstimate } from "@/lib/ui/planCurve";
+import { formatWeight, fromDisplayWeight, toDisplayWeight } from "@/lib/units";
+import type { Targets, UnitSystem } from "@/lib/types";
 
-const LOSS_PATH = "M16 28 C 90 28, 150 70, 304 104";
-const FLAT_PATH = "M16 66 L 304 66";
-const LOSS_AREA = "M16 28 C 90 28, 150 70, 304 104 L 304 120 L 16 120 Z";
-const FLAT_AREA = "M16 66 L 304 66 L 304 120 L 16 120 Z";
+const START_Y = 28;
+const GOAL_Y = 112;
+const FLAT_Y = 70;
+const X0 = 16;
+const X1 = 304;
 
 const CONFETTI = [
   { x: -36, y: -16, r: 24, c: "rgb(var(--accent))" },
@@ -24,22 +27,51 @@ export function ProjectedCurve({
   startKg,
   goalKg,
   units,
+  targets,
   animate = true,
   onLanded,
 }: {
   startKg: number;
   goalKg: number;
   units: UnitSystem;
+  targets: Pick<Targets, "tdee" | "calorieTarget">;
   animate?: boolean;
   onLanded?: () => void;
 }) {
   const reduce = useReducedMotion();
-  const losing = goalKg < startKg;
   const play = animate && !reduce;
+  const [chartReady, setChartReady] = useState(false);
   const [drawn, setDrawn] = useState(!play);
   const [burst, setBurst] = useState(false);
 
+  const start = toDisplayWeight(startKg, units);
+  const goal = toDisplayWeight(goalKg, units);
+  const pace = displayedWeeklyPace(targets, units);
+  const estimate = thirtyDayEstimate(start, goal, pace);
+  const fraction = dropFraction(start, goal, pace);
+  const losing = goal < start;
+  const gaining = goal > start;
+  const estimateY = losing || gaining ? START_Y + fraction * (GOAL_Y - START_Y) : FLAT_Y;
+  const goalY = losing ? GOAL_Y : gaining ? START_Y : FLAT_Y;
+  const startY = losing ? START_Y : gaining ? GOAL_Y : FLAT_Y;
+  const line = `M${X0} ${startY} L${X1} ${estimateY}`;
+  const estimateKg = fromDisplayWeight(estimate, units);
+
   useEffect(() => {
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        startTransition(() => setChartReady(true));
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!chartReady) return;
     if (!play) {
       setDrawn(true);
       onLanded?.();
@@ -51,47 +83,55 @@ export function ProjectedCurve({
       onLanded?.();
     }, 1600);
     return () => window.clearTimeout(t);
-  }, [onLanded, play]);
+  }, [chartReady, onLanded, play]);
 
   return (
     <div className="surface-card mt-4 rounded-card p-4">
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <p className="text-[15px] font-semibold">Your path</p>
-        <p className="text-[14px] tabular-nums text-muted">
-          {formatWeight(startKg, units)} → {formatWeight(goalKg, units)}
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <p className="shrink-0 text-[15px] font-semibold">Your first 30 days</p>
+        <p className="text-right text-[13px] tabular-nums text-muted">
+          {formatWeight(startKg, units)} → ~{formatWeight(estimateKg, units)} (estimate)
         </p>
       </div>
-      <div className="relative overflow-hidden">
-        <svg viewBox="0 0 320 120" className="h-[112px] w-full" role="img" aria-label="Illustration of your goal, not a prediction. Results vary.">
-          <defs>
-            <linearGradient id="path-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="rgb(0 122 255 / 0.18)" />
-              <stop offset="100%" stopColor="rgb(0 122 255 / 0)" />
-            </linearGradient>
-          </defs>
-          <path d={losing ? LOSS_AREA : FLAT_AREA} fill="url(#path-fill)" opacity={drawn || !play ? 1 : 0.35} />
-          <path
-            d={losing ? LOSS_PATH : FLAT_PATH}
-            fill="none"
-            stroke="rgb(var(--accent))"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <circle cx="16" cy={losing ? 28 : 66} r="4" fill="rgb(var(--surface))" stroke="rgb(var(--accent))" strokeWidth="3" />
-          <motion.circle
-            cx="304"
-            cy={losing ? 104 : 66}
-            r="5"
-            fill="rgb(var(--action))"
-            stroke="rgb(var(--pale))"
-            strokeWidth="4"
-            initial={play ? { scale: 0.6, opacity: 0 } : false}
-            animate={{ scale: drawn || !play ? 1 : 0.6, opacity: drawn || !play ? 1 : 0 }}
-            transition={!play ? { duration: 0 } : checkSpring}
-            style={{ transformOrigin: "304px 104px" }}
-          />
-        </svg>
-        {play && !drawn && (
+      <div className="relative min-h-[100px] overflow-hidden">
+        {chartReady && (
+          <svg viewBox="0 0 320 140" className="h-[100px] w-full" role="img" aria-label="Illustration of your goal, not a prediction. Results vary.">
+            <line
+              x1={X0}
+              y1={goalY}
+              x2={X1}
+              y2={goalY}
+              stroke="rgb(var(--muted))"
+              strokeWidth="1.5"
+              strokeDasharray="4 4"
+            />
+            <text x={X0} y={Math.min(134, goalY + 16)} fill="rgb(var(--muted))" fontSize="12">
+              Goal {formatWeight(goalKg, units)}
+            </text>
+            <path
+              d={line}
+              fill="none"
+              stroke="rgb(var(--accent))"
+              strokeWidth="3"
+              strokeLinecap="round"
+              opacity={drawn || !play ? 1 : 0.35}
+            />
+            <circle cx={X0} cy={startY} r="4" fill="rgb(var(--surface))" stroke="rgb(var(--accent))" strokeWidth="3" />
+            <motion.circle
+              cx={X1}
+              cy={estimateY}
+              r="5"
+              fill="rgb(var(--action))"
+              stroke="rgb(var(--pale))"
+              strokeWidth="4"
+              initial={play ? { scale: 0.6, opacity: 0 } : false}
+              animate={{ scale: drawn || !play ? 1 : 0.6, opacity: drawn || !play ? 1 : 0 }}
+              transition={!play ? { duration: 0 } : checkSpring}
+              style={{ transformOrigin: `${X1}px ${estimateY}px` }}
+            />
+          </svg>
+        )}
+        {chartReady && play && !drawn && (
           <motion.div
             aria-hidden
             className="pointer-events-none absolute inset-0 origin-right bg-surface"
@@ -101,8 +141,8 @@ export function ProjectedCurve({
             style={{ willChange: "transform" }}
           />
         )}
-        {burst && losing && (
-          <span className="pointer-events-none absolute right-2 top-[92px]" aria-hidden>
+        {chartReady && burst && losing && !reduce && (
+          <span className="pointer-events-none absolute right-2" style={{ top: estimateY - 8 }} aria-hidden>
             {CONFETTI.map((piece, i) => (
               <motion.span
                 key={i}

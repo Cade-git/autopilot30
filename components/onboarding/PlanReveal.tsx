@@ -107,7 +107,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
 
   return (
     <main
-      className="mx-auto max-w-md px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-10"
+      className="mx-auto max-w-md px-4 pb-[calc(64px+env(safe-area-inset-bottom))] pt-10"
       onClick={() => {
         setSkip(true);
         markPlanRevealSeen(currentPlanRevealQuizId());
@@ -138,7 +138,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           </motion.div>
         ))}
       </div>
-      <ProjectedCurve startKg={profile.startWeightKg} goalKg={profile.goalWeightKg} units={profile.units} animate={!instant} />
+      <ProjectedCurve startKg={profile.startWeightKg} goalKg={profile.goalWeightKg} units={profile.units} targets={targets} animate={!instant} />
       <p className="mt-4">No counting needed. Your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
         <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
