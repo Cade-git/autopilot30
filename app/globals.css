@@ -168,6 +168,15 @@
   from { opacity: 0; }
 }
 
+@keyframes plan-build {
+  from { stroke-dashoffset: 264; }
+  to { stroke-dashoffset: 0; }
+}
+.plan-build-ring {
+  stroke-dashoffset: 264;
+  animation: plan-build 1.2s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
