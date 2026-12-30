@@ -29,10 +29,11 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal, StockItem, U
  *   workoutMode / workoutLogs     optional guided-workout preference and history
  *   reviewPrompt* / reviewSubmittedAt  in-app review prompt schedule
  *   eatingStyle / quickMeals      how they like to eat; `core` holds the nearest older word for it
+ *   followedBefore                days followed in earlier months
  *   portion:<plan>:<day>:<slot>   servings of a meal resized after eating off plan
  *   stock:<food>                  one food at home
  *
- * The last three kinds live in the `food_state` table (NEWER_KEYS), so accounts used by older apps stay readable to them.
+ * The last four kinds live in the `food_state` table (NEWER_KEYS), so accounts used by older apps stay readable to them.
  *
  * A key that is missing or null means "nothing". Settings and the demo stay on the device.
  */
@@ -42,7 +43,9 @@ const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
 export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water", "waterOz", "waterAdds", "workout", "extraFoods"] as const;
 
 /** Values the `sync_my_data` function does not know. Our server saves them through `sync_my_data_v2`. */
-export const isNewerKey = (key: string) => key === "eatingStyle" || key === "quickMeals" || key.startsWith("portion:") || key.startsWith("stock:");
+export const isNewerKey = (key: string) => key === "eatingStyle" || key === "quickMeals" || key === "followedBefore" || key.startsWith("portion:") || key.startsWith("stock:");
+/** The ones the food_state table only takes since migration 118. */
+export const isLatestKey = (key: string) => key === "followedBefore";
 
 /** The profile in words every version of the app understands. */
 function savedProfile(profile: UserProfile) {
@@ -71,6 +74,7 @@ export function toEntries(s: AppState): Entries {
   out.reviewPromptLastDismissedAt = review.reviewPromptLastDismissedAt;
   out.reviewSubmittedAt = review.reviewSubmittedAt;
   for (const [food, item] of Object.entries(s.stock ?? {})) out[`stock:${food}`] = item;
+  if (s.followedBefore) out.followedBefore = s.followedBefore;
   if (!s.profile || !s.targets || !s.planId) return out;
   // Incomplete quiz columns stay on the device until finish-setup fills them; uploading them would fail validation.
   if (!readPlanInput(s.profile)) return out;
@@ -141,6 +145,7 @@ export function fromEntries(received: Entries, device: AppState): AppState {
     planId: core?.planId ?? "",
     profile: core?.profile ? { ...withoutQuick(core.profile), dietPreference: style, ...(quickMeals ? { quickMeals: true } : {}) } : null,
     stock,
+    followedBefore: typeof entries.followedBefore === "number" ? entries.followedBefore : device.followedBefore,
     targets: core?.targets ?? null,
     adjustments: (core && (entries[`adjust:${core.planId}`] as AppState["adjustments"] | null)) || [],
     plan,

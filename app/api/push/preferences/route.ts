@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_PUSH_PREFERENCES, normalizePushPreferences, pushPreferencesRow } from "@/lib/logic/pushSchedule";
+import { DEFAULT_PUSH_PREFERENCES, LATER_PUSH_COLUMNS, normalizePushPreferences, pushPreferencesRow } from "@/lib/logic/pushSchedule";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
@@ -40,11 +40,14 @@ export async function POST(req: Request) {
   const preferences = normalizePushPreferences(body);
   try {
     const table = asPerson(access.token).from("notification_preferences");
-    const { use_soon, ...older } = pushPreferencesRow(preferences);
-    const row = { user_id: access.account.user_id, ...older };
-    let { error } = await table.upsert({ ...row, use_soon });
-    // Migration 112 has not been applied yet: everything else still saves.
-    if (error?.code === "PGRST204") ({ error } = await table.upsert(row));
+    let row: Record<string, unknown> = { user_id: access.account.user_id, ...pushPreferencesRow(preferences) };
+    let { error } = await table.upsert(row);
+    // A later migration has not been applied yet: everything else still saves.
+    for (const columns of LATER_PUSH_COLUMNS) {
+      if (error?.code !== "PGRST204") break;
+      row = Object.fromEntries(Object.entries(row).filter(([column]) => !columns.includes(column)));
+      ({ error } = await table.upsert(row));
+    }
     if (error) throw error;
     return NextResponse.json({ ok: true, preferences }, { headers: { "Cache-Control": "no-store" } });
   } catch {

@@ -1,8 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { dueSends, normalizePushPreferences, pushMessage, type PushSlot } from "@/lib/logic/pushSchedule";
-import { pushDayFor } from "@/lib/server/pushDay";
-import { smartReminderFor } from "@/lib/server/smartReminder";
+import { dueSends, normalizePushPreferences, pushMessage, startEarlyDue, tonightMessage, weekReadyMessage, type PushMessage, type PushPreferences, type PushSlot } from "@/lib/logic/pushSchedule";
+import { pushDayFor, weekAheadFor } from "@/lib/server/pushDay";
+import { smartReminderFor, tonightKitchenFor } from "@/lib/server/smartReminder";
 import { db } from "@/lib/server/supabase";
 import { prunePushEndpoint, sendWebPush, vapidReady, type StoredPush } from "@/lib/server/webpush";
 
@@ -29,26 +29,32 @@ function authorized(req: Request): boolean {
 
 const answer = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-/** What to say, or null when there is nothing left to remind them of. */
-async function messageFor(slot: PushSlot, userId: string, date: string) {
-  if (slot === "use_soon") {
-    return smartReminderFor(userId, date).catch((error: unknown) => {
-      console.error(error instanceof Error ? error.message : "Could not work out a food reminder");
-      return null; // the other reminders still go out
-    });
-  }
-  const day = await pushDayFor(userId, date).catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : "Could not read a day for a reminder");
-    return null; // it goes out in general words
+/** Null when it can't be worked out. The other reminders still go out. */
+const orNull = <T,>(work: Promise<T | null>, problem: string): Promise<T | null> =>
+  work.catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : problem);
+    return null;
   });
-  return pushMessage(slot, day);
+
+/** What to say, or null when there is nothing left to remind them of. */
+async function messageFor(slot: PushSlot, userId: string, date: string, prefs: PushPreferences, early: boolean): Promise<PushMessage | null> {
+  if (slot === "use_soon") return orNull(smartReminderFor(userId, date), "Could not work out a food reminder");
+  if (slot === "week_ready") return weekReadyMessage(await orNull(weekAheadFor(userId, date), "Could not read the week ahead"));
+  const day = await orNull(pushDayFor(userId, date), "Could not read a day for a reminder");
+  if (slot !== "tonight_dinner") return pushMessage(slot, day); // without a day it goes out in general words
+  // The kitchen costs more to read, so only when there is a dinner to talk about.
+  if (early || !tonightMessage(day)) return tonightMessage(day, null, early);
+  return tonightMessage(day, await orNull(tonightKitchenFor(userId, date, prefs.useSoon), "Could not read the food at home"));
 }
 
 async function remind(person: Person, now: Date, count: Count) {
   let devices = person.devices;
-  for (const { slot, date } of dueSends(normalizePushPreferences(person.prefs), now, LATEST)) {
+  const prefs = normalizePushPreferences(person.prefs);
+  const early = startEarlyDue(prefs, now, LATEST);
+  const due = [...(early ? [{ slot: "tonight_dinner" as const, date: early, early: true }] : []), ...dueSends(prefs, now, LATEST).map((send) => ({ ...send, early: false }))];
+  for (const { slot, date, early: inTheMorning } of due) {
     if (!devices.length) return;
-    const message = await messageFor(slot, person.user_id, date);
+    const message = await messageFor(slot, person.user_id, date, prefs, inTheMorning);
     if (!message) continue;
     const key = { p_user: person.user_id, p_slot: slot, p_date: date };
     // Claimed before sending: a run that dies half way loses one reminder, but nobody ever gets it twice.

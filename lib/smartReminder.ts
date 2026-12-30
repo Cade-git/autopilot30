@@ -1,8 +1,11 @@
 import { addDays, daysBetween, parseDateKey } from "./dates";
 import { DATES_NOTE, shelfLife } from "./freshness";
 import { swapGroups, toThaw } from "./kitchen";
-import { bestBy, mealFoods, onHand } from "./logic/inventory";
+import { bestBy, mealFoods, missingFoods, onHand } from "./logic/inventory";
+import type { TonightKitchen } from "./logic/pushSchedule";
+import { targetsOn } from "./checkin";
 import { getMeal, SLOT_LABEL } from "./plan";
+import { dayPortions } from "./portions";
 import type { AppState, MealSlot } from "./types";
 
 export interface SmartReminder { title: string; body: string; url: string }
@@ -54,4 +57,19 @@ export function smartReminder(s: AppState, today: string): SmartReminder | null 
     };
   }
   return null;
+}
+
+/** For "Tonight's dinner": what isn't at home yet, counting tomorrow's lunch when it is cooked along. */
+export function tonightKitchen(s: AppState, today: string, withThaw: boolean): TonightKitchen | null {
+  const day = s.plan.find((d) => d.date === today);
+  const dinner = day?.meals.find((m) => m.slot === "dinner");
+  if (!day || !dinner || dinner.fastFoodOrderId || !s.targets) return null;
+  const portionOn = (d: typeof day, slot: MealSlot) => {
+    const { calorieTarget, proteinFloorG } = targetsOn({ ...s, targets: s.targets! }, d.date);
+    return dayPortions(d, calorieTarget, proteinFloorG)[slot].portion;
+  };
+  const tomorrow = dinner.batchRole === "cook" ? s.plan.find((d) => d.dayNumber === day.dayNumber + 1) : undefined;
+  const portion = portionOn(day, "dinner") + (tomorrow?.meals.some((m) => m.slot === "lunch" && m.batchRole === "leftover") ? portionOn(tomorrow, "lunch") : 0);
+  const thaw = withThaw ? toThaw(s, today) : null;
+  return { missing: missingFoods(getMeal(dinner.mealId), portion, s.stock ?? {}, today).map((food) => food.name), ...(thaw ? { thaw } : {}) };
 }

@@ -1,4 +1,5 @@
 import { sendNotification, setVapidDetails } from "web-push";
+import type { PushMessage } from "@/lib/logic/pushSchedule";
 import { asServer } from "./supabase";
 
 export interface StoredPush {
@@ -31,7 +32,7 @@ export function pushTestAllowed(): boolean {
 
 export async function sendWebPush(
   sub: StoredPush,
-  payload: { title: string; body: string; url: string },
+  payload: PushMessage,
 ): Promise<"sent" | "gone" | "skipped" | "error"> {
   if (!configureVapid()) return "skipped";
   try {

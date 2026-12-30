@@ -32,7 +32,7 @@ export function OptionalExtras({ date, dayNumber, onSaid }: { date: string; dayN
         <span className="truncate">Bonus workout</span>
         {extras.workout && <span className="sr-only"> done</span>}
       </button>
-      <p className="text-xs text-muted">Walks count. Gym sessions are optional. Skipping extras never breaks your streak.</p>
+      <p className="text-xs text-muted">Walks count. Gym sessions are optional. Skipping extras is always fine.</p>
       {workoutOpen && (
         <BonusWorkoutSheet
           dayNumber={dayNumber}

@@ -343,7 +343,7 @@ describe("reminders", () => {
     await join(email);
     for (const n of devices) expect((await subscribe(post("/api/push/subscribe", device(n)))).status).toBe(200);
     expect((await savePrefs(post("/api/push/preferences", {
-      enabled: true, timezone: "America/New_York", morningSummary: false, afternoonCheckin: false, eveningNudge: false, weeklyGrocery: false,
+      enabled: true, timezone: "America/New_York", morningSummary: false, afternoonCheckin: false, eveningNudge: false, weekReady: false, tonightDinner: false, mealReminders: true,
       breakfastTime: "08:00", lunchTime: "12:07", dinnerTime: "18:30", ...prefs,
     }))).status).toBe(200);
   };

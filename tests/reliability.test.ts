@@ -88,7 +88,7 @@ describe("a deleted account leaves nothing on the device", () => {
 });
 
 describe("reminder times", () => {
-  const prefs = (over: object = {}) => normalizePushPreferences({ timezone: "America/New_York", morningSummary: false, afternoonCheckin: false, eveningNudge: false, weeklyGrocery: false, ...over });
+  const prefs = (over: object = {}) => normalizePushPreferences({ timezone: "America/New_York", morningSummary: false, afternoonCheckin: false, eveningNudge: false, weekReady: false, tonightDinner: false, mealReminders: true, ...over });
   /** Every five-minute run of one day, and what each would send. */
   const day = (p: ReturnType<typeof prefs>, start: string, runs = 288, every = 5) =>
     Array.from({ length: runs }, (_, i) => new Date(Date.parse(start) + i * every * 60_000)).flatMap((at) => dueSends(p, at, 15).map((d) => ({ ...d, at: at.toISOString() })));
@@ -118,7 +118,7 @@ describe("reminder times", () => {
     const at = (time: string, p: object) => dueSends(prefs({ timezone: "UTC", ...p }), new Date(`2027-01-11T${time}:00Z`), 15).map((d) => d.slot);
     expect(at("20:56", { dinnerTime: "20:55" })).toEqual(["dinner"]);
     expect(at("21:03", { dinnerTime: "20:55" })).toEqual([]);
-    expect(at("06:02", { breakfastTime: "06:00" })).toEqual(["breakfast"]);
+    expect(at("06:02", { mealReminders: false, morningSummary: true, morningTime: "06:00" })).toEqual(["morning_summary"]);
     expect(at("06:02", { mealReminders: false, hydrationNudge: true, hydrationTime: "06:00" })).toEqual([]);
   });
 

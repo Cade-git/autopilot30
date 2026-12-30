@@ -28,7 +28,7 @@ import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { isFreshStartDay } from "@/components/progress/pace";
 import { latestWeightKg, resolveWaterTargetOz } from "@/lib/logic/water";
-import { adherence, missedDays, streak } from "@/lib/progress";
+import { adherence, daysFollowed, missedDays } from "@/lib/progress";
 import { useApp } from "@/lib/store";
 import { formatWeight, formatWeightChange } from "@/lib/units";
 
@@ -60,7 +60,7 @@ function Progress({ state }: { state: ReadyState }) {
   const tiles = [
     { label: "7-day average", value: latest === undefined ? "—" : formatWeight(latest, profile.units) },
     { label: "Since start", value: change === null ? "—" : formatWeightChange(change, profile.units), good: change !== null && change < 0 },
-    { label: "Current streak", value: `${streak(plan, logs, today, state.settings.streak)} d` },
+    { label: "Days followed", value: String(daysFollowed(state)) },
     { label: "Adherence", value: isFreshStartDay(plan, logs, today) ? "Day 1" : `${adherence(plan, logs, today)}%` },
   ];
   const footerLink = "flex min-h-11 items-center text-sm font-medium text-muted underline underline-offset-4";

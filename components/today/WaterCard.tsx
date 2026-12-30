@@ -68,7 +68,7 @@ export function WaterCard({ date, onSaid }: { date: string; onSaid: (line: strin
             <span className="text-base font-sans font-medium text-muted"> / {formatWaterAmount(target, unit)}</span>
           </p>
           <p className="text-xs text-muted">
-            {reached ? "Daily water goal reached. Nice work." : "Skipping water never breaks your streak."}
+            {reached ? "Daily water goal reached. Nice work." : "Skipping water is always fine."}
           </p>
         </div>
       </div>

@@ -44,6 +44,43 @@ export function writeRemindersAsked(storage?: Pick<Storage, "setItem"> | null): 
   }
 }
 
+/** Picked in onboarding, before there is an account to save it to or a permission to ask for. */
+const REMINDERS_WANTED_KEY = "easyLean.remindersWanted";
+
+export function readRemindersWanted(storage?: Pick<Storage, "getItem"> | null): boolean {
+  try {
+    return storage?.getItem(REMINDERS_WANTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** False for somebody who signed up before the quiz and so never got to pick. */
+export function sawReminderPicks(storage?: Pick<Storage, "getItem"> | null): boolean {
+  try {
+    return storage?.getItem(REMINDERS_WANTED_KEY) != null;
+  } catch {
+    return true;
+  }
+}
+
+export function writeRemindersWanted(wanted: boolean, storage?: Pick<Storage, "setItem"> | null): void {
+  try {
+    storage?.setItem(REMINDERS_WANTED_KEY, wanted ? "1" : "0");
+  } catch {
+    // Private mode can block storage; they can still switch reminders on in Settings.
+  }
+}
+
+export type InstallPlace = "iphone_safari" | "iphone_browser" | "iphone_in_app" | "other";
+
+/** Where the Share button is, or whether there is one. A page opened inside another app can't be added at all. */
+export function installPlace(userAgent = "", platform = "", maxTouchPoints = 0): InstallPlace {
+  if (!isIosDevice(userAgent, platform, maxTouchPoints)) return "other";
+  if (/FBAN|FBAV|Instagram|TikTok|musical_ly|Snapchat|Pinterest|LinkedInApp|GSA\//i.test(userAgent)) return "iphone_in_app";
+  return /CriOS|FxiOS|EdgiOS|DuckDuckGo/i.test(userAgent) ? "iphone_browser" : "iphone_safari";
+}
+
 export function installBannerCopy(ios: boolean, appName: string): string {
   return ios ? `On iPhone, tap Share, then Add to Home Screen` : `Add ${appName} to your home screen`;
 }

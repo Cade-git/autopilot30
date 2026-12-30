@@ -153,8 +153,16 @@ export class FakeSupabase {
         }
         if (method === "GET") {
           const filters = [...url.searchParams.entries()].filter(([key]) => !["select", "limit", "offset", "order"].includes(key));
-          const where = filters.map(([key], i) => `${key} = $${i + 1}`).join(" and ");
-          const values = filters.map(([, value]) => value.replace(/^eq\./, ""));
+          const OPERATORS: Record<string, string> = { eq: "=", gt: ">", gte: ">=", lt: "<", lte: "<=" };
+          const values: unknown[] = [];
+          const where = filters.map(([key, filter]) => {
+            const [, operator, value] = /^(eq|gte|gt|lte|lt|in)\.(.*)$/.exec(filter) ?? [, "eq", filter];
+            if (operator === "in") {
+              const wanted = value!.slice(1, -1).split(",").map((v) => v.replace(/^"|"$/g, ""));
+              return `${key}::text in (${wanted.map((v) => `$${values.push(v)}`).join(", ")})`;
+            }
+            return `${key} ${OPERATORS[operator!]} $${values.push(value)}`;
+          }).join(" and ");
           const limit = url.searchParams.get("limit");
           const order = url.searchParams.get("order")?.replaceAll(".asc", "").replaceAll(".desc", " desc");
           const offset = Number(url.searchParams.get("offset") ?? 0);
@@ -180,7 +188,7 @@ export class FakeSupabase {
       } catch (error) {
         console.error(fn, error);
         const missing = (error as { code?: string }).code === "42883" && String(error).includes(fn);
-        return Response.json({ message: String(error), ...(missing ? { code: "PGRST202" } : {}) }, { status: missing ? 404 : 400 });
+        return Response.json({ message: String(error), code: missing ? "PGRST202" : (error as { code?: string }).code }, { status: missing ? 404 : 400 });
       }
     }
 

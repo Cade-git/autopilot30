@@ -38,14 +38,15 @@ import { toThaw, bestSoon } from "@/lib/kitchen";
 import { offPlanNote } from "@/lib/rebalance";
 import { offPlanSlots } from "@/lib/undoOffPlan";
 import { currentDayNumber, isPlanFinished, SLOT_LABEL } from "@/lib/plan";
-import { readInstallDismissed, readRemindersAsked, writeInstallDismissed, writeRemindersAsked } from "@/lib/pwa";
+import { isIosDevice, readInstallDismissed, writeInstallDismissed } from "@/lib/pwa";
 import { dayPortions, slotBudget, swapDayNote } from "@/lib/portions";
-import { dayChecklist, streak } from "@/lib/progress";
+import { dayChecklist, daysFollowed } from "@/lib/progress";
 import { openShareToday } from "@/lib/shareEvent";
 import { useApp } from "@/lib/store";
 import type { DailyLog, MealSlot } from "@/lib/types";
 
-const ReminderOffer = dynamic(() => import("@/components/today/ReminderOffer").then((mod) => mod.ReminderOffer));
+const NextStepCard = dynamic(() => import("@/components/today/NextStepCard").then((mod) => mod.NextStepCard), { ssr: false });
+const WeekSheet = dynamic(() => import("@/components/today/WeekSheet").then((mod) => mod.WeekSheet), { ssr: false });
 
 /** The day that was already cheered for, so a second tick of the same thing stays quiet. */
 let cheered = "";
@@ -74,8 +75,9 @@ function Today({ state }: { state: ReadyState }) {
     if (readInstallDismissed(window.localStorage) || state.settings.installBannerDismissed) setInstallDismissed(true);
   }, [state.settings.installBannerDismissed]);
 
-  const [remindersAsked, setRemindersAsked] = useState(true);
-  useEffect(() => setRemindersAsked(readRemindersAsked(window.localStorage)), []);
+  const [ios, setIos] = useState(true);
+  useEffect(() => setIos(isIosDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)), []);
+  const [weekOpen, setWeekOpen] = useState(false);
 
   /** What a screen reader hears after a tap that only changes the picture. */
   const [said, setSaid] = useState("");
@@ -100,6 +102,11 @@ function Today({ state }: { state: ReadyState }) {
   // A reminder about food to use opens the swap it suggests, once, unless that meal is eaten by now.
   useEffect(() => {
     const url = new URL(window.location.href);
+    if (url.searchParams.has("week")) {
+      url.searchParams.delete("week");
+      window.history.replaceState(null, "", url);
+      setWeekOpen(true);
+    }
     const slot = url.searchParams.get("swap");
     if (!slot) return;
     url.searchParams.delete("swap");
@@ -167,19 +174,16 @@ function Today({ state }: { state: ReadyState }) {
         day={day}
         currentDay={currentDay}
         finished={finished}
-        streak={streak(plan, logs, app.today, state.settings.streak)}
+        followed={daysFollowed(state)}
         onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
       />
       <p role="status" className="sr-only">{said}</p>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-4">
-          {done && (
-            <DayDoneBanner done={done}>
-              {done.complete && !past && !remindersAsked && (
-                <ReminderOffer onAnswered={() => { writeRemindersAsked(window.localStorage); setRemindersAsked(true); }} />
-              )}
-            </DayDoneBanner>
+          {done && <DayDoneBanner done={done} />}
+          {!past && !isDemo(state) && !isFilming(state) && (
+            <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} onInstallDismissed={() => app.updateSettings({ installBannerDismissed: true })} />
           )}
           {finished && isDemo(state) && (
             <Card className="space-y-3 text-center">
@@ -276,7 +280,7 @@ function Today({ state }: { state: ReadyState }) {
             Target {targets.calorieTarget.toLocaleString("en-US")} kcal · Protein {targets.proteinFloorG} g+ · Steps {targets.stepTarget.toLocaleString("en-US")}
           </p>
           <WhyThisNumber targets={targets} profile={profile} className="!mt-0" />
-          {hasCompletedDay && !installDismissed && (
+          {hasCompletedDay && !installDismissed && !ios && (
             <InstallBanner
               onDismiss={() => {
                 writeInstallDismissed(window.localStorage);
@@ -289,6 +293,7 @@ function Today({ state }: { state: ReadyState }) {
       </div>
 
       {pickingFor && <OffPlanSheet state={state} date={day.date} slot={pickingFor} onClose={() => { setPickingFor(null); setOpened(null); }} />}
+      {weekOpen && <WeekSheet plan={plan} today={app.today} onClose={() => setWeekOpen(false)} />}
       {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}
     </>
   );

@@ -14,6 +14,7 @@ import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
 import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
 import { FirstWeek } from "./FirstWeek";
+import { ReminderPicks } from "./ReminderPicks";
 import { shortTime } from "@/lib/mealTime";
 import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
@@ -114,6 +115,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
         })}
       </div>
       </>)}
+      {!demo && dayNumber === 1 && <ReminderPicks />}
       <div className="sticky bottom-[calc(12px+env(safe-area-inset-bottom))] z-10">
       {startPlan ? (
         <button type="button" disabled={busy} onClick={() => void saveAndOpenToday()} className={`${buttonClass()} mb-3 mt-6`}>
