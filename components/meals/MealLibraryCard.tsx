@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
@@ -14,10 +14,10 @@ import { Dish } from "./Dish";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { MealDetails } from "./MealDetails";
 
-export function MealLibraryCard({ meal, fitsDiet, eater, onUse, priority = false }: { meal: Meal; fitsDiet: boolean; eater: Eater; onUse: () => void; priority?: boolean }) {
+export const MealLibraryCard = memo(function MealLibraryCard({ meal, fitsDiet, eater, onUse, priority = false }: { meal: Meal; fitsDiet: boolean; eater: Eater; onUse: (mealId: string) => void; priority?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
-    <Card className="self-start rounded-[22px] p-3">
+    <Card className="library-card self-start rounded-[22px] p-3">
       <div className="flex items-start gap-1">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-left">
           <Dish meal={meal} className="size-16" priority={priority} />
@@ -40,9 +40,9 @@ export function MealLibraryCard({ meal, fitsDiet, eater, onUse, priority = false
       <Collapse open={open}>
         <div className="mt-3 space-y-4">
           <MealDetails meal={meal} eater={eater} />
-          <Button size="md" className="w-full" onClick={onUse}>Use for today</Button>
+          <Button size="md" className="w-full" onClick={() => onUse(meal.id)}>Use for today</Button>
         </div>
       </Collapse>
     </Card>
   );
-}
+});

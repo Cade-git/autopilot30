@@ -1,0 +1,75 @@
+import { readFileSync } from "node:fs";
+import { createElement, type ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ScreenSkeleton } from "@/components/layout/ScreenSkeleton";
+import { ShareTodayButton } from "@/components/share/ShareTodayButton";
+import { Sheet, SheetError } from "@/components/ui/Sheet";
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+describe("loading shapes", () => {
+  it("gives every tab its own shapes inside the real frame, clear of the desktop rail", () => {
+    const pages = ["/today", "/meals", "/groceries", "/progress", "/settings"].map((pathname) =>
+      renderToStaticMarkup(createElement(ScreenSkeleton, { pathname })));
+    expect(new Set(pages).size).toBe(5);
+    for (const html of pages) {
+      expect(html).toContain("lg:pl-60");
+      expect(html).toContain("app-topbar");
+      expect(html).toContain('role="status"');
+    }
+  });
+  it("still draws something for a screen it does not know", () => {
+    expect(renderToStaticMarkup(createElement(ScreenSkeleton, { pathname: "/meals/import" }))).toContain("animate-pulse");
+  });
+});
+
+describe("sheets", () => {
+  it("keeps the title and Close on top while the content scrolls", () => {
+    const html = renderToStaticMarkup(createElement(Sheet, { title: "Edit your plan", onClose: () => {} } as ComponentProps<typeof Sheet>, "Long content"));
+    expect(html).toMatch(/^<dialog/);
+    const head = html.slice(html.indexOf("sticky top-0"), html.indexOf("Long content"));
+    expect(head).toContain("Edit your plan");
+    expect(head).toContain('aria-label="Close"');
+  });
+  it("announces a failure inside the sheet, and shows nothing without one", () => {
+    expect(renderToStaticMarkup(createElement(SheetError, null, "It didn't work."))).toContain('role="alert"');
+    expect(renderToStaticMarkup(createElement(SheetError, null, null))).toBe("");
+  });
+  it("never answers a failed deletion or plan edit with a toast behind the sheet", () => {
+    expect(read("components/account/AccountActions.tsx")).toContain(`setError("Your account wasn't deleted. Please try again.")`);
+    expect(read("app/settings/page.tsx")).not.toContain("toast(failureText");
+  });
+  it("uses the browser's own modal for the workout player and the share card", () => {
+    for (const file of ["components/today/WorkoutRunner.tsx", "components/share/ShareTodayButton.tsx"]) expect(read(file)).toContain("useModalDialog()");
+    expect(ShareTodayButton).toBeTypeOf("function");
+  });
+});
+
+describe("libraries that wait until they are needed", () => {
+  it("keeps the picture and chart libraries out of the first download", () => {
+    expect(read("lib/shareCard.ts")).not.toMatch(/^import .*html-to-image/m);
+    expect(read("components/progress/WeightChart.tsx")).not.toContain("recharts");
+  });
+});
+
+describe("contrast of small text", () => {
+  const css = read("app/globals.css");
+  const luminance = (token: string) => {
+    const channels = new RegExp(`--${token}: (\\d+) (\\d+) (\\d+)`).exec(css)!.slice(1).map((v) => {
+      const c = Number(v) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  it.each([
+    ["future days", "muted", "inset", "components/progress/AdherenceSummary.tsx", "bg-inset text-muted"],
+    ["missed days", "ink", "disabled", "components/progress/AdherenceSummary.tsx", "bg-disabled text-ink"],
+    ["the cook-twice pill", "link", "pale", "components/meals/BatchPill.tsx", "text-link"],
+    ["delete", "danger", "surface", "components/account/AccountActions.tsx", "text-danger"],
+  ])("%s reaches 4.5 to 1", (_, text, back, file, classes) => {
+    const [dark, light] = [luminance(text), luminance(back)].sort((a, b) => a - b);
+    expect((light + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(4.5);
+    expect(read(file)).toContain(classes);
+  });
+});

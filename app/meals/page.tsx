@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AllergenNote } from "@/components/legal/AllergenNote";
@@ -20,6 +20,8 @@ import { MEALS } from "@/lib/data/meals";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
 import { currentDayNumber, fitsSlot, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
+import type { Eater } from "@/lib/portionCues";
+import type { Meal } from "@/lib/types";
 
 const TABS = [
   { id: "plan", label: "30-Day Plan" },
@@ -106,6 +108,11 @@ function Library({ state }: { state: ReadyState }) {
     }
     toast(`Added as today's ${SLOT_LABEL[slot].toLowerCase()}.`, { actionLabel: "Undo", onAction: undo });
   }
+  // One function for all renders, so a heart or a new filter doesn't draw every card again.
+  const latestUse = useRef(handleUse);
+  useEffect(() => { latestUse.current = handleUse; });
+  const onUse = useCallback((mealId: string) => latestUse.current(mealId), []);
+  const eater = useMemo(() => ({ dislikes: state.foodDislikes, diet }), [state.foodDislikes, diet]);
 
   return (
     <>
@@ -116,9 +123,7 @@ function Library({ state }: { state: ReadyState }) {
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-11 accent-accent" />
         </label>
       )}
-      <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
-        {meals.map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, diet)} eater={{ dislikes: state.foodDislikes, diet }} onUse={() => handleUse(m.id)} priority={i < 4} />)}
-      </div>
+      <LibraryCards key={JSON.stringify([filter, showAll])} meals={meals} eater={eater} onUse={onUse} />
       {!meals.length && (
         filter.favorites && state.favoriteMealIds.length === 0 ? (
           <EmptyState
@@ -136,5 +141,32 @@ function Library({ state }: { state: ReadyState }) {
         )
       )}
     </>
+  );
+}
+
+const CARDS_AT_ONCE = 20;
+
+/** Draws the first cards, and the next ones well before the end of the list is reached. */
+function LibraryCards({ meals, eater, onUse }: { meals: Meal[]; eater: Eater; onUse: (mealId: string) => void }) {
+  const [count, setCount] = useState(CARDS_AT_ONCE);
+  const end = useRef<HTMLDivElement>(null);
+  const more = count < meals.length;
+
+  useEffect(() => {
+    if (!more || !end.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setCount((n) => n + CARDS_AT_ONCE);
+    }, { rootMargin: "1200px 0px" });
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, [count, more]);
+
+  return (
+    <div>
+      <div className="grid gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
+        {meals.slice(0, count).map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, eater.diet)} eater={eater} onUse={onUse} priority={i < 4} />)}
+      </div>
+      {more && <div ref={end} aria-hidden />}
+    </div>
   );
 }
