@@ -22,7 +22,7 @@ describe("meal photos", () => {
   afterEach(() => setLibrary(bundledLibrary()));
 
   it("shows our photo when there is one and the meal's emoji when there isn't", () => {
-    expect(MEAL_PHOTO_IDS.size).toBe(224);
+    expect(MEAL_PHOTO_IDS.size).toBe(238);
     for (const id of MEAL_PHOTO_IDS) {
       expect(existsSync(path.join(root, "public/meals", `${id}.webp`)), id).toBe(true);
       expect(existsSync(path.join(root, "public/meals/thumbs", `${id}.webp`)), id).toBe(true);

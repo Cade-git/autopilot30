@@ -42,7 +42,9 @@ describe("the added vegetarian meals", () => {
       for (const i of r.ingredients) {
         const fresh = foods.find((f) => f.name === i.name);
         const same = known.filter((k) => k.name === i.name).sort((a, b) => b.grams - a.grams)[0];
-        expect(!!fresh !== !!same, i.name).toBe(true);
+        // A food first catalogued for these meals may now also appear in the original library.
+        expect(!!fresh || !!same, i.name).toBe(true);
+        if (fresh && same) expect(fresh.fdc_id, i.name).toBe(same.fdc_id);
         expect(i.fdc_id, i.name).toBe((fresh ?? same).fdc_id);
         if (fresh) expect(i.grams, i.name).toBeCloseTo(i.amount * fresh.unit_grams[i.unit], 0);
         for (const k of KEYS) {

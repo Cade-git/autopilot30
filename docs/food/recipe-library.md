@@ -16934,7 +16934,7 @@ ingredients:
     fiber: 1.8
     grams: 149.0
     fdc_id: 170457
-  - name: "grated Parmesan cheese"
+  - name: "grated vegetarian hard cheese"
     amount: 0.5
     unit: "cup"
     state: raw
@@ -16975,7 +16975,7 @@ per_serving:
   fiber: 5.5
 steps:
   - "Cook pasta, adding vegetables for the last 4 minutes."
-  - "Toss with oil, tomatoes and Parmesan."
+  - "Toss with oil, tomatoes and vegetarian hard cheese."
   - "Serve each bowl with a fried egg for protein."
 quick: no
 microwave: no
@@ -18559,7 +18559,7 @@ ingredients:
     fiber: 2.6
     grams: 120.0
     fdc_id: 168462
-  - name: "grated Parmesan cheese"
+  - name: "grated vegetarian hard cheese"
     amount: 0.25
     unit: "cup"
     state: raw
@@ -18578,7 +18578,7 @@ per_serving:
   fiber: 0.4
 steps:
   - "Whisk eggs with ricotta."
-  - "Fold in spinach and Parmesan."
+  - "Fold in spinach and vegetarian hard cheese."
   - "Bake at 350F for 30 minutes."
 quick: no
 microwave: no

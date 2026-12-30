@@ -117,7 +117,7 @@ describe("the library tables", () => {
     try {
       const before = await loadLibrary();
       expect(before.meals.map((m) => m.id)).toEqual(bundledLibrary().meals.slice(0, 224).map((m) => m.id));
-      expect(mealPhotoSrc("el225")).toBeNull();
+      expect(mealPhotoSrc("el225")).toBe("/meals/thumbs/el225.webp");
       const plan = generatePlan({ dietPreference: "vegetarian", mealsPerDay: 3, startDate: START });
       expect(plan).toHaveLength(30);
       expect(plan.flatMap((d) => d.meals).every((m) => before.meals.some((meal) => meal.id === m.mealId))).toBe(true);
