@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
 import { MealTags, Pill } from "@/components/ui/Pill";
+import { shortTime } from "@/lib/mealTime";
 import { SLOT_LABEL } from "@/lib/plan";
 import type { Eater } from "@/lib/portionCues";
 import type { Meal } from "@/lib/types";
@@ -24,7 +25,7 @@ export function MealLibraryCard({ meal, fitsDiet, eater, onUse, priority = false
             <span className="block text-xs text-muted">{SLOT_LABEL[meal.slot]}</span>
             <span className="card-title block">{meal.name}</span>
             <span className="mt-1 block text-[13px] leading-snug tabular-nums text-muted">
-              {meal.prepMinutes} min · {meal.calories} kcal
+              {shortTime(meal)} · {meal.calories} kcal
               <span className="block">{meal.proteinG} g protein</span>
             </span>
           </span>

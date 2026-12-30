@@ -3,10 +3,12 @@ import type { CustomRecipe } from "./logic/customRecipes";
 import { settlePlan } from "./kitchen";
 import { fitRecipes, placeRecipes, recipesForPlan, type RecipePlan } from "./logic/recipePlan";
 import { MEALS } from "./data/meals";
-import { findSwap, fitsSlot, generatePlan, getMeal, passesDietFilter, recentMealIds, setCustomMeals } from "./plan";
+import { mealIsPlannable } from "./logic/foodPrefs";
+import { isMuchSlower } from "./mealTime";
+import { fitsSlot, generatePlan, getMeal, listSwapOptions, passesDietFilter, recentMealIds, setCustomMeals } from "./plan";
 import { portionFor } from "./portions";
 import { fitCalories, raiseProtein } from "./protein";
-import type { AppState, DailyPlan, Targets } from "./types";
+import type { AppState, DailyPlan, Meal, Targets } from "./types";
 
 export interface ComposePrefs {
   favoriteMealIds?: readonly string[];
@@ -56,11 +58,13 @@ export function replaceMeal(state: AppState, id: string, today: string): AppStat
     for (const meal of day.meals) {
       if (meal.mealId !== id || meal.eaten) continue;
       const taken = new Set(plan[i].meals.map((m) => m.mealId));
-      const near = () => MEALS.filter((m) => fitsSlot(m, meal.slot) && passesDietFilter(m, profile.dietPreference, meal.slot) && !taken.has(m.id))
+      const near = () => MEALS.filter((m) => fitsSlot(m, meal.slot) && passesDietFilter(m, profile.dietPreference, meal.slot) && mealIsPlannable(m, state.foodDislikes) && !taken.has(m.id))
         .sort((a, b) => Math.abs(a.calories - getMeal(id).calories) - Math.abs(b.calories - getMeal(id).calories))[0];
-      const swap = findSwap(plan[i], meal.slot, profile, MEALS, {
+      const uses = (m: Meal) => plan.reduce((sum, d) => sum + Number(d.meals.some((x) => x.mealId === m.id)), 0);
+      const swap = listSwapOptions(plan[i], meal.slot, profile, MEALS, {
         recentMealIds: recentMealIds(plan, day.dayNumber), favoriteMealIds: state.favoriteMealIds, foodDislikes: state.foodDislikes, foodLikes: state.foodLikes,
-      }) ?? near();
+        // About as quick to cook, then whatever the month has least of.
+      }).sort((a, b) => Number(isMuchSlower(a, getMeal(id))) - Number(isMuchSlower(b, getMeal(id))) || uses(a) - uses(b))[0] ?? near();
       if (!swap) continue;
       plan[i] = { ...plan[i], meals: plan[i].meals.map((m) => (m.slot === meal.slot ? { ...m, mealId: swap.id, originalMealId: swap.id, ...(m.portion === undefined ? {} : { portion: portionFor(swap, m.portion * getMeal(id).calories) }) } : m)) };
     }

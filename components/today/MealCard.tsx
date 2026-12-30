@@ -15,6 +15,7 @@ import { Collapse } from "@/components/ui/Collapse";
 import { spring } from "@/components/ui/springs";
 import { getFastFood } from "@/lib/data/fastFood";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
+import { timeToMake } from "@/lib/mealTime";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import type { PairSplit } from "@/lib/batch";
 import type { Eater } from "@/lib/portionCues";
@@ -89,7 +90,7 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
               <div className="min-w-0">
                 <h3 className="text-balance font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] sm:text-[28px]">{meal.name}</h3>
                 <p className="mt-2 text-sm leading-relaxed tabular-nums text-muted">
-                  {meal.prepMinutes} min to make
+                  {timeToMake(meal)}
                   <br />
                   {Math.round(meal.calories * size.portion)} kcal · {Math.round(meal.proteinG * size.portion)} g protein
                 </p>

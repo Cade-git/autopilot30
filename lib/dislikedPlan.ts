@@ -3,6 +3,7 @@ import { STAPLES } from "./data/staples";
 import { buildPersonalizedPlan } from "./demoPlan";
 import { settlePlan } from "./kitchen";
 import { dislikesIn, mealIsPlannable } from "./logic/foodPrefs";
+import { isMuchSlower } from "./mealTime";
 import { getMeal, mealExists, mealsForPlan, passesDietFilter } from "./plan";
 import { portionFor } from "./portions";
 import type { AppState, PlannedMeal } from "./types";
@@ -43,7 +44,8 @@ export function swapOutDisliked(state: AppState, today: string): AppState {
           if (!stuck(planned)) return planned;
           // The same slot of this day in a fresh plan, or of a later day when that meal is already on today's plate.
           const options = fresh.map((_, n) => fresh[(i + n) % fresh.length].meals.find((m) => m.slot === planned.slot)?.mealId).filter((id) => id !== undefined);
-          const mealId = options.find((id) => !used.has(id)) ?? options[0];
+          const free = options.filter((id) => !used.has(id));
+          const mealId = free.find((id) => !isMuchSlower(getMeal(id), getMeal(planned.mealId))) ?? free[0] ?? options[0];
           if (!mealId) return planned;
           used.add(mealId);
           return { ...planned, mealId, swapCount: planned.swapCount + 1, ...(planned.portion === undefined ? {} : { portion: portionFor(getMeal(mealId), planned.portion * getMeal(planned.mealId).calories) }) };
