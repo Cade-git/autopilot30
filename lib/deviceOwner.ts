@@ -45,6 +45,31 @@ export function deviceOwner(box: Box | null = browserBox()): string | null {
   }
 }
 
+/** Somebody left for Google from this tab, on a phone that holds an account's plan. */
+const GOOGLE_KEY = "easylean:google-return";
+
+/** Called as the Google button is pressed. Whose picture Today would open on is not known until they are back. */
+export function leaveForGoogle(): void {
+  if (!deviceOwner()) return;
+  try {
+    window.sessionStorage.setItem(GOOGLE_KEY, "1");
+    window.localStorage.removeItem("easylean:opening");
+  } catch {
+    // Blocked: the check after the page opens still clears another person's copy.
+  }
+}
+
+/** True once after a trip to Google: the copy here waits off the screen until the server says who came back. */
+export function backFromGoogle(): boolean {
+  try {
+    const back = window.sessionStorage.getItem(GOOGLE_KEY) === "1";
+    if (back) window.sessionStorage.removeItem(GOOGLE_KEY);
+    return back;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a saved copy holds anything its account doesn't have yet. A copy that can't be read counts, to be safe. */
 function hasUnsaved(raw: string): boolean {
   const saved = readSaved(raw);

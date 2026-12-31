@@ -9,10 +9,13 @@ export function GoogleButton({
   href,
   disabled = false,
   children = "Continue with Google",
+  onLeave,
 }: {
   href?: string;
   disabled?: boolean;
   children?: ReactNode;
+  /** Runs as the link is pressed, before the page goes. */
+  onLeave?: () => void;
 }) {
   const inner = (
     <>
@@ -30,7 +33,7 @@ export function GoogleButton({
   }
 
   return (
-    <a href={href} className={googleButtonClass}>
+    <a href={href} className={googleButtonClass} onClick={onLeave}>
       {inner}
     </a>
   );

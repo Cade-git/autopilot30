@@ -7,7 +7,7 @@ import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { Button } from "@/components/ui/Button";
 import { fetchAccess, postJson } from "@/lib/api";
-import { claimDevice, deviceOwner, hasKeptCopies } from "@/lib/deviceOwner";
+import { claimDevice, deviceOwner, hasKeptCopies, leaveForGoogle } from "@/lib/deviceOwner";
 import { stopRemindersHere } from "@/lib/pushDevice";
 import { clickwrapReady } from "@/lib/clickwrap";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
@@ -177,7 +177,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
       {google && mode !== "forgot" && (
         <>
           {ready ? (
-            <GoogleButton href={googleHref}>
+            <GoogleButton href={googleHref} onLeave={leaveForGoogle}>
               Continue with Google
             </GoogleButton>
           ) : (

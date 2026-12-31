@@ -17,7 +17,7 @@ import { DELETE as forgetDevice, POST as subscribe } from "@/app/api/push/subscr
 import { POST as review } from "@/app/api/reviews/route";
 import { STORAGE_KEY } from "@/lib/config";
 import { OPENING_KEY } from "@/lib/ui/openingScript";
-import { claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
+import { backFromGoogle, leaveForGoogle, claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
 import { loadedBuildFiles } from "@/lib/loadedFiles";
 import { FOOD_PREF_PLAN_PENDING_KEY } from "@/lib/logic/foodPrefPlan";
 import { PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY } from "@/lib/logic/pushSchedule";
@@ -72,6 +72,19 @@ describe("a shared phone never hands one person's data to the next", () => {
     expect(deviceOwner(phone)).toBeNull();
     expect(hasPendingQuiz(phone)).toBe(false);
     for (const key of PERSONAL_KEYS) expect(phone.getItem(key)).toBeNull();
+  });
+
+  it("waits once for the server after a trip to Google, and only on a phone that holds an account's plan", () => {
+    const visit = (saved: Record<string, string>) => {
+      vi.stubGlobal("window", { localStorage: box(saved), sessionStorage: box({}) });
+      leaveForGoogle();
+      const seen = [backFromGoogle(), backFromGoogle(), window.localStorage.getItem(OPENING_KEY)];
+      vi.unstubAllGlobals();
+      return seen;
+    };
+    expect(visit({ [STORAGE_KEY]: copyOf(A, false), [OPENING_KEY]: "their photo" })).toEqual([true, false, null]);
+    // A quiz nobody has signed in with yet is this person's own: it opens at once.
+    expect(visit({ [STORAGE_KEY]: JSON.stringify(emptyState()), [OPENING_KEY]: "own" })).toEqual([false, false, "own"]);
   });
 
   it("keeps what the first person had not saved, for them alone, and gives it back when they return", () => {

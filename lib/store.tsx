@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { claimDevice, clearPersonalKeys, hasKeptCopies, releaseDevice } from "./deviceOwner";
+import { backFromGoogle, claimDevice, clearPersonalKeys, hasKeptCopies, releaseDevice } from "./deviceOwner";
 import { stopRemindersHere, thisDeviceEndpoint } from "./pushDevice";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes } from "./recipeOutbox";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
@@ -107,6 +107,8 @@ function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState
 }
 
 /** Asks for a newer meal library this often while the app stays open. */
+/** How long a plan stays off the screen after a trip to Google while the server says who came back. */
+const WHO_MS = 5000;
 const LIBRARY_EVERY_MS = 6 * 3_600_000;
 
 /** Whether the app was used in this browser, so there is something to open. */
@@ -461,6 +463,17 @@ function useAppStore(unused: boolean) {
       setState(ref.current);
     }
 
+    // Back from Google, the copy here may be somebody else's. It is drawn once the server has said whose it is.
+    let holding = !filmingOn && !demoSession.current && !!mark.current && backFromGoogle();
+    const draw = () => {
+      if (!holding) return;
+      holding = false;
+      window.clearTimeout(waited);
+      setState(ref.current);
+    };
+    const waited = holding ? window.setTimeout(draw, WHO_MS) : 0;
+    if (holding) setState(null);
+
     let first = true;
     let asked = 0;
     /** Asks who is signed in, then brings this device up to date. */
@@ -531,6 +544,7 @@ function useAppStore(unused: boolean) {
             void forgetShared();
           }
         }
+        draw(); // Whoever this is, what is here now is theirs.
         if (awaitingConsent.current) {
           setChecked(true);
           return;
@@ -628,6 +642,7 @@ function useAppStore(unused: boolean) {
         console.error("The app could not be brought up to date", error);
         setChecked(true);
       }
+      draw();
     };
     startAgain.current = start;
     // Local copy is already on screen. Access checks and the first sync wait until after paint.
@@ -705,6 +720,7 @@ function useAppStore(unused: boolean) {
       window.cancelAnimationFrame(frame);
       stopIdle();
       window.clearInterval(clock);
+      window.clearTimeout(waited);
       window.clearTimeout(timer.current);
       window.clearTimeout(retryTimer.current);
       document.removeEventListener("visibilitychange", refresh);
