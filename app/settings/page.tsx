@@ -394,6 +394,7 @@ function Settings({ state }: { state: ReadyState }) {
         <LinkRow href="/consumer-health-data">Consumer Health Data Privacy Policy</LinkRow>
         <LinkRow href="/terms">Terms</LinkRow>
         <LinkRow href="/refunds">Refunds</LinkRow>
+        <LinkRow href="/support">Support</LinkRow>
         <LinkRow href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</LinkRow>
         <div className="px-4 py-3">
           <Disclaimer />

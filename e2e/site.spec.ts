@@ -6,7 +6,7 @@ test.beforeEach(() => {
 });
 
 test.describe("public pages and assets", () => {
-  for (const path of ["/privacy", "/terms", "/refunds"] as const) {
+  for (const path of ["/privacy", "/terms", "/refunds", "/support"] as const) {
     test(`${path} returns 200 with a heading`, async ({ page }) => {
       const response = await page.goto(path, { waitUntil: "domcontentloaded" });
       if (path === "/refunds" && response?.status() === 404) {
