@@ -188,7 +188,8 @@ describe("proof of consent", () => {
   it("never shows what a link put in ?problem=, only our own messages", () => {
     const shown = (problem: string | null) => {
       const html = renderToStaticMarkup(createElement(SignInForm, { next: null, google: true, googleFailed: false, problem, legal: false, start: "signin" }));
-      return /<p role="alert"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/&#x27;/g, "'") ?? null;
+      // The message's words, without the small mark drawn in front of them (the mark is for the eye; a screen reader skips it).
+      return /<p role="alert"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/^<svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>/, "").replace(/&#x27;/g, "'") ?? null;
     };
     const generic = "That didn't work just now. Check your connection and try again.";
     expect(shown(null)).toBeNull();

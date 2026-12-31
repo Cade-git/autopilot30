@@ -22,7 +22,7 @@ import { useApp } from "@/lib/store";
 import type { DailyPlan, Targets, UserProfile } from "@/lib/types";
 import { currentPlanRevealQuizId, hasSeenPlanReveal, markPlanRevealSeen } from "@/lib/ui/planRevealSeen";
 import { CountUp } from "./CountUp";
-import { PlanBuilding } from "./PlanBuilding";
+import { buildTimeLeft, clearBuildTap, PlanBuilding } from "./PlanBuilding";
 import { ProjectedCurve } from "./ProjectedCurve";
 
 let builtQuizId: string | null = null;
@@ -52,13 +52,18 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   const quizId = typeof window === "undefined" ? "session" : currentPlanRevealQuizId();
   const [busy, setBusy] = useState(false);
   const [replay, setReplay] = useState(builtQuizId === quizId);
-  const [building, setBuilding] = useState(() => builtQuizId !== quizId && !reduce);
+  // No ring at all when the saving already used up its time: the plan is never held back past 1.4 seconds from the tap.
+  const [building, setBuilding] = useState(() => builtQuizId !== quizId && !reduce && buildTimeLeft() > 0);
   const [skip, setSkip] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const arriving = useRef(builtQuizId !== quizId);
+  const looked = useRef(false);
   useToastAboveFoot();
 
   useLayoutEffect(() => {
+    // Once per visit: a plan that is marked as shown further down must not turn its own first play into a replay.
+    if (looked.current) return;
+    looked.current = true;
     const id = currentPlanRevealQuizId();
     if (builtQuizId === id || hasSeenPlanReveal(id)) {
       builtQuizId = id;
@@ -91,6 +96,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
     const id = currentPlanRevealQuizId();
     builtQuizId = id;
     markPlanRevealSeen(id);
+    clearBuildTap();
     setBuilding(false);
   }, []);
 
@@ -98,6 +104,10 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   useEffect(() => {
     if (building || !arriving.current) return;
     arriving.current = false;
+    // A plan that came up without the ring (the saving used up its time) has still been shown: a reload does not play the ring.
+    builtQuizId = currentPlanRevealQuizId();
+    markPlanRevealSeen(builtQuizId);
+    clearBuildTap();
     title.current?.focus({ preventScroll: true });
   }, [building]);
 
@@ -123,7 +133,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
 
   return (
     <main
-      className="mx-auto max-w-md px-4 pb-10 pt-[max(24px,env(safe-area-inset-top))] min-[380px]:pt-8 md:max-w-[560px] md:pt-12 lg:grid lg:max-w-[1000px] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12 lg:px-8"
+      className="mx-auto max-w-md px-4 pb-10 pt-[max(24px,env(safe-area-inset-top))] min-[380px]:pt-8 md:grid md:max-w-[1000px] md:grid-cols-[minmax(0,1fr)_320px] md:grid-rows-[auto_auto_1fr] md:gap-x-8 md:px-8 md:pt-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-x-12"
       onClick={() => {
         setSkip(true);
         markPlanRevealSeen(currentPlanRevealQuizId());
@@ -132,7 +142,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       <motion.h1
         ref={title}
         tabIndex={-1}
-        className="title-large text-balance outline-none max-[359px]:text-2xl max-[359px]:leading-[30px] lg:col-span-2"
+        className="title-large text-balance outline-none max-[359px]:text-2xl max-[359px]:leading-[30px] md:col-span-2"
         initial={instant ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={instant ? { duration: 0 } : revealSpring}
@@ -141,7 +151,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       </motion.h1>
       {/* The three numbers, kept quiet in one strip, so the food under them is what the screen opens on. */}
       <motion.div
-        className="surface-card mt-4 grid grid-cols-3 divide-x divide-line rounded-inner py-2.5 lg:col-start-2 lg:row-start-2 lg:mt-6"
+        className="surface-card mt-4 grid grid-cols-3 divide-x divide-line rounded-inner py-2.5 md:col-start-2 md:row-start-2 md:mt-6"
         initial={instant ? false : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={instant ? { duration: 0 } : { ...revealSpring, delay: 0.15 }}
@@ -150,14 +160,14 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           <div key={s.label} className="min-w-0 px-1 text-center">
             <p className="flex items-center justify-center gap-1 text-lg font-bold leading-6 tracking-tight tabular-nums">
               <s.icon size={16} strokeWidth={1.75} className="shrink-0 text-action" aria-hidden />
-              {instant ? `${s.value.toLocaleString("en-US")}${s.suffix}` : <CountUp value={s.value} suffix={s.suffix} delay={150 + i * 80} />}
+              {instant ? <span className="whitespace-nowrap">{`${s.value.toLocaleString("en-US")}${s.suffix}`}</span> : <CountUp value={s.value} suffix={s.suffix} delay={150 + i * 80} />}
             </p>
             <p className="text-micro text-muted">{s.label}</p>
           </div>
         ))}
       </motion.div>
       {/* Food first: the week's meals sit right under the numbers, and the estimate follows them. On a wide screen the meals take the left column. */}
-      <div className="lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:mt-2">
+      <div className="md:col-start-1 md:row-span-2 md:row-start-2">
       {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} animate={!instant} /> : (<>
       <h2 className="card-title mb-3 mt-6">Day {dayNumber} meals</h2>
       <div className="space-y-2">
@@ -166,7 +176,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       </>)}
       </div>
       {/* On a phone this wrapper is not a box at all, so the main button below can ride the bottom of the whole page. On a wide screen it is the right column. */}
-      <div className="contents lg:col-start-2 lg:row-start-3 lg:block">
+      <div className="contents md:col-start-2 md:row-start-3 md:block">
       <ProjectedCurve startKg={profile.startWeightKg} goalKg={profile.goalWeightKg} units={profile.units} targets={targets} animate={!instant} />
       <p className="mt-4">No counting needed. Your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
@@ -190,13 +200,13 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
         <WhyThisNumber targets={targets} profile={profile} className={WHY_LOOK} />
       </div>
       {preview && !demo && (
-        <Link href="/onboarding?edit=1&from=plan" className="mx-auto flex min-h-11 w-fit items-center text-sm font-semibold text-link">
+        <Link href="/onboarding?edit=1&from=plan" className="mx-auto flex min-h-11 w-fit items-center text-sm font-semibold text-link underline underline-offset-2">
           Change my answers
         </Link>
       )}
       {!demo && dayNumber === 1 && <ReminderPicks />}
       {/* The main button rides the bottom of the screen on a solid fade: nothing shows through it, and taps above it land. */}
-      <div className="sticky-foot -mx-4 mt-2 px-4 lg:mx-0 lg:px-0">
+      <div className="sticky-foot -mx-4 mt-2 px-4 md:mx-0 md:px-0">
       {startPlan ? (
         <button type="button" disabled={busy} onClick={() => void saveAndOpenToday()} className={buttonClass()}>
           {busy ? "Saving…" : "Start My Plan"}

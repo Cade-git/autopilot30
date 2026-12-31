@@ -17,7 +17,7 @@ import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
 import { readStoredUtmSource } from "@/lib/refHeadCapture";
 import { resetProblem } from "@/lib/resetProblem";
 import { readStoredRef } from "@/lib/sharePlan";
-import { AUTH_TITLE, AuthBrand, CLICKWRAP_FLOW, QUIET_DISABLED } from "./authFrame";
+import { AUTH_TITLE, AuthBrand, CLICKWRAP_FLOW, Problem } from "./authFrame";
 import { useHydrated } from "./useHydrated";
 import { TextField } from "./TextField";
 
@@ -51,7 +51,18 @@ const signupCopy = (quizDone: boolean) =>
   isPaywallEnabled()
     ? TEXT.signup
     : { title: quizDone ? "Create your free account to unlock your plan" : "Create your free account", button: "Create Free Account" };
-const link = "min-h-11 px-2 font-semibold text-link";
+/** Under 360px wide the two links under Sign in are a touch smaller, so they share one row and stay on the first screen. */
+const link = "min-h-11 px-2 font-semibold text-link max-[359px]:px-1.5 max-[359px]:text-body-sm";
+/** A new password has to be this long. The server checks it too. */
+export const MIN_PASSWORD = 8;
+/**
+ * What the form itself can see is wrong before anything is sent, so the answer comes in the app's own words and style
+ * instead of the browser's bubble. "password" means the hint under the box turns into the message.
+ */
+export function signUpProblem(emailOk: boolean, password: string): "email" | "password" | null {
+  if (!emailOk) return "email";
+  return password.length < MIN_PASSWORD ? "password" : null;
+}
 /** 44px hit area without stretching wrapped legal lines. Matches Clickwrap. */
 const legalLink =
   "relative z-10 -my-3 inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-0.5 align-middle underline underline-offset-2";
@@ -73,6 +84,8 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  /** Sign-up was tried with a password under 8 characters. The hint says so until the password is long enough. */
+  const [shortPassword, setShortPassword] = useState(false);
   const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(() => (googleFailed && google ? null : linkProblemText(problem)));
   const [googleError, setGoogleError] = useState(() => (googleFailed && google ? linkProblemText("google") : null));
@@ -97,10 +110,18 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   if (storedAttr.utm) googleParams.set("utm_source", storedAttr.utm);
   const googleHref = googleParams.size ? `/api/auth/google?${googleParams}` : "/api/auth/google";
 
-  const change = (m: Mode) => { setMode(m); setError(null); setGoogleError(null); setSent(false); };
+  const change = (m: Mode) => { setMode(m); setError(null); setGoogleError(null); setSent(false); setShortPassword(false); };
 
-  async function submit() {
+  async function submit(form: HTMLFormElement) {
     if (!ready) return;
+    if (mode === "signup") {
+      // The browser's own check is off on this form (noValidate), so the same two rules are read here.
+      const emailBox = form.elements.namedItem("email") as HTMLInputElement | null;
+      const wrong = signUpProblem(!emailBox || emailBox.checkValidity(), password);
+      setShortPassword(wrong === "password");
+      setError(wrong === "email" ? problemText("bad_email") : null);
+      if (wrong) return (form.elements.namedItem(wrong) as HTMLInputElement | null)?.focus();
+    }
     setBusy(true);
     setError(null);
     setGoogleError(null);
@@ -134,7 +155,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
       <div>
       <AuthBrand />
       <h1 className={AUTH_TITLE}>{mode === "signup" ? signupCopy(quizDone).title : TEXT[mode].title}</h1>
-      <p className="mb-4 mt-1.5 text-body-sm text-muted">
+      <p className="mb-4 mt-1.5 text-body-sm text-muted [@media(max-height:600px)]:mb-3">
         {mode === "forgot"
           ? "We'll email you a link to choose a new one."
           : mode === "signup" && !isPaywallEnabled()
@@ -158,7 +179,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           ) : (
             <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
-          {googleError && <p role="alert" className="mt-2 text-sm leading-5 text-streak-dark">{googleError}</p>}
+          {googleError && <Problem className="mt-2">{googleError}</Problem>}
           {/* The line keeps its room once the box is ticked, so nothing below it moves. */}
           {needsAgreement && (
             <p className={`my-1.5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`} aria-hidden={ready}>
@@ -183,25 +204,27 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           <span className="min-w-0 [overflow-wrap:anywhere]">If {email} has an account, a link is on its way. Check your spam folder too.</span>
         </p>
       ) : (
-        <form method="post" className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <form method="post" noValidate={mode === "signup"} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
           <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
           {mode !== "forgot" && (
             <TextField
-              label="Password" type="password" name="password" value={password} onChange={(e) => setPassword(e.target.value)}
+              label="Password" type="password" name="password" value={password}
+              onChange={(e) => { setPassword(e.target.value); if (e.target.value.length >= MIN_PASSWORD) setShortPassword(false); }}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
-              minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
+              minLength={mode === "signup" ? MIN_PASSWORD : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
+              hintIsProblem={mode === "signup" && shortPassword}
             />
           )}
-          {/* Room for the message, so the button does not move when one shows. The sign-in one runs to three lines on a narrow phone. Sign-up is the long screen, so it keeps one line. */}
-          <div className={mode === "signin" ? "min-h-10 max-[359px]:min-h-[60px]" : mode === "signup" ? "min-h-5" : "min-h-10"}>
-            {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
+          {/* Room for the message, so the button does not move when one shows: two lines, and one on sign-up, the long screen. The forgot form is short, so on a narrow phone it keeps a third. */}
+          <div className={`!mt-1.5 ${mode === "signup" ? "min-h-5" : mode === "forgot" ? "min-h-10 max-[359px]:min-h-[60px]" : "min-h-10"}`}>
+            {error && <Problem>{error}</Problem>}
           </div>
-          <Button type={hydrated ? "submit" : "button"} disabled={busy || !ready} aria-disabled={busy || !ready} className={QUIET_DISABLED}>
+          <Button type={hydrated ? "submit" : "button"} disabled={busy || !ready} aria-disabled={busy || !ready} className="!mt-1.5">
             {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy(quizDone).button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>
       )}
-      <div className="mt-2 flex flex-wrap justify-center">
+      <div className="mt-2 flex flex-wrap justify-center [@media(max-height:600px)]:mt-0">
         {mode !== "signin" && <button type="button" className={link} onClick={() => change("signin")}>I have an account</button>}
         {mode !== "signup" && <button type="button" className={link} onClick={() => change("signup")}>Create an account</button>}
         {mode === "signin" && <button type="button" className={link} onClick={() => change("forgot")}>Forgot password?</button>}

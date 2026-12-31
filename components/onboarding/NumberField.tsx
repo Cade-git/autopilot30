@@ -12,9 +12,11 @@ interface Props {
   placeholder?: string;
   /** Reads the unit with the label ("Height ft", "Inches in"), for a pair of boxes that share one measurement. */
   unitInName?: boolean;
+  /** From a tablet up this box shares a row, and the row shows the message on one full line of its own. The line here is the phone's. */
+  rowError?: boolean;
 }
 
-export function NumberField({ label, unit, whole = false, value, onChange, onBlur, error, placeholder, unitInName = false }: Props) {
+export function NumberField({ label, unit, whole = false, value, onChange, onBlur, error, placeholder, unitInName = false, rowError = false }: Props) {
   const id = useId();
   return (
     <div className="min-w-0 flex-1">
@@ -38,7 +40,7 @@ export function NumberField({ label, unit, whole = false, value, onChange, onBlu
         />
         {unit && <span id={`${id}-unit`} className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm text-muted">{unit}</span>}
       </div>
-      {error && <p id={`${id}-error`} className="mt-1.5 text-sm text-streak-dark">{error}</p>}
+      {error && <p id={`${id}-error`} className={`mt-1.5 text-sm text-streak-dark ${rowError ? "md:hidden" : ""}`}>{error}</p>}
     </div>
   );
 }

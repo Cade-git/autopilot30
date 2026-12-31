@@ -8,10 +8,11 @@ import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PacePicker } from "@/components/plan/PacePicker";
-import { useToastAboveFoot } from "@/components/onboarding/quizLayout";
+import { bringIntoView, FILL_LIST, FILL_STEP, useToastAboveFoot } from "@/components/onboarding/quizLayout";
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
-import { failureText, useToast } from "@/components/ui/Toast";
+import { failureText } from "@/components/ui/Toast";
+import { useReducedMotion } from "motion/react";
 import {
   quizAgeAllowed,
   quizAgeError,
@@ -100,6 +101,9 @@ function stepsFor(missing: readonly RequiredQuizField[]): QuizTopic[] {
   return steps;
 }
 
+/** The units switch changes how height and weight are typed. With neither asked for it would do nothing, so it is left out. */
+export const asksInUnits = (missing: readonly RequiredQuizField[]) => missing.includes("heightCm") || missing.includes("startWeightKg");
+
 const STEP_TITLE: Record<QuizTopic, string> = {
   stats: "Finish setting up your plan",
   goal: "What's your goal weight?",
@@ -111,9 +115,12 @@ const STEP_TITLE: Record<QuizTopic, string> = {
 export function FinishSetup() {
   const app = useApp();
   const router = useRouter();
-  const toast = useToast();
+  const reduce = useReducedMotion();
   const { state, checked, accountUser, accountEmail } = app;
   const [busy, setBusy] = useState(false);
+  /** A save that did not go through. It shows above the button and stays until the next tap. */
+  const [problem, setProblem] = useState<string | null>(null);
+  const mealsBlock = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(1);
   const [touched, setTouched] = useState({ age: false, height: false, weight: false, goal: false });
   const [weightFocused, setWeightFocused] = useState(false);
@@ -206,6 +213,7 @@ export function FinishSetup() {
     const nextMeals = d.meals ?? profile.mealsPerDay;
     if (!nextSex || !nextActivity || !nextDiet || !nextMeals) return;
     setBusy(true);
+    setProblem(null);
     const failure = await app.finishSetup(
       {
         units: d.units,
@@ -223,7 +231,7 @@ export function FinishSetup() {
       { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes },
     );
     setBusy(false);
-    if (failure) return toast(failureText(failure));
+    if (failure) return setProblem(failureText(failure));
     router.replace("/today");
   }
 
@@ -242,6 +250,9 @@ export function FinishSetup() {
       title={STEP_TITLE[current]}
       valid={valid && !busy}
       hint={valid ? null : missingAnswer(current, d, missing)}
+      problem={problem}
+      onProblemSeen={() => setProblem(null)}
+      fill={current === "food"}
       continueLabel={step === steps.length ? "Save and rebuild my plan" : "Continue"}
       onBack={step === 1 ? undefined : () => setStep(step - 1)}
       onContinue={next}
@@ -249,7 +260,7 @@ export function FinishSetup() {
       {current === "stats" && (
         <div className="space-y-5">
           <p className="text-sm text-muted">A few answers never made it onto your saved plan. Fill in only what is missing.</p>
-          {missing.includes("sex") || missing.includes("age") || missing.includes("heightCm") || missing.includes("startWeightKg") ? (
+          {asksInUnits(missing) ? (
             <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(units) => set({ units })} />
           ) : null}
           {missing.includes("sex") && (
@@ -317,18 +328,18 @@ export function FinishSetup() {
       )}
       {current === "eating" && missing.includes("dietPreference") && (
         <div role="radiogroup" aria-label={STEP_TITLE.eating} className="grid gap-3 md:grid-cols-2">
-          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => { set({ diet: o.id }); if (!d.meals) requestAnimationFrame(() => bringIntoView(mealsBlock.current, !!reduce)); }} />)}
         </div>
       )}
-      {current === "eating" && missing.includes("mealsPerDay") && (<>
+      {current === "eating" && missing.includes("mealsPerDay") && (<div ref={mealsBlock}>
         <h2 className="card-title mb-3 mt-8 md:mt-6">How many meals a day?</h2>
         <div role="radiogroup" aria-label="How many meals a day?" className="grid gap-3 md:grid-cols-2">
           <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
           <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
-      </>)}
+      </div>)}
       {current === "food" && (
-        <div className="space-y-3">
+        <div className={FILL_STEP}>
           {(() => {
             const profile = state.profile;
             const sex = d.sex ?? profile?.sex;
@@ -352,6 +363,7 @@ export function FinishSetup() {
           })()}
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
           <AllergenNote />
+          <div className={FILL_LIST}>
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
@@ -360,6 +372,7 @@ export function FinishSetup() {
             defaultOpen
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
+          </div>
         </div>
       )}
     </QuizStep>

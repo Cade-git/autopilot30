@@ -49,7 +49,7 @@ export function FirstWeek({ plan, targets, animate = false }: { plan: DailyPlan[
     { met: protein === days, text: protein === days ? `Every day has at least ${targets.proteinFloorG} g protein` : `${protein} of ${days} days have at least ${targets.proteinFloorG} g protein` },
   ];
   return (
-    <section aria-label="Your first week" className="mt-4 min-[380px]:mt-5">
+    <section aria-label="Your first week" className="mt-4 min-[380px]:mt-5 md:mt-6">
       <SlidingPills
         items={week.map((d) => ({ id: String(d.dayNumber), label: weekday(d.date) }))}
         value={String(day.dayNumber)}
@@ -58,8 +58,8 @@ export function FirstWeek({ plan, targets, animate = false }: { plan: DailyPlan[
         ariaLabel="Day of your first week"
         role="group"
         scroll
-        // Seven 44px days need 308px. On the narrowest phones the bar reaches a little past the column so all seven show.
-        className="w-full max-[359px]:-mx-3 max-[359px]:w-[calc(100%+24px)] max-[359px]:max-w-none max-[359px]:p-0.5"
+        // Seven 44px days need 308px. On the narrowest phones the bar keeps to the column and slides sideways for the last day.
+        className="w-full max-[359px]:p-0.5"
         itemClassName="min-w-11 flex-1 px-1 text-caption"
       />
       <div className="mb-2.5 mt-4 flex flex-wrap items-baseline justify-between gap-x-3">

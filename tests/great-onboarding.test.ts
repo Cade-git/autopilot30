@@ -8,18 +8,21 @@ vi.mock("motion/react", async (original) => ({ ...(await original<typeof import(
 vi.mock("@/lib/store", async (original) => ({ ...(await original<typeof import("@/lib/store")>()), useApp: () => ({ commitOnboarding: async () => "ok" }) }));
 
 import { AgreeForm } from "@/components/account/AgreeForm";
-import { startMode } from "@/components/account/authFrame";
+import { AUTH_CARD, AUTH_MAIN, AUTH_SWAP_H, Problem, startMode } from "@/components/account/authFrame";
 import { NEW_LINK_PATH, NewPasswordForm, ResetLinkGone } from "@/components/account/NewPasswordForm";
-import { SignInForm } from "@/components/account/SignInForm";
+import { MIN_PASSWORD, SignInForm, signUpProblem } from "@/components/account/SignInForm";
+import { TextField } from "@/components/account/TextField";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
+import { CountUp } from "@/components/onboarding/CountUp";
+import { asksInUnits } from "@/components/onboarding/FinishSetup";
 import { FirstWeek } from "@/components/onboarding/FirstWeek";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
-import { BUILD_LINE_MS, BUILD_LINES, BUILD_MS, PlanBuilding, PlanBuildingShell } from "@/components/onboarding/PlanBuilding";
+import { BUILD_LINE_MS, BUILD_LINES, BUILD_MS, buildTimeLeft, PlanBuilding, PlanBuildingShell } from "@/components/onboarding/PlanBuilding";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
 import { chartNaming, ProjectedCurve } from "@/components/onboarding/ProjectedCurve";
-import { foodsStartOpen, footRoomOf, QUIZ_FOOT_ROOM, scrollToShow } from "@/components/onboarding/quizLayout";
+import { foodsStartOpen, footRoomOf, PANE_FOOT_ROOM, QUIZ_FOOT_ROOM, scrollToShow } from "@/components/onboarding/quizLayout";
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { ReminderPicks } from "@/components/onboarding/ReminderPicks";
 import { switchedText } from "@/components/onboarding/unitSwitch";
@@ -42,6 +45,18 @@ describe("the building screen", () => {
     expect(BUILD_LINES).toHaveLength(3);
     expect(BUILD_LINE_MS * BUILD_LINES.length).toBeLessThanOrEqual(BUILD_MS);
     expect(BUILD_LINE_MS).toBeGreaterThanOrEqual(450);
+  });
+
+  it("counts its 1.4 seconds from the tap, and never holds the plan back longer than that", () => {
+    // No tap known (the page was opened cold): the whole ring.
+    expect(buildTimeLeft(5000, null)).toBe(BUILD_MS);
+    // The saving took 0.3 s before the ring could show: the ring gets what is left, so tap to plan is still 1.4 s.
+    expect(buildTimeLeft(1300, 1000)).toBe(BUILD_MS - 300);
+    // The saving took longer than the ring's whole time: no wait is added on top.
+    expect(buildTimeLeft(1000 + BUILD_MS, 1000)).toBe(0);
+    expect(buildTimeLeft(9000, 1000)).toBe(0);
+    // A clock that reads oddly can never stretch it.
+    expect(buildTimeLeft(900, 1000)).toBe(BUILD_MS);
   });
 
   it("reads each line out, and keeps Skip as its own button", () => {
@@ -87,6 +102,28 @@ describe("the quiz frame", () => {
     const ready = quizStep({ valid: true });
     expect(ready).not.toContain("aria-describedby");
     expect(ready).not.toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
+  });
+
+  it("shows a save that failed where the hint goes, as an alert with a mark, and points the button at it", () => {
+    const failed = quizStep({ valid: true, problem: "That needs a connection. Check yours and try again." });
+    const alert = /<p id="([^"]+)" role="alert"[^>]*>(.*?)<\/p>/.exec(failed);
+    expect(alert).toBeTruthy();
+    expect(words(alert![2])).toContain("That needs a connection. Check yours and try again.");
+    // Not colour alone: a mark comes with the words, and a screen reader skips the mark.
+    expect(alert![2]).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(failed).toContain(`aria-describedby="${alert![1]}"`);
+    // The button stays usable, so the save can be tried again.
+    expect(failed).not.toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
+    expect(quizStep({ valid: true })).not.toContain('role="alert"');
+  });
+
+  it("keeps Back and the progress bar together above the title", () => {
+    const step = quizStep({ onBack: () => {}, step: 3 });
+    const back = step.indexOf('aria-label="Back"');
+    const bar = step.indexOf('role="progressbar"');
+    expect(back).toBeGreaterThan(-1);
+    expect(bar).toBeGreaterThan(back);
+    expect(step.indexOf("<h1")).toBeGreaterThan(bar);
   });
 
   it("loads into the same frame it will have a moment later", () => {
@@ -148,6 +185,27 @@ describe("quiz answers", () => {
     expect(feet).toMatch(new RegExp(`<span id="${named![2]}"[^>]*>ft</span>`));
     const plain = html(createElement(NumberField, { label: "Age", unit: "years", value: "", onChange: () => {} }));
     expect(plain).not.toContain("aria-labelledby");
+  });
+
+  it("keeps a field's message tied to the field when the row shows it on a line of its own", () => {
+    const age = html(createElement(NumberField, { label: "Age", unit: "years", value: "16", onChange: () => {}, error: "Enter an age of 18 or older.", rowError: true }));
+    const id = /aria-describedby="([^"]+)"/.exec(age)?.[1];
+    expect(id).toBeTruthy();
+    expect(age).toMatch(new RegExp(`<p id="${id}"[^>]*>Enter an age of 18 or older\\.</p>`));
+    expect(age).toContain('aria-invalid="true"');
+  });
+
+  it("asks for units on finish setup only when a height or weight is asked for", () => {
+    expect(asksInUnits(["age"])).toBe(false);
+    expect(asksInUnits(["sex", "age"])).toBe(false);
+    expect(asksInUnits(["heightCm"])).toBe(true);
+    expect(asksInUnits(["age", "startWeightKg"])).toBe(true);
+  });
+
+  it("moves the card's own pane the same careful way where the card holds one height", () => {
+    // A block 60px past the pane's bottom edge: the pane moves just far enough to clear the fade over that edge.
+    expect(scrollToShow(300, 460, 400, PANE_FOOT_ROOM)).toBe(460 - (400 - PANE_FOOT_ROOM));
+    expect(scrollToShow(100, 300, 400, PANE_FOOT_ROOM)).toBe(0);
   });
 
   it("moves the page only as far as a new block needs to clear the button", () => {
@@ -242,6 +300,20 @@ describe("the plan reveal", () => {
     expect(count(foot, /<a |<button/)).toBe(1);
   });
 
+  it("marks Change my answers as a link by more than its colour", () => {
+    const link = /<a class="([^"]*)" href="\/onboarding\?edit=1&amp;from=plan">\s*Change my answers\s*<\/a>/.exec(reveal())?.[1] ?? "";
+    expect(link.split(" ")).toContain("underline");
+  });
+
+  it("holds a counting number's full width from the first frame, and reads the finished number once", () => {
+    const counting = html(createElement(CountUp, { value: 2080, suffix: " g" }));
+    // The finished number is in the page (it sets the width and is what a screen reader reads) ...
+    expect(counting).toMatch(/<span class="[^"]*opacity-0[^"]*">2,080 g<\/span>/);
+    // ... and the digits that move are laid over it and skipped by a screen reader.
+    expect(counting).toMatch(/<span aria-hidden="true" class="[^"]*absolute[^"]*">[^<]*<\/span>/);
+    expect(counting).toContain("tabular-nums");
+  });
+
   it("gives the title a place for focus to land when the ring is gone", () => {
     expect(reveal()).toMatch(/<h1[^>]*tabindex="-1"/);
   });
@@ -323,7 +395,9 @@ describe("account forms", () => {
   it("replaces the form with one way forward when a reset link is used up", () => {
     const gone = html(createElement(ResetLinkGone));
     expect(gone).not.toContain("<input");
-    expect(gone).toMatch(/<p role="alert"[^>]*>This link has expired or was already used\.<\/p>/);
+    const alert = /<p role="alert"[^>]*>(.*?)<\/p>/.exec(gone)?.[1] ?? "";
+    expect(words(alert).trim()).toBe("This link has expired or was already used.");
+    expect(alert).toMatch(/<svg[^>]*aria-hidden="true"/);
     expect(count(gone, "<a ")).toBe(1);
     expect(gone).toMatch(new RegExp(`<a[^>]*href="${NEW_LINK_PATH.replace("?", "\\?")}"[^>]*>Ask for a new link</a>`));
     // That link lands on the form that emails a new one, not on plain sign-in.
@@ -331,6 +405,54 @@ describe("account forms", () => {
     expect(startMode("forgot", false)).toBe("forgot");
     expect(words(form("signin").replace(/.*<h1/, "<h1"))).toContain("Welcome back");
     expect(words(html(createElement(SignInForm, { next: null, google: true, googleFailed: false, legal: true, start: "forgot" })))).toContain("Reset your password");
+  });
+
+  it("answers a too-short password itself on sign-up, in the hint's own words, instead of the browser's bubble", () => {
+    // The browser's check is off on sign-up only; the form reads the same two rules itself.
+    expect(form("signup")).toMatch(/<form[^>]*novalidate=""/i);
+    expect(form("signin")).not.toMatch(/<form[^>]*novalidate/i);
+    expect(MIN_PASSWORD).toBe(8);
+    expect(signUpProblem(true, "abc")).toBe("password");
+    expect(signUpProblem(true, "abcdefg")).toBe("password");
+    expect(signUpProblem(true, "abcdefgh")).toBeNull();
+    // The email is looked at first, so one message shows at a time.
+    expect(signUpProblem(false, "abc")).toBe("email");
+    expect(signUpProblem(false, "abcdefgh")).toBe("email");
+    // Until it is wrong, the hint is a plain hint.
+    expect(words(form("signup"))).toContain("At least 8 characters.");
+    expect(form("signup")).not.toContain('role="alert"');
+  });
+
+  it("turns a field's hint into the message without changing its words", () => {
+    const field = (hintIsProblem: boolean) => html(createElement(TextField, { label: "Password", type: "password", hint: "At least 8 characters.", hintIsProblem, value: "", onChange: () => {} }));
+    const plain = field(false);
+    const wrong = field(true);
+    expect(plain).not.toContain('role="alert"');
+    expect(plain).not.toContain("aria-invalid");
+    const alert = /<p id="([^"]+)" role="alert"[^>]*>(.*?)<\/p>/.exec(wrong);
+    expect(alert).toBeTruthy();
+    expect(words(alert![2]).trim()).toBe("At least 8 characters.");
+    expect(alert![2]).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(wrong).toContain('aria-invalid="true"');
+    expect(wrong).toContain(`aria-describedby="${alert![1]}"`);
+  });
+
+  it("marks every form message as a problem with more than its colour", () => {
+    const message = html(createElement(Problem, null, "That email and password don't match."));
+    expect(message).toMatch(/^<p role="alert"/);
+    expect(message).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(words(message)).toContain("That email and password don't match.");
+  });
+
+  it("keeps the title still between sign in, forgot password and link sent from a tablet up", () => {
+    // The card is placed where a card of one set height sits centred, and holds at least that height, on both forms.
+    // ("Link sent" is the forgot form's own state, so it shares the forgot rule.)
+    for (const mode of ["signin", "forgot"]) {
+      expect(AUTH_MAIN).toContain(`md:has-[[data-auth=${mode}]]:!pt-[max(1rem,calc((100dvh-${AUTH_SWAP_H}px)/2))]`);
+      expect(AUTH_CARD).toContain(`md:has-[[data-auth=${mode}]]:min-h-[${AUTH_SWAP_H}px]`);
+    }
+    const sent = html(createElement(SignInForm, { next: null, google: true, googleFailed: false, legal: true, start: "forgot" }));
+    expect(sent).toContain('data-auth="forgot"');
   });
 
   it("opens on the right form: a checkout or ?mode=signup starts an account, anything else signs in", () => {

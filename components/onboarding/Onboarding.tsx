@@ -12,8 +12,8 @@ import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PacePicker } from "@/components/plan/PacePicker";
-import { PlanBuildingShell } from "@/components/onboarding/PlanBuilding";
-import { foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
+import { markBuildTap, PlanBuildingShell } from "@/components/onboarding/PlanBuilding";
+import { bringIntoView, FILL_LIST, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { switchedText, type Switched } from "@/components/onboarding/unitSwitch";
 import { Segmented } from "@/components/ui/Segmented";
@@ -146,6 +146,8 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
   const [foodsOpen] = useState(() => foodsStartOpen(typeof window === "undefined" ? null : { width: window.innerWidth, height: window.innerHeight }));
   /** Pace shows up once an activity is picked. Only then does the page move to show it, not when the step opens with it. */
   const paceArrives = useRef(false);
+  /** "How many meals a day?" On a short phone it starts under the button, so the first pick above it brings it up. */
+  const mealsBlock = useRef<HTMLDivElement>(null);
   /** What the weight boxes held before the last units switch. */
   const switched = useRef<{ weight?: Switched; goal?: Switched }>({});
   const restored = useRef(false);
@@ -245,6 +247,8 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     }
     if (!d.sex || !d.activity || !d.diet || !d.meals || !ageOk || !heightOk || !weightOk || !goalOk) return;
     if (age === null || heightCm === null || weightKg === null || goalKg === null) return;
+    // The building screen counts its 1.4 seconds from this tap, however long the saving takes.
+    if (!waiting) markBuildTap();
     // The plan needs the meals and the account check. The questions don't, so only this step waits for them.
     if (!canBuild) return setWaiting(true);
     setBusy(true);
@@ -337,6 +341,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
       continueLabel={busy || waiting ? "Building your plan…" : step === TITLES.length ? "See my plan" : "Continue"}
       onBack={back}
       onContinue={next}
+      fill={step === 5}
     >
       {resumed && <p className="-mt-2 mb-4 text-sm text-muted">Picked up where you left off</p>}
       {step === 1 && (
@@ -351,8 +356,8 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
             <p className="mt-2 text-sm text-muted">Used only to estimate your calorie needs</p>
           </div>
           {/* From a tablet up, age and height share a row, so the whole step fits the card. */}
-          <div className="grid gap-5 md:grid-cols-3 md:gap-3 [@media(max-height:600px)]:gap-4">
-          <NumberField label="Age" unit="years" whole value={d.age} onChange={(v) => set({ age: v })} onBlur={() => setTouched((prev) => ({ ...prev, age: true }))} error={ageError} />
+          <div className="grid gap-5 md:-mb-2 md:grid-cols-3 md:gap-x-3 md:gap-y-1.5 [@media(max-height:600px)]:max-md:gap-4">
+          <NumberField label="Age" unit="years" whole value={d.age} onChange={(v) => set({ age: v })} onBlur={() => setTouched((prev) => ({ ...prev, age: true }))} error={ageError} rowError />
           <div className="md:col-span-2">
             {d.units === "imperial" ? (
               <div className="flex gap-3">
@@ -362,8 +367,10 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
             ) : (
               <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
             )}
-            {heightError && <p className="mt-1.5 text-sm text-streak-dark">{heightError}</p>}
+            {heightError && <p className="mt-1.5 text-sm text-streak-dark md:hidden">{heightError}</p>}
           </div>
+          {/* The row's one message line from a tablet up. Its room is always kept, so a message moves nothing under it. */}
+          <p className="hidden min-h-5 text-sm leading-5 text-streak-dark md:col-span-3 md:block">{[ageError, heightError].filter(Boolean).join(" ")}</p>
           </div>
           <div
             onFocus={() => setWeightFocused(true)}
@@ -419,18 +426,21 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
       )}
       {step === 4 && (<>
         <div role="radiogroup" aria-label={TITLES[3]} className="grid gap-3 md:grid-cols-2">
-          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => { set({ diet: o.id }); if (!d.meals) requestAnimationFrame(() => bringIntoView(mealsBlock.current, !!reduce)); }} />)}
         </div>
+        <div ref={mealsBlock}>
         <h2 className="card-title mb-3 mt-8 md:mt-6">How many meals a day?</h2>
         <div role="radiogroup" aria-label="How many meals a day?" className="grid gap-3 md:grid-cols-2">
           <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
           <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
+        </div>
       </>)}
       {step === 5 && (
-        <div className="space-y-3">
+        <div className={FILL_STEP}>
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
           <AllergenNote />
+          <div className={FILL_LIST}>
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
@@ -439,6 +449,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
             defaultOpen={foodsOpen}
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
+          </div>
         </div>
       )}
     </QuizStep>
