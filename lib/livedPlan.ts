@@ -1,8 +1,40 @@
 import { markBatches } from "./batch";
-import { isCustomRecipeId } from "./logic/customRecipes";
+import { getFastFood } from "./data/library";
 import { MEALS } from "./data/meals";
-import { fitsSlot, getMeal, mealExists } from "./plan";
-import type { DailyPlan, PlannedMeal } from "./types";
+import { isCustomRecipeId } from "./logic/customRecipes";
+import { mealIsPlannable } from "./logic/foodPrefs";
+import { hasMeat } from "./logic/recipeFit";
+import { fastFoodAllowed, fitsSlot, getMeal, mealExists, passesDietFilter } from "./plan";
+import type { DailyPlan, DietPreference, PlannedMeal } from "./types";
+
+/** What the person eats now. Today's meals that go against it are replaced, also ones they swapped in themselves. */
+export interface EatingRules {
+  diet: DietPreference;
+  /** Only when they were just changed. A disliked meal somebody picked on purpose otherwise stays. */
+  foodDislikes?: readonly string[];
+}
+
+function mealSuits(id: string, { diet, foodDislikes }: EatingRules): boolean {
+  if (!mealExists(id)) return false;
+  const meal = getMeal(id);
+  if (diet === "vegetarian" && (isCustomRecipeId(id) ? hasMeat(meal.ingredients) : !passesDietFilter(meal, diet))) return false;
+  return !foodDislikes || mealIsPlannable(meal, foodDislikes);
+}
+
+/** Planned for later today, at home or eating out. */
+function plateSuits(m: PlannedMeal, rules: EatingRules): boolean {
+  const order = m.fastFoodOrderId ? getFastFood(m.fastFoodOrderId) : undefined;
+  return order ? fastFoodAllowed(order, rules.diet) : mealSuits(m.mealId, rules);
+}
+
+/** Undoing a swap or an order brings the planned meal back, so that one has to suit them too. */
+function withPlannedMeal(m: PlannedMeal, planned: PlannedMeal, rules: EatingRules): PlannedMeal {
+  return {
+    ...m,
+    ...(m.fastFoodOrderId && !mealSuits(m.mealId, rules) ? { mealId: planned.mealId } : {}),
+    ...(mealSuits(m.originalMealId, rules) ? {} : { originalMealId: planned.originalMealId }),
+  };
+}
 
 function stillOnRebuiltPlan(rebuilt: readonly DailyPlan[], mealId: string): boolean {
   return rebuilt.some((day) => day.meals.some((meal) => meal.mealId === mealId || meal.originalMealId === mealId));
@@ -16,10 +48,11 @@ function canKeepUnchanged(prev: PlannedMeal, slot: PlannedMeal["slot"], rebuilt:
  * After a settings or preference rebuild, keep days already lived.
  * Today keeps a meal when it was eaten, swapped, or still appears on the rebuilt
  * plan, so a reload or background rebuild cannot reshuffle Day 1. Meals that the
- * new plan dropped (diet change, dislike) are replaced. A kept meal is never
- * allowed to duplicate another slot on the same day.
+ * new plan dropped (diet change, dislike) are replaced, and so is a swapped meal
+ * that goes against `rules`. A kept meal is never allowed to duplicate another
+ * slot on the same day.
  */
-export function keepLivedDays(previous: readonly DailyPlan[], rebuilt: DailyPlan[], today: string): DailyPlan[] {
+export function keepLivedDays(previous: readonly DailyPlan[], rebuilt: DailyPlan[], today: string, rules: EatingRules): DailyPlan[] {
   const byDate = new Map(previous.map((day) => [day.date, day]));
   return capWeeklyRecipes(keepRecipesInWeek(rebuilt.map((day) => {
     const old = byDate.get(day.date);
@@ -30,8 +63,9 @@ export function keepLivedDays(previous: readonly DailyPlan[], rebuilt: DailyPlan
     const rows = day.meals.map((meal) => {
       const prev = old.meals.find((item) => item.slot === meal.slot);
       if (!prev) return { meal, kept: false, locked: false };
-      if (prev.eaten || prev.swapCount > 0) return { meal: { ...prev, slot: meal.slot }, kept: false, locked: true };
-      return { meal, kept: false, locked: false, prev };
+      const suits = plateSuits(prev, rules);
+      if (prev.eaten || (prev.swapCount > 0 && suits)) return { meal: { ...withPlannedMeal(prev, meal, rules), slot: meal.slot }, kept: false, locked: true };
+      return { meal, kept: false, locked: false, ...(suits ? { prev } : {}) };
     });
 
     const used = new Set(rows.filter((row) => row.locked).map((row) => row.meal.mealId));
@@ -60,7 +94,7 @@ export function keepLivedDays(previous: readonly DailyPlan[], rebuilt: DailyPlan
     }
 
     return { ...day, meals: rows.map((row) => row.meal) };
-  }), rebuilt, today), today);
+  }), rebuilt, today), today, rules);
 }
 
 const weekOf = (dayNumber: number) => Math.floor((dayNumber - 1) / 7);
@@ -89,7 +123,7 @@ function keepRecipesInWeek(plan: DailyPlan[], rebuilt: readonly DailyPlan[], tod
 }
 
 /** After today's kept meals are restored, a recipe still appears at most twice in its week. */
-function capWeeklyRecipes(plan: DailyPlan[], today: string): DailyPlan[] {
+function capWeeklyRecipes(plan: DailyPlan[], today: string, rules: EatingRules): DailyPlan[] {
   const next = plan.map((day) => ({ ...day, meals: day.meals.map((meal) => ({ ...meal })) }));
   for (let week = 0; week <= weekOf(next.length || 1); week++) {
     const counts = new Map<string, number>();
@@ -107,7 +141,7 @@ function capWeeklyRecipes(plan: DailyPlan[], today: string): DailyPlan[] {
         day.meals = day.meals.map((meal) => {
           if (extra <= 0 || meal.mealId !== id || meal.eaten) return meal;
           const taken = new Set(day.meals.map((item) => item.mealId));
-          const swap = MEALS.find((item) => fitsSlot(item, meal.slot) && !taken.has(item.id));
+          const swap = MEALS.find((item) => fitsSlot(item, meal.slot) && !taken.has(item.id) && mealSuits(item.id, rules));
           if (!swap) return meal;
           extra -= 1;
           return { ...meal, mealId: swap.id, originalMealId: swap.id, swapCount: 0 };

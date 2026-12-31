@@ -291,7 +291,7 @@ describe("cook once, eat twice", () => {
     const styles: DietPreference[] = ["everything", "chicken_lover", "vegetarian"];
     for (const style of styles) {
       const other = person({ style }).plan;
-      for (let n = 0; n < 29; n++) fresh(keepLivedDays(s.plan, other, addDays(START, n)), `${style} rebuilt on day ${n + 1}`);
+      for (let n = 0; n < 29; n++) fresh(keepLivedDays(s.plan, other, addDays(START, n), { diet: style }), `${style} rebuilt on day ${n + 1}`);
     }
     for (const d of s.plan.slice(0, 14)) for (const slot of ["lunch", "dinner"] as const) {
       const swapped = putMeal(s, d.date, slot, another(slot));
@@ -316,7 +316,7 @@ describe("cook once, eat twice", () => {
       const other = person({ style, startLb, goalLb: startLb - 20 }).plan;
       for (const from of [s.plan, person({ style }).plan]) for (let n = 0; n < 28; n++) {
         const old = from.map((d, i) => (i <= n ? { ...d, meals: d.meals.map((m) => ({ ...m, eaten: true })) } : d));
-        const kept = keepLivedDays(old, other, addDays(START, n));
+        const kept = keepLivedDays(old, other, addDays(START, n), { diet: style });
         for (const i of [n, n + 1]) if (at(kept, i + 1, "lunch").batchRole === "leftover" && i > 0 && at(from, i, "dinner").batchRole !== "cook") seen++;
       }
     }
@@ -325,7 +325,7 @@ describe("cook once, eat twice", () => {
   it("never leaves half a pair after a rebuild in the middle of one", () => {
     const fresh = person({ style: "chicken_lover" }).plan;
     for (let n = 0; n < 12; n++) {
-      const kept = keepLivedDays(s.plan, fresh, addDays(START, n));
+      const kept = keepLivedDays(s.plan, fresh, addDays(START, n), { diet: "chicken_lover" });
       const [cook, left] = [cooks(kept).length, kept.flatMap((d) => d.meals).filter((m) => m.batchRole === "leftover").length];
       expect(cook, `day ${n + 1}`).toBe(left);
     }

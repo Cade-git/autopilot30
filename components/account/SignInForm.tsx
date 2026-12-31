@@ -13,6 +13,7 @@ import { APP_NAME, ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
 import { readStoredUtmSource } from "@/lib/refHeadCapture";
+import { resetProblem } from "@/lib/resetProblem";
 import { readStoredRef } from "@/lib/sharePlan";
 import { TextField } from "./TextField";
 
@@ -112,7 +113,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
     }
     setBusy(false);
     if (status === 200) setSent(true);
-    else setError(problemText(data.error));
+    else setError(mode === "forgot" && !["bad_email", "not_open"].includes(String(data.error)) ? resetProblem(data.error) : problemText(data.error));
   }
 
   return (

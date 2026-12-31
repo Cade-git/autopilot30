@@ -144,7 +144,7 @@ describe("legal launch flags", () => {
     expect([401, 503]).toContain(photo.status);
     const pasted = await parseRecipe(post("/api/recipes/parse", { text: "Greek yogurt bowl\n1 cup yogurt" }));
     expect(pasted.status).toBe(200);
-    expect(read("components/meals/RecipeImport.tsx")).toContain("isRecipePhotoPublicEnabled");
+    expect(read("lib/recipeImport.ts")).toContain("said.photo.enabled && isRecipePhotoPublicEnabled()");
     expect(read("components/meals/MyRecipes.tsx")).toContain("useImportStatus");
   });
 
@@ -157,7 +157,7 @@ describe("legal launch flags", () => {
     vi.stubEnv("NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "true");
     expect(recipeAiEnabled("video")).toBe(true);
     expect(isRecipeVideoPublicEnabled()).toBe(true);
-    expect(read("components/meals/RecipeImport.tsx")).toContain("isRecipeVideoPublicEnabled");
+    expect(read("lib/recipeImport.ts")).toContain("said.video.enabled && isRecipeVideoPublicEnabled()");
   });
 
   it("hides public reviews unless NEXT_PUBLIC_SHOW_REVIEWS is exactly true", () => {

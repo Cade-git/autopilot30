@@ -346,10 +346,22 @@ describe("a forgotten password", () => {
     expect((await who()).user).toBeNull();
   });
 
+  it("owns up when the email service refuses, and logs why without the address", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    supabase.before = (_, path) => { if (path.endsWith("/recover")) throw new TypeError("mail is down"); };
+    const res = await forgot(post("/x", { email: "a@example.com" }));
+    supabase.before = null;
+    expect([res.status, await res.json()]).toEqual([502, { error: "email_failed" }]);
+    expect(log.mock.calls.flat().join(" ")).toContain("Supabase refused a password reset email");
+    expect(log.mock.calls.flat().join(" ")).not.toContain("a@example.com");
+    log.mockRestore();
+    expect(await (await forgot(post("/x", { email: "a@example.com" }))).json()).toEqual({ error: "slow_down" });
+  });
+
   it("does not say who has an account", async () => {
     await join();
     const ask = async (email: string) => { const r = await forgot(post("/x", { email })); return [r.status, await r.text()]; };
-    expect(await ask("a@example.com")).toEqual(await ask("nobody@example.com"));
+    for (let i = 0; i < 2; i++) expect(await ask("a@example.com")).toEqual(await ask("nobody@example.com"));
   });
 });
 

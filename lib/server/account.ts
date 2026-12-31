@@ -168,8 +168,13 @@ export async function signInWithGoogle(code: string, ip: string | null): Promise
   return data.user.id;
 }
 
-export async function sendReset(email: string, ip: string | null): Promise<boolean> {
-  return !(await asServer(ip).auth.resetPasswordForEmail(email)).error;
+/** Supabase also says yes for an address without an account, so a no is about the email service, never about the person. */
+export async function sendReset(email: string, ip: string | null): Promise<"ok" | "slow_down" | "failed"> {
+  const { error } = await asServer(ip).auth.resetPasswordForEmail(email);
+  if (!error) return "ok";
+  // The code and status say what went wrong without putting the address in the logs.
+  console.error(`Supabase refused a password reset email: ${error.code ?? error.name} (${error.status ?? "no status"})`);
+  return error.status === 429 ? "slow_down" : "failed";
 }
 /** The emailed token works once. */
 export async function resetPassword(token: string, password: string, ip: string | null): Promise<"ok" | "weak" | "bad_link"> {

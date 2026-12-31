@@ -1,6 +1,6 @@
 import { compressRecipeImages } from "./compressImage";
 import { linkInText, readPageLink, readRecipeLink } from "./recipeLink";
-import { isRecipeVideoPublicEnabled } from "./recipePhoto";
+import { isRecipePhotoPublicEnabled, isRecipeVideoPublicEnabled } from "./recipePhoto";
 
 /** The browser's side of recipe import: asks the server what is open, sends the photo, video, or link, and can be cancelled. */
 export interface ImportStatus {
@@ -8,6 +8,12 @@ export interface ImportStatus {
   link: { enabled: boolean };
   photo: { enabled: boolean; remainingToday: number; dailyLimit: number };
   video: { enabled: boolean; remainingToday: number; dailyLimit: number; maxSeconds: number; maxMb: number };
+}
+
+/** "a website, a video, or a photo", for whatever is open right now. */
+export function importSources({ link, video, photo }: ImportStatus): string {
+  const open = [link.enabled && "a website", video.enabled && "a video", photo.enabled && "a photo"].filter((s): s is string => !!s);
+  return open.length < 3 ? open.join(" or ") : `${open.slice(0, -1).join(", ")}, or ${open.at(-1)}`;
 }
 
 /** A link the import can use, out of whatever was copied. */
@@ -42,7 +48,9 @@ const WORDS: Record<string, string> = {
   link_disabled: "Importing from websites is off right now. You can still paste or type a recipe.",
   not_allowed: "Recipe import isn't open for your account yet.",
 };
-const badRequestWords = () => isRecipeVideoPublicEnabled()
+/** What the last answer from the server allowed. Every sentence about video import follows this one value. */
+let videoOpen = false;
+const badRequestWords = () => videoOpen
   ? "We couldn't use that. Try another link, video, or photo."
   : "We couldn't use that. Try another link or photo.";
 const FALLBACK = "Something went wrong. Check your connection and try again.";
@@ -68,7 +76,15 @@ async function send(path: string, body: unknown, signal: AbortSignal): Promise<R
 export async function fetchImportStatus(): Promise<ImportStatus | null> {
   try {
     const res = await fetch("/api/recipes/ai-status", { cache: "no-store" });
-    return res.ok ? ((await res.json()) as ImportStatus) : null;
+    if (!res.ok) return null;
+    const said = (await res.json()) as ImportStatus;
+    // The public switches can only hide an option. They never turn one on.
+    videoOpen = said.video.enabled && isRecipeVideoPublicEnabled();
+    return {
+      link: { enabled: !!said.link?.enabled },
+      photo: { ...said.photo, enabled: said.photo.enabled && isRecipePhotoPublicEnabled() },
+      video: { ...said.video, enabled: videoOpen },
+    };
   } catch {
     return null;
   }

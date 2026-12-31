@@ -248,7 +248,8 @@ function useAppStore() {
           const paid = ref.current.access === "paid";
           const changes = without(sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid)), held.current);
           const pending = Object.keys(changes).length > 0;
-          setSyncPending(hasPendingSync(m.saved, ref.current) || pending);
+          // Entries the database can't take yet wait on the device. They must not make a finished sync read as "Not yet".
+          setSyncPending(hasPendingSync(m.saved, ref.current, held.current) || pending);
           // Empty batches stay skipped after this session has read the account (one sync per burst).
           // After a reload the marker is restored but the account has not been read yet, so still pull.
           if (!shouldPostSync(pending, readFrom.current, m.user)) {
@@ -639,7 +640,7 @@ function useAppStore() {
     update((cur) => settlePlan({
       // The answers are the same, so the calories a check-in or a new cycle has set stay.
       ...cur,
-      plan: keepLivedDays(cur.plan, made.plan, now),
+      plan: keepLivedDays(cur.plan, made.plan, now, { diet: s.profile!.dietPreference }),
       groceryChecks: {},
       recipesChanged: false,
     }, now));
@@ -735,7 +736,7 @@ function useAppStore() {
           planId: newPlanId(),
           profile,
           targets: made.targets,
-          plan: keep ? keepLivedDays(s.plan, made.plan, now) : made.plan,
+          plan: keep ? keepLivedDays(s.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }) : made.plan,
           logs: isDemo(s) ? {} : s.logs,
           groceryChecks: {},
           cycleNumber: keep ? (s.cycleNumber ?? 1) : 1,
@@ -792,7 +793,7 @@ function useAppStore() {
           return settlePlan({
             ...next,
             targets: made.targets,
-            plan: keepLivedDays(cur.plan, made.plan, now),
+            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }),
           }, now);
         });
         await syncNow(true);
@@ -1139,7 +1140,7 @@ function useAppStore() {
             ...cur,
             profile,
             targets: made.targets,
-            plan: keepLivedDays(cur.plan, made.plan, now),
+            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference }),
             groceryChecks: {},
             adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
           };
@@ -1343,7 +1344,7 @@ function useAppStore() {
       foodDislikes: pending.foodDislikes,
       foodLikes: pending.foodLikes,
       targets: made.targets,
-      plan: keepLivedDays(ref.current.plan, made.plan, now),
+      plan: keepLivedDays(ref.current.plan, made.plan, now, { diet: s.profile!.dietPreference, foodDislikes: pending.foodDislikes }),
       groceryChecks: {},
     }, now));
     await syncNow(true);

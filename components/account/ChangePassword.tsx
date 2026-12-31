@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { postJson } from "@/lib/api";
+import { resetProblem } from "@/lib/resetProblem";
 
 /** One row in Settings: emails the same link as "Forgot password?". It also gives a Google account its first password. */
 export function ChangePassword({ email, className }: { email: string; className: string }) {
@@ -15,7 +16,7 @@ export function ChangePassword({ email, className }: { email: string; className:
     const { status, data } = await postJson("/api/auth/forgot", { email });
     setBusy(false);
     if (status === 200) setSent(true);
-    else setError(data.error === "slow_down" ? "Too many tries. Wait a while and try again." : "That didn't work just now. Check your connection and try again.");
+    else setError(resetProblem(data.error));
   }
 
   return (

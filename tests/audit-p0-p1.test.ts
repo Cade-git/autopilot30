@@ -148,7 +148,7 @@ describe("P1 Day 1 plan determinism", () => {
     const ids = (plan: DailyPlan[]) => plan[0].meals.map((meal) => meal.mealId);
     expect(ids(second.plan)).toEqual(ids(first.plan));
     expect(ids(reversed)).toEqual(ids(raiseProtein(generatePlan(PROFILE), PROFILE, calcTargets(PROFILE))));
-    const kept = keepLivedDays(first.plan, second.plan, PROFILE.startDate);
+    const kept = keepLivedDays(first.plan, second.plan, PROFILE.startDate, { diet: "everything" });
     expect(ids(kept)).toEqual(ids(first.plan));
   });
 
@@ -170,7 +170,7 @@ describe("P1 Day 1 plan determinism", () => {
       date: "2027-01-01",
       meals: [meal("lunch", "m07"), meal("dinner", "m11")],
     }];
-    const kept = keepLivedDays(previous, rebuilt, "2027-01-01");
+    const kept = keepLivedDays(previous, rebuilt, "2027-01-01", { diet: "everything" });
     expect(kept[0].meals.map((row) => row.mealId)).toEqual(["m07", "m11"]);
     expect(new Set(kept[0].meals.map((row) => row.mealId)).size).toBe(2);
   });
