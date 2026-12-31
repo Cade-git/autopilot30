@@ -13,6 +13,7 @@ import { clickwrapReady } from "@/lib/clickwrap";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
+import { forgetShared } from "@/lib/savedPages";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
 import { readStoredUtmSource } from "@/lib/refHeadCapture";
 import { resetProblem } from "@/lib/resetProblem";
@@ -140,7 +141,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
         const theirs = !!deviceOwner();
         const who = (await fetchAccess())?.user;
         // Their reminders name their meals: the browser lets go of them along with their copy.
-        if (who && claimDevice(who) !== "same" && theirs) await stopRemindersHere(false);
+        if (who && claimDevice(who) !== "same" && theirs) await Promise.all([stopRemindersHere(false), forgetShared()]);
       }
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.
       if (hasPendingQuiz()) return window.location.assign(signedInDestination(false, true));

@@ -519,7 +519,10 @@ function useAppStore(unused: boolean) {
           setCustomMeals(ref.current.customRecipes, ref.current.pastRecipes);
           setState(ref.current);
           // Their reminders name their meals. The browser lets go of them here; only they can tell their account.
-          if (theirs) void stopRemindersHere(false);
+          if (theirs) {
+            void stopRemindersHere(false);
+            void forgetShared();
+          }
         }
         if (awaitingConsent.current) {
           setChecked(true);
