@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw, Store } from "lucide-react";
 import { useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +12,7 @@ import { pairSplit, type PairSplit } from "@/lib/batch";
 import { CALORIE_FLOOR } from "@/lib/calc";
 import { targetsOn } from "@/lib/checkin";
 import { getFastFood } from "@/lib/data/fastFood";
+import { mealPhotoSrc } from "@/lib/data/meals";
 import { WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
 import { computeDayMacros, scaleMealMacros } from "@/lib/logic";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
@@ -26,9 +27,11 @@ import { Dish } from "./Dish";
 import { DislikedMealNote } from "./DislikeNotes";
 import { BatchPill } from "./BatchPill";
 import { FavoriteMealButton } from "./FavoriteMealButton";
-import { formatKcal, formatMealMacroLine, roundMacro } from "./macroFormat";
+import { formatKcal, roundMacro } from "./macroFormat";
 import { MealDetails } from "./MealDetails";
-import { RecipePlanControl, YourRecipeBadge } from "./RecipePlanControl";
+import { dayPillText } from "./mealsView";
+import { PillFade } from "./PillFade";
+import { RecipePlanControl, useRebuildOnTop, YourRecipeBadge } from "./RecipePlanControl";
 import { SwapMealSheet } from "./SwapMealSheet";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
@@ -43,6 +46,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const macros = computeDayMacros(day, targets.calorieTarget, targets.proteinFloorG);
   const canSwap = canSwapPlanDay(dayNumber, currentDay);
+  const rebuildPending = useRebuildOnTop(state);
 
   function selectWeek(nextWeek: number) {
     const range = weekRange(nextWeek);
@@ -56,53 +60,69 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   }
 
   return (
-    <div className="space-y-3">
-      <RecipePlanControl state={state} />
-      <SlidingPills
-        items={Array.from({ length: WEEK_COUNT }, (_, i) => ({ id: String(i), label: `Week ${i + 1}` }))}
-        value={String(week)}
-        onChange={(id) => selectWeek(Number(id))}
-        layoutId="plan-week-switch"
-        ariaLabel="Plan week"
-        role="group"
-        scroll
-        className="w-full"
-        itemClassName="min-w-0 flex-1 px-1 text-[12px] sm:flex-none sm:px-3.5 sm:text-sm"
-      />
-      <SlidingPills
-        items={Array.from({ length: to - from + 1 }, (_, i) => {
-          const n = from + i;
-          return { id: String(n), label: String(n) };
-        })}
-        value={String(dayNumber)}
-        onChange={(id) => setDayNumber(Number(id))}
-        layoutId="plan-day-switch"
-        ariaLabel={`Days ${from} to ${to}`}
-        role="group"
-        scroll
-        className="w-full"
-        itemClassName="min-w-11 px-2 text-[13px] sm:px-3.5 sm:text-sm"
-      />
+    <div className="space-y-3 max-[359px]:space-y-2">
+      {/* Above the week only while it is asking for something. Otherwise the plan opens on food and this waits under it. */}
+      {rebuildPending && <RecipePlanControl state={state} />}
+      <PillFade>
+        <SlidingPills
+          items={Array.from({ length: WEEK_COUNT }, (_, i) => ({ id: String(i), label: `Week ${i + 1}` }))}
+          value={String(week)}
+          onChange={(id) => selectWeek(Number(id))}
+          layoutId="plan-week-switch"
+          ariaLabel="Plan week"
+          role="group"
+          scroll
+          className="w-full sm:!w-fit"
+          itemClassName="min-w-0 flex-1 px-1 text-micro min-[360px]:text-caption sm:flex-none sm:px-3.5 sm:text-sm"
+        />
+      </PillFade>
+      {/* Seven days at 44px each are wider than the narrowest phone's column, so there the bar reaches almost to the edges and all seven show. */}
+      <PillFade className="max-[359px]:-mx-3.5">
+        <SlidingPills
+          items={Array.from({ length: to - from + 1 }, (_, i) => {
+            const n = from + i;
+            const { weekday, spoken } = dayPillText(n, state.plan[n - 1]?.date ?? "");
+            return {
+              id: String(n),
+              label: (
+                <span className="flex flex-col items-center leading-none">
+                  <span className="text-micro font-medium" aria-hidden>{weekday}</span>
+                  <span className="text-body-sm tabular-nums" aria-hidden>{n}</span>
+                  <span className="sr-only">{spoken}</span>
+                </span>
+              ),
+            };
+          })}
+          value={String(dayNumber)}
+          onChange={(id) => setDayNumber(Number(id))}
+          layoutId="plan-day-switch"
+          ariaLabel={`Days ${from} to ${to}`}
+          role="group"
+          scroll
+          className="w-full max-[359px]:!p-0.5 sm:!w-fit"
+          itemClassName="min-h-12 min-w-11 flex-1 px-1 sm:flex-none sm:px-3.5"
+        />
+      </PillFade>
 
-      <Card className="space-y-1">
-        <p className="text-sm font-semibold tabular-nums">
+      <div className="px-1 pt-1 max-[359px]:pt-0">
+        <h2 className="font-sans text-callout font-semibold tracking-normal tabular-nums">
           Day {day.dayNumber}
           {dayNumber === currentDay ? " · Today" : dayNumber < currentDay ? " · Past day" : " · Upcoming"}
-        </p>
-        <p className="text-sm tabular-nums text-muted">
+        </h2>
+        <p className="mt-0.5 text-caption tabular-nums text-muted">
           {formatKcal(macros.calories)} planned · Target {targets.calorieTarget.toLocaleString("en-US")} kcal
         </p>
-        <p className="text-sm tabular-nums text-muted">
+        <p className="text-caption tabular-nums text-muted">
           {roundMacro(macros.proteinG)}g protein · floor {targets.proteinFloorG} g
         </p>
         {swapDayNote(day, targets.calorieTarget, targets.proteinFloorG) && (
-          <p className="text-sm text-muted">{swapDayNote(day, targets.calorieTarget, targets.proteinFloorG)}</p>
+          <p className="mt-1 text-sm text-muted">{swapDayNote(day, targets.calorieTarget, targets.proteinFloorG)}</p>
         )}
-      </Card>
+      </div>
 
-      <ul className="space-y-3">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2 lg:gap-4">
         {day.meals.map((planned) => (
-          <li key={`${day.date}-${planned.slot}`}>
+          <li key={`${day.date}-${planned.slot}`} className="lg:self-start">
             <PlanMealCard
               planned={planned}
               note={canSwap ? <DislikedMealNote planned={planned} state={state} /> : undefined}
@@ -116,6 +136,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
           </li>
         ))}
       </ul>
+      {!rebuildPending && <RecipePlanControl state={state} />}
       {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}
     </div>
   );
@@ -144,54 +165,58 @@ function PlanMealCard({
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   const scaled = scaleMealMacros(meal, portion);
+  // A photo gets the large tile. A meal without one gets a small quiet tile, so an empty well is never the hero.
+  const hasPhoto = !order && !!mealPhotoSrc(meal.id, "thumb");
 
   return (
     <Card>
       <div className="flex items-start gap-1">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           {order ? (
-            <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-inset text-xs font-semibold text-muted">Out</span>
+            <span className="grid size-16 shrink-0 place-items-center rounded-control bg-inset text-muted" aria-hidden><Store size={24} strokeWidth={1.75} /></span>
           ) : (
-            <Dish meal={meal} className="size-16" />
+            <Dish meal={meal} className={hasPhoto ? "size-20 !rounded-inner min-[360px]:size-24 sm:size-28" : "size-16"} />
           )}
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-muted">
+          <div className="min-w-0 flex-1 pt-0.5">
+            <p className="text-micro text-muted">
               {SLOT_LABEL[planned.slot]}
               {!order && " · 1 plate"}
             </p>
             {!order && isCustomRecipeId(meal.id) && <p className="mb-1 mt-0.5"><YourRecipeBadge mealId={meal.id} /></p>}
-            <h3 className="card-title">{order ? order.chain : meal.name}</h3>
-            <p className="mt-1 text-[13px] tabular-nums text-muted">
+            <h3 className="card-title mt-0.5 break-words">{order ? order.chain : meal.name}</h3>
+            <p className="mt-1 text-caption tabular-nums text-muted">
               {order
                 ? `${order.calories} kcal · ${order.proteinG} g protein`
                 : `${roundMacro(scaled.calories)} kcal · ${roundMacro(scaled.proteinG)} g protein`}
             </p>
-            {!order && <p className="mt-0.5 text-[12px] tabular-nums text-muted">{formatMealMacroLine(scaled)}</p>}
             {!order && planned.batchRole && <p className="mt-2"><BatchPill role={planned.batchRole} /></p>}
           </div>
         </div>
-        {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
       </div>
       {note}
       {!order && (
         <>
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-            className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action"
-          >
-            {open ? "Hide recipe" : "How to make it"}
-            <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
-          </button>
+          {/* One row of controls where it fits. On a narrow phone Swap takes the row under it, still above the recipe. */}
+          <div className={`mt-1 flex flex-wrap items-center gap-x-1 ${open ? "pb-3" : ""}`}>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className="mr-auto flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action"
+            >
+              {open ? "Hide recipe" : "How to make it"}
+              <ChevronDown size={18} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            {canSwap && (
+              <Button variant="neutral" size="md" className="order-last mt-1 w-full shrink-0 min-[390px]:order-none min-[390px]:mt-0 min-[390px]:w-auto min-[390px]:px-3.5" onClick={onSwap}>
+                <RefreshCw size={16} aria-hidden /> Swap Meal
+              </Button>
+            )}
+            <span className="-mr-2 shrink-0"><FavoriteMealButton mealId={meal.id} name={meal.name} /></span>
+          </div>
           <Collapse open={open}>
             <MealDetails key={`${meal.id}-${planned.batchRole}`} meal={meal} portion={portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} />
           </Collapse>
-          {canSwap && (
-            <Button variant="neutral" size="md" className="mt-2 w-full" onClick={onSwap}>
-              <RefreshCw size={16} aria-hidden /> Swap Meal
-            </Button>
-          )}
         </>
       )}
     </Card>

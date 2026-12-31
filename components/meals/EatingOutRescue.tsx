@@ -31,7 +31,8 @@ export function EatingOutRescue({ state }: { state: ReadyState }) {
   return (
     <>
       <div className="pt-1">
-        <h2 className="font-serif text-lg font-medium">Eating-Out Rescue</h2>
+        {/* The chosen tab already says this, so a short screen spends the line on the orders. It is still read out. */}
+        <h2 className="font-serif text-lg font-medium [@media(max-height:600px)]:sr-only">Eating-Out Rescue</h2>
         <p className="text-sm text-muted">
           Orders that fit your plan. You have room for about {room.remainingCalories.toLocaleString("en-US")} kcal at {name}, so the best fits come first.
         </p>
@@ -44,8 +45,8 @@ export function EatingOutRescue({ state }: { state: ReadyState }) {
           layoutId="eating-out-meal"
           ariaLabel="Which meal are you eating out?"
           role="radiogroup"
-          className="w-full"
-          itemClassName="min-w-0 px-1 text-[13px] sm:text-sm"
+          className="w-full sm:max-w-md"
+          itemClassName="min-w-0 px-1 text-caption sm:text-sm"
         />
       )}
       <OrderFinder

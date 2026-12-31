@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import type { FoodHit } from "@/lib/data/foods";
 import { SERVING_MULTIPLIERS, type ServingMultiplier } from "@/lib/logic/loggedFood";
 import { useApp } from "@/lib/store";
+import { TINT_BUTTON } from "./buttonLooks";
 
 const round = (n: number) => Math.round(n);
 
@@ -69,21 +70,24 @@ export function FoodSearch({ date }: { date: string }) {
 
   return (
     <div className="space-y-3">
-      <label className="relative block">
+      <label className="relative block lg:max-w-xl">
         <span className="sr-only">Search foods</span>
-        <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+        {/* Above the field, which is its own layer. While a search runs the glass turns into a ring: nothing moves. */}
+        <span className="pointer-events-none absolute left-4 top-1/2 z-10 grid size-[18px] -translate-y-1/2 place-items-center text-muted" aria-hidden>
+          {status === "loading" ? <span className="size-4 animate-spin rounded-full border-2 border-line border-t-accent" /> : <Search size={18} strokeWidth={1.75} />}
+        </span>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search foods, brands, ingredients"
-          className="glass min-h-12 w-full rounded-full py-3 pl-11 pr-12 text-[16px] text-ink placeholder:text-detail"
+          className="glass min-h-12 w-full rounded-full py-3 pl-11 pr-12 text-base text-ink placeholder:text-muted"
         />
         {query && (
           <button
             type="button"
             aria-label="Clear search"
             onClick={() => setQuery("")}
-            className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted"
+            className="absolute right-1 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted"
           >
             <X size={18} aria-hidden />
           </button>
@@ -97,25 +101,28 @@ export function FoodSearch({ date }: { date: string }) {
               type="button"
               aria-pressed={multiplier === value}
               onClick={() => setMultiplier(value)}
-              className={`min-h-11 min-w-11 rounded-full px-3.5 text-sm font-semibold ${
-                multiplier === value ? "bg-pale text-link" : "btn-sheen border border-line text-ink"
+              className={`relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3.5 text-sm font-semibold ${
+                multiplier === value ? "text-link" : "btn-sheen border border-line text-ink"
               }`}
             >
-              {value}×
+              {/* The chosen size is filled and ticked, so it is not told by color alone. */}
+              {multiplier === value && <span className="nav-sled-pill absolute inset-0" aria-hidden />}
+              {multiplier === value && <Check size={16} strokeWidth={2.75} className="relative" aria-hidden />}
+              <span className="relative">{value}×</span>
             </button>
           ))}
         </div>
       )}
       {query.trim() === "" && (
         <div className="space-y-2.5">
-          <p className="px-1 text-[13px] leading-5 text-muted">Search USDA foods and brands, then tap + Log. Your planned meals stay the default. This is only for extras.</p>
+          <p className="px-1 text-caption text-muted">Search USDA foods and brands, then tap + Log. Your planned meals stay the default. This is only for extras.</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Example food searches">
             {EXAMPLE_SEARCHES.map((example) => (
               <button
                 key={example}
                 type="button"
                 onClick={() => setQuery(example)}
-                className="btn-sheen min-h-11 min-w-11 rounded-full border border-line px-3.5 text-sm font-semibold text-ink transition-transform duration-150 active:scale-[0.97]"
+                className="btn-sheen min-h-11 min-w-11 rounded-full border border-line px-3.5 text-sm font-semibold text-ink transition-transform duration-press active:scale-[0.978]"
               >
                 {example}
               </button>
@@ -123,7 +130,8 @@ export function FoodSearch({ date }: { date: string }) {
           </div>
         </div>
       )}
-      {status === "loading" && <p role="status" className="text-sm text-muted">Searching…</p>}
+      {/* Said, not drawn: a line that came and went moved the results up and down on every pause in typing. */}
+      <p role="status" className="sr-only">{status === "loading" ? "Searching…" : ""}</p>
       {status === "failed" && (
         <Card className="px-5 py-8 text-center">
           <p role="alert" className="font-semibold">No connection. Try again.</p>
@@ -136,32 +144,23 @@ export function FoodSearch({ date }: { date: string }) {
           <p className="mt-1 text-sm text-muted">Try a simpler name, like “chicken” or “yogurt”.</p>
         </Card>
       )}
-      {hits.some((hit) => hit.source === "off") && (
-        <p className="px-1 text-xs text-muted">
-          Some results from{" "}
-          <a href="https://world.openfoodfacts.org" className="inline-flex min-h-11 items-center font-semibold text-action underline" target="_blank" rel="noreferrer">
-            Open Food Facts
-          </a>
-          {" "}(ODbL).
-        </p>
-      )}
-      <ul className="space-y-2">
+      <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 transition-opacity duration-fast lg:grid-cols-2 lg:gap-3 ${status === "loading" ? "opacity-60" : ""}`}>
         {hits.map((hit) => (
           <li key={hit.id}>
-            <Card className="flex items-center gap-3 rounded-[22px] py-3">
+            <Card className="flex h-full items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">{hit.name}</p>
-                <p className="truncate text-sm text-muted">
+                <p className="line-clamp-2 break-words font-semibold leading-snug">{hit.name}</p>
+                <p className="line-clamp-2 break-words text-sm text-muted min-[360px]:line-clamp-1">
                   {[hit.brand, hit.servingSize].filter(Boolean).join(" · ")}
                 </p>
-                <p className="mt-0.5 text-[13px] tabular-nums text-muted">
+                <p className="mt-0.5 text-caption tabular-nums text-muted">
                   {round(hit.calories * multiplier)} kcal · {round(hit.proteinG * multiplier)}P · {round(hit.carbs * multiplier)}C · {round(hit.fat * multiplier)}F
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => log(hit)}
-                className="btn-action min-h-11 min-w-11 shrink-0 rounded-full px-4 text-sm font-semibold"
+                className={`${TINT_BUTTON} shrink-0 max-[359px]:px-3`}
               >
                 + Log
               </button>
@@ -169,6 +168,16 @@ export function FoodSearch({ date }: { date: string }) {
           </li>
         ))}
       </ul>
+      {/* Under the results it is about. The link's tap area is tall, its line is not. */}
+      {hits.some((hit) => hit.source === "off") && (
+        <p className="px-1 text-micro text-muted">
+          Some results from{" "}
+          <a href="https://world.openfoodfacts.org" className="relative -my-3 inline-flex min-h-11 items-center align-middle font-semibold text-link underline underline-offset-2" target="_blank" rel="noreferrer">
+            Open Food Facts
+          </a>
+          {" "}(ODbL).
+        </p>
+      )}
     </div>
   );
 }

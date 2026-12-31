@@ -12,6 +12,8 @@ import type { MealSlot } from "@/lib/types";
 import { Dish } from "./Dish";
 import { FavoriteBadge } from "./FavoriteBadge";
 
+const EAGER_ROWS = 6;
+
 export function SwapMealSheet({
   date,
   slot,
@@ -47,6 +49,8 @@ export function SwapMealSheet({
     ["Missing 1 item", groups.one],
     [known ? "Needs a few things" : null, groups.rest],
   ];
+  // The first rows are on screen as the sheet arrives, so their photos are asked for at once.
+  const early = new Set(sections.flatMap(([, choices]) => choices).slice(0, EAGER_ROWS).map((choice) => choice.meal.id));
 
   return (
     <Sheet title={`Swap ${SLOT_LABEL[slot]}`} onClose={onClose}>
@@ -68,18 +72,16 @@ export function SwapMealSheet({
                     <button
                       type="button"
                       onClick={() => pick(choice)}
-                      className="btn-sheen flex min-h-11 w-full items-center gap-3 rounded-[18px] border border-line px-3 py-2 text-left"
+                      className="btn-sheen flex min-h-11 w-full items-start gap-3 rounded-inner border border-line p-2.5 text-left transition-[transform,background-color] duration-press active:scale-[0.978] active:bg-pale"
                     >
-                      <Dish meal={meal} className="size-12" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2">
-                          <span className="truncate font-semibold">{meal.name}</span>
+                      <Dish meal={meal} className="size-16" eager={early.has(meal.id)} decorative />
+                      <span className="min-w-0 flex-1 self-center">
+                        <span className="line-clamp-3 break-words font-semibold leading-snug">{meal.name}</span>
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption tabular-nums text-muted">
                           {isFavoriteMeal(state.favoriteMealIds, meal.id) && <FavoriteBadge />}
+                          <span>{shortTime(meal)} · {Math.round(meal.calories * portion)} kcal · {Math.round(meal.proteinG * portion)} g protein</span>
                         </span>
-                        <span className="mt-0.5 block text-[13px] tabular-nums text-muted">
-                          {shortTime(meal)} · {Math.round(meal.calories * portion)} kcal · {Math.round(meal.proteinG * portion)} g protein
-                        </span>
-                        {missing.length === 1 && <span className="block text-[13px] text-link">Adds {missing[0]} to your list</span>}
+                        {missing.length === 1 && <span className="mt-0.5 block text-caption text-link">Adds {missing[0]} to your list</span>}
                       </span>
                     </button>
                   </li>

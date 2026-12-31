@@ -8,7 +8,7 @@ import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
-import { Segmented } from "@/components/ui/Segmented";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { recipeGapText, recipePlanMode, recipesForPlan, type RecipePlanMode } from "@/lib/logic/recipePlan";
@@ -25,6 +25,21 @@ const WHAT: Record<RecipePlanMode, string> = {
 /** Marks a planned meal that is the person's own. */
 export function YourRecipeBadge({ mealId }: { mealId: string }) {
   return isCustomRecipeId(mealId) ? <Pill tone="brand">Your recipe</Pill> : null;
+}
+
+/** The control has something to ask for: recipes changed since the week was made, and the plan uses them. */
+export function recipeRebuildPending(state: Pick<ReadyState, "customRecipes" | "recipePlanMode" | "recipesChanged">): boolean {
+  const count = state.customRecipes?.length ?? 0;
+  return count > 0 && !!state.recipesChanged && recipePlanMode(state.recipePlanMode, count) !== "off";
+}
+
+/**
+ * Whether the control goes above the content of its screen: only when it has something to ask for as the screen opens.
+ * Decided once, so the card never moves while someone is using it or the list beside it.
+ */
+export function useRebuildOnTop(state: Pick<ReadyState, "customRecipes" | "recipePlanMode" | "recipesChanged">): boolean {
+  const [onTop] = useState(() => recipeRebuildPending(state));
+  return onTop;
 }
 
 /** "Use My Recipes in my plan": the choice, what is still missing, and the one button that makes the week again. */
@@ -48,9 +63,17 @@ export function RecipePlanControl({ state, children }: { state: ReadyState; chil
   }
 
   return (
-    <Card className="space-y-3 rounded-[22px]">
+    <Card className="space-y-3">
       <h2 className="card-title">Use My Recipes in my plan</h2>
-      <Segmented label="Use My Recipes in my plan" options={MODES} value={mode} onChange={(next) => { if (next !== mode || !state.recipePlanMode) void run("mode", () => app.setRecipePlanMode(next)); }} />
+      <SlidingPills
+        items={MODES.map(([id, label]) => ({ id, label }))}
+        value={mode}
+        onChange={(next) => { if (next !== mode || !state.recipePlanMode) void run("mode", () => app.setRecipePlanMode(next)); }}
+        layoutId="recipe-plan-mode"
+        ariaLabel="Use My Recipes in my plan"
+        role="radiogroup"
+        className="w-full"
+      />
       <AllergenNote />
       <div className="space-y-1.5 text-sm text-muted" aria-live="polite">
         <p>{WHAT[mode]}</p>

@@ -7,22 +7,40 @@ import { Button } from "@/components/ui/Button";
 import { MAX_CUSTOM_RECIPES, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
 import { fetchImportStatus, ImportError, importLink, importPage, importPhotos, importVideo, minutesText, type ImportStatus, type SharedRecipe } from "@/lib/recipeImport";
 import { isVideoSite, linkInText, readPageLink, readRecipeLink } from "@/lib/recipeLink";
+import { useApp } from "@/lib/store";
+import { DISABLED_QUIET } from "./buttonLooks";
 
-const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-[16px] text-ink";
+const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-base text-ink placeholder:text-muted";
 const MAX_PHOTOS = 4;
 
-/** What the server says this person may import. `status` stays null while it is unknown, and then nothing is offered. */
+/** The last answer, and whose it was. Kept only while the app stays open, and never shown to anybody else. */
+export type KnownStatus = { who: string | null; status: ImportStatus | null };
+let known: KnownStatus | null = null;
+
+/** The answer to show before the server has replied again: the last one, if it was this person's. `undefined` when there is none. */
+export function rememberedStatus(last: KnownStatus | null, who: string | null): ImportStatus | null | undefined {
+  return last && last.who === who ? last.status : undefined;
+}
+
+/**
+ * What the server says this person may import. `status` stays null while it is unknown, and then nothing is offered.
+ * The server is asked every time. Until it answers, the last answer of this visit is shown, so coming back to
+ * My Recipes does not flash a placeholder. The server still decides each import when it is tried.
+ */
 export function useImportStatus(): { status: ImportStatus | null; checked: boolean; refresh: () => void } {
-  const [status, setStatus] = useState<ImportStatus | null>(null);
-  const [checked, setChecked] = useState(false);
+  const who = useApp().accountUser ?? null;
+  const remembered = rememberedStatus(known, who);
+  const [status, setStatus] = useState<ImportStatus | null>(remembered ?? null);
+  const [checked, setChecked] = useState(remembered !== undefined);
   const live = useRef(true);
   const refresh = useCallback(() => {
     void fetchImportStatus().then((next) => {
+      known = { who, status: next };
       if (!live.current) return;
       setStatus(next);
       setChecked(true);
     });
-  }, []);
+  }, [who]);
   useEffect(() => {
     live.current = true;
     refresh();
@@ -35,6 +53,17 @@ type Step = "choose" | "video" | "link";
 type Work = { kind: "photo" | "video" | "link" | "website"; uploaded: number | null };
 
 export const canImportRecipes = (status: ImportStatus | null) => !!status && (status.link.enabled || status.photo.enabled || status.video.enabled);
+
+/** A link is the only way in, so there is nothing to choose between. */
+export const onlyLinks = (status: ImportStatus) => status.link.enabled && !status.photo.enabled && !status.video.enabled;
+
+/** Where the panel opens: on what was shared, straight on the link field when that is the only way in, or on the choices. */
+export function firstStep(status: ImportStatus, at: { sharedVideo: boolean; sharedLink: boolean; sharedPhotos: boolean; justSaved: boolean }): Step {
+  if (at.sharedVideo) return "video";
+  if (at.sharedLink && !at.sharedPhotos) return "link";
+  if (at.justSaved && status.link.enabled) return "link";
+  return onlyLinks(status) ? "link" : "choose";
+}
 
 /** Worth another try as it is, without changing anything. */
 const RETRY = new Set(["try_again", "offline", "slow_down", "page_failed", "upload_failed"]);
@@ -61,7 +90,8 @@ export function RecipeImportPanel({
   const videoOn = status.video.enabled;
   const sharedVideo = videoOn ? shared?.files.find((f) => f.type.startsWith("video/")) ?? null : null;
   const sharedPhotos = shared?.files.filter((f) => f.type.startsWith("image/")) ?? [];
-  const [step, setStep] = useState<Step>(sharedVideo ? "video" : shared?.link && !sharedPhotos.length ? "link" : justSaved && status.link.enabled ? "link" : "choose");
+  const linkOnly = onlyLinks(status);
+  const [step, setStep] = useState<Step>(() => firstStep(status, { sharedVideo: !!sharedVideo, sharedLink: !!shared?.link, sharedPhotos: sharedPhotos.length > 0, justSaved }));
   const [link, setLink] = useState(shared?.link ?? "");
   const [caption, setCaption] = useState(shared?.caption ?? "");
   const [video, setVideo] = useState<File | null>(sharedVideo);
@@ -140,7 +170,7 @@ export function RecipeImportPanel({
 
   if (work) return <Working work={work} onCancel={cancel} />;
 
-  const back = (
+  const back = linkOnly ? null : (
     <button type="button" onClick={() => { setStep("choose"); setProblem(null); }} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-sm font-semibold text-link">
       <ChevronLeft size={18} aria-hidden />
       All options
@@ -153,7 +183,7 @@ export function RecipeImportPanel({
         maxLength={8000}
         onChange={(e) => setCaption(e.target.value)}
         placeholder="Captions often list the exact amounts"
-        className="mt-1 min-h-[88px] w-full rounded-[18px] border border-line bg-surface px-3 py-3 text-[16px]"
+        className="mt-1 min-h-[88px] w-full rounded-inner border border-line bg-surface px-3 py-3 text-base placeholder:text-muted"
       />
     </label>
   );
@@ -161,12 +191,12 @@ export function RecipeImportPanel({
   return (
     <div className="space-y-3">
       {!videoOn && shared?.files.some((f) => f.type.startsWith("video/")) && (
-        <p role="status" className="rounded-[18px] bg-pale px-4 py-3 text-sm text-link">We can&apos;t read videos right now. Choose another way below.</p>
+        <p role="status" className="rounded-inner bg-pale px-4 py-3 text-sm text-link">We can&apos;t read videos right now. Choose another way below.</p>
       )}
       {videoOn && problem && problem.message === "We couldn't read this TikTok. Paste the caption or save the video and upload it." ? (
         <p role="status" className="text-sm text-muted">{problem.message}</p>
       ) : problem && (
-        <div role="alert" className="space-y-2 rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+        <div role="alert" className="space-y-2 rounded-inner border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
           <p>{problem.message}</p>
           {RETRY.has(problem.code) && last.current && <Button size="md" variant="neutral" onClick={() => last.current?.()}>Try again</Button>}
           {problem.code === "needs_upload" && step === "link" && videoOn && (
@@ -175,7 +205,7 @@ export function RecipeImportPanel({
         </div>
       )}
       {justSaved && (
-        <div role="status" className="flex items-center justify-between gap-3 rounded-[18px] bg-pale px-4 py-3 text-link">
+        <div role="status" className="flex items-center justify-between gap-3 rounded-inner bg-pale px-4 py-3 text-link">
           <div>
             <p className="font-semibold">{full ? "Saved!" : "Saved! Import another"}</p>
             <p className="text-sm tabular-nums">{savedCount} of your favorites added</p>
@@ -184,7 +214,7 @@ export function RecipeImportPanel({
         </div>
       )}
       {full && (
-        <p className="rounded-[18px] bg-pale px-4 py-3 text-sm text-link">
+        <p className="rounded-inner bg-pale px-4 py-3 text-sm text-link">
           You have {MAX_CUSTOM_RECIPES} saved recipes, which is the limit. Delete one in My Recipes to add another.
         </p>
       )}
@@ -192,7 +222,7 @@ export function RecipeImportPanel({
       {(step === "choose" || (step === "video" && !videoOn)) && (
         <div className="space-y-2">
           {photos.length > 0 && status.photo.enabled && (
-            <Button disabled={full || !photoLeft} onClick={() => readPhotos(photos)}>
+            <Button className={DISABLED_QUIET} disabled={full || !photoLeft} onClick={() => readPhotos(photos)}>
               Read the {photos.length === 1 ? "photo" : `${photos.length} photos`} you shared
             </Button>
           )}
@@ -226,7 +256,7 @@ export function RecipeImportPanel({
               />
             </Choice>
           )}
-          <div className="space-y-0.5 pt-1 text-[13px] leading-5 text-muted">
+          <div className="space-y-0.5 pt-1 text-caption text-muted">
             {videoOn && <p>{left("video", status.video)}</p>}
             {status.photo.enabled && <p>{left("photo", status.photo)}</p>}
           </div>
@@ -250,8 +280,8 @@ export function RecipeImportPanel({
             />
           </Choice>
           {captionField}
-          <Button data-keyboard-action="" disabled={!video || full || !videoLeft} onClick={() => video && void readVideo(video)}>Get the recipe</Button>
-          <p className="text-[13px] text-muted">{left("video", status.video)}</p>
+          <Button data-keyboard-action="" className={DISABLED_QUIET} disabled={!video || full || !videoLeft} onClick={() => video && void readVideo(video)}>Get the recipe</Button>
+          <p className="text-caption text-muted">{left("video", status.video)}</p>
         </div>
       )}
 
@@ -278,12 +308,12 @@ export function RecipeImportPanel({
           {isVideo && videoOn && captionField}
           {isVideo && !videoOn && <p className="text-sm text-muted">Paste a link from a recipe site or food blog.</p>}
           {!!link.trim() && !isVideo && !status.link.enabled && <p className="text-sm text-muted">{videoOn ? "Website links are off right now. A YouTube, TikTok, or Instagram link still works." : "Website links are off right now. You can still paste or type a recipe."}</p>}
-          <Button type="submit" data-keyboard-action="" disabled={!linkReady}>{offered ? "Import this recipe" : "Get the recipe"}</Button>
-          <p className="text-[13px] text-muted">{isVideo && videoOn ? left("video", status.video) : "Works with most recipe sites and food blogs."}</p>
+          <Button type="submit" data-keyboard-action="" className={DISABLED_QUIET} disabled={!linkReady}>{offered ? "Import this recipe" : "Get the recipe"}</Button>
+          <p className="text-caption text-muted">{isVideo && videoOn ? left("video", status.video) : "Works with most recipe sites and food blogs."}</p>
         </form>
       )}
 
-      <div className="space-y-1.5 border-t border-line pt-3 text-[13px] leading-5 text-muted">
+      <div className="space-y-1.5 border-t border-line pt-3 text-caption text-muted">
         <p>{videoOn ? "Only import recipes you're allowed to use. We save the recipe, not the video." : "Only import recipes you're allowed to use."}</p>
         <p>
           We send your photos and any caption you add to them to Anthropic (Claude).
@@ -303,13 +333,13 @@ export function RecipeImportPanel({
 function Choice({ icon, title, detail, disabled, onClick, children }: {
   icon: ReactNode; title: string; detail: string; disabled?: boolean; onClick?: () => void; children?: ReactNode;
 }) {
-  const look = `glass relative flex min-h-[64px] w-full items-center gap-3 rounded-[22px] px-4 py-3 text-left transition-transform duration-150 focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-accent ${disabled ? "opacity-50" : "active:scale-[0.99]"}`;
+  const look = `glass relative flex min-h-[64px] w-full items-center gap-3 rounded-inner px-4 py-3 text-left transition-transform duration-press focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-accent ${disabled ? "opacity-50" : "active:scale-[0.978]"}`;
   const inside = (
     <>
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pale text-link" aria-hidden>{icon}</span>
       <span className="min-w-0">
-        <span className="block text-[15px] font-semibold text-ink">{title}</span>
-        <span className="block truncate text-[13px] text-muted">{detail}</span>
+        <span className="block text-body-sm font-semibold text-ink">{title}</span>
+        <span className="block truncate text-caption text-muted">{detail}</span>
       </span>
       {children}
     </>
@@ -348,7 +378,7 @@ function Working({ work, onCancel }: { work: Work; onCancel: () => void }) {
         </p>
       </div>
       <div className={`h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-line ${uploading ? "" : "invisible"}`} aria-hidden>
-        <div className="h-full origin-left rounded-full bg-accent transition-transform duration-150" style={{ transform: `scaleX(${percent / 100})` }} />
+        <div className="h-full origin-left rounded-full bg-accent transition-transform duration-fast" style={{ transform: `scaleX(${percent / 100})` }} />
       </div>
       <Button size="md" variant="neutral" onClick={onCancel}>Cancel</Button>
     </div>

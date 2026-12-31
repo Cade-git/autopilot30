@@ -42,7 +42,7 @@ export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, se
 
   return (
     <div className="space-y-3">
-      <label className="flex min-h-12 items-center gap-2 rounded-full border border-line bg-surface px-4 text-muted focus-within:border-accent">
+      <label className="flex min-h-12 items-center gap-2 rounded-full border border-line bg-surface px-4 text-muted focus-within:border-accent lg:max-w-md">
         <Search size={18} aria-hidden />
         <input
           type="search"
@@ -51,7 +51,7 @@ export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, se
           placeholder="Search a restaurant"
           aria-label="Search a restaurant"
           autoComplete="off"
-          className="min-h-11 w-full min-w-0 bg-transparent text-[16px] text-ink outline-none"
+          className="min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-muted"
         />
       </label>
       {found.length === 0 && (
@@ -63,6 +63,7 @@ export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, se
             key={order.id}
             order={order}
             badge={fitsBudget ? "Fits today" : `${order.calories - remainingCalories} kcal over`}
+            fits={fitsBudget}
             action={action}
             onAction={() => onPick(order)}
             secondaryAction={secondaryAction}
