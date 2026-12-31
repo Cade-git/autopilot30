@@ -465,7 +465,7 @@ export function writeLocalPushPreferences(prefs: PushPreferences, storage: Prefs
 }
 
 /** The choices the account hasn't saved yet: their column isn't there, or the request got lost. They wait on the device and are sent again. */
-const PUSH_HELD_KEY = "easylean:push-held";
+export const PUSH_HELD_KEY = "easylean:push-held";
 export const ALL_PREFERENCES = Object.keys(pushPreferencesRow(DEFAULT_PUSH_PREFERENCES)).filter((column) => column !== "updated_at").map(preferenceOf);
 
 export function readHeldPreferences(storage: PrefsStorage | null = browserStorage()): string[] {
@@ -485,7 +485,7 @@ export function writeHeldPreferences(held: readonly string[], storage: PrefsStor
   }
 }
 
-const PUSH_ASKED_KEY = "easylean:push-asked";
+export const PUSH_ASKED_KEY = "easylean:push-asked";
 
 /** Notes what the account said about its reminders, so Today asks once a day and not on every open. Null forgets it. */
 export function writePushAnswer(answer: { user: string; day: string; chosen: boolean } | null, storage: PrefsStorage | null = browserStorage()): void {

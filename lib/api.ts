@@ -2,6 +2,7 @@ import { libraryVersion } from "./data/library";
 import type { CustomRecipe } from "./logic/customRecipes";
 import { recipesForPlan, type RecipePlan, type RecipePlanMode } from "./logic/recipePlan";
 import type { PlanInput } from "./planRequest";
+import type { Sent } from "./recipeOutbox";
 import type { Entries } from "./sync";
 import type { AppState, DailyPlan, Targets } from "./types";
 
@@ -147,20 +148,23 @@ export async function saveRecipePlanMode(mode: RecipePlanMode): Promise<boolean>
   return (await postJson("/api/recipes/plan-mode", { mode })).status === 200;
 }
 
-export async function saveCustomRecipeRemote(recipe: CustomRecipe): Promise<boolean> {
+/** A recipe the account refuses for what it is will be refused again, so it is not worth sending twice. */
+const refusedForGood = (status: number) => status === 400 || status === 413 || status === 422;
+
+export async function saveCustomRecipeRemote(recipe: CustomRecipe): Promise<Sent> {
   const { status } = await postJson("/api/recipes", recipe);
-  return status === 200;
+  return status === 200 ? "ok" : refusedForGood(status) ? "rejected" : "retry";
 }
 
-export async function deleteCustomRecipeRemote(id: string): Promise<boolean> {
+export async function deleteCustomRecipeRemote(id: string): Promise<Sent> {
   try {
     const res = await fetch("/api/recipes", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     });
-    return res.ok;
+    return res.ok || res.status === 404 ? "ok" : refusedForGood(res.status) ? "rejected" : "retry";
   } catch {
-    return false;
+    return "retry";
   }
 }

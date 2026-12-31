@@ -80,6 +80,8 @@ export function applyLocalQuiz(
     pastRecipes: keep ? state.pastRecipes : [],
     recipePlanMode: state.recipePlanMode ?? null,
     recipePlanUnsent: state.recipePlanUnsent,
+    recipesUnsent: state.recipesUnsent,
+    recipeDeletesUnsent: state.recipeDeletesUnsent,
     cycleNumber: keep ? (state.cycleNumber ?? 1) : 1,
     cycleStartDate: keep ? (state.cycleStartDate || profile.startDate) : profile.startDate,
     workoutMode: nextPrefs.workoutMode ? normalizeWorkoutMode(nextPrefs.workoutMode) : keep ? state.workoutMode : "home",

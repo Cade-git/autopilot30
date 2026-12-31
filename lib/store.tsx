@@ -2,6 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { claimDevice, clearPersonalKeys, hasKeptCopies, releaseDevice } from "./deviceOwner";
+import { stopRemindersHere, thisDeviceEndpoint } from "./pushDevice";
+import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes } from "./recipeOutbox";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
 import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
@@ -215,6 +218,42 @@ function useAppStore(unused: boolean) {
     store();
     setState(s);
   }, [store]);
+
+  /** A real account's own recipes, which belong on the account too. Never the sample or a filming session. */
+  const ownRecipes = useCallback(() => !isDemo(ref.current) && !isFilming(ref.current) && !demoSession.current && !filming.current, []);
+  /** The server said nobody is signed in. False until it has answered. */
+  const signedOutFor = useRef(false);
+  const sendingRecipes = useRef<Promise<void> | null>(null);
+  const sendRecipesAgain = useRef(false);
+  /**
+   * Sends the recipes the account is still missing: saved or deleted here while the upload failed. One run at a
+   * time. What fails again stays on the list for the next change, the next open, or coming back online.
+   */
+  const sendRecipes = useCallback((): Promise<void> => {
+    if (sendingRecipes.current) {
+      sendRecipesAgain.current = true;
+      return sendingRecipes.current;
+    }
+    if (ref.current.access !== "paid" || !ownRecipes() || !hasUnsentRecipes(ref.current)) return Promise.resolve();
+    const user = mark.current?.user;
+    const run = (async () => {
+      for (let round = 0; round < 3; round++) {
+        sendRecipesAgain.current = false;
+        const done = await sendUnsentRecipes(ref.current, { save: saveCustomRecipeRemote, remove: deleteCustomRecipeRemote });
+        if (left.current || mark.current?.user !== user) return;
+        const lists = settleRecipes(ref.current, done);
+        const changed = lists.recipesUnsent?.length !== (ref.current.recipesUnsent ?? []).length || lists.recipeDeletesUnsent?.length !== (ref.current.recipeDeletesUnsent ?? []).length;
+        if (changed) show({ ...ref.current, ...lists });
+        if (!sendRecipesAgain.current) return;
+      }
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        sendingRecipes.current = null;
+      });
+    sendingRecipes.current = run;
+    return run;
+  }, [ownRecipes, show]);
 
   /**
    * Sends this device's changes to the account and takes in those of other devices. Everything is on the device
@@ -452,11 +491,35 @@ function useAppStore(unused: boolean) {
         setSessionKnown(true);
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
+        signedOutFor.current = !user;
         awaitingConsent.current = !!user && access.consented === false;
         setConsented(user ? access.consented === true : null);
         setCurrentConsent(user ? access.currentConsent === true : null);
         // A leftover quiz draft must never greet the next person on a shared phone.
         if (!filming.current && !demoSession.current) reconcileOnboardingDraftOwner(user ?? null);
+        // The copy on this device is somebody else's: their session ended here without a sign-out. It leaves
+        // before anything of it is shown, merged or sent, and this person starts from their own account.
+        const theirs = !!mark.current?.user && mark.current.user !== user;
+        // Or it is nobody's and holds no quiz, while what this person left unsaved here earlier is waiting.
+        const waiting = !mark.current && !hasCompletedQuiz(ref.current) && hasKeptCopies();
+        if (user && (theirs || waiting) && !filming.current && !demoSession.current && (theirs || claimDevice(user) === "restored")) {
+          window.clearTimeout(timer.current);
+          window.clearTimeout(retryTimer.current);
+          foodPrefPlanRef.current?.cancel();
+          if (theirs) claimDevice(user);
+          const mine = storage.load();
+          mark.current = mine?.sync?.user === user ? mine.sync : null;
+          ref.current = mine?.sync?.user === user ? mine.state : emptyState();
+          readFrom.current = null;
+          held.current.clear();
+          offered.current.clear();
+          sample.current = null;
+          stored.current = toEntries(ref.current);
+          setCustomMeals(ref.current.customRecipes, ref.current.pastRecipes);
+          setState(ref.current);
+          // Their reminders name their meals. The browser lets go of them here; only they can tell their account.
+          if (theirs) void stopRemindersHere(false);
+        }
         if (awaitingConsent.current) {
           setChecked(true);
           return;
@@ -506,9 +569,13 @@ function useAppStore(unused: boolean) {
             const mode = ref.current.recipePlanMode;
             if (await saveRecipePlanMode(mode)) show({ ...ref.current, recipePlanUnsent: ref.current.recipePlanMode !== mode });
           }
+          // First what the account is still missing from this device, so the list it answers with is complete.
+          await sendRecipes();
           const account = await fetchCustomRecipes();
           if (account) {
-            const remote = account.recipes;
+            // A recipe deleted here that the account hasn't let go of yet must not come back.
+            const deleting = new Set(ref.current.recipeDeletesUnsent ?? []);
+            const remote = account.recipes.filter((recipe) => !deleting.has(recipe.id));
             if (account.planMode !== undefined && !ref.current.recipePlanUnsent && account.planMode !== ref.current.recipePlanMode) {
               show({ ...ref.current, recipePlanMode: account.planMode });
             }
@@ -612,7 +679,7 @@ function useAppStore(unused: boolean) {
       window.removeEventListener("pageshow", revive);
       stopWatching();
     };
-  }, [forgetEverything, libraryReady, show, store, syncNow]);
+  }, [forgetEverything, libraryReady, sendRecipes, show, store, syncNow]);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
     show(fn(ref.current));
@@ -700,6 +767,14 @@ function useAppStore(unused: boolean) {
         }
         // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
         if (ref.current.access !== "paid") {
+          // Not signed in, on a phone that still holds the copy of an account whose sign-in ended: this quiz is
+          // nobody's yet. It must not be filed under that account, or built on top of that person's recipes.
+          if (signedOutFor.current && mark.current && releaseDevice()) {
+            mark.current = null;
+            readFrom.current = null;
+            ref.current = emptyState();
+            setCustomMeals([], []);
+          }
           const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
           if (typeof made === "string") return made;
           offered.current.clear();
@@ -1062,15 +1137,23 @@ function useAppStore(unused: boolean) {
 
       signOut: async (force: boolean): Promise<"done" | "unsaved" | "offline"> => {
         await syncNow(true);
+        await sendRecipes();
         const m = mark.current;
-        if (!force && m && !isDemo(ref.current) && !filming.current && !demoSession.current && !isFilming(ref.current) && Object.keys(without(changesSince(m.saved, toEntries(ref.current)), held.current)).length) return "unsaved";
-        if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
+        const real = !isDemo(ref.current) && !filming.current && !demoSession.current && !isFilming(ref.current);
+        // A recipe the account doesn't have yet exists nowhere else, just like an unsaved log.
+        if (!force && m && real && (Object.keys(without(changesSince(m.saved, toEntries(ref.current)), held.current)).length || (ref.current.access === "paid" && hasUnsentRecipes(ref.current)))) return "unsaved";
+        // In the same request that ends the sign-in, the account forgets this device, so reminders that name this
+        // person's meals stop arriving here. Only once that worked does the browser let go of its side.
+        const endpoint = real ? await thisDeviceEndpoint() : null;
+        if ((await postJson("/api/auth/signout", endpoint ? { endpoint } : {})).status !== 200) return "offline";
+        if (real) await stopRemindersHere(false);
         await askServerNext();
         left.current = true;
         mark.current = null;
         foodPrefPlanRef.current?.cancel();
         storage.clear();
         clearOnboardingDraft();
+        clearPersonalKeys();
         return "done";
       },
 
@@ -1175,9 +1258,11 @@ function useAppStore(unused: boolean) {
           setCustomMeals(saved.customRecipes, saved.pastRecipes);
           const planned = plan && isNew ? planNewRecipe(saved, recipe.id, todayKey()) : null;
           date = planned?.date ?? null;
-          return planned?.state ?? { ...saved, recipesChanged: true };
+          const next = planned?.state ?? { ...saved, recipesChanged: true };
+          // On the list until the account has it, so a failed upload is sent again and sign-out knows about it.
+          return ownRecipes() ? { ...next, ...recipeToSend(next, recipe.id) } : next;
         });
-        if (ownAccount()) void saveCustomRecipeRemote(recipe);
+        void sendRecipes();
         return date;
       },
 
@@ -1187,14 +1272,17 @@ function useAppStore(unused: boolean) {
         if (!recipe) return;
         const { pinned, ...rest } = recipe;
         const next: CustomRecipe = { ...rest, ...(pinned ? {} : { pinned: true }), updatedAt: new Date().toISOString() };
-        update((s) => ({ ...s, customRecipes: s.customRecipes.map((r) => (r.id === id ? next : r)), recipesChanged: true }));
-        if (ownAccount()) void saveCustomRecipeRemote({ ...next, pinned: !pinned });
+        update((s) => ({ ...s, customRecipes: s.customRecipes.map((r) => (r.id === id ? next : r)), recipesChanged: true, ...(ownRecipes() ? recipeToSend(s, id) : {}) }));
+        void sendRecipes();
       },
 
       /** Removes a recipe. Meals already eaten keep their place; coming ones get an EasyLean meal instead. */
       deleteCustomRecipe: async (id: string): Promise<void> => {
-        update((s) => removeRecipe(s, id, todayKey()));
-        if (ownAccount()) void deleteCustomRecipeRemote(id);
+        update((s) => {
+          const next = removeRecipe(s, id, todayKey());
+          return ownRecipes() ? { ...next, ...recipeToDelete(next, id) } : next;
+        });
+        void sendRecipes();
       },
 
       /** "Use My Recipes in my plan". Changing it makes the rest of the plan again. */

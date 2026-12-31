@@ -209,6 +209,8 @@ export interface AppState {
   recipePlanMode: RecipePlanMode | null; // null = not chosen yet, see recipePlanMode()
   pastRecipes?: CustomRecipe[]; // deleted, but still on days already lived
   recipePlanUnsent?: boolean; // chosen on this device, not on the account yet
+  recipesUnsent?: string[]; // ids saved on this device that the account does not have yet
+  recipeDeletesUnsent?: string[]; // ids deleted on this device that the account still has
   recipesChanged?: boolean; // recipes were added, edited, or pinned since the plan was made
   cycleNumber: number; // 1 for the first 30 days; default 1
   cycleStartDate: string; // local YYYY-MM-DD, day 1 of the active cycle

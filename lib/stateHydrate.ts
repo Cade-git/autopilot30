@@ -24,6 +24,8 @@ function hydrateLog(log: DailyLog): DailyLog {
   };
 }
 
+const unsentIds = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 120))].slice(0, 200) : []);
+
 /** Fill fields added after a save so older local copies keep working. */
 export function hydrateState(state: AppState): AppState {
   const merged = { ...emptyState(), ...state };
@@ -38,6 +40,8 @@ export function hydrateState(state: AppState): AppState {
     recipePlanMode: isRecipePlanMode(merged.recipePlanMode) ? merged.recipePlanMode : null,
     pastRecipes: normalizeCustomRecipes(merged.pastRecipes),
     recipePlanUnsent: merged.recipePlanUnsent === true,
+    recipesUnsent: unsentIds(merged.recipesUnsent),
+    recipeDeletesUnsent: unsentIds(merged.recipeDeletesUnsent),
     recipesChanged: merged.recipesChanged === true,
     cycleNumber: normalizeCycleNumber(merged.cycleNumber),
     cycleStartDate: isDateKey(merged.cycleStartDate) ? merged.cycleStartDate : cycleStartDateOf(merged),

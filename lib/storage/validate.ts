@@ -24,6 +24,7 @@ const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null &
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const within = (v: unknown, min: number, max: number) => isNumber(v) && v >= min && v <= max;
 const optional = (v: unknown, check: (v: unknown) => boolean) => v === undefined || check(v);
+const isUnsentIds = (v: unknown) => Array.isArray(v) && v.length <= 200 && v.every((id) => typeof id === "string" && id.length <= 120);
 const isBool = (v: unknown) => typeof v === "boolean";
 
 const STAPLE_IDS = new Set(STAPLES.map((m) => m.id));
@@ -110,6 +111,8 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.foodLikes, isFoodPrefList) &&
     optional(v.customRecipes, isCustomRecipeList) &&
     optional(v.pastRecipes, isCustomRecipeList) &&
+    optional(v.recipesUnsent, isUnsentIds) &&
+    optional(v.recipeDeletesUnsent, isUnsentIds) &&
     optional(v.cycleNumber, (n) => Number.isInteger(n) && within(n, 1, 10_000)) &&
     optional(v.cycleStartDate, (d) => d === "" || isDateKey(d)) &&
     optional(v.waterTargetOz, (n) => n === null || (Number.isInteger(n) && within(n, WATER_TARGET_MIN_OZ, WATER_TARGET_MAX_OZ))) &&

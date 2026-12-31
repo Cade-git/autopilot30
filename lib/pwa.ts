@@ -26,7 +26,7 @@ export function writeInstallDismissed(storage?: Pick<Storage, "setItem"> | null)
 }
 
 /** "Want tomorrow's meals each morning?" is asked once on a device. */
-const REMINDERS_ASKED_KEY = "easyLean.remindersAsked";
+export const REMINDERS_ASKED_KEY = "easyLean.remindersAsked";
 
 export function readRemindersAsked(storage?: Pick<Storage, "getItem"> | null): boolean {
   try {
@@ -45,7 +45,7 @@ export function writeRemindersAsked(storage?: Pick<Storage, "setItem"> | null): 
 }
 
 /** Picked in onboarding, before there is an account to save it to or a permission to ask for. */
-const REMINDERS_WANTED_KEY = "easyLean.remindersWanted";
+export const REMINDERS_WANTED_KEY = "easyLean.remindersWanted";
 
 export function readRemindersWanted(storage?: Pick<Storage, "getItem"> | null): boolean {
   try {
