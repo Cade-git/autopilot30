@@ -11,6 +11,7 @@ import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { agreeDestination } from "@/lib/consentGate";
 import { hasCompletedQuiz, hasPendingQuiz } from "@/lib/onboardingGate";
+import { askServerNext } from "@/lib/savedPages";
 import { useApp } from "@/lib/store";
 import { problemText } from "./SignInForm";
 
@@ -43,6 +44,7 @@ export function AgreeForm({ next }: { next: string | null }) {
 
   async function leave() {
     await postJson("/api/auth/signout");
+    await askServerNext();
     window.location.assign("/signin");
   }
 

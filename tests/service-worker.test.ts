@@ -2,28 +2,48 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { unstable_getResponseFromNextConfig as respond } from "next/experimental/testing/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RELEASE_CACHE } from "../lib/savedPages";
 import nextConfig from "../next.config";
 
 const SOURCE = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const APP_PAGES = ["/today", "/meals", "/groceries", "/progress", "/settings"];
+const CACHE = /const CACHE = "([^"]+)"/.exec(SOURCE)![1];
 const HOST = "https://easylean.app";
 
 type Answer = () => Response | Promise<Response>;
 
+type Copies = Map<string, Response>;
+type Asked = { path: string; redirect?: string };
+
 /** Runs the real worker against a pretend server and cache. */
-function worker(server: (path: string) => Answer) {
+function worker(server: (path: string) => Answer, boxes = new Map<string, Copies>()) {
   const listeners = new Map<string, (event: unknown) => void>();
-  const stored = new Map<string, Response>();
-  const asked: { path: string; redirect?: string }[] = [];
-  const pathOf = (r: string | { url: string }) => (typeof r === "string" ? r : new URL(r.url).pathname);
-  const cache = {
-    match: async (r: string | { url: string }) => stored.get(pathOf(r))?.clone(),
-    put: async (r: string | { url: string }, response: Response) => void stored.set(pathOf(r), response),
+  const asked: Asked[] = [];
+  const messages: unknown[] = [];
+  /** Tab answers are kept under their whole address, pages and files under their path. */
+  const pathOf = (r: string | { url: string }) => {
+    const url = new URL(typeof r === "string" ? r : r.url, HOST);
+    return url.searchParams.has("_rsc") ? url.pathname + url.search : url.pathname;
   };
+  const box = (name: string) => boxes.get(name) ?? boxes.set(name, new Map()).get(name)!;
+  const open = (name: string) => ({
+    match: async (r: string | { url: string }) => box(name).get(pathOf(r))?.clone(),
+    put: async (r: string | { url: string }, response: Response) => void box(name).set(pathOf(r), response),
+    keys: async () => [...box(name).keys()].map((path) => ({ url: HOST + path })),
+    delete: async (r: string) => box(name).delete(pathOf(r)),
+  });
   runInNewContext(SOURCE, {
-    self: { addEventListener: (name: string, fn: (event: unknown) => void) => listeners.set(name, fn) },
+    self: {
+      addEventListener: (name: string, fn: (event: unknown) => void) => listeners.set(name, fn),
+      clients: { claim: async () => {}, get: async () => ({ postMessage: (m: unknown) => messages.push(m) }) },
+    },
     location: { origin: HOST },
-    caches: { open: async () => cache, match: cache.match, keys: async () => [], delete: async () => true },
+    caches: {
+      open: async (name: string) => open(name),
+      match: async (r: string | { url: string }) => [...boxes.values()].map((b) => b.get(pathOf(r))).find(Boolean)?.clone(),
+      keys: async () => [...boxes.keys()],
+      delete: async (name: string) => boxes.delete(name),
+    },
     fetch: async (r: string | { url: string }, init?: RequestInit) => {
       asked.push({ path: pathOf(r), redirect: init?.redirect });
       return server(pathOf(r))();
@@ -36,19 +56,30 @@ function worker(server: (path: string) => Answer) {
   const send = (name: string, request: object = {}) => {
     const work: Promise<unknown>[] = [];
     let answer: Promise<Response> | undefined;
-    listeners.get(name)!({ request, waitUntil: (p: Promise<unknown>) => work.push(p), respondWith: (p: Promise<Response>) => (answer = p) });
+    listeners.get(name)!({ request, resultingClientId: "page", waitUntil: (p: Promise<unknown>) => work.push(p), respondWith: (p: Promise<Response>) => (answer = p) });
     const settled = async () => {
+      await answer;
       for (let i = 0; i < work.length; i++) await work[i];
     };
     return { answer, settled };
   };
-  const visit = (path: string) => send("fetch", { method: "GET", mode: "navigate", url: HOST + path });
-  return { stored, asked, send, visit };
+  const visit = (path: string, cache = "default") => send("fetch", { method: "GET", mode: "navigate", url: HOST + path, cache });
+  /** Opens a page and gives its text, once all background work is done. */
+  const read = async (path: string, cache?: string) => {
+    const { answer, settled } = visit(path, cache);
+    const text = await (await answer!).text();
+    await settled();
+    return text;
+  };
+  return { boxes, stored: box(CACHE), asked, messages, send, visit, read };
 }
 
-const page = (text: string): Answer => () => new Response(text);
+const page = (text: string, release = "r1"): Answer => () => new Response(text, { headers: { "X-Release": release } });
 /** What fetch gives for a redirect that is not followed. */
-const redirect: Answer = () => ({ ok: false, redirected: false, body: null }) as unknown as Response;
+const redirect: Answer = () => ({ ok: false, redirected: false, body: null, type: "opaqueredirect" }) as unknown as Response;
+/** What the tab bar asks for. */
+const tab = (path: string) => ({ method: "GET", mode: "cors", url: HOST + path });
+const offline: Answer = () => Promise.reject(new Error("offline"));
 
 describe("service worker", () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -59,6 +90,16 @@ describe("service worker", () => {
     await sw.send("install").settled();
     expect([...sw.stored.keys()].sort()).toEqual(["/", "/manifest.json"]);
     expect(sw.asked.every((r) => r.redirect === "manual")).toBe(true);
+  });
+
+  it("does not fetch the script for old browsers, but keeps it when one asks", async () => {
+    const html = '<script src="/_next/static/chunks/old.js" noModule="" nonce="x"></script><script src="/_next/static/chunks/new.js" async="" nonce="x"></script>';
+    const sw = worker((path) => page(path.startsWith("/_next") ? "code" : html));
+    await sw.send("install").settled();
+    expect(sw.stored.has("/_next/static/chunks/new.js")).toBe(true);
+    expect(sw.asked.some((r) => r.path.endsWith("old.js"))).toBe(false);
+    await sw.send("fetch", { method: "GET", mode: "no-cors", url: `${HOST}/_next/static/chunks/old.js` }).settled();
+    expect(sw.stored.has("/_next/static/chunks/old.js")).toBe(true);
   });
 
   it("installs without a connection", async () => {
@@ -83,11 +124,9 @@ describe("service worker", () => {
     }
   });
 
-  it("also fills them in when the tab bar asks for a page, without touching that request", async () => {
+  it("also fills them in when the tab bar asks for a page", async () => {
     const sw = worker(() => page("page"));
-    const { answer, settled } = sw.send("fetch", { method: "GET", mode: "cors", url: `${HOST}/groceries?_rsc=abc` });
-    await settled();
-    expect(answer).toBeUndefined();
+    await sw.send("fetch", tab("/groceries?_rsc=abc")).settled();
     expect(APP_PAGES.every((path) => sw.stored.has(path))).toBe(true);
   });
 
@@ -109,13 +148,13 @@ describe("service worker", () => {
     expect(await (await sw.visit("/groceries").answer!).text()).toBe("/groceries");
   });
 
-  it("opens the saved copy after 3 seconds of silence, and keeps the late answer for next time", async () => {
+  it("opens the saved copy of the landing page after 3 seconds of silence, and keeps the late answer for next time", async () => {
     let late: (r: Response) => void = () => {};
     let slow = false;
     const sw = worker(() => (slow ? () => new Promise<Response>((done) => (late = done)) : page("old")));
-    await sw.visit("/groceries").settled();
+    await sw.visit("/").settled();
     slow = true;
-    const visit = sw.visit("/groceries");
+    const visit = sw.visit("/");
     let opened = false;
     void visit.answer!.then(() => (opened = true));
     await vi.advanceTimersByTimeAsync(2_900);
@@ -124,7 +163,154 @@ describe("service worker", () => {
     expect(await (await visit.answer!).text()).toBe("old");
     late(new Response("new"));
     await visit.settled();
-    expect(await sw.stored.get("/groceries")!.clone().text()).toBe("new");
+    expect(await sw.stored.get("/")!.clone().text()).toBe("new");
+  });
+});
+
+describe("app pages open from the device", () => {
+  /** A device that has opened Today on release r1. `answer` is what the server says from now on. */
+  const device = async () => {
+    const now = { answer: ((path) => page(`${path} r1`)) as (path: string) => Answer };
+    const sw = worker((path) => now.answer(path));
+    await sw.visit("/today").settled();
+    sw.asked.length = 0;
+    return { sw, now };
+  };
+  const chunk = (name: string) => `<script src="/_next/static/chunks/${name}.js"></script>`;
+
+  it("opens at once without waiting for the server, on every app page", async () => {
+    const { sw, now } = await device();
+    now.answer = () => () => new Promise<Response>(() => {});
+    for (const path of APP_PAGES) expect(await (await sw.visit(path).answer!).text()).toBe(`${path} r1`);
+  });
+
+  it("asks the server once behind it, and opens the new release next time", async () => {
+    const { sw, now } = await device();
+    now.answer = (path) => page(`${path} r2`, "r2");
+    expect(await sw.read("/today")).toBe("/today r1");
+    expect(sw.asked.filter((r) => r.path === "/today")).toHaveLength(1);
+    expect(sw.messages).toEqual([{ type: "NEW_RELEASE" }]);
+    expect(await sw.read("/today")).toBe("/today r2");
+    expect(sw.messages).toHaveLength(1); // nothing newer the second time
+  });
+
+  it("never opens a copy that is known to be of an older release", async () => {
+    const { sw, now } = await device();
+    now.answer = (path) => page(`${path} r2`, "r2");
+    await sw.read("/today");
+    expect(await sw.read("/groceries")).toBe("/groceries r2");
+  });
+
+  it("keeps the good copy when the refresh fails in any way", async () => {
+    const answers: Answer[] = [offline, () => new Response("oops", { status: 500, headers: { "X-Release": "r2" } }), () => new Response("Sign in to the hotel Wi-Fi")];
+    for (const answer of answers) {
+      const { sw, now } = await device();
+      now.answer = () => answer;
+      expect(await sw.read("/today")).toBe("/today r1");
+      expect(await sw.read("/today")).toBe("/today r1");
+    }
+  });
+
+  it("does not save a page when one of its files is missing, and then asks the server first", async () => {
+    const { sw, now } = await device();
+    now.answer = (path) => (path.startsWith("/_next") ? () => new Response("gone", { status: 404 }) : page(`${path} r2 ${chunk("a")}`, "r2"));
+    expect(await sw.read("/today")).toBe("/today r1");
+    expect(await sw.stored.get("/today")!.clone().text()).toBe("/today r1");
+    expect(await sw.read("/today")).toContain("/today r2");
+    now.answer = () => offline;
+    expect(await sw.read("/today")).toBe("/today r1");
+  });
+
+  it("tries again on the next visit when the connection dropped halfway", async () => {
+    const { sw, now } = await device();
+    const r2 = (path: string) => (path.startsWith("/_next") ? page("code") : page(`${path} r2 ${chunk("a")}`, "r2"));
+    now.answer = (path) => (path.startsWith("/_next") ? offline : r2(path));
+    expect(await sw.read("/today")).toBe("/today r1");
+    now.answer = r2;
+    expect(await sw.read("/today")).toBe("/today r1");
+    expect(await sw.read("/today")).toContain("/today r2");
+  });
+
+  it("asks the server first after a reload, and once the release is forgotten (Refresh, signing out)", async () => {
+    const { sw, now } = await device();
+    now.answer = (path) => page(`${path} r2`, "r2");
+    expect(await sw.read("/today", "no-cache")).toBe("/today r2");
+    now.answer = (path) => page(`${path} r3`, "r3");
+    sw.boxes.delete(RELEASE_CACHE);
+    expect(await sw.read("/today")).toBe("/today r3");
+  });
+
+  it("asks the server first again once somebody is signed out, and keeps the offline copy", async () => {
+    const { sw, now } = await device();
+    now.answer = (path) => (APP_PAGES.includes(path) ? redirect : page("other"));
+    expect(await sw.read("/today")).toBe("/today r1");
+    expect((await sw.visit("/today").answer!).type).toBe("opaqueredirect");
+    now.answer = () => offline;
+    expect(await sw.read("/today")).toBe("/today r1");
+  });
+
+  it("leaves sign-in, onboarding, consent, account, legal, demo and film pages, and the API, to the server", async () => {
+    const { sw, now } = await device();
+    for (const path of ["/signin", "/login", "/reset", "/onboarding", "/agree", "/account", "/terms", "/privacy", "/meals/import", "/"]) {
+      now.answer = () => page("first");
+      await sw.read(path);
+      now.answer = () => page("second");
+      expect(await sw.read(path)).toBe("second");
+    }
+    for (const path of ["/today?film=1", "/today?demo=1"]) expect(await sw.read(path)).toBe("second");
+    expect(sw.send("fetch", { method: "GET", mode: "cors", url: `${HOST}/api/access` }).answer).toBeUndefined();
+  });
+
+  it("opens a page with its own query, such as from a notification", async () => {
+    const { sw, now } = await device();
+    now.answer = () => offline;
+    expect(await sw.read("/today?swap=dinner")).toBe("/today r1");
+  });
+
+  it("answers tab switches from the device until the next release", async () => {
+    const { sw, now } = await device();
+    const switchTo = async (path: string) => {
+      const { answer, settled } = sw.send("fetch", tab(path));
+      const text = await (await answer!).text();
+      await settled();
+      return text;
+    };
+    now.answer = () => page("tab r1");
+    expect(await switchTo("/meals?_rsc=abc")).toBe("tab r1");
+    now.answer = () => offline;
+    expect(await switchTo("/meals?_rsc=abc")).toBe("tab r1");
+    await expect(switchTo("/meals?_rsc=other")).rejects.toThrow("offline"); // the router then opens the saved page
+    now.answer = () => page("r2", "r2");
+    await sw.read("/today");
+    expect([...sw.stored.keys()].filter((path) => path.includes("_rsc"))).toEqual([]);
+    expect(await switchTo("/meals?_rsc=abc")).toBe("r2");
+    now.answer = () => redirect;
+    await sw.read("/today"); // signed out
+    now.answer = () => page("from the server", "r2");
+    expect(await switchTo("/meals?_rsc=abc")).toBe("from the server");
+  });
+
+  it("does not keep a tab with its own query", async () => {
+    const { sw } = await device();
+    expect(sw.send("fetch", tab("/meals?tab=recipes&_rsc=abc")).answer).toBeUndefined();
+  });
+
+  it("brings complete copies along when a new worker takes over without a connection, and leaves broken ones", async () => {
+    const boxes = new Map<string, Copies>([
+      ["autopilot30-v1", new Map([["/today", new Response(chunk("a"))], ["/_next/static/chunks/a.js", new Response("code")], ["/meals", new Response(chunk("lost"))]])],
+      ["easylean-shared", new Map()],
+    ]);
+    const sw = worker(() => offline, boxes);
+    await sw.send("install").settled();
+    await sw.send("activate").settled();
+    expect([...sw.stored.keys()].sort()).toEqual(["/_next/static/chunks/a.js", "/today"]);
+    expect([...boxes.keys()].sort()).toEqual([CACHE, "easylean-shared"].sort());
+  });
+
+  it("gets the release from a header on exactly those pages", async () => {
+    const release = async (path: string) => (await respond({ url: HOST + path, nextConfig })).headers.get("X-Release");
+    for (const path of APP_PAGES) expect(await release(path)).toBeTruthy();
+    for (const path of ["/", "/signin", "/meals/import", "/api/access"]) expect(await release(path)).toBeNull();
   });
 });
 

@@ -7,22 +7,26 @@ import { createPortal } from "react-dom";
 import { TodayShareCard } from "@/components/share/TodayShareCard";
 import { spring } from "@/components/ui/springs";
 import { useModalDialog } from "@/components/ui/useModalDialog";
-import { afterIdle } from "@/lib/idle";
 import {
+  PictureLibraryError,
   SHARE_CARD_HEADLINE,
   SHARE_CARD_HEIGHT,
   SHARE_CARD_WIDTH,
   renderShareCardBlob,
   shareOrDownloadBlob,
-  warmShareCard,
   type ShareCardResult,
   type TodayShareData,
 } from "@/lib/shareCard";
 import { OPEN_SHARE_EVENT } from "@/lib/shareEvent";
+import { reloadIfOutdated } from "@/lib/update";
 import { useTodayShareData } from "@/lib/useTodayShareData";
 import "./share-today.css";
 
-function statusCopy(result: ShareCardResult | null): string | null {
+/** "connection": the picture library, which comes with the first share, could not be fetched. */
+type ShareStatus = ShareCardResult | "connection";
+
+function statusCopy(result: ShareStatus | null): string | null {
+  if (result === "connection") return "Sharing needs a connection. Check yours, then tap Share again.";
   if (result === "downloaded") return "Image saved.";
   if (result === "failed") return "Could not share the image.";
   return null;
@@ -72,11 +76,11 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const previewRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<ShareCardResult | null>(null);
+  const [status, setStatus] = useState<ShareStatus | null>(null);
   const [scale, setScale] = useState(320 / SHARE_CARD_WIDTH);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [preparing, setPreparing] = useState(false);
-  useEffect(() => (isShareHidden ? undefined : afterIdle(warmShareCard)), [isShareHidden]);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -107,18 +111,23 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
         }
         return;
       }
-      void renderShareCardBlob(node).catch(() => null).then((next) => {
+      const failed = (error: unknown) => {
+        if (!(error instanceof PictureLibraryError)) return "failed" as const;
+        void reloadIfOutdated(); // the file may be gone because this page is of an older release
+        return "connection" as const;
+      };
+      void renderShareCardBlob(node).then((next) => next ?? ("failed" as const), failed).then((next) => {
         if (cancelled) return;
-        setBlob(next);
         setPreparing(false);
-        if (!next) setStatus("failed");
+        if (typeof next === "string") setStatus(next);
+        else setBlob(next);
       });
     });
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(frame);
     };
-  }, [open, data]);
+  }, [open, data, attempt]);
 
   useEffect(() => {
     const show = () => {
@@ -132,9 +141,10 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
   if (isShareHidden || !data) return null;
 
   function share() {
-    if (!blob || !data || preparing) return;
-    setBusy(true);
+    if (!data || preparing) return;
     setStatus(null);
+    if (!blob) return setAttempt(attempt + 1); // the picture could not be made: try again
+    setBusy(true);
     // Keep navigator.share on this tap: the PNG is already cached.
     void shareOrDownloadBlob(blob, { text: shareText(data) }).then((result) => {
       setBusy(false);
@@ -147,7 +157,7 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
     });
   }
 
-  const shareDisabled = preparing || busy || !blob;
+  const shareDisabled = preparing || busy || (!blob && !status);
 
   return (
     <>

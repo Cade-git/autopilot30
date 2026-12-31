@@ -6,7 +6,7 @@ import { QuietHours } from "@/components/settings/PushChoices";
 import { SPLASH_SCREENS } from "@/lib/data/splash";
 import {
   crowdedOut, DEFAULT_PUSH_PREFERENCES, dueSends, heldBack, inQuietHours, MOST_A_DAY, normalizePushPreferences, pushesFor, pushPreferencesRow, pushSummary,
-  mergePushPreferences, missingPreferences, QUIET_END, QUIET_START, readHeldPreferences, readLocalPushPreferences, writeHeldPreferences, writeLocalPushPreferences,
+  mergePushPreferences, missingPreferences, QUIET_END, QUIET_START, readHeldPreferences, readLocalPushPreferences, readPushAnswer, writeHeldPreferences, writeLocalPushPreferences, writePushAnswer,
   startEarlyDue, tonightMessage, weekReadyMessage, type PushDay, type PushPreferences,
 } from "@/lib/logic/pushSchedule";
 import { daysFollowed } from "@/lib/progress";
@@ -242,5 +242,20 @@ describe("the Home Screen", () => {
     expect(SPLASH_SCREENS.length).toBeGreaterThanOrEqual(12);
     for (const { url } of SPLASH_SCREENS) expect(existsSync(new URL(`../public${url}`, import.meta.url)), url).toBe(true);
     expect(new Set(SPLASH_SCREENS.map(({ media }) => media)).size).toBe(SPLASH_SCREENS.length);
+  });
+});
+
+describe("asking the account about reminders", () => {
+  it("counts an answer for the same person on the same day only, until something is changed", () => {
+    const data = new Map<string, string>();
+    const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    expect(readPushAnswer("a", "2026-12-30", store)).toBeNull();
+    writePushAnswer({ user: "a", day: "2026-12-30", chosen: false }, store);
+    expect(readPushAnswer("a", "2026-12-30", store)).toBe(false);
+    expect(readPushAnswer("a", "2026-12-31", store)).toBeNull();
+    expect(readPushAnswer("b", "2026-12-30", store)).toBeNull();
+    expect(readPushAnswer(null, "2026-12-30", store)).toBeNull();
+    writePushAnswer(null, store);
+    expect(readPushAnswer("a", "2026-12-30", store)).toBeNull();
   });
 });

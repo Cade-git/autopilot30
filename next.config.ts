@@ -54,6 +54,8 @@ const nextConfig: NextConfig = {
   redirects: async () => [{ source: "/restore", destination: "/account", permanent: false }],
   headers: async () => [
     { source: "/:path*", headers: securityHeaders },
+    // Tells public/sw.js which release a saved app page is from.
+    { source: "/:page(today|meals|groceries|progress|settings)", headers: [{ key: "X-Release", value: process.env.VERCEL_DEPLOYMENT_ID || BUILD_ID }] },
     // Meal photos only, never the /meals page. A changed photo shows up within a week.
     {
       source: "/meals/:file(.+\\.webp)",

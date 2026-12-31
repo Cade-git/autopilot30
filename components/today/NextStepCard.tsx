@@ -17,7 +17,7 @@ import { useInstallDue, useReviewDue } from "@/lib/ui/usePromptsDue";
  */
 export function NextStepCard({ firstDayDone }: { firstDayDone: boolean }) {
   const app = useApp();
-  const { localOnly, chosen, prefs, iosHint, busy, subscribed, enablePush } = usePush();
+  const { localOnly, chosen, prefs, iosHint, busy, subscribed, enablePush } = usePush({ daily: true });
   const { openGuide } = useInstall();
   const install = useInstallDue();
   const { due: review } = useReviewDue();

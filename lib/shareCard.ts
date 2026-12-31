@@ -138,13 +138,14 @@ async function waitForCardImages(node: HTMLElement): Promise<void> {
   );
 }
 
-/** The picture library is 100 KB, so it stays out of Today's first download. */
-const pictureLibrary = () => import("html-to-image");
+/** The picture library could not be fetched. Asking again works once there is a connection. */
+export class PictureLibraryError extends Error {}
 
-/** Fetches the picture library ahead of time, so sharing also works without a connection. */
-export function warmShareCard(): void {
-  pictureLibrary().catch(() => {}); // it is asked for again when a picture is made
-}
+/** The picture library is 100 KB and few people share, so it is only fetched when a picture is made. */
+const pictureLibrary = () =>
+  import("html-to-image").catch((cause: unknown) => {
+    throw new PictureLibraryError("The picture library did not load", { cause });
+  });
 
 /** Rasterize the card node to a PNG Blob. Call this before the share tap so iOS keeps transient activation. */
 export async function renderShareCardBlob(node: HTMLElement): Promise<Blob | null> {

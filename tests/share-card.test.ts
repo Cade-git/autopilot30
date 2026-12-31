@@ -240,3 +240,21 @@ describe("shareCardImage", () => {
     expect(toBlob).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("the picture library", () => {
+  afterEach(() => vi.doUnmock("html-to-image"));
+
+  it("is only fetched when a picture is made, and says so when it can't be", async () => {
+    vi.resetModules();
+    const asked = vi.fn();
+    vi.doMock("html-to-image", () => {
+      asked();
+      throw new Error("no connection");
+    });
+    vi.stubGlobal("window", {});
+    const shareCard = await import("@/lib/shareCard");
+    expect(asked).not.toHaveBeenCalled();
+    await expect(shareCard.renderShareCardBlob({} as HTMLElement)).rejects.toBeInstanceOf(shareCard.PictureLibraryError);
+    expect(asked).toHaveBeenCalled();
+  });
+});
