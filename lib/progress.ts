@@ -61,6 +61,14 @@ export function streakToCarry(state: AppState): AppState["settings"]["streak"] {
   return days ? { through: last.date, days } : undefined;
 }
 
+/** At least half of the day's meals were eaten, planned or not. Steps and the scale have nothing to do with it. */
+export const isFollowed = (day: DailyPlan): boolean => day.meals.filter((m) => m.eaten).length * 2 >= day.meals.length;
+
+/** All the days they followed so far, this month and before. It only goes up: a missed day takes nothing away. */
+export function daysFollowed(state: Pick<AppState, "plan" | "followedBefore" | "settings">): number {
+  return state.plan.filter(isFollowed).length + (state.followedBefore ?? state.settings.streak?.days ?? 0);
+}
+
 /** Completed items ÷ (2 × elapsed days, forgiven days excluded), whole percent. */
 export function adherence(plan: DailyPlan[], logs: Logs, today: string): number {
   const days = plan.filter((d) => d.date <= today && !logs[d.date]?.forgiven);

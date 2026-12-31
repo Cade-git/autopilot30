@@ -163,14 +163,16 @@ self.addEventListener("push", (event) => {
       body: payload.body || "Open EasyLean for today's plan.",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      data: { url: payload.url || "/today" },
+      actions: (payload.actions || []).slice(0, 2).map((action, i) => ({ action: String(i), title: action.title })),
+      data: { url: payload.url || "/today", actions: (payload.actions || []).map((action) => action.url) },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data?.url || "/today";
+  const data = event.notification.data;
+  const url = (event.action && data?.actions?.[Number(event.action)]) || data?.url || "/today";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {

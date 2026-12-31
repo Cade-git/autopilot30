@@ -21,11 +21,16 @@ import { POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as sync } from "@/app/api/sync/route";
 import { FAST_FOOD, libraryMeal, MEALS } from "@/lib/data/library";
 import { mealPhotoSrc } from "@/lib/data/meals";
+import { addDays, parseDateKey } from "@/lib/dates";
 import { shelfLife } from "@/lib/freshness";
+import { weekIndexFor } from "@/lib/groceries";
+import { mealFoods } from "@/lib/logic/inventory";
 import { foodAmount } from "@/lib/logic/storeFoods";
 import { generatePlan, getMeal } from "@/lib/plan";
+import { nextShopWeek } from "@/lib/planView";
 import { bundledLibrary, forgetLibrary, loadLibrary } from "@/lib/server/library";
 import { SESSION_COOKIE } from "@/lib/server/supabase";
+import { tonightKitchen } from "@/lib/smartReminder";
 import { fromEntries, toEntries, type Entries } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
 import { AGREED } from "./agreed";
@@ -67,7 +72,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
 describe("the library tables", () => {
   it("hold all 255 meals and 90 orders, and can be applied twice", async () => {
     const count = async (table: string) => Number((await supabase.pg.query<{ c: string }>(`select count(*) c from public.${table}`)).rows[0].c);
-    for (const name of ["110_meal_library.sql", "111_food_state.sql", "112_use_soon_reminder.sql", "114_vegetarian_meals.sql", "117_dairy_free_meals.sql"]) await supabase.pg.exec(migration(name));
+    for (const name of ["110_meal_library.sql", "111_food_state.sql", "112_use_soon_reminder.sql", "114_vegetarian_meals.sql", "117_dairy_free_meals.sql", "118_daily_habit.sql"]) await supabase.pg.exec(migration(name));
     expect([await count("meals"), await count("fast_food_orders")]).toEqual([255, 90]);
   });
   it("can be read by everybody and changed by nobody", async () => {
@@ -206,6 +211,19 @@ describe("syncing food", () => {
     await supabase.pg.query("delete from auth.users where id = $1", [other.user]);
     expect((await supabase.pg.query("select 1 from public.food_state where user_id = $1", [other.user])).rows).toHaveLength(0);
   });
+  it("keeps the days followed in earlier months, and holds them until migration 118 runs", async () => {
+    const { user } = await join();
+    const old = "alter table public.food_state drop constraint food_state_key_check, add constraint food_state_key_check check (key ~ '^(stock:.{1,80}|portion:.{1,80}|eatingStyle|quickMeals)$')";
+    await supabase.pg.exec(old);
+    const first = await save(user, { followedBefore: 21, quickMeals: true, foodLikes: ["chicken"] });
+    expect(first.held).toEqual(["followedBefore"]);
+    expect(first.entries).toMatchObject({ quickMeals: true, foodLikes: ["chicken"] });
+    await supabase.pg.exec(migration("118_daily_habit.sql"));
+    const second = await save(user, { followedBefore: 21 });
+    expect(second.held).toBeUndefined();
+    expect(fromEntries(second.entries, person()).followedBefore).toBe(21);
+    expect((await sync(post("/api/sync", { v: 2, user, since: 0, changes: { followedBefore: -1 } }))).status).toBe(400);
+  });
   it("refuses made-up food", async () => {
     const { user } = await join();
     for (const changes of [{ "stock:rice": { qty: "lots" } }, { eatingStyle: "carnivore" }, { "portion:p:1:lunch": 900 }]) {
@@ -217,11 +235,11 @@ describe("syncing food", () => {
 describe("reminders that know the day", () => {
   const run = async () => cron(get("/api/cron/notifications", { authorization: "Bearer cron-test" }));
   const at = (time: string) => vi.setSystemTime(new Date(`${time}:00Z`));
-  const setUp = async (state: AppState | null) => {
+  const setUp = async (state: AppState | null, prefs: object = { mealReminders: true, tonightDinner: false }) => {
     const { user } = await join();
     if (state) await save(user, toEntries(state));
     expect((await subscribe(post("/x", { endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } }))).status).toBe(200);
-    expect((await savePrefs(post("/x", { enabled: true, timezone: "UTC", useSoon: false }))).status).toBe(200);
+    expect((await savePrefs(post("/x", { enabled: true, timezone: "UTC", useSoon: false, weekReady: false, ...prefs }))).status).toBe(200);
   };
   const said = () => push.send.mock.calls.map(([, body]) => JSON.parse(body) as { title: string; body: string; url: string });
   const meal = (s: AppState, day: number, slot: string) => libraryMeal(s.plan[day - 1].meals.find((m) => m.slot === slot)!.mealId)!;
@@ -234,17 +252,24 @@ describe("reminders that know the day", () => {
 
   it("names the meals of the day", async () => {
     const s = person();
-    await setUp(s);
+    await setUp(s, { morningSummary: true, mealReminders: true, tonightDinner: false });
     at(`${START}T07:31`);
     await run();
     expect(said()[0].body).toBe(`Today: ${meal(s, 1, "breakfast").name}, ${meal(s, 1, "lunch").name} and ${meal(s, 1, "dinner").name}.`);
-    at(`${START}T08:01`);
+    at(`${START}T12:31`);
     await run();
-    expect(said()[1]).toMatchObject({ title: "Breakfast reminder", url: "/today" });
-    expect(said()[1].body.startsWith(`Breakfast is ${meal(s, 1, "breakfast").name}.`)).toBe(true);
+    expect(said()).toHaveLength(1); // one a day
+
+    push.send.mockClear();
+    await supabase.clear();
+    await setUp(s);
+    at(`${START}T12:31`);
+    await run();
+    expect(said()[0]).toMatchObject({ title: "Lunch reminder", url: "/today" });
+    expect(said()[0].body.startsWith(`Lunch is ${meal(s, 1, "lunch").name}.`)).toBe(true);
   });
   it("skips a meal that is eaten and the evening of a finished day", async () => {
-    await setUp(eat(person(), ["lunch"]));
+    await setUp(eat(person(), ["lunch"]), { eveningNudge: true, mealReminders: false, tonightDinner: true, tonightTime: "18:30" });
     at(`${START}T12:31`);
     await run();
     expect(said()).toEqual([]);
@@ -253,22 +278,22 @@ describe("reminders that know the day", () => {
     expect(said()).toHaveLength(1);
     at(`${START}T20:01`);
     await run();
-    expect(said()).toHaveLength(2);
+    expect(said()).toHaveLength(1);
 
     push.send.mockClear();
     await supabase.clear();
-    await setUp(eat(person(), ["breakfast", "lunch", "dinner", "snack"], { stepsDone: true }));
+    await setUp(eat(person(), ["breakfast", "lunch", "dinner", "snack"], { stepsDone: true }), { eveningNudge: true, tonightDinner: true, tonightTime: "18:30" });
     for (const time of ["12:31", "18:31", "20:01"]) { at(`${START}T${time}`); await run(); }
     expect(said()).toEqual([]);
   });
   it("says the swapped meal and stays general without a plan", async () => {
     const s = person();
-    const other = s.plan[9].meals.find((m) => m.slot === "dinner")!.mealId;
-    await setUp({ ...s, plan: s.plan.map((d) => (d.date === START ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: other, swapCount: 1 } : m)) } : d)) });
+    const other = s.plan[9].meals.find((m) => m.slot === "lunch")!.mealId;
+    await setUp({ ...s, plan: s.plan.map((d) => (d.date === START ? { ...d, meals: d.meals.map((m) => (m.slot === "lunch" ? { ...m, mealId: other, swapCount: 1 } : m)) } : d)) });
     await setUp(null);
-    at(`${START}T18:31`);
+    at(`${START}T12:31`);
     await run();
-    expect(said().map((m) => m.body.split(".")[0]).sort()).toEqual([`Dinner is ${libraryMeal(other)!.name}`, "Your planned dinner is waiting on Today"].sort());
+    expect(said().map((m) => m.body.split(".")[0]).sort()).toEqual([`Lunch is ${libraryMeal(other)!.name}`, "Your planned lunch is waiting on Today"].sort());
   });
   it("still goes out in general words when the day can't be read", async () => {
     await setUp(person());
@@ -287,7 +312,7 @@ describe("the food reminder", () => {
     const { user } = await join();
     await save(user, toEntries(state));
     expect((await subscribe(post("/x", { endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } }))).status).toBe(200);
-    expect((await savePrefs(post("/x", { enabled: true, timezone: "America/New_York", mealReminders: false, morningSummary: false, afternoonCheckin: false, eveningNudge: false, weeklyGrocery: false, ...prefs }))).status).toBe(200);
+    expect((await savePrefs(post("/x", { enabled: true, timezone: "America/New_York", mealReminders: false, morningSummary: false, afternoonCheckin: false, eveningNudge: false, weekReady: false, tonightDinner: false, ...prefs }))).status).toBe(200);
     return user;
   };
   beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2027-01-05T21:05:00Z")); }); // Tuesday 4:05 pm in New York
@@ -323,7 +348,56 @@ describe("the food reminder", () => {
       }
       return real(url, init);
     }));
-    expect((await savePrefs(post("/x", { enabled: true, timezone: "America/New_York", lunchTime: "12:07" }))).status).toBe(200);
-    expect(refused).toBe(1);
+    const saved = await savePrefs(post("/x", { enabled: true, timezone: "America/New_York", lunchTime: "12:07" }));
+    expect(saved.status).toBe(200);
+    // The app keeps these on the device and sends them again.
+    expect((await saved.json()).held).toEqual(expect.arrayContaining(["tonightTime", "weekReadyDay", "pausedUntil", "quietStart", "useSoon"]));
+    expect(refused).toBe(2); // once with everything, once without the columns of 118
+  });
+  it("tells what is for dinner, what is still missing and what to thaw, once", async () => {
+    const s = cook();
+    const user = await setUp(s, { tonightDinner: true });
+    const day = s.plan.find((d) => d.date === "2027-01-05")!;
+    const dinner = libraryMeal(day.meals.find((m) => m.slot === "dinner")!.mealId)!;
+    await run(); // 4:05 pm
+    expect(said()).toEqual([]);
+    vi.setSystemTime(new Date("2027-01-05T22:01:00Z"));
+    await Promise.all([run(), run()]);
+    await run();
+    expect(said()).toHaveLength(1);
+    expect(JSON.parse(said()[0])).toMatchObject({ title: "Tonight's dinner", url: "/today" });
+    expect(JSON.parse(said()[0]).body).toContain(`Tonight: ${dinner.name}`);
+    const kitchen = tonightKitchen(s, "2027-01-05", false)!;
+    expect(kitchen.missing.length).toBeGreaterThan(0);
+    // With all of it at home, it says so.
+    const foods = mealFoods(dinner, 4).map((f) => [f.key, { name: f.name, aisle: f.aisle, unit: f.unit, qty: f.qty, boughtOn: "2027-01-05" }] as const);
+    expect(tonightKitchen({ ...s, stock: Object.fromEntries(foods) }, "2027-01-05", false)?.missing).toEqual([]);
+    // A second one on the same day is refused by the database, whatever asks for it. The weekly one comes on top, once in seven days.
+    const claim = async (slot: string) => (await supabase.pg.query<{ ok: boolean }>("select public.claim_push($1, $2, '2027-01-05') ok", [user, slot])).rows[0].ok;
+    expect([await claim("morning_summary"), await claim("tonight_dinner"), await claim("week_ready")]).toEqual([false, false, true]);
+    const week = async (date: string) => (await supabase.pg.query<{ ok: boolean }>("select public.claim_push($1, 'week_ready', $2) ok", [user, date])).rows[0].ok;
+    expect([await week("2027-01-08"), await week("2027-01-12")]).toEqual([false, true]);
+  });
+  it("sends the week ahead on Sunday evening, with the swaps and the right grocery list", async () => {
+    const s = person();
+    const sunday = s.plan.map((d) => d.date).find((date) => parseDateKey(date).getDay() === 0)!;
+    const i = s.plan.findIndex((d) => d.date === sunday);
+    const next = s.plan[i + 1];
+    const other = s.plan.flatMap((d) => d.meals).find((m) => m.slot === "dinner" && m.mealId !== next.meals.find((x) => x.slot === "dinner")!.mealId)!.mealId;
+    await setUp({ ...s, plan: s.plan.map((d) => (d === next ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: other, swapCount: 1 } : m)) } : d)) }, { weekReady: true });
+    vi.setSystemTime(new Date(`${sunday}T23:02:00Z`)); // 6:02 pm in New York
+    await run();
+    expect(said()).toHaveLength(1);
+    const { title, body, url, actions } = JSON.parse(said()[0]);
+    expect({ title, url }).toEqual({ title: "Your week is ready", url: "/today?week=1" });
+    expect(body.startsWith(`Mon ${libraryMeal(other)!.name}, Tue `)).toBe(true);
+    expect(actions[1].url).toBe(`/groceries?week=${(nextShopWeek(i + 1) ?? weekIndexFor(i + 2)) + 1}`);
+  });
+  it("says once a month is over that the next one is waiting, and stops after a week", async () => {
+    const s = person();
+    await setUp(s, { weekReady: true });
+    const sundays = Array.from({ length: 5 }, (_, i) => addDays(s.plan[29].date, i * 7)).map((date) => addDays(date, (7 - parseDateKey(date).getDay()) % 7));
+    for (const date of sundays) { vi.setSystemTime(new Date(`${date}T23:02:00Z`)); await run(); }
+    expect(said().map((body) => JSON.parse(body).title)).toEqual(["Your next month is ready"]);
   });
 });

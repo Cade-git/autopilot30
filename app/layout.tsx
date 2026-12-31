@@ -7,6 +7,7 @@ import { RouteProviders } from "@/components/layout/RouteProviders";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { SignedInProvider } from "@/components/site/SignedIn";
 import { APP_NAME, APP_TAGLINE, SITE_DESCRIPTION, SITE_URL } from "@/lib/config";
+import { SPLASH_SCREENS } from "@/lib/data/splash";
 import { REF_HEAD_CAPTURE_SCRIPT } from "@/lib/refHeadCapture";
 import { hasSessionCookie } from "@/lib/server/supabase";
 import "./globals.css";
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
-  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default", startupImage: SPLASH_SCREENS },
   // Title and description come from each page, the picture from opengraph-image.png.
   openGraph: { url: "./", siteName: APP_NAME, type: "website" },
   twitter: { card: "summary_large_image" },

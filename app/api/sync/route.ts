@@ -4,11 +4,13 @@ import { consentDenied } from "@/lib/server/consent";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 import { loadLibrary } from "@/lib/server/library";
-import { isNewerKey } from "@/lib/sync";
+import { isLatestKey, isNewerKey } from "@/lib/sync";
 import { isEntry } from "@/lib/storage/validate";
 
 /** PostgREST's code for a function the database doesn't have: migration 111 has not been applied yet. */
 const NO_SUCH_FUNCTION = "PGRST202";
+/** Postgres refuses a kind of value it doesn't know yet: the migration that adds it has not been applied. */
+const CHECK_FAILED = "23514";
 
 /**
  * Saves a device's changes to the signed-in account and returns what other devices changed.
@@ -49,6 +51,10 @@ export async function POST(req: Request) {
     let { data, error } = body.v === 2
       ? await person.rpc("sync_my_data_v2", { p_since: since, p_changes: known, p_food: newer })
       : await person.rpc("sync_my_data", { p_since: since, p_changes: known });
+    if (body.v === 2 && error?.code === CHECK_FAILED && Object.keys(newer).some(isLatestKey)) {
+      held = Object.keys(newer).filter(isLatestKey);
+      ({ data, error } = await person.rpc("sync_my_data_v2", { p_since: since, p_changes: known, p_food: Object.fromEntries(Object.entries(newer).filter(([key]) => !isLatestKey(key))) }));
+    }
     if (body.v === 2 && error?.code === NO_SUCH_FUNCTION) {
       // Everything else still saves. The app keeps these on the device and offers them again next time.
       held = Object.keys(newer);

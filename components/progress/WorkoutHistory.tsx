@@ -13,14 +13,14 @@ export function WorkoutHistory({ logs, today }: { logs: readonly WorkoutLog[]; t
       <h2 className="card-title">Workouts</h2>
       {stats.freshStart ? (
         <div className="mt-2 space-y-3">
-          <p className="text-sm text-muted">Fresh start. Bonus workouts stay optional and never affect your streak.</p>
+          <p className="text-sm text-muted">Fresh start. Bonus workouts are always optional.</p>
           <Link href="/today" className={`${buttonClass("outline", "md")} w-full`}>
             <Dumbbell size={16} aria-hidden /> Open today’s bonus workout
           </Link>
         </div>
       ) : (
         <p className="mt-1 text-sm tabular-nums text-muted">
-          {stats.weekCount} this week · {stats.streak}-day workout streak
+          {stats.weekCount} this week · {stats.streak} {stats.streak === 1 ? "day" : "days"} in a row
         </p>
       )}
       {stats.recent.length > 0 && (

@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ChangePassword } from "@/components/account/ChangePassword";
 import { DownloadData } from "@/components/account/DownloadData";
@@ -58,12 +58,14 @@ function LinkRow({ href, children }: { href: string; children: ReactNode }) {
 }
 
 function SettingsFold({
+  id,
   title,
   summary,
   open,
   onToggle,
   children,
 }: {
+  id?: string;
   title: string;
   summary: string;
   open: boolean;
@@ -71,7 +73,7 @@ function SettingsFold({
   children: ReactNode;
 }) {
   return (
-    <div>
+    <div id={id} className="scroll-mt-20">
       <h3 className="font-sans text-base tracking-normal">
         <button type="button" aria-expanded={open} onClick={onToggle} className={`${row} w-full text-left active:bg-inset`}>
           <span className="min-w-0">
@@ -119,6 +121,12 @@ function Settings({ state }: { state: ReadyState }) {
   const [planOpen, setPlanOpen] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
   const [openFold, setOpenFold] = useState<"plan" | "food" | "water" | "notes" | null>(null);
+  // "Choose which and when" on Today comes straight here.
+  useEffect(() => {
+    if (window.location.hash !== "#reminders") return;
+    setOpenFold("notes");
+    document.getElementById("reminders")?.scrollIntoView({ block: "start" });
+  }, []);
 
   const preview = useMemo(() => {
     const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
@@ -257,7 +265,7 @@ function Settings({ state }: { state: ReadyState }) {
             <div>
               <p className="font-semibold">Daily water target</p>
               <p className="mt-0.5 text-sm text-muted">
-                Suggested <span className="tabular-nums">{suggestedWater} oz</span> from your weight. Optional. Skipping never breaks your streak.
+                Suggested <span className="tabular-nums">{suggestedWater} oz</span> from your weight. Optional. Skipping is always fine.
               </p>
             </div>
             <Segmented
@@ -359,8 +367,9 @@ function Settings({ state }: { state: ReadyState }) {
         </SettingsFold>
 
         <SettingsFold
+          id="reminders"
           title="Notifications"
-          summary="Morning plan, meals, streak, and hydration reminders"
+          summary="Tonight's dinner, your week, and when they arrive"
           open={openFold === "notes"}
           onToggle={() => setOpenFold((cur) => (cur === "notes" ? null : "notes"))}
         >

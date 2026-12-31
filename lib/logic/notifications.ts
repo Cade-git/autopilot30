@@ -19,7 +19,7 @@ export const NOTIFICATION_LABELS: Record<NotificationKey, { title: string; hint:
   morningPlan: { title: "Morning plan summary", hint: "Today's meals, calories, and step target" },
   mealReminders: { title: "Meal reminders", hint: "A nudge when a planned meal is still open" },
   afternoonCheckIn: { title: "Afternoon step & water check-in", hint: "Steps and water before the day gets away" },
-  eveningWeighIn: { title: "Evening weigh-in / streak nudge", hint: "Log weight and keep the streak" },
+  eveningWeighIn: { title: "Evening check-in", hint: "Mark off the day, and weigh in if you like" },
   weeklyGrocery: { title: "Weekly grocery reminder", hint: "Shop the week before it starts" },
 };
 

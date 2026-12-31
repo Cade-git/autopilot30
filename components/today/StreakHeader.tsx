@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
+import { ChevronLeft, ChevronRight, Leaf } from "lucide-react";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { formatWeekday } from "@/lib/dates";
 import { weekRange, weekIndexFor } from "@/lib/groceries";
@@ -10,11 +10,11 @@ interface Props {
   day: DailyPlan;
   currentDay: number;
   finished: boolean;
-  streak: number;
+  followed: number;
   onChangeDay: (dayNumber: number) => void;
 }
 
-export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }: Props) {
+export function StreakHeader({ day, currentDay, finished, followed, onChangeDay }: Props) {
   const arrow = "grid size-11 shrink-0 place-items-center text-muted disabled:opacity-25";
   const isCurrent = day.dayNumber === currentDay;
   const { from, to } = weekRange(weekIndexFor(currentDay));
@@ -35,11 +35,13 @@ export function StreakHeader({ day, currentDay, finished, streak, onChangeDay }:
             <ChevronRight size={22} aria-hidden />
           </button>
         </div>
-        <p className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-streak-tint px-2 py-1 text-xs font-semibold text-streak-dark sm:px-3 sm:py-1.5 sm:text-sm">
-          <Flame size={14} className="fill-streak text-streak sm:hidden" aria-hidden />
-          <Flame size={16} className="hidden fill-streak text-streak sm:block" aria-hidden />
-          <span className="tabular-nums">{streak === 0 ? "Start streak" : `${streak}-day streak`}</span>
-        </p>
+        {/* Only ever counts up. Before the first one there is nothing to say. */}
+        {followed > 0 && (
+          <p className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-tint px-2.5 py-1 text-xs font-semibold text-action sm:px-3 sm:py-1.5 sm:text-sm">
+            <Leaf size={14} aria-hidden />
+            <span className="tabular-nums">{followed} {followed === 1 ? "day" : "days"} followed</span>
+          </p>
+        )}
       </div>
       <p className="mb-2 text-sm text-muted">
         {finished && isCurrent ? "Plan complete" : `${isCurrent ? "Today" : "Looking back"} · ${formatWeekday(day.date)}`}

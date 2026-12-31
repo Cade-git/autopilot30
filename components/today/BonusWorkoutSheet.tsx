@@ -105,7 +105,7 @@ export function BonusWorkoutSheet({
         </article>
         <div className="sticky bottom-0 -mx-4 mt-3 border-t border-white/70 bg-[rgb(255_255_255_/_0.86)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgb(15_23_42_/_0.06)] [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]">
           <p className="mb-3 text-sm text-muted">
-            Walks count, and you can mark this done after your own workout. Skipping extras never breaks your streak.
+            Walks count, and you can mark this done after your own workout. Skipping extras is always fine.
           </p>
           <Button className="mb-2" onClick={() => setRunning(true)}>Start Workout</Button>
           <Button

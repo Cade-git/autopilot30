@@ -1,69 +1,34 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ReviewPrompt } from "@/components/review/ReviewPrompt";
-import { demoSessionActive } from "@/lib/demoSession";
-import { filmingSessionActive } from "@/lib/filming";
-import { finishSetupShownThisOpen, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
-import { reviewContextFromApp, shouldShowReviewPrompt } from "@/lib/review/prompt";
-import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
 import { useApp } from "@/lib/store";
+import { claimPrompt } from "@/lib/ui/promptCoordinator";
+import { useInstallDue, useReviewDue } from "@/lib/ui/usePromptsDue";
 
 /** Decides when the review card opens and records show / dismiss / submit on the account. */
 export function ReviewPromptHost() {
   const app = useApp();
-  const pathname = usePathname() ?? "";
-  const [workoutActive, setWorkoutActive] = useState(false);
+  const { gated, due } = useReviewDue();
+  const installDue = useInstallDue();
   const [open, setOpen] = useState(false);
   const [thanksHold, setThanksHold] = useState(false);
   const submitted = useRef(false);
+  const { today } = app;
   const markShown = app.markReviewPromptShown;
   const dismiss = app.dismissReviewPrompt;
   const submit = app.submitAppReview;
 
   useEffect(() => {
-    const sync = () => setWorkoutActive(guidedWorkoutActive());
-    sync();
-    return subscribeGuidedWorkout(sync);
-  }, []);
-
-  const finishSetup =
-    (typeof window !== "undefined" && finishSetupShownThisOpen()) ||
-    shouldShowFinishSetup(app.state, {
-      signedIn: !!app.accountUser,
-      demo: typeof window !== "undefined" && demoSessionActive(),
-      filming: typeof window !== "undefined" && filmingSessionActive(),
-      pathname,
-      onboarding: pathname === "/onboarding" || pathname.startsWith("/onboarding/"),
-    });
-
-  const context = useMemo(
-    () =>
-      reviewContextFromApp({
-        state: app.state,
-        today: app.today,
-        signedIn: !!app.accountUser,
-        pathname,
-        demoSession: typeof window !== "undefined" && demoSessionActive(),
-        filmingSession: typeof window !== "undefined" && filmingSessionActive(),
-        workoutActive,
-      }),
-    [app.accountUser, app.state, app.today, pathname, workoutActive],
-  );
-  const gated = context ? { ...context, finishSetup } : null;
-
-  const eligible = !!app.checked && !!gated && shouldShowReviewPrompt(gated, new Date());
-
-  useEffect(() => {
     if (thanksHold) return;
-    if (!eligible) {
+    // Whether the Home Screen card goes first is known a moment later than the page.
+    if (!due || installDue === null || !claimPrompt("review", today, { review: true, install: installDue })) {
       setOpen(false);
       return;
     }
     setOpen(true);
     markShown();
-  }, [eligible, markShown, thanksHold]);
+  }, [due, installDue, markShown, thanksHold, today]);
 
   if (!gated) return null;
 

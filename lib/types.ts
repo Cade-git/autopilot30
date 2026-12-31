@@ -222,6 +222,8 @@ export interface AppState {
   reviewSubmittedAt: string | null;
   /** Food at home, by food. Kept up by shopping and eating, never shown as a list to manage. */
   stock?: Record<string, StockItem>;
+  /** Days followed in the months before this plan, see daysFollowed in lib/progress.ts. */
+  followedBefore?: number;
   /** Days with "I ate something else" on them, as they were before. Stays on this device, see lib/undoOffPlan.ts. */
   offPlan?: Record<string, OffPlanDay>;
   settings: {

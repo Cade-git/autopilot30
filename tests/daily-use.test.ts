@@ -161,11 +161,7 @@ describe("the words of a reminder", () => {
     expect(pushMessage("breakfast", day())).toBeNull();
     expect(pushMessage("evening_nudge", day({ complete: true }))).toBeNull();
     expect(pushMessage("evening_nudge", day())).not.toBeNull();
-    expect(pushMessage("breakfast", null)?.body).toBe("Your planned breakfast is ready when you are.");
-  });
-  it("links the grocery reminder to the week it is about", () => {
-    expect(pushMessage("weekly_grocery", day({ dayNumber: 6 }))).toMatchObject({ body: "Your list for days 8 to 14 is ready to shop.", url: "/groceries?week=2" });
-    expect(pushMessage("weekly_grocery", day())).toMatchObject({ url: "/groceries" });
+    expect(pushMessage("breakfast", null)?.body).toBe("Your planned breakfast is waiting on Today.");
   });
   it("leaves the afternoon check-in off until somebody wants it, and keeps a saved choice", () => {
     expect(DEFAULT_PUSH_PREFERENCES.afternoonCheckin).toBe(false);

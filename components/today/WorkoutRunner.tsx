@@ -233,7 +233,7 @@ export function WorkoutRunner({
         {phase === "done" && (
           <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
             <h2 className="font-serif text-[28px] font-medium tracking-[-0.04em]">Nice work</h2>
-            <p className="mt-1 text-sm text-muted">Optional extra. This does not change your streak.</p>
+            <p className="mt-1 text-sm text-muted">An optional extra. Your day counts either way.</p>
             <dl className="mt-4 space-y-3">
               <div className="flex min-h-11 items-center justify-between">
                 <dt className="text-muted">Duration</dt>

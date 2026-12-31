@@ -32,7 +32,7 @@ export function HydrationSummary({
       ) : (
         <>
           <p className="mt-1 text-sm tabular-nums text-muted">
-            {summary.daysMet} of 7 days at target · {summary.streak}-day streak
+            {summary.daysMet} of 7 days at target · {summary.streak} in a row
             {summary.averageOz ? ` · avg ${formatWaterAmount(summary.averageOz, unit)}` : ""}
           </p>
           <div className="mt-3 grid grid-cols-7 gap-1">

@@ -62,7 +62,7 @@ describe("bonus workout UI", () => {
     expect(sheet).toContain("Undo");
     expect(sheet).toContain("Marked Done");
     expect(sheet).toContain("Walks count");
-    expect(sheet).toContain("Skipping extras never breaks your streak");
+    expect(sheet).toContain("Skipping extras is always fine");
     expect(sheet).toContain("Start Workout");
     expect(sheet).toContain("Swap");
     expect(sheet).toContain("no-gym circuit");

@@ -117,6 +117,7 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.workoutMode, isWorkoutMode) &&
     optional(v.workoutLogs, isWorkoutLogList) &&
     optional(v.stock, (s) => isRecord(s) && Object.entries(s).every(([key, item]) => key.length <= STOCK_KEY_MAX && isStockItem(item))) &&
+    optional(v.followedBefore, (n) => Number.isInteger(n) && within(n, 0, 20_000)) &&
     optional(v.reviewPromptShownAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
     optional(v.reviewPromptDismissCount, (n) => n === normalizeReviewDismissCount(n) && typeof n === "number") &&
     optional(v.reviewPromptLastDismissedAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
@@ -143,6 +144,7 @@ export function isEntry(key: string, value: unknown): boolean {
   }
   if (key === "eatingStyle") return value === null || isEatingStyle(value);
   if (key === "quickMeals") return value === null || value === true;
+  if (key === "followedBefore") return value === null || (Number.isInteger(value) && within(value, 0, 20_000));
   if (kind === "stock") {
     const name = key.slice("stock:".length);
     return name.length > 0 && name.length <= STOCK_KEY_MAX && (value === null || isStockItem(value));

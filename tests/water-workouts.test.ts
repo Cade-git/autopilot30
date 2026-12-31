@@ -244,7 +244,7 @@ describe("hydration nudge schedule", () => {
     const prefs = normalizePushPreferences({ timezone: "UTC" });
     expect(prefs.hydrationNudge).toBe(false);
     expect(duePushSlots(prefs, { date: "2027-01-03", time: "15:00", weekday: "Sun" })).not.toContain("hydration_nudge");
-    const on = { ...prefs, hydrationNudge: true, hydrationTime: "15:00" };
+    const on = { ...prefs, tonightDinner: false, weekReady: false, useSoon: false, hydrationNudge: true, hydrationTime: "15:00" };
     expect(duePushSlots(on, { date: "2027-01-03", time: "15:00", weekday: "Sun" })).toContain("hydration_nudge");
     expect(inQuietHours("21:00")).toBe(true);
     expect(inQuietHours("06:59")).toBe(true);
