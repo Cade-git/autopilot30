@@ -18,6 +18,13 @@ export interface ReviewPromptSubmit {
   canFeature: boolean;
 }
 
+/** Where Tab goes from place `at` of `count` (-1 is the card itself). Null leaves the step to the browser. */
+export function tabStop(at: number, count: number, back: boolean): number | null {
+  if (count === 0) return null;
+  if (back) return at <= 0 ? count - 1 : null;
+  return at === -1 || at === count - 1 ? 0 : null;
+}
+
 export function ReviewPrompt({
   open,
   appDay,
@@ -57,13 +64,21 @@ export function ReviewPrompt({
       setError("");
       return;
     }
+    const before = document.activeElement;
     const unlock = lockScroll();
     const frame = window.requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
     return () => {
       unlock();
       window.cancelAnimationFrame(frame);
+      // Back to where they were, but not into a text field: that would bring up the keyboard.
+      if (before instanceof HTMLElement && before.isConnected && !before.matches("input, textarea")) before.focus({ preventScroll: true });
     };
   }, [open]);
+
+  // The thank-you takes the place of the button they pressed. The card is named by it, so it is read out.
+  useEffect(() => {
+    if (thanks) dialog.current?.focus({ preventScroll: true });
+  }, [thanks]);
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +87,13 @@ export function ReviewPrompt({
         event.preventDefault();
         // Escape always closes it, the thank-you included: Done does the same there.
         onDismiss();
+      }
+      if (event.key === "Tab" && dialog.current) {
+        const stops = [...dialog.current.querySelectorAll<HTMLElement>("button, textarea, input")].filter((el) => el.tabIndex >= 0 && !el.matches(":disabled"));
+        const next = tabStop(stops.indexOf(document.activeElement as HTMLElement), stops.length, event.shiftKey);
+        if (next === null) return;
+        event.preventDefault();
+        stops[next].focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -92,24 +114,17 @@ export function ReviewPrompt({
     }
   }
 
-  function chooseRating(next: number) {
-    setRating(next);
-  }
-
   function onStarKey(event: React.KeyboardEvent<HTMLButtonElement>, star: number) {
-    if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-      event.preventDefault();
-      chooseRating(Math.min(5, star + 1));
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-      event.preventDefault();
-      chooseRating(Math.max(1, star - 1));
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      chooseRating(1);
-    } else if (event.key === "End") {
-      event.preventDefault();
-      chooseRating(5);
-    }
+    const next =
+      event.key === "ArrowRight" || event.key === "ArrowUp" ? Math.min(5, star + 1)
+      : event.key === "ArrowLeft" || event.key === "ArrowDown" ? Math.max(1, star - 1)
+      : event.key === "Home" ? 1
+      : event.key === "End" ? 5
+      : null;
+    if (next === null) return;
+    event.preventDefault();
+    setRating(next);
+    event.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[role=radio]")[next - 1]?.focus();
   }
 
   if (!mounted) return null;
@@ -178,7 +193,7 @@ export function ReviewPrompt({
                           aria-checked={rating === star}
                           aria-label={star === 1 ? "1 star" : `${star} stars`}
                           tabIndex={rating === star || (rating === 0 && star === 1) ? 0 : -1}
-                          onClick={() => chooseRating(star)}
+                          onClick={() => setRating(star)}
                           onKeyDown={(event) => onStarKey(event, rating || star)}
                           className={`review-star grid size-11 min-h-11 min-w-11 place-items-center rounded-full${selected ? " is-selected" : ""}`}
                           whileHover={reduce ? undefined : { scale: 1.08 }}

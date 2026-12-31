@@ -10,7 +10,7 @@ export function CheckCircle({ done }: { done: boolean }) {
     <span
       aria-hidden
       className={`grid size-7 shrink-0 place-items-center rounded-full border-2 transition-colors ${
-        done ? "border-action bg-action text-white" : "border-disabled bg-surface"
+        done ? "border-action bg-action text-white" : "border-muted/80 bg-surface"
       }`}
     >
       {done && (

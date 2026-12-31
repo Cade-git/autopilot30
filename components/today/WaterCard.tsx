@@ -103,7 +103,7 @@ export function WaterCard({ date, onSaid }: { date: string; onSaid: (line: strin
             }}
             aria-label={`${preset.label} ${preset.hint}`}
           >
-            <span>{preset.label}</span>
+            <span>{preset.label}</span>{" "}
             <span className="text-micro font-medium text-muted">{preset.hint}</span>
           </button>
         ))}

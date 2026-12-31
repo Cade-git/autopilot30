@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Failure } from "@/lib/api";
 import { spring } from "./springs";
@@ -23,6 +23,18 @@ export const failureText = (f: Failure) =>
   f === "limit" ? PLAN_LIMIT : f === "unhealthy" ? UNHEALTHY_GOAL : f === "needs_likes" ? NEEDS_LIKES : f === "invalid" ? INVALID_WEIGHT : NO_CONNECTION;
 export const useToast = () => useContext(ToastContext);
 
+/** A message someone is on when its time is up stays, and this long after they leave it. */
+const LOOK_AGAIN_MS = 2000;
+
+/** Closes after `ms`, but never while it is in use. Returns the way to call it off. */
+export function closeWhenFree(ms: number, inUse: () => boolean, close: () => void): () => void {
+  let timer = setTimeout(function look() {
+    if (inUse()) timer = setTimeout(look, LOOK_AGAIN_MS);
+    else close();
+  }, ms);
+  return () => clearTimeout(timer);
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<{ id: number; message: string; action?: ToastAction; durationMs: number } | null>(null);
   const show = useCallback<ShowToast>((message, action, options) => {
@@ -34,17 +46,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   const reduce = useReducedMotion();
+  const lane = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), toast.durationMs);
-    return () => window.clearTimeout(timer);
+    return closeWhenFree(toast.durationMs, () => !!lane.current?.querySelector("button:hover, button:focus"), () => setToast(null));
   }, [toast]);
 
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div aria-live="polite" className="toast-lane">
+      <div ref={lane} aria-live="polite" className="toast-lane">
         <AnimatePresence>
           {toast && (
             <motion.div

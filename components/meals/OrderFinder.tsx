@@ -1,10 +1,11 @@
 "use client";
 
-import { Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { rankEatingOutOrders, searchOrders, type EatingOutBudget, type RankedEatingOutOrder } from "@/lib/eatingOut";
 import type { DietPreference, FastFoodOrder, MealSlot } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
+import { ClearSearch } from "./ClearSearch";
 import { FAST_FOOD_NOTE, FastFoodCard, NO_ORDERS } from "./FastFoodCard";
 
 const PAGE = 8;
@@ -31,6 +32,7 @@ export function forMealTime(rows: readonly RankedEatingOutOrder[], slot: MealSlo
 /** The orders worth knowing, the best ones for the calories that are left first. */
 export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, secondaryAction, onSecondary, className = "space-y-3" }: Props) {
   const [query, setQuery] = useState("");
+  const field = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(PAGE);
   const { remainingCalories, remainingProteinG } = room;
   const ranked = useMemo(
@@ -46,6 +48,7 @@ export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, se
       <div className="relative md:max-w-md">
         <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-muted" aria-hidden><Search size={18} strokeWidth={1.75} /></span>
         <input
+          ref={field}
           type="text"
           inputMode="search"
           enterKeyHint="search"
@@ -58,14 +61,7 @@ export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, se
           className="min-h-12 w-full rounded-full border border-line bg-surface py-3 pl-11 pr-12 text-base text-ink placeholder:text-muted [dialog_&]:focus-visible:outline-offset-[-3px]"
         />
         {query && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => { setQuery(""); setShown(PAGE); }}
-            className="absolute right-1 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted"
-          >
-            <X size={18} aria-hidden />
-          </button>
+          <ClearSearch field={field} onClear={() => { setQuery(""); setShown(PAGE); }} />
         )}
       </div>
       {found.length === 0 && (

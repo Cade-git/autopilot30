@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { WorkoutSafetyNote } from "@/components/legal/WorkoutSafetyNote";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
@@ -34,12 +34,22 @@ export function BonusWorkoutSheet({
 }) {
   const [routine, setRoutine] = useState<GuidedRoutine>(() => routineForDay(mode, dayNumber));
   const [running, setRunning] = useState(false);
+  const uid = useId();
   const labels = useMemo(() => ([
     ["home", "At-Home"],
     ["dumbbells", "Dumbbells"],
     ["gym", "Full Gym"],
     ["quick10", "Quick 10"],
   ] as const), []);
+
+  // Marking it done swaps the button that was pressed for another one. Whoever was on it goes on at the new one.
+  const footer = useRef<HTMLDivElement>(null);
+  const wasDone = useRef(done);
+  useEffect(() => {
+    if (wasDone.current === done) return;
+    wasDone.current = done;
+    if (!document.activeElement || document.activeElement === document.body) [...(footer.current?.querySelectorAll("button") ?? [])].at(-1)?.focus({ preventScroll: true });
+  }, [done]);
 
   function changeMode(next: WorkoutMode) {
     onMode(next);
@@ -67,7 +77,7 @@ export function BonusWorkoutSheet({
         // Two buttons, side by side at every width, on a solid footer: the routine above them is what the sheet is for.
         // Marking it done changes the words, never the height, so the list above does not move.
         footer={
-          <div className="flex items-center gap-2">
+          <div ref={footer} className="flex items-center gap-2">
             <Button className="min-w-0 flex-1 whitespace-nowrap !px-3 max-[359px]:!px-2 max-[359px]:!text-sm" onClick={() => setRunning(true)}>Start Workout</Button>
             {done ? (
               <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 min-[360px]:gap-3">
@@ -91,7 +101,7 @@ export function BonusWorkoutSheet({
               aria-pressed={mode === id}
               aria-label={WORKOUT_MODE_LABELS[id]}
               onClick={() => changeMode(id)}
-              className={`min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-full px-3 text-caption font-semibold min-[360px]:px-1 ${mode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+              className={`min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-full px-3 text-caption font-semibold min-[360px]:px-1 ${mode === id ? "bg-pale text-link shadow-[inset_0_0_0_1.5px_rgb(var(--action))]" : "btn-sheen border border-line text-ink"}`}
             >
               {label}
             </button>
@@ -107,13 +117,16 @@ export function BonusWorkoutSheet({
           </p>
           <ol className="mt-2 space-y-1">
             {routine.moves.map((move, index) => (
-              <li key={`${move.id}-${index}`} className="flex items-center justify-between gap-2">
+              // By place, so Swap keeps its button, and the focus on it, when the exercise changes.
+              <li key={index} className="flex items-center justify-between gap-2">
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{move.name}</span>
+                  <span id={`${uid}-move-${index}`} className="block truncate text-sm font-medium">{move.name}</span>
                   <span className="block text-caption tabular-nums text-muted">{moveTargetLabel(move)}</span>
                 </span>
                 <button
                   type="button"
+                  id={`${uid}-swap-${index}`}
+                  aria-labelledby={`${uid}-swap-${index} ${uid}-move-${index}`}
                   className="min-h-11 min-w-11 shrink-0 rounded-full border border-line px-3 text-sm font-semibold text-action"
                   onClick={() => setRoutine((cur) => swapExercise(cur, index))}
                 >

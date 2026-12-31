@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, Search } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
@@ -9,15 +9,24 @@ import type { FoodHit } from "@/lib/data/foods";
 import { SERVING_MULTIPLIERS, type ServingMultiplier } from "@/lib/logic/loggedFood";
 import { useApp } from "@/lib/store";
 import { TINT_BUTTON } from "./buttonLooks";
+import { ClearSearch } from "./ClearSearch";
 import { DotLine } from "./DotLine";
 import { servingFacts, shownBrand, shownFoodName, shownServing } from "./foodNames";
 
 const EXAMPLE_SEARCHES = ["Rotisserie chicken", "Greek yogurt", "Eggs", "Chipotle bowl", "Avocado"] as const;
 
+/** What a screen reader hears under the field. */
+export function searchStatus(status: "loading" | "done" | "failed", query: string, found: number): string {
+  if (status === "loading") return "Searching…";
+  return status === "done" && query.trim().length >= 2 && found === 0 ? "No foods matched" : "";
+}
+
 export function FoodSearch({ date }: { date: string }) {
   const app = useApp();
   const toast = useToast();
   const [query, setQuery] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const rowId = useId();
   const [hits, setHits] = useState<FoodHit[]>([]);
   const [status, setStatus] = useState<"loading" | "done" | "failed">("done");
   const [attempt, setAttempt] = useState(0);
@@ -70,13 +79,14 @@ export function FoodSearch({ date }: { date: string }) {
 
   return (
     <div className="space-y-3">
-      <label className="relative block md:max-w-xl">
-        <span className="sr-only">Search foods</span>
+      <div className="relative md:max-w-xl">
         {/* Above the field, which is its own layer. While a search runs the glass turns into a ring: nothing moves. */}
         <span className="pointer-events-none absolute left-4 top-1/2 z-10 grid size-[18px] -translate-y-1/2 place-items-center text-muted" aria-hidden>
           {status === "loading" ? <span className="size-4 animate-spin rounded-full border-2 border-line border-t-accent" /> : <Search size={18} strokeWidth={1.75} />}
         </span>
         <input
+          ref={field}
+          aria-label="Search foods"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search foods, brands, ingredients"
@@ -84,16 +94,9 @@ export function FoodSearch({ date }: { date: string }) {
           className="glass min-h-12 w-full text-ellipsis rounded-full py-3 pl-11 pr-12 text-base text-ink placeholder:text-muted max-[359px]:placeholder:text-sm max-[359px]:placeholder-shown:pr-4"
         />
         {query && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setQuery("")}
-            className="absolute right-1 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted"
-          >
-            <X size={18} aria-hidden />
-          </button>
+          <ClearSearch field={field} onClear={() => setQuery("")} />
         )}
-      </label>
+      </div>
       {/* Always here, so the space under the field keeps its shape from the first letter typed. */}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Serving size">
         {SERVING_MULTIPLIERS.map((value) => (
@@ -131,7 +134,7 @@ export function FoodSearch({ date }: { date: string }) {
         </div>
       )}
       {/* Said, not drawn: a line that came and went moved the results up and down on every pause in typing. */}
-      <p role="status" className="sr-only">{status === "loading" ? "Searching…" : ""}</p>
+      <p role="status" className="sr-only">{searchStatus(status, query, hits.length)}</p>
       {status === "failed" && (
         <Card className="px-5 py-8 text-center">
           <p role="alert" className="font-semibold">No connection. Try again.</p>
@@ -155,13 +158,13 @@ export function FoodSearch({ date }: { date: string }) {
         </p>
       )}
       <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 transition-opacity duration-fast md:grid-cols-2 lg:gap-3 ${status === "loading" ? "opacity-60" : ""}`}>
-        {hits.map((hit) => {
+        {hits.map((hit, n) => {
           const brand = shownBrand(hit.brand, hit.name);
           return (
           <li key={hit.id}>
             <Card className="flex h-full items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-3 break-words font-semibold leading-snug min-[360px]:line-clamp-2">{shownFoodName(hit.name)}</p>
+                <p id={`${rowId}-name-${n}`} className="line-clamp-3 break-words font-semibold leading-snug min-[360px]:line-clamp-2">{shownFoodName(hit.name)}</p>
                 {/* A long brand is cut short. The serving size is the fact a portion is chosen by, so it is not. */}
                 <p className="flex min-w-0 text-sm text-muted">
                   {brand && <span className="min-w-0 truncate">{brand}</span>}
@@ -171,6 +174,8 @@ export function FoodSearch({ date }: { date: string }) {
               </div>
               <button
                 type="button"
+                id={`${rowId}-log-${n}`}
+                aria-labelledby={`${rowId}-log-${n} ${rowId}-name-${n}`}
                 onClick={() => log(hit)}
                 className={`${TINT_BUTTON} shrink-0 max-[359px]:px-3`}
               >

@@ -128,13 +128,15 @@ function Today({ state }: { state: ReadyState }) {
     toast(`Day ${day.dayNumber} complete.`, canShare ? { actionLabel: "Share", onAction: openShareToday } : undefined, { durationMs: 4000 });
   }, [app.today, checklist.complete, day, state, toast]);
 
-  // Marking a meal eaten takes its button off the screen. Whoever was on it goes on at the next meal.
-  const refocus = useRef(false);
+  // Some taps take their own button off the screen, like marking a meal eaten. Whoever was on it goes on at the
+  // element with this id, usually the next meal.
+  const refocus = useRef<string | null>(null);
   useEffect(() => {
-    if (!refocus.current) return;
-    refocus.current = false;
+    const id = refocus.current;
+    if (!id) return;
+    refocus.current = null;
     if (document.activeElement && document.activeElement !== document.body) return;
-    (document.getElementById(MEAL_HEADING_ID) ?? document.getElementById("meals"))?.focus({ preventScroll: true });
+    (document.getElementById(id) ?? document.getElementById("meals"))?.focus({ preventScroll: true });
   });
 
   // A row was tapped: bring its card into view, once the page has settled around it. Not when it is in view already.
@@ -159,6 +161,8 @@ function Today({ state }: { state: ReadyState }) {
   }
 
   function undoOffPlan(slot: MealSlot) {
+    // The heading of the meal on the card is on its way out when that is the one put back, so then the section is safer.
+    refocus.current = slot === focus?.slot ? "meals" : MEAL_HEADING_ID;
     app.undoOffPlan(day.date, slot);
     setOpened(null);
     setJustAte(null);
@@ -168,7 +172,7 @@ function Today({ state }: { state: ReadyState }) {
   function toggleEaten(slot: MealSlot) {
     const eaten = !day.meals.find((m) => m.slot === slot)?.eaten;
     acted.current = true;
-    refocus.current = true;
+    refocus.current = MEAL_HEADING_ID;
     app.toggleEaten(day.date, slot);
     setOpened(null);
     setJustAte(null);
@@ -198,7 +202,7 @@ function Today({ state }: { state: ReadyState }) {
       >
         {dinner && (justAte && offPlan.includes(justAte)
           ? <UndoLine slot={justAte} onUndo={() => undoOffPlan(justAte)} />
-          : <DinnerPreview {...dinner} onOpen={() => setOpened("dinner")} onBack={next && next.slot !== "dinner" ? () => setOpened(null) : undefined} />)}
+          : <DinnerPreview {...dinner} onOpen={() => { setOpened("dinner"); refocus.current = MEAL_HEADING_ID; }} onBack={next && next.slot !== "dinner" ? () => setOpened(null) : undefined} />)}
       </StreakHeader>
       <p role="status" className="sr-only">{said}</p>
 
@@ -248,7 +252,7 @@ function Today({ state }: { state: ReadyState }) {
                     key={m.slot}
                     planned={m}
                     note={day.date >= app.today ? dislikesOnPlate(m, state.foodDislikes).length > 0 ? <DislikedMealNote planned={m} state={state} action={false} /> : <UseSoonNote foods={bestSoon(state, day.date, m.slot, app.today)} /> : undefined}
-                    onOpen={() => { setOpened(m.slot); setJustAte(null); showCard.current = true; }}
+                    onOpen={() => { setOpened(m.slot); setJustAte(null); showCard.current = true; refocus.current = MEAL_HEADING_ID; }}
                     onToggleEaten={() => toggleEaten(m.slot)}
                     onUndo={offPlan.includes(m.slot) ? () => undoOffPlan(m.slot) : undefined}
                   />
@@ -277,15 +281,15 @@ function Today({ state }: { state: ReadyState }) {
           <TodayMacros dayName={past ? weekdayOf(day.date) : undefined} day={day} calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} extraFoods={log?.extraFoods} />
           {(log?.extraFoods?.length ?? 0) > 0 && (
             <Card className={`space-y-2 ${CARD_PAD}`}>
-              <p className="text-sm font-semibold">Logged foods</p>
+              <p id="logged-foods" tabIndex={-1} className="text-sm font-semibold outline-none">Logged foods</p>
               <ul className="divide-y divide-line">
-                {log!.extraFoods!.map((food) => (
+                {log!.extraFoods!.map((food, i) => (
                   <li key={food.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
                     <span className="min-w-0">
-                      <span className="block truncate font-medium">{food.name}</span>
+                      <span id={`logged-food-${i}`} className="block truncate font-medium">{food.name}</span>
                       <span className="block text-micro tabular-nums text-muted">{Math.round(food.calories)} kcal · {Math.round(food.proteinG)} g protein</span>
                     </span>
-                    <button type="button" className="min-h-11 min-w-11 text-sm font-semibold text-muted" onClick={() => app.removeLoggedFood(day.date, food.id)}>
+                    <button type="button" id={`logged-food-${i}-remove`} aria-labelledby={`logged-food-${i}-remove logged-food-${i}`} className="min-h-11 min-w-11 text-sm font-semibold text-muted" onClick={() => { refocus.current = "logged-foods"; app.removeLoggedFood(day.date, food.id); }}>
                       Remove
                     </button>
                   </li>
@@ -317,7 +321,7 @@ function Today({ state }: { state: ReadyState }) {
         {!isDemo(state) && <div className="empty:hidden lg:col-start-1"><ClipboardOffer /></div>}
       </div>
 
-      {pickingFor && <OffPlanSheet state={state} date={day.date} slot={pickingFor} onAte={() => setJustAte(pickingFor)} onClose={() => { setPickingFor(null); setOpened(null); }} />}
+      {pickingFor && <OffPlanSheet state={state} date={day.date} slot={pickingFor} onAte={() => setJustAte(pickingFor)} onClose={() => { setPickingFor(null); setOpened(null); refocus.current = MEAL_HEADING_ID; }} />}
       {weekOpen && <WeekSheet plan={plan} today={app.today} onClose={() => setWeekOpen(false)} />}
       {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}
     </>

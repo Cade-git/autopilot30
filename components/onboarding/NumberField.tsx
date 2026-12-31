@@ -10,6 +10,8 @@ interface Props {
   onChange: (value: string) => void;
   onBlur?: () => void;
   error?: string | null;
+  /** The id of a message drawn elsewhere, for boxes that share one. Given only while there is something wrong. */
+  errorId?: string;
   placeholder?: string;
   /** Reads the unit with the label ("Height ft", "Inches in"), for a pair of boxes that share one measurement. */
   unitInName?: boolean;
@@ -27,7 +29,7 @@ export function FieldError({ id, className = "mt-1.5 flex", children }: { id?: s
   );
 }
 
-export function NumberField({ label, unit, whole = false, value, onChange, onBlur, error, placeholder, unitInName = false, rowError = false }: Props) {
+export function NumberField({ label, unit, whole = false, value, onChange, onBlur, error, errorId, placeholder, unitInName = false, rowError = false }: Props) {
   const id = useId();
   return (
     <div className="min-w-0 flex-1">
@@ -45,8 +47,8 @@ export function NumberField({ label, unit, whole = false, value, onChange, onBlu
           onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ""))}
           onBlur={onBlur}
           aria-labelledby={unitInName && unit ? `${id}-label ${id}-unit` : undefined}
-          aria-invalid={!!error}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-invalid={!!error || !!errorId}
+          aria-describedby={error ? `${id}-error` : errorId}
           className="h-[52px] w-full rounded-control border border-line bg-surface pl-4 pr-16 text-base tabular-nums placeholder:text-muted"
         />
         {unit && <span id={`${id}-unit`} className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm text-muted">{unit}</span>}

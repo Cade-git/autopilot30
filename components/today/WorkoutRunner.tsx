@@ -67,6 +67,7 @@ export function WorkoutRunner({
   const [elapsed, setElapsed] = useState(0);
   const dialog = useModalDialog();
   const started = useRef<number | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   const move = routine.moves[exercise];
   const total = totalSets(routine);
@@ -93,6 +94,12 @@ export function WorkoutRunner({
     // finishTick closes over current phase; interval is reset when those change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, phase, exercise, setIndex]);
+
+  // A new phase can take away or switch off the button they were on. Then they go on at the title.
+  useEffect(() => {
+    const now = document.activeElement;
+    if (!now || now === document.body || now.matches(":disabled")) title.current?.focus({ preventScroll: true });
+  }, [phase, exercise, setIndex]);
 
   function finishTick() {
     if (phase === "work" && timed) completeSet();
@@ -151,6 +158,8 @@ export function WorkoutRunner({
   const countdownLeft = phase === "ready" ? (move?.durationSec ?? 0) : remaining;
   const ringProgress = countdownTotal > 0 ? countdownLeft / countdownTotal : 1;
 
+  const phaseName = phase === "rest" ? "Rest" : timedHold ? "Hold" : "Ready";
+
   const summary = useMemo(() => {
     const durationSec = Math.max(elapsed, started.current ? Math.round((Date.now() - started.current) / 1000) : elapsed);
     return {
@@ -180,12 +189,16 @@ export function WorkoutRunner({
             Close
           </button>
         </div>
+        {/* Without the seconds, or it would talk every second. */}
+        <p role="status" className="sr-only">
+          {phase === "done" || !move ? "Workout complete" : `${phaseName}, ${move.name}, Set ${Math.min(setIndex + 1, move.sets)} of ${move.sets}`}
+        </p>
 
         {phase !== "done" && move && (
           <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
             {phase === "ready" && <WorkoutSafetyNote className="mb-3" />}
             <p className="text-sm text-muted">{routine.title}</p>
-            <h2 className="mt-1 font-serif text-[28px] font-medium tracking-[-0.04em]">{move.name}</h2>
+            <h2 ref={title} tabIndex={-1} className="mt-1 font-serif text-[28px] font-medium tracking-[-0.04em] outline-none">{move.name}</h2>
             <p className="mt-1 text-[15px] text-muted">{move.cue}</p>
             <p className="mt-3 text-sm font-semibold tabular-nums">
               Set {Math.min(setIndex + 1, move.sets)} of {move.sets} · {moveTargetLabel(move)}
@@ -193,7 +206,7 @@ export function WorkoutRunner({
             <div className="mt-6 grid flex-1 place-items-center [@media(max-height:600px)]:mt-3">
               <CountdownRing progress={ringProgress}>
                 <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
-                  {phase === "rest" ? "Rest" : phase === "work" && timed ? "Hold" : "Ready"}
+                  {phaseName}
                 </p>
                 <p className="mt-1 font-serif text-[56px] font-medium leading-none tracking-[-0.04em] tabular-nums [@media(max-height:600px)]:mt-0.5 [@media(max-height:600px)]:text-[40px]">
                   {phase === "ready" ? (timed ? move.durationSec : "Go") : remaining || (phase === "work" && !timed ? "Tap" : remaining)}
@@ -232,7 +245,7 @@ export function WorkoutRunner({
 
         {phase === "done" && (
           <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
-            <h2 className="font-serif text-[28px] font-medium tracking-[-0.04em]">Nice work</h2>
+            <h2 ref={title} tabIndex={-1} className="font-serif text-[28px] font-medium tracking-[-0.04em] outline-none">Nice work</h2>
             <p className="mt-1 text-sm text-muted">An optional extra. Your day counts either way.</p>
             <dl className="mt-4 space-y-3">
               <div className="flex min-h-11 items-center justify-between">

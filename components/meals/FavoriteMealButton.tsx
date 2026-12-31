@@ -26,7 +26,7 @@ export function FavoriteMealButton({ mealId, name }: { mealId: string; name: str
   return (
     <motion.button
       type="button"
-      aria-pressed={favorite}
+      // The label says what a tap will do, so it carries the state by itself.
       aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
       onClick={onClick}
       whileTap={reduce ? undefined : { scale: 0.9 }}

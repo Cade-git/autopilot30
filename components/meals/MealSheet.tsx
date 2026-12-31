@@ -36,7 +36,7 @@ export function MealSheet({ meal, fitsDiet, eater, onUse, onClose }: { meal: Mea
           {!fitsDiet && <Pill tone="amber">Outside your food preference</Pill>}
         </div>
       )}
-      <MealDetails meal={meal} eater={eater} hero />
+      <MealDetails meal={meal} eater={eater} hero heading="h3" />
     </Sheet>
   );
 }

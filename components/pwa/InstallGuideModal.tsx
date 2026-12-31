@@ -37,7 +37,7 @@ export function InstallGuideModal({ onClose, onInstall }: { onClose: () => void;
 }
 
 const Number = ({ n }: { n: number }) => (
-  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-tint text-sm font-bold text-action">{n}</span>
+  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-tint text-sm font-bold text-link">{n}</span>
 );
 
 /**
@@ -60,7 +60,7 @@ export function IphoneSteps({ topShare }: { topShare: boolean }) {
           <div className="w-full divide-y divide-line overflow-hidden rounded-control border border-line bg-surface text-caption">
             <p className="flex items-center justify-between px-3 py-2 text-dot">Copy <Copy size={16} /></p>
             <p className="flex items-center justify-between px-3 py-2 text-dot">Add to Favorites <Star size={16} /></p>
-            <p className="flex items-center justify-between bg-brand-tint px-3 py-2.5 font-semibold text-action">Add to Home Screen <SquarePlus size={18} /></p>
+            <p className="flex items-center justify-between bg-brand-tint px-3 py-2.5 font-semibold text-link">Add to Home Screen <SquarePlus size={18} /></p>
           </div>
         </Step>
         <Step n={3} title="Tap Add" note={`Then open ${APP_NAME} from its new icon. You may need to sign in once more.`}>

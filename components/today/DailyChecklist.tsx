@@ -46,7 +46,7 @@ export function DailyChecklist({ rows, footer }: { rows: ReturnType<typeof check
             <li key={r.id} className="border-line [&+li]:border-l">
               <button
                 type="button"
-                aria-label={`${r.id === "weigh-in" ? "Weigh-in" : r.label}: jump to card`}
+                aria-label={`${r.id === "weigh-in" ? "Weigh-in" : r.label}: jump to card, ${r.detail.replace("Logged ", "")}${r.done ? " (done)" : ""}`}
                 onClick={() => document.getElementById(r.id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })}
                 className="flex min-h-11 min-w-11 w-full flex-col items-center gap-1 px-1 py-2.5 text-center transition-transform duration-press active:scale-[0.978] sm:py-3"
               >
@@ -64,7 +64,7 @@ export function DailyChecklist({ rows, footer }: { rows: ReturnType<typeof check
                     </svg>
                   )}
                 </span>
-                <span className="text-sm font-semibold leading-tight">{r.id === "weigh-in" ? "Weigh-in" : r.label}{r.done && <span className="sr-only"> (done)</span>}</span>
+                <span className="text-sm font-semibold leading-tight">{r.id === "weigh-in" ? "Weigh-in" : r.label}</span>
                 <span className="text-xs tabular-nums text-muted">{r.detail.replace("Logged ", "")}</span>
               </button>
             </li>

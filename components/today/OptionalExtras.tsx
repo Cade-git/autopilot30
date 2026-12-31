@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Dumbbell } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/lib/store";
 import { BonusWorkoutSheet } from "./BonusWorkoutSheet";
 import { CARD_INSET } from "./todayLayout";
@@ -16,14 +16,24 @@ export function OptionalExtras({ date, dayNumber, onSaid }: { date: string; dayN
   const { extras } = useDayExtras(date);
   const [workoutOpen, setWorkoutOpen] = useState(false);
   const mode = app.state?.workoutMode ?? "home";
+  const opener = useRef<HTMLButtonElement>(null);
+
+  // After a guided workout the sheet no longer knows what opened it, so the way back is here.
+  useEffect(() => {
+    if (!workoutOpen) return;
+    const button = opener.current;
+    return () => {
+      if (!document.activeElement || document.activeElement === document.body) button?.focus({ preventScroll: true });
+    };
+  }, [workoutOpen]);
 
   return (
     <section aria-label="Optional extras" className="space-y-3">
       <p className={`${CARD_INSET} text-xs font-semibold uppercase tracking-[0.08em] text-muted`}>Optional extras</p>
       <WaterCard date={date} onSaid={onSaid} />
       <button
+        ref={opener}
         type="button"
-        aria-pressed={extras.workout}
         aria-haspopup="dialog"
         aria-expanded={workoutOpen}
         className={`press ${pill} w-full ${extras.workout ? "border-action bg-pale text-link" : "border-line bg-surface text-ink"}`}

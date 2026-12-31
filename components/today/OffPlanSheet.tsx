@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, CookingPot, Store } from "lucide-react";
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { OrderFinder } from "@/components/meals/OrderFinder";
 import { Button } from "@/components/ui/Button";
@@ -23,6 +23,13 @@ export function OffPlanSheet({ state, date, slot, onClose, onAte }: { state: Rea
   const past = date < app.today;
   const recipes = state.customRecipes ?? [];
 
+  /** The pressed row or Back goes with the view it was in: go on at the sheet's title, which says the new one. */
+  function show(next: typeof view, event: MouseEvent<HTMLButtonElement>) {
+    const title = event.currentTarget.closest("dialog")?.querySelector<HTMLElement>("[data-dialog-title]");
+    setView(next);
+    window.requestAnimationFrame(() => title?.focus({ preventScroll: true }));
+  }
+
   function done(what: { orderId: string } | { mealId: string }) {
     app.ateSomethingElse(date, slot, what);
     onAte?.();
@@ -37,7 +44,7 @@ export function OffPlanSheet({ state, date, slot, onClose, onAte }: { state: Rea
       title={view === "orders" ? "What did you order?" : view === "recipes" ? "Which recipe?" : "I ate something else"}
       onClose={onClose}
       // The lists are long: the way back stays in view under them.
-      footer={view !== "start" ? <Button variant="neutral" size="md" className="w-full" onClick={() => setView("start")}>Back</Button> : undefined}
+      footer={view !== "start" ? <Button variant="neutral" size="md" className="w-full" onClick={(e) => show("start", e)}>Back</Button> : undefined}
     >
       {view === "start" && (
         <div className="space-y-2 max-[359px]:space-y-1">
@@ -51,12 +58,12 @@ export function OffPlanSheet({ state, date, slot, onClose, onAte }: { state: Rea
               <span className="shrink-0 text-caption tabular-nums text-muted">about {e.calories} kcal</span>
             </button>
           ))}
-          <button type="button" className={row} onClick={() => setView("orders")}>
+          <button type="button" className={row} onClick={(e) => show("orders", e)}>
             <span className="flex items-center gap-3 font-semibold"><Store size={20} strokeWidth={1.75} className="text-link" aria-hidden /> Fast food</span>
             <ChevronRight size={18} className="text-muted" aria-hidden />
           </button>
           {recipes.length > 0 && (
-            <button type="button" className={row} onClick={() => setView("recipes")}>
+            <button type="button" className={row} onClick={(e) => show("recipes", e)}>
               <span className="flex items-center gap-3 font-semibold"><CookingPot size={20} strokeWidth={1.75} className="text-link" aria-hidden /> One of my recipes</span>
               <ChevronRight size={18} className="text-muted" aria-hidden />
             </button>

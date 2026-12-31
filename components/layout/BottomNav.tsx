@@ -127,7 +127,7 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
                 {label}
                 {href === "/today" && alertOnToday && (
                   <span className="absolute right-[calc(50%-18px)] top-2 size-2.5 rounded-full border-2 border-white bg-streak lg:right-4 lg:top-[19px]">
-                    <span className="sr-only">Plan check-in waiting</span>
+                    <span className="sr-only">{" "}Plan check-in waiting</span>
                   </span>
                 )}
               </span>

@@ -150,7 +150,8 @@ describe("the meal library", () => {
     // The heart is its own button, outside the first, and says what it will do.
     const rest = html.replace(opener![0], "");
     expect(rest).toContain(`aria-label="Remove ${meal.name} from favorites"`);
-    expect(rest).toContain('aria-pressed="true"');
+    // "Remove" already tells the state. Pressed as well, it would say the opposite.
+    expect(rest).not.toContain("aria-pressed");
     expect(html).not.toContain("aria-expanded");
   });
 

@@ -27,6 +27,8 @@ interface Props {
   eater?: Eater;
   /** Open on the large photo. For a sheet: inside a card the same photo is already right above the recipe. */
   hero?: boolean;
+  /** One level under the meal's own name: h4 in a plan or on Today, h3 in a sheet, whose title is the name. */
+  heading?: "h3" | "h4";
 }
 
 /** Ingredients and steps, shared by the Today card, the 30-day plan and the meal library. */
@@ -45,7 +47,7 @@ export function MealDetails(props: Props) {
   );
 }
 
-function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, pair, eater, hero = false }: Props) {
+function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, pair, eater, hero = false, heading: Heading = "h4" }: Props) {
   const cook = batchRole === "cook";
   const [mode, setMode] = useState<PortionMode>(cook ? "two" : "one");
   const [guide, setGuide] = useState(false);
@@ -82,7 +84,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
         />
       )}
       <div>
-        <h4 className="mb-1 text-sm font-semibold">Ingredients for {{ one: "1 plate", two: "2 plates", batch: "the full batch" }[mode]}</h4>
+        <Heading className="mb-1 text-sm font-semibold">Ingredients for {{ one: "1 plate", two: "2 plates", batch: "the full batch" }[mode]}</Heading>
         <ul className="divide-y divide-line">
           {meal.ingredients.map((i, n) => (
             <li key={n} className="flex justify-between gap-4 py-2.5">
@@ -94,7 +96,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
         {planned && <p className="mt-1 text-caption text-muted">Your grocery list covers {cook ? "2 plates" : "1 plate"} of this, so check that you have enough.</p>}
       </div>
       <div>
-        <h4 className="mb-1 text-sm font-semibold">Steps</h4>
+        <Heading className="mb-1 text-sm font-semibold">Steps</Heading>
         {/* The number is drawn, so the list says it is one: a styled list loses that in VoiceOver. */}
         <ol role="list" className="space-y-3 text-base leading-relaxed">
           {meal.steps.map((s, n) => (
@@ -106,7 +108,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
         </ol>
       </div>
       <div className="rounded-inner bg-pale px-4 py-3" aria-live="polite">
-        <h4 className="text-sm font-semibold text-link">How to portion</h4>
+        <Heading className="text-sm font-semibold text-link">How to portion</Heading>
         <p className="mt-0.5">{portionStepText(meal, mode, batch.splits, leftoverLabel ?? (cook ? "tomorrow's lunch" : "tomorrow"), shares)}</p>
         {mode === "batch" && batch.addOnHint && <p className="mt-1 text-sm text-muted">{batch.addOnHint}</p>}
         <p className="mt-1 text-xs text-muted">Hand and cup sizes are estimates. Use a scale or measuring cups if you want exact amounts.</p>

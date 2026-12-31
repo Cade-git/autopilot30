@@ -70,6 +70,11 @@ describe("contrast of small text", () => {
     ["future days", "muted", "inset", "components/progress/AdherenceSummary.tsx", "bg-inset text-muted"],
     ["missed days", "ink", "surface", "components/progress/AdherenceSummary.tsx", "bg-surface text-ink"],
     ["the cook-twice pill", "link", "pale", "components/meals/BatchPill.tsx", "text-link"],
+    ["install steps", "link", "pale", "components/pwa/InstallGuideModal.tsx", "bg-brand-tint text-sm font-bold text-link"],
+    ["the drawn Add to Home Screen row", "link", "pale", "components/pwa/InstallGuideModal.tsx", "font-semibold text-link"],
+    ["liked foods", "link", "pale", "components/food/food-pref.css", "color: rgb(var(--link))"],
+    ["the avoided food note", "streak-dark", "surface", "components/meals/DislikeNotes.tsx", "text-sm text-streak-dark"],
+    ["edit my foods", "link", "inset", "components/meals/DislikeNotes.tsx", "font-semibold text-link"],
     ["delete", "streak-dark", "surface", "components/account/AccountActions.tsx", "text-streak-dark"],
   ])("%s reaches 4.5 to 1", (_, text, back, file, classes) => {
     const [dark, light] = [luminance(text), luminance(back)].sort((a, b) => a - b);

@@ -37,6 +37,12 @@ import { useApp } from "@/lib/store";
 
 const QUIET = "inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full px-2 text-sm font-semibold text-muted transition-transform duration-press active:scale-[0.978]";
 
+/** Names a button in the list by its own words and then its recipe, so each row's buttons can be told apart. */
+const namedFor = (recipeId: string, action: string) => ({
+  id: `recipe-${recipeId}-${action}`,
+  "aria-labelledby": `recipe-${recipeId}-${action} recipe-${recipeId}-title`,
+});
+
 /**
  * How the add card is drawn: one of the two ways of typing a recipe in, once it is picked, and until then only the
  * buttons that lead to them. The same with no recipes saved as with twenty, so the card's buttons are never under the tab bar.
@@ -168,6 +174,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               ref={pasteField}
               value={paste}
               onChange={(e) => setPaste(e.target.value)}
+              aria-label="Paste the recipe title, ingredients, and steps"
               placeholder="Paste the recipe title, ingredients, and steps"
               className="block min-h-[132px] w-full rounded-inner border border-line bg-surface px-3 py-3 text-base placeholder:text-muted"
             />
@@ -205,7 +212,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-micro text-muted">{SLOT_LABEL[recipe.slot]}, {splitSummary(recipe, state.targets.calorieTarget * SLOT_SHARE[recipe.slot]).short}</p>
-                  <p className="card-title break-words font-serif">{recipe.title}</p>
+                  <p id={`recipe-${recipe.id}-title`} className="card-title break-words font-serif">{recipe.title}</p>
                 </div>
                 <span className="-mr-2 -mt-1 shrink-0"><FavoriteMealButton mealId={recipe.id} name={recipe.title} /></span>
               </div>
@@ -215,8 +222,9 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               <RecipeCredit sourceUrl={recipe.sourceUrl} creatorHandle={recipe.creatorHandle} siteName={recipe.siteName} />
               <RecipeDislikeNote recipe={recipe} state={state} />
               <div className="grid grid-cols-[minmax(0,1fr)] gap-2 min-[360px]:grid-cols-2">
-                <Button size="md" variant="outline" onClick={() => addToWeek(recipe.id)}>Add to this week</Button>
+                <Button {...namedFor(recipe.id, "week")} size="md" variant="outline" onClick={() => addToWeek(recipe.id)}>Add to this week</Button>
                 <Button
+                  {...namedFor(recipe.id, "today")}
                   size="md"
                   variant="neutral"
                   onClick={() => {
@@ -231,11 +239,11 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               </div>
               {/* The two rare actions keep their words and their size to tap, and stop competing with the two above. */}
               <div className="-mx-2 -mb-2 flex items-center justify-between">
-                <button type="button" className={QUIET} onClick={() => { setDraft(recipe); setSource(recipe.source); setNote(""); }}>
+                <button type="button" {...namedFor(recipe.id, "edit")} className={QUIET} onClick={() => { setDraft(recipe); setSource(recipe.source); setNote(""); }}>
                   <Pencil size={16} strokeWidth={1.75} aria-hidden />
                   Edit
                 </button>
-                <button type="button" className={QUIET} onClick={() => {
+                <button type="button" {...namedFor(recipe.id, "delete")} className={QUIET} onClick={() => {
                   void app.deleteCustomRecipe(recipe.id);
                   toast("Recipe deleted.", { actionLabel: "Undo", onAction: () => void app.saveCustomRecipe({ ...recipe, updatedAt: new Date().toISOString() }) });
                 }}>
