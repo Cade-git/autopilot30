@@ -243,6 +243,5 @@ describe("onboarding quiz resume", () => {
     expect(draft).toContain("filmingSessionActive()");
     expect(read("components/demo/DemoQuiz.tsx")).toContain("<Onboarding demo");
     expect(read("lib/store.tsx")).toContain("shouldPostSync(pending, readFrom.current, m.user)");
-    expect(read("lib/sync.ts")).toContain("export function shouldPostSync");
   });
 });

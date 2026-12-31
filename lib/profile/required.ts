@@ -1,8 +1,7 @@
 import { MAX_PLAUSIBLE_AGE } from "../config";
-import { isDateKey } from "../dates";
 import { isEatingStyle, isOldDiet } from "../eatingStyle";
 import { isPlausibleWeightKg } from "../units";
-import type { ActivityLevel, Sex, UnitSystem, UserProfile } from "../types";
+import type { ActivityLevel, Sex } from "../types";
 
 /** Quiz answers the plan formulas need. Pace and a custom step goal stay optional. */
 export const REQUIRED_QUIZ_FIELDS = [
@@ -20,7 +19,6 @@ export type RequiredQuizField = (typeof REQUIRED_QUIZ_FIELDS)[number];
 
 const SEXES: readonly Sex[] = ["female", "male"];
 const ACTIVITIES: readonly ActivityLevel[] = ["sedentary", "light", "moderate", "very"];
-const UNITS: readonly UnitSystem[] = ["imperial", "metric"];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -51,13 +49,6 @@ function fieldMissing(profile: Record<string, unknown>, field: RequiredQuizField
 export function missingRequiredQuizFields(profile: unknown): RequiredQuizField[] {
   if (!isRecord(profile)) return [...REQUIRED_QUIZ_FIELDS];
   return REQUIRED_QUIZ_FIELDS.filter((field) => fieldMissing(profile, field));
-}
-
-export function hasCompleteQuizAnswers(profile: unknown): profile is UserProfile {
-  if (!isRecord(profile) || typeof profile.id !== "string" || !profile.id) return false;
-  if (!UNITS.includes(profile.units as UnitSystem) && profile.units != null) return false;
-  if (typeof profile.startDate === "string" && profile.startDate && !isDateKey(profile.startDate)) return false;
-  return missingRequiredQuizFields(profile).length === 0;
 }
 
 /** A profile row that can be recovered: it has an id, even if quiz columns are still null. */

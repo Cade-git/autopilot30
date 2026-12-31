@@ -180,7 +180,6 @@ describe("free access while the paywall is off", () => {
     expect(read("app/settings/page.tsx")).toContain("isPaywallEnabled()");
     expect(read("app/account/page.tsx")).toContain("Free access. Your plan is saved to this account.");
     expect(read("app/demo/page.tsx")).toContain("DemoQuiz");
-    expect(read("app/api/stripe/webhook/route.ts").length).toBeGreaterThan(0);
     expect(read("app/api/checkout/route.ts")).toContain("createCheckout");
     expect(read("components/site/PublicPaywall.tsx")).toContain("/api/checkout");
   });

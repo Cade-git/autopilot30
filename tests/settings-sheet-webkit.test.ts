@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-const BASE = process.env.FOOD_CHIP_BASE_URL ?? process.env.WEIGH_IN_BASE_URL ?? "http://localhost:3000";
+// Needs a running app: FOOD_CHIP_BASE_URL=http://localhost:3000 npx vitest run webkit. Without it, these show as skipped.
+const BASE = process.env.FOOD_CHIP_BASE_URL ?? process.env.WEIGH_IN_BASE_URL;
 const FILM_KEY = process.env.FILM_ACCESS_KEY ?? "qa-film";
 
 interface FieldSnap {
@@ -25,23 +26,13 @@ interface WebKitPage {
   url: () => string;
 }
 
-async function serverReady(): Promise<boolean> {
-  try {
-    const res = await fetch(`${BASE}/onboarding`, { signal: AbortSignal.timeout(1500) });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
 async function openPlanSheet(page: WebKitPage) {
   await page.goto(`${BASE}/film?k=${encodeURIComponent(FILM_KEY)}`, { waitUntil: "networkidle" });
   await page.goto(`${BASE}/settings`, { waitUntil: "networkidle" });
-  if (!page.url().includes("/settings")) return false;
+  expect(page.url()).toContain("/settings");
   await page.getByText("Plan & Targets").tap();
   await page.getByText("Current weight").tap();
   await page.getByLabel("Current weight", { exact: true }).waitFor({ timeout: 10_000 });
-  return true;
 }
 
 async function fieldSnap(page: WebKitPage, label: "Current weight" | "Goal weight"): Promise<FieldSnap> {
@@ -69,22 +60,16 @@ async function simulateVisualViewport(page: WebKitPage, height: number) {
   }, height);
 }
 
-describe("Settings plan sheet WebKit keyboard", () => {
+interface Playwright {
+  webkit: { launch: () => Promise<{ newContext: (options: object) => Promise<{ newPage: () => Promise<WebKitPage> }>; close: () => Promise<void> }> };
+  devices: Record<string, object>;
+}
+
+describe.skipIf(!BASE)("Settings plan sheet WebKit keyboard", () => {
   for (const label of ["Current weight", "Goal weight"] as const) {
     for (const mode of ["viewport", "visualViewport"] as const) {
       it(`keeps ${label} fully visible when the keyboard is simulated by ${mode}`, async () => {
-        if (!(await serverReady())) return;
-        let webkit: {
-          launch: () => Promise<{
-            newContext: (options: object) => Promise<{ newPage: () => Promise<WebKitPage> }>;
-            close: () => Promise<void>;
-          }>;
-        };
-        try {
-          ({ webkit } = (await import("playwright")) as { webkit: typeof webkit });
-        } catch {
-          return;
-        }
+        const { webkit } = (await import("playwright")) as unknown as Playwright;
 
         const browser = await webkit.launch();
         try {
@@ -95,7 +80,7 @@ describe("Settings plan sheet WebKit keyboard", () => {
             isMobile: true,
           });
           const page = await context.newPage();
-          if (!(await openPlanSheet(page))) return;
+          await openPlanSheet(page);
           await page.getByLabel(label, { exact: true }).tap();
           await page.waitForTimeout(300);
           if (mode === "viewport") await page.setViewportSize({ width: 390, height: 508 });
@@ -113,18 +98,7 @@ describe("Settings plan sheet WebKit keyboard", () => {
   }
 
   it("restores Today scroll after the keyboard closes if the user has not scrolled", async () => {
-    if (!(await serverReady())) return;
-    let webkit: {
-      launch: () => Promise<{
-        newContext: (options: object) => Promise<{ newPage: () => Promise<WebKitPage> }>;
-        close: () => Promise<void>;
-      }>;
-    };
-    try {
-      ({ webkit } = (await import("playwright")) as { webkit: typeof webkit });
-    } catch {
-      return;
-    }
+    const { webkit } = (await import("playwright")) as unknown as Playwright;
 
     const browser = await webkit.launch();
     try {
@@ -137,7 +111,7 @@ describe("Settings plan sheet WebKit keyboard", () => {
       const page = await context.newPage();
       await page.goto(`${BASE}/film?k=${encodeURIComponent(FILM_KEY)}`, { waitUntil: "networkidle" });
       await page.goto(`${BASE}/today`, { waitUntil: "networkidle" });
-      if (!page.url().includes("/today")) return;
+      expect(page.url()).toContain("/today");
       await page.evaluate(() => {
         const input = document.querySelector("#weigh-in input");
         if (!input) return;

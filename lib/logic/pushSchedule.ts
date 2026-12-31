@@ -534,11 +534,6 @@ function mergeSaved(local: unknown, remote: unknown): PushPreferences {
   return localPrefs ?? remotePrefs ?? { ...DEFAULT_PUSH_PREFERENCES };
 }
 
-export function applyReminderTime(prefs: PushPreferences, key: (typeof TIME_KEYS)[number], time: string): PushPreferences {
-  if (!isClockTime(time)) return prefs;
-  return { ...prefs, [key]: time };
-}
-
 export const PUSH_NAMES: Record<PushSlot, string> = {
   tonight_dinner: "Tonight's dinner",
   week_ready: "Your week is ready",

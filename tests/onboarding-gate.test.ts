@@ -287,7 +287,6 @@ describe("Case B — quiz first, then Google or email sign-up", () => {
     expect(hydrated.profile?.age).toBe(35);
     expect(hydrated.profile?.mealsPerDay).toBe(3);
     expect(read("lib/store.tsx")).toContain("changesForSync");
-    expect(read("lib/sync.ts")).toContain("must pull first");
   });
 
   it("does not treat a blank device's empty preference defaults as account changes", async () => {
@@ -335,7 +334,6 @@ describe("demo state isolation", () => {
     expect(read("lib/store.tsx")).toContain("A real sign-in leaves the demo");
     expect(read("lib/store.tsx")).toContain('path === "/signin"');
     expect(read("lib/store.tsx")).toContain('path === "/onboarding"');
-    expect(read("lib/onboardingGate.ts")).toContain("demo-user-");
     expect(read("components/onboarding/Onboarding.tsx")).toContain("hasCompletedQuiz");
   });
 });

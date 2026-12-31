@@ -175,12 +175,6 @@ export function formatRecipeIngredient(ingredient: Pick<Ingredient, "qty" | "uni
   return `${ingredient.qty} ${unit} ${ingredient.name}`.trim();
 }
 
-export function parseRecipeIngredientDraftLine(line: string): Ingredient | null {
-  const trimmed = line.trim();
-  if (!trimmed) return null;
-  return parseIngredientLine(trimmed);
-}
-
 const VULGAR_FRACTIONS: Record<string, number> = {
   "¼": 0.25,
   "½": 0.5,
@@ -715,10 +709,6 @@ export function withServings(draft: ParsedRecipeDraft & { missingInfo?: string[]
 /** "1.25 servings fits your lunch". */
 export function portionFitText(multiplier: PortionMultiplier, slot: MealSlot): string {
   return `${multiplier} serving${multiplier === 1 ? "" : "s"} fits your ${slot}`;
-}
-
-export function formatMultiplier(multiplier: number): string {
-  return `${multiplier.toFixed(2).replace(/0$/, "").replace(/\.0$/, "")}x`;
 }
 
 /**

@@ -1,79 +1,61 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { bonusWorkoutsForDay, GYM_ROUTINES, gymRoutine, NO_GYM_ROUTINES, noGymRoutine } from "@/lib/bonusWorkout";
+import { createElement, type ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { Button } from "@/components/ui/Button";
+import { routineForDay } from "@/lib/logic/workouts";
+
+/** What each button on the last drawing says and does. */
+const buttons = vi.hoisted((): ComponentProps<typeof Button>[] => []);
+vi.mock("@/components/ui/Button", () => ({
+  Button: (props: ComponentProps<typeof Button>) => {
+    buttons.push(props);
+    return createElement("button", { type: "button" }, props.children);
+  },
+}));
+
+import { BonusWorkoutSheet } from "@/components/today/BonusWorkoutSheet";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
-describe("bonus workout rotation", () => {
-  it("ships 5–6 no-gym and gym routines with concrete moves", () => {
-    expect(NO_GYM_ROUTINES.length).toBeGreaterThanOrEqual(5);
-    expect(NO_GYM_ROUTINES.length).toBeLessThanOrEqual(6);
-    expect(GYM_ROUTINES.length).toBeGreaterThanOrEqual(5);
-    expect(GYM_ROUTINES.length).toBeLessThanOrEqual(6);
-    for (const routine of [...NO_GYM_ROUTINES, ...GYM_ROUTINES]) {
-      expect(routine.moves.length).toBeGreaterThanOrEqual(4);
-      expect(routine.moves.every((m) => m.name && m.detail)).toBe(true);
-    }
-    expect(NO_GYM_ROUTINES.every((r) => r.durationMin === 15 && r.equipment === "none")).toBe(true);
-    expect(GYM_ROUTINES.every((r) => r.durationMin === 20 && r.equipment === "gym")).toBe(true);
-    expect(NO_GYM_ROUTINES.map((r) => r.title)).toEqual([
-      "Upper & Core",
-      "Lower Body",
-      "Full-Body Conditioning",
-      "Mobility + Core",
-      "Push/Pull Bodyweight",
-      "Walk Intervals + Core",
-    ]);
-  });
-
-  it("rotates cleanly across all 30 days and repeats every 6 days", () => {
-    const seenNoGym = new Set<string>();
-    const seenGym = new Set<string>();
-    for (let day = 1; day <= 30; day++) {
-      const { noGym, gym } = bonusWorkoutsForDay(day);
-      expect(noGym).toEqual(noGymRoutine(day));
-      expect(gym).toEqual(gymRoutine(day));
-      expect(noGym).toEqual(noGymRoutine(((day - 1) % NO_GYM_ROUTINES.length) + 1));
-      expect(gym).toEqual(gymRoutine(((day - 1) % GYM_ROUTINES.length) + 1));
-      seenNoGym.add(noGym.id);
-      seenGym.add(gym.id);
-    }
-    expect(seenNoGym.size).toBe(NO_GYM_ROUTINES.length);
-    expect(seenGym.size).toBe(GYM_ROUTINES.length);
-    expect(noGymRoutine(1).id).toBe(noGymRoutine(7).id);
-    expect(gymRoutine(2).id).toBe(gymRoutine(8).id);
-    expect(noGymRoutine(0).id).toBe(noGymRoutine(1).id);
-    expect(noGymRoutine(31).id).toBe(noGymRoutine(30).id);
-  });
-});
-
 describe("bonus workout UI", () => {
-  it("opens a bottom sheet from Bonus Workout and keeps four nav tabs", () => {
+  it("opens a bottom sheet from Bonus Workout on Today", () => {
     const extras = read("components/today/OptionalExtras.tsx");
-    const sheet = read("components/today/BonusWorkoutSheet.tsx");
-    const nav = read("components/layout/BottomNav.tsx");
     expect(extras).toContain("BonusWorkoutSheet");
     expect(extras).toContain("setWorkoutOpen(true)");
     expect(extras).not.toContain("onClick={toggleWorkout}");
-    expect(sheet).toContain("Sheet");
-    expect(sheet).toContain("Mark Workout Done");
-    expect(sheet).toContain("Undo");
-    expect(sheet).toContain("Marked Done");
-    expect(sheet).toContain("Walks count");
-    expect(sheet).toContain("Skipping extras is always fine");
-    expect(sheet).toContain("Start Workout");
-    expect(sheet).toContain("Swap");
-    expect(sheet).toContain("no-gym circuit");
-    expect(sheet).toContain("onToggle(routine)");
     expect(extras).toContain("markWorkoutDone");
     expect(extras).toContain("unmarkWorkout");
-    expect(nav).toContain('{ href: "/today", label: "Today"');
-    expect(nav).toContain('{ href: "/meals", label: "Meals"');
-    expect(nav).toContain('{ href: "/groceries", label: "Groceries"');
-    expect(nav).toContain('{ href: "/progress", label: "Progress"');
-    expect(nav).not.toMatch(/Workout/);
+  });
+
+  it("shows the day's routine, and the button marks that routine done or takes it back", () => {
+    const routine = routineForDay("home", 3);
+    const toggled: unknown[] = [];
+    const draw = (done: boolean) => {
+      buttons.length = 0;
+      return renderToStaticMarkup(createElement(BonusWorkoutSheet, {
+        dayNumber: 3, done, mode: "home" as const, onMode() {}, onSave() {}, onClose() {}, onToggle: (made: unknown) => toggled.push(made),
+      })).replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+    };
+    const press = (words: string) => (buttons.find((button) => button.children === words)!.onClick as () => void)();
+
+    const open = draw(false);
+    expect(open).toContain('aria-label="Bonus workout"');
+    expect(open).toContain(routine.title);
+    expect(open).toContain("no-gym circuit");
+    for (const move of routine.moves) expect(open).toContain(move.name);
+    expect(open.match(/>Swap</g)).toHaveLength(routine.moves.length);
+    expect(open).toContain("Walks count");
+    expect(open).toContain("Skipping extras is always fine");
+    expect(buttons.map((button) => button.children)).toEqual(["Start Workout", "Mark Workout Done"]);
+    press("Mark Workout Done");
+
+    expect(draw(true)).toContain("Marked Done");
+    expect(buttons.map((button) => button.children)).toEqual(["Start Workout", "Undo"]);
+    press("Undo");
+    expect(toggled).toEqual([routine, routine]);
   });
 
   it("logs Mark Workout Done through the same workout store Progress reads", () => {

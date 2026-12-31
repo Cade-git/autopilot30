@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { ToastProvider } from "@/components/ui/Toast";
+import { fetchPlan, postSync } from "@/lib/api";
 import { calcTargets } from "@/lib/calc";
 import { STORAGE_KEY } from "@/lib/config";
 import { MEALS } from "@/lib/data/meals";
@@ -13,7 +14,6 @@ import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
 import { prepareFoodChipTap } from "@/components/food/foodPrefChipTap";
 import { createFoodPrefAutosave, FOOD_PREF_AUTOSAVE_MS } from "@/lib/logic/foodPrefAutosave";
-import { createFoodPrefNetworkQueue } from "@/lib/logic/foodPrefNetwork";
 import {
   clearFoodPrefPlanPending,
   createFoodPrefPlanRegen,
@@ -416,29 +416,17 @@ describe("settings food preference autosave", () => {
     expect(store).toContain("flushFoodPrefPlan");
     expect(store).toContain('window.addEventListener("pagehide", onPageHide)');
     expect(store).toContain("syncNow(true, { keepalive: true })");
-    expect(read("lib/api.ts")).toContain("keepalive: !!opts?.keepalive");
   });
 
-  it("coalesces 15 taps in 1s into at most 2 sync calls and 1 plan call", async () => {
-    vi.useFakeTimers();
-    const writeLocal = vi.fn();
-    const rebuildPlan = vi.fn(async () => {});
-    const sync = vi.fn(async () => {});
-    const queue = createFoodPrefNetworkQueue({ writeLocal, rebuildPlan, sync });
-    const likes: string[] = [];
-    for (let i = 0; i < 15; i++) {
-      likes.push(`Food ${i}`);
-      queue.tap({ likes: [...likes], dislikes: [] });
-      await vi.advanceTimersByTimeAsync(1000 / 15);
-    }
-    expect(writeLocal).toHaveBeenCalledTimes(15);
-    expect(rebuildPlan).not.toHaveBeenCalled();
-    expect(sync).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(FOOD_PREF_AUTOSAVE_MS);
-    await Promise.resolve();
-    expect(rebuildPlan).toHaveBeenCalledTimes(1);
-    expect(sync.mock.calls.length).toBeLessThanOrEqual(2);
-    expect(rebuildPlan.mock.calls.length).toBeLessThanOrEqual(1);
+  it("sends the last changes with keepalive, and says how long a busy server wants to wait", async () => {
+    const ask = vi.fn(async (_path: string, _init: RequestInit) => new Response("{}", { status: 429, headers: { "Retry-After": "7" } }));
+    vi.stubGlobal("fetch", ask);
+    expect(await postSync("user-1", 3, { foodLikes: ["Chicken"] }, { keepalive: true })).toEqual({ later: true, status: 429, retryAfter: "7" });
+    await postSync("user-1", 3, {});
+    // A plan takes too long for keepalive, so it never asks for it.
+    await fetchPlan(createDemoState("2027-01-07").profile!, []);
+    vi.unstubAllGlobals();
+    expect(ask.mock.calls.map(([to, init]) => [to, !!init.keepalive])).toEqual([["/api/sync", true], ["/api/sync", false], ["/api/plan", false]]);
   });
 
   it("backs off on 429 using Retry-After or 2s then 4s up to 30s", () => {
@@ -449,7 +437,6 @@ describe("settings food preference autosave", () => {
     expect(rateLimitRetryMs(8)).toBe(30_000);
     expect(read("lib/store.tsx")).toContain("syncAgain.current = true");
     expect(read("lib/store.tsx")).toContain("rateLimitRetryMs");
-    expect(read("lib/api.ts")).toContain('res.headers.get("Retry-After")');
   });
 
   it("holds 14 rapid taps until leave, then makes 1 plan request", async () => {
@@ -722,8 +709,6 @@ describe("settings food preference autosave", () => {
     await offlinePlan.flush();
     expect(readFoodPrefPlanPending("user-a")).toEqual({ likes: ["Tofu"], dislikes: ["Dairy"] });
     clearFoodPrefPlanPending();
-    const planFetch = read("lib/api.ts").slice(read("lib/api.ts").indexOf("export async function fetchPlan"));
-    expect(planFetch).not.toContain("keepalive");
     expect(read("lib/store.tsx")).toContain("resumeFoodPrefPlan");
     expect(read("components/food/FoodPrefEditor.tsx")).toContain("onResumePlanRef.current?.()");
     vi.unstubAllGlobals();
@@ -776,7 +761,6 @@ describe("settings food preference autosave", () => {
     expect(memory.get(STORAGE_KEY)).toBeUndefined();
     expect(readFoodPrefPlanMarker()).toBeNull();
     expect(read("lib/store.tsx")).toContain("foodPrefPlanRef.current?.cancel()");
-    expect(read("lib/storage/localStorageAdapter.ts")).toContain("clearFoodPrefPlanPending()");
     const watch = read("lib/store.tsx");
     const watchBranch = watch.slice(watch.indexOf("other?.sync?.user !== mark.current.user"), watch.indexOf("window.location.reload()"));
     expect(watchBranch).toContain("foodPrefPlanRef.current?.cancel()");

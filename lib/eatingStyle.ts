@@ -10,7 +10,6 @@ export const EATING_STYLES: { id: DietPreference; label: string; emoji: string; 
 
 export const EATING_STYLE_IDS = EATING_STYLES.map((style) => style.id);
 export const isEatingStyle = (v: unknown): v is DietPreference => EATING_STYLE_IDS.includes(v as DietPreference);
-export const styleLabel = (id: DietPreference) => EATING_STYLES.find((style) => style.id === id)?.label ?? "Eat everything";
 
 /** How a month of lunches and dinners is shared out. */
 export const PROTEIN_MIX: Record<DietPreference, Partial<Record<MealProtein, number>>> = {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-const BASE = process.env.FOOD_CHIP_BASE_URL ?? process.env.WEIGH_IN_BASE_URL ?? "http://localhost:3000";
+// Needs a running app: FOOD_CHIP_BASE_URL=http://localhost:3000 npx vitest run webkit. Without it, these show as skipped.
+const BASE = process.env.FOOD_CHIP_BASE_URL ?? process.env.WEIGH_IN_BASE_URL;
 const FILM_KEY = process.env.FILM_ACCESS_KEY ?? "qa-film";
 
 interface Snap {
@@ -21,30 +22,14 @@ interface WebKitPage {
   url: () => string;
 }
 
-async function serverReady(): Promise<boolean> {
-  try {
-    const res = await fetch(`${BASE}/onboarding`, { signal: AbortSignal.timeout(1500) });
-    return res.ok;
-  } catch {
-    return false;
-  }
+interface Playwright {
+  webkit: { launch: () => Promise<{ newContext: (options: object) => Promise<{ newPage: () => Promise<WebKitPage> }>; close: () => Promise<void> }> };
+  devices: Record<string, object>;
 }
 
-describe("Today weigh-in WebKit focus", () => {
+describe.skipIf(!BASE)("Today weigh-in WebKit focus", () => {
   it("does not jump the weigh-in field down when it is tapped at top ~567", async () => {
-    if (!(await serverReady())) return;
-
-    let webkit: {
-      launch: () => Promise<{
-        newContext: (options: object) => Promise<{ newPage: () => Promise<WebKitPage> }>;
-        close: () => Promise<void>;
-      }>;
-    };
-    try {
-      ({ webkit } = (await import("playwright")) as { webkit: typeof webkit });
-    } catch {
-      return;
-    }
+    const { webkit } = (await import("playwright")) as unknown as Playwright;
 
     const browser = await webkit.launch();
     try {
@@ -57,7 +42,7 @@ describe("Today weigh-in WebKit focus", () => {
       const page = await context.newPage();
       await page.goto(`${BASE}/film?k=${encodeURIComponent(FILM_KEY)}`, { waitUntil: "networkidle" });
       await page.goto(`${BASE}/today`, { waitUntil: "networkidle" });
-      if (!page.url().includes("/today")) return;
+      expect(page.url()).toContain("/today");
 
       const field = page.locator("#weigh-in input");
       await field.waitFor({ timeout: 10_000 });

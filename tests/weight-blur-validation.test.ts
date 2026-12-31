@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { failureText, INVALID_WEIGHT, NO_CONNECTION } from "@/components/ui/Toast";
+import { fetchPlan } from "@/lib/api";
+import { createDemoState } from "@/lib/demoSeed";
 import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
 import { planWeightBlock } from "@/components/settings/settingsView";
 import { parseNumber } from "@/lib/units";
@@ -42,12 +44,15 @@ describe("signed-in weight blur validation", () => {
     expect(settings).toMatch(/if \(weightBlock\) \{[\s\S]*?return;\s*\}[\s\S]*?app\.updatePlanSettings/);
   });
 
-  it("maps a 400 plan response to a validation message, not the connection copy", () => {
+  it("maps a 400 plan response to a validation message, not the connection copy", async () => {
     expect(failureText("invalid")).toBe(INVALID_WEIGHT);
     expect(failureText("invalid")).not.toBe(NO_CONNECTION);
     expect(failureText("offline")).toBe(NO_CONNECTION);
-    const planFetch = read("lib/api.ts").slice(read("lib/api.ts").indexOf("export async function fetchPlan"));
-    expect(planFetch).toContain('if (res.status === 400) return "invalid"');
-    expect(planFetch).toContain('return res.ok ? await res.json() : "offline"');
+    const answers = createDemoState("2027-01-07").profile!;
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "bad_request" }, { status: 400 })));
+    expect(await fetchPlan(answers)).toBe("invalid");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "try_again" }, { status: 503 })));
+    expect(await fetchPlan(answers)).toBe("offline");
+    vi.unstubAllGlobals();
   });
 });

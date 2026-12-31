@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isDemo, isFilming } from "@/lib/demo";
 import { applyDemoQuiz, applyLocalQuiz, enterDemoApp } from "@/lib/demoPlan";
 import { GET_STARTED_PATH } from "@/lib/clickwrap";
 import { createFilmingState } from "@/lib/demoSeed";
-import { demoEntryReset, demoPathOpen, demoQueryOpen } from "@/lib/demoSession";
+import { bootDemoState, DEMO_STORAGE_KEY, demoEntryReset, demoPathOpen, demoQueryOpen } from "@/lib/demoSession";
 import { filmingQueryOpen } from "@/lib/filming";
 import { currentDayNumber } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
@@ -55,7 +55,20 @@ describe("hidden demo entry", () => {
     expect(quiz).toContain('Tell us your stats');
     expect(quiz).toContain("useState(1)");
     expect(read("lib/store.tsx")).toContain("bootDemoState(demoEntryReset())");
-    expect(read("lib/demoSession.ts")).toContain("emptyDemoState");
+  });
+});
+
+describe("a demo in progress", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("comes back after a reload, and /demo itself starts over with nothing filled in", () => {
+    const planned = applyDemoQuiz(emptyState(), ANSWERS, TODAY);
+    if (typeof planned === "string") throw new Error(planned);
+    const saved = new Map([[DEMO_STORAGE_KEY, JSON.stringify(planned)]]);
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null });
+    expect(bootDemoState(false).profile?.id).toBe(planned.profile!.id);
+    expect(bootDemoState(true)).toEqual(emptyState());
   });
 });
 
@@ -87,7 +100,6 @@ describe("quiz-generated demo plan", () => {
   });
 
   it("does not rebuild the quiz plan when entering the demo app", () => {
-    expect(read("lib/demoPlan.ts")).toContain("return { ...state, access: \"paid\" }");
     expect(read("lib/store.tsx")).toContain("unlockDemoApp(s)");
     expect(read("components/demo/DemoPaywall.tsx")).toContain("enterDemoApp()");
     expect(read("components/demo/DemoPaywall.tsx")).toContain('router.push("/today")');
@@ -159,7 +171,8 @@ describe("filming stays on /film", () => {
     expect(currentDayNumber(filming.profile!.startDate, TODAY)).toBe(12);
     expect(filming.favoriteMealIds).toEqual(["m01", "m07", "m21"]);
     expect(read("lib/store.tsx")).toContain("bootFilmingState");
-    expect(read("lib/filming.ts")).toContain('get("film") === "1"');
+    expect(filmingQueryOpen("?film=1")).toBe(true);
+    expect(filmingQueryOpen("?film=0")).toBe(false);
     expect(read("app/film/page.tsx")).toContain('redirect("/?film=1")');
     expect(read("app/page.tsx")).toContain('redirect("/today?film=1")');
   });

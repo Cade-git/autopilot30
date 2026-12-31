@@ -35,18 +35,6 @@ export function isLoggedFoods(v: unknown): boolean {
   return v === undefined || (Array.isArray(v) && v.length <= 30 && v.every(isLoggedFood));
 }
 
-export function scaleLoggedFood(food: Omit<LoggedFood, "id" | "multiplier">, multiplier: number): Omit<LoggedFood, "id"> {
-  return {
-    ...food,
-    multiplier,
-    calories: food.calories * multiplier,
-    proteinG: food.proteinG * multiplier,
-    carbs: food.carbs * multiplier,
-    fat: food.fat * multiplier,
-    fiber: food.fiber * multiplier,
-  };
-}
-
 export function sumLoggedFoods(foods: readonly LoggedFood[] | undefined) {
   return (foods ?? []).reduce(
     (sum, food) => ({

@@ -8,8 +8,7 @@ const isLibrary = (v: unknown): v is Library => {
   return !!library && typeof library.version === "string" && library.version !== "" && Array.isArray(library.meals) && library.meals.length > 0 && Array.isArray(library.fastFood);
 };
 
-/** The whole library, not the handful of meals the signed-out pages use. */
-export const fullLibraryLoaded = () => libraryVersion() !== "" && libraryVersion() !== "sample";
+export const fullLibraryLoaded = () => libraryVersion() !== "";
 
 /** Reads the saved copy. True when there was one. */
 export function openSavedLibrary(): boolean {

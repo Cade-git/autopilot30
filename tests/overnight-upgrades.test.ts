@@ -110,8 +110,6 @@ describe("Eating-Out Rescue filters", () => {
     expect(read("components/meals/EatingOutRescue.tsx")).toContain("I ate this");
     expect(read("components/meals/EatingOutRescue.tsx")).toContain("Plan it for");
     expect(read("app/today/page.tsx")).toContain("Eating out?");
-    expect(read("components/layout/BottomNav.tsx")).toContain('{ href: "/today", label: "Today"');
-    expect(read("components/layout/BottomNav.tsx")).not.toMatch(/Eating/);
   });
 });
 
@@ -145,8 +143,6 @@ describe("share text and referral capture", () => {
     expect(read("components/layout/SiteShell.tsx")).toContain("<RefCapture />");
     expect(read("components/layout/IdleSiteChrome.tsx")).not.toContain("RefCapture");
     expect(read("components/layout/IdleSiteChrome.tsx")).toContain("LandingAppChrome");
-    expect(read("app/api/auth/signup/route.ts")).toContain("body.ref");
-    expect(read("lib/server/account.ts")).toContain("recordSignupAttribution");
     expect(read("components/account/SignInForm.tsx")).toContain("readStoredRef");
   });
 
@@ -172,7 +168,6 @@ describe("share text and referral capture", () => {
     expect(read("app/layout.tsx")).toContain("x-nonce");
     expect(read("components/share/RefCapture.tsx")).toContain("captureRefFromSearch");
     expect(read("components/site/Ctas.tsx")).toContain("href={GET_STARTED_PATH}");
-    expect(read("app/api/auth/signup/route.ts")).toContain("utm_source");
   });
 });
 

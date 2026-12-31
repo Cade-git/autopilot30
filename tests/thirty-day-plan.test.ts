@@ -50,10 +50,9 @@ describe("30-day plan view helpers", () => {
 });
 
 describe("30-day plan meals UI", () => {
-  it("adds the 30-Day Plan toggle, keeps Fast Food reachable, and stays on 4 tabs", () => {
+  it("adds the 30-Day Plan toggle and keeps Fast Food reachable", () => {
     const page = read("app/meals/page.tsx");
     const view = read("components/meals/ThirtyDayPlan.tsx");
-    const nav = read("components/layout/BottomNav.tsx");
     expect(MEALS_VIEWS.map((view) => view.label)).toEqual(["30-Day Plan", "Meal Library", "Food Search", "My Recipes", "Eating-Out Rescue"]);
     expect(page).toContain("ThirtyDayPlan");
     // Meals opens on the plan, and an address that names no view, or one we don't have, still does.
@@ -67,10 +66,5 @@ describe("30-day plan meals UI", () => {
     expect(view).toContain("proteinFloorG");
     expect(view).toContain("BatchPill");
     expect(view).toContain("Dish");
-    expect(nav).toContain('{ href: "/today", label: "Today"');
-    expect(nav).toContain('{ href: "/meals", label: "Meals"');
-    expect(nav).toContain('{ href: "/groceries", label: "Groceries"');
-    expect(nav).toContain('{ href: "/progress", label: "Progress"');
-    expect(nav).not.toMatch(/Workout/);
   });
 });

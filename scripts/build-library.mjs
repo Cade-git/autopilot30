@@ -1,6 +1,5 @@
 // Turns the researcher's files in docs/food into what the app uses:
 //   lib/server/librarySeed.json              the copy our server falls back on while the database can't answer
-//   lib/data/sampleLibrary.json              a few meals and orders for the signed-out pages
 //   supabase/migrations/110_meal_library.sql the tables and their rows
 //   supabase/migrations/113_meal_servings.sql how many servings each recipe makes
 //   supabase/migrations/114_vegetarian_meals.sql the meals in vegetarian-additions.json
@@ -218,19 +217,6 @@ on conflict (id) do nothing;
 `;
 }
 
-/** Enough for the landing page's own previews, which must not download the whole library. */
-export function buildSample({ meals, fastFood }) {
-  const few = (slot, protein, n) => meals.filter((m) => m.slot === slot && (!protein || m.protein === protein)).slice(0, n);
-  const chains = new Set();
-  return {
-    meals: [
-      ...few("breakfast", "vegetarian", 30).filter((m) => m.calories > 300).slice(0, 7), ...few("lunch", "beef", 3), ...few("lunch", "chicken", 3), ...few("lunch", "vegetarian", 4),
-      ...few("dinner", "beef", 4), ...few("dinner", "chicken", 4), ...few("dinner", "seafood", 3), ...few("dinner", "vegetarian", 5), ...few("snack", "vegetarian", 9),
-    ],
-    fastFood: fastFood.filter((o) => o.calories <= 600 && !chains.has(o.chain) && chains.add(o.chain)).slice(0, 9),
-  };
-}
-
 /** Added after 110 was already live, so it only adds. Safe to run twice. */
 export function buildServingsSql(library) {
   return `-- How many servings each library recipe makes, so the app can say how to split a full batch.
@@ -260,7 +246,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const library = buildLibrary();
   const write = (file, body) => fs.writeFileSync(path.join(root, file), body);
   write("lib/server/librarySeed.json", `${JSON.stringify({ meals: library.meals, fastFood: library.fastFood })}\n`);
-  write("lib/data/sampleLibrary.json", `${JSON.stringify(buildSample(library))}\n`);
   // 110 and 113 are applied and never change. A later edit to one of their meals is a migration of its own, like 116.
   write("supabase/migrations/114_vegetarian_meals.sql", buildVegetarianSql(library));
   write("supabase/migrations/117_dairy_free_meals.sql", buildDairyFreeSql(library));

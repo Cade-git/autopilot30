@@ -23,6 +23,8 @@ import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as parseRecipe } from "@/app/api/recipes/parse/route";
 import { isShowReviewsEnabled } from "@/lib/flags";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
+import { ESTIMATED_MACROS_NOTE } from "@/lib/logic/customRecipes";
+import { fetchImportStatus } from "@/lib/recipeImport";
 import { isRecipePhotoPublicEnabled, isRecipeVideoPublicEnabled } from "@/lib/recipePhoto";
 import { recipeAiEnabled } from "@/lib/server/recipeAiConfig";
 import { CONSENT_COOKIE } from "@/lib/server/consent";
@@ -144,7 +146,7 @@ describe("legal launch flags", () => {
     expect([401, 503]).toContain(photo.status);
     const pasted = await parseRecipe(post("/api/recipes/parse", { text: "Greek yogurt bowl\n1 cup yogurt" }));
     expect(pasted.status).toBe(200);
-    expect(read("lib/recipeImport.ts")).toContain("said.photo.enabled && isRecipePhotoPublicEnabled()");
+    expect((await pasted.json()).note).toBe(ESTIMATED_MACROS_NOTE);
     expect(read("components/meals/MyRecipes.tsx")).toContain("useImportStatus");
   });
 
@@ -157,7 +159,20 @@ describe("legal launch flags", () => {
     vi.stubEnv("NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "true");
     expect(recipeAiEnabled("video")).toBe(true);
     expect(isRecipeVideoPublicEnabled()).toBe(true);
-    expect(read("lib/recipeImport.ts")).toContain("said.video.enabled && isRecipeVideoPublicEnabled()");
+  });
+
+  it("lets the public switches hide photo and video import, and never open them", async () => {
+    const offered = async (server: boolean, app: string) => {
+      vi.stubEnv("NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", app);
+      vi.stubEnv("NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", app);
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ link: { enabled: true }, photo: { enabled: server }, video: { enabled: server } })));
+      const status = await fetchImportStatus();
+      return [status?.photo.enabled, status?.video.enabled];
+    };
+    expect(await offered(true, "true")).toEqual([true, true]);
+    expect(await offered(true, "false")).toEqual([false, false]);
+    expect(await offered(false, "true")).toEqual([false, false]);
+    vi.unstubAllGlobals();
   });
 
   it("hides public reviews unless NEXT_PUBLIC_SHOW_REVIEWS is exactly true", () => {

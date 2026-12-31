@@ -175,7 +175,6 @@ describe("review prompt sync guard", () => {
     const blank = { ...emptyState(), access: "paid" as const };
     expect(toEntries(blank).reviewPromptDismissCount).toBe(0);
     expect(changesForSync({}, blank, 0, true)).toEqual({});
-    expect(read("lib/sync.ts")).toContain("must pull first");
     expect(STORAGE_KEY).toBe("autopilot30:v1");
   });
 
