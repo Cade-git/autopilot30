@@ -136,6 +136,26 @@
     pointer-events: none;
   }
   body:has(.update-banner) .toast-lane { bottom: calc(var(--toast-lane) + var(--banner-h)); }
+  /* Beside the desktop rail a notice centres on the content, not on the window. */
+  @media (min-width: 1024px) {
+    body:has([data-bottom-nav]) .toast-lane { padding-left: 15rem; }
+  }
+  /*
+   * The floor under the floating tab bar. Content fades out as it reaches the bar and nothing shows beside or below it.
+   * Full width, so on a tablet the fade has no edges.
+   */
+  .tabbar-floor {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: calc(var(--z-nav) - 1);
+    height: calc(var(--chrome-bottom) + 2rem);
+    pointer-events: none;
+    background: linear-gradient(to top, rgb(var(--page)) calc(var(--chrome-bottom) - 1.25rem), rgb(var(--page) / 0));
+  }
+  @media (min-width: 1024px) {
+    .tabbar-floor { display: none; }
+  }
   /* Floating chrome that sits over content: solid enough that nothing behind it can be read through it. */
   .float-surface {
     background: rgb(var(--surface) / 0.94);
@@ -218,7 +238,7 @@
     .sheet-dialog::backdrop {
       animation: sheet-dim 240ms ease-out;
     }
-    @media (min-width: 1024px) {
+    @media (min-width: 768px) {
       .sheet-dialog {
         animation-name: sheet-in;
       }
@@ -285,10 +305,10 @@
   .glass-nav,
   .glass-strong,
   .float-surface {
-    background: rgb(255 255 255 / 0.98);
+    background: rgb(255 255 255);
   }
   .app-topbar {
-    background: rgb(var(--surface) / 0.98);
+    background: rgb(var(--surface));
   }
 }
 
@@ -334,4 +354,25 @@
     max-height: calc(var(--vv-height, 100dvh) - 24px);
     overflow-y: auto;
   }
+}
+
+/* --- The four tab screens, kept alive side by side (components/layout/TabPager.tsx) --- */
+@media (max-width: 1023px) {
+  /* Up and down belongs to the page. Sideways comes to the pager, which moves between tabs. */
+  .tab-pager {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+/* A sideways drag that starts on a photo is a move between tabs, not the browser picking the photo up. */
+.tab-pager img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+/* The neighbouring tab while a finger drags: a still copy of how it will look, beside the one in use. */
+.tab-pane-beside {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: rgb(var(--page));
 }

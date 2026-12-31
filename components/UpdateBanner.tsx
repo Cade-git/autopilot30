@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -268,7 +269,7 @@ export function UpdateBanner() {
                 dismiss();
               }}
             >
-              ×
+              <X size={18} strokeWidth={1.75} aria-hidden />
             </button>
           </motion.div>
         ) : null}

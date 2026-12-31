@@ -14,6 +14,8 @@ export function useModalDialog() {
     const before = document.activeElement;
     const overflow = document.body.style.overflow;
     dialog?.showModal();
+    // The browser would start on the first button, which is Close. Start on the title: that is what a screen reader should say first.
+    dialog?.querySelector<HTMLElement>("[data-dialog-title]")?.focus({ preventScroll: true });
     document.body.style.overflow = "hidden";
     return () => {
       dialog?.close();

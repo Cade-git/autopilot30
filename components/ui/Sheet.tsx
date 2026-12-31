@@ -9,10 +9,10 @@ import { useModalDialog } from "./useModalDialog";
 
 /** Pulling a sheet down is for phones, where it sits at the bottom, and for people who have not asked for less motion. */
 const canPull = () =>
-  typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Bottom sheet (a centered dialog on desktop) on the native <dialog>, which handles focus trapping and Escape.
+ * Bottom sheet (a centered dialog on a tablet and on desktop) on the native <dialog>, which handles focus trapping and Escape.
  * Vertical margins are !important because a parent `space-y-*` would override them.
  * Toasts are hidden behind an open sheet: say what went wrong inside it, with <SheetError>.
  *
@@ -65,7 +65,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="sheet-dialog mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none scroll-pt-20 overflow-y-auto overscroll-contain rounded-t-sheet bg-surface p-0 text-ink shadow-sheet backdrop:bg-ink/40 sm:max-w-md lg:!mb-auto lg:rounded-sheet lg:shadow-card"
+      className="sheet-dialog mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none scroll-pt-20 overflow-y-auto overscroll-contain rounded-t-sheet bg-surface p-0 text-ink shadow-sheet backdrop:bg-ink/40 sm:max-w-md md:!mb-auto md:rounded-sheet md:shadow-card"
     >
       <div
         data-sheet-head=""
@@ -73,11 +73,11 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
-        className="sticky top-0 z-10 touch-none bg-surface px-4 pb-2 pt-2 lg:touch-auto"
+        className="sticky top-0 z-10 touch-none bg-surface px-4 pb-2 pt-2 md:touch-auto"
       >
-        <div className="mx-auto h-1 w-10 rounded-full bg-line lg:hidden" aria-hidden />
+        <div className="mx-auto h-1 w-10 rounded-full bg-line md:hidden" aria-hidden />
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-serif text-lg font-medium tracking-[-0.03em]">{title}</h2>
+          <h2 tabIndex={-1} data-dialog-title="" className="font-serif text-lg font-medium tracking-[-0.03em] outline-none">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="btn-sheen -mr-1 grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted">
             <X size={22} aria-hidden />
           </button>

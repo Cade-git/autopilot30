@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from "react";
 
 const VARIANTS = {
-  primary: "btn-action font-bold disabled:bg-disabled disabled:shadow-none",
+  primary: "btn-action font-bold disabled:bg-inset disabled:bg-none disabled:text-muted disabled:shadow-none",
   outline: "btn-sheen border border-line bg-surface font-semibold text-action",
   neutral: "btn-sheen border border-line bg-surface font-semibold text-ink disabled:text-dot",
   amber: "border border-streak bg-surface font-semibold text-streak-dark active:bg-streak-tint disabled:border-line disabled:text-muted",

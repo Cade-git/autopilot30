@@ -19,8 +19,10 @@
 
 @media (min-width: 1024px) {
   .update-banner-slot[data-nav="true"] {
-    /* Desktop nav is a side rail, so sit above the safe area. */
+    /* Desktop nav is a side rail, so sit above the safe area, in the middle of the screen beside the rail (240px wide). */
     bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    left: calc(120px + 50vw);
+    max-width: calc(100vw - 264px);
   }
 }
 
@@ -42,7 +44,16 @@
   line-height: 1.2;
 }
 
-@media (prefers-reduced-transparency: reduce) {
+/* Phones draw no blur behind it, so there it is close to solid: nothing shows through the words. */
+@media (hover: none), (pointer: coarse) {
+  .update-banner {
+    background: rgb(255 255 255 / 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .update-banner {
     background: rgb(var(--surface));
     -webkit-backdrop-filter: none;
@@ -88,10 +99,28 @@
   min-height: 32px;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgb(var(--accent));
+  background: rgb(var(--action)); /* white on it passes AA at this size */
   color: #fff;
   font-size: 13px;
   font-weight: 600;
+  transition: transform var(--dur-press, 120ms);
+}
+
+.update-banner-main:active .update-banner-refresh {
+  transform: scale(0.978);
+}
+
+.update-banner-close:active {
+  background: rgb(var(--inset));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-banner-refresh {
+    transition: none;
+  }
+  .update-banner-main:active .update-banner-refresh {
+    transform: none;
+  }
 }
 
 .update-banner-close {
@@ -105,4 +134,23 @@
   background: transparent;
   color: rgb(var(--muted));
   cursor: pointer;
+}
+
+/* The narrowest phones: no dot, so Refresh and the close button get room between them. */
+@media (max-width: 359px) {
+  .update-banner-slot {
+    max-width: calc(100vw - 16px);
+  }
+  .update-banner {
+    padding-left: 12px;
+  }
+  .update-banner-copy {
+    font-size: 14px;
+  }
+  .update-banner-dot {
+    display: none;
+  }
+  .update-banner-main {
+    padding-right: 8px;
+  }
 }

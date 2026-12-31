@@ -3,13 +3,15 @@
 import { CalendarCheck, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { startTransition, useEffect, useOptimistic, useState } from "react";
+import { startTransition, useEffect, useOptimistic, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
 import { getCheckIn } from "@/lib/checkin";
 import { isDemo } from "@/lib/demo";
 import { APP_NAME } from "@/lib/config";
+import { isTabPagerEnabled } from "@/lib/flags";
 import { useApp } from "@/lib/store";
+import { isTabPath, tabAhead, tabHeading } from "@/lib/ui/tabSwipe";
 import { useKeyboardOpen } from "@/lib/ui/useKeyboardOpen";
 import { useWarmTabs } from "@/lib/ui/warmTabs";
 import { isReady } from "./AppScreen";
@@ -40,7 +42,7 @@ export function BottomNav() {
   const { state, today } = useApp();
   const pathname = usePathname();
   const keyboardOpen = useKeyboardOpen();
-  if (!state || !today || state.access === "none" || !isReady(state) || !(TABS.some((t) => t.href === pathname) || pathname === "/settings")) return null;
+  if (!state || !today || state.access === "none" || !isReady(state) || !(TABS.some((t) => t.href === pathname) || pathname === "/settings" || pathname === "/meals/import")) return null;
   return <Bar pathname={pathname} alertOnToday={(isDemo(state) ? getCheckIn(state, today) !== null : !!state.settings.newTargets)} keyboardOpen={keyboardOpen} />;
 }
 
@@ -48,13 +50,20 @@ export function BottomNav() {
 function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alertOnToday: boolean; keyboardOpen: boolean }) {
   const router = useRouter();
   // Moves the highlight on the tap. It goes back by itself when the visit fails or is replaced by another one.
-  const [shown, setShown] = useOptimistic(pathname);
+  const [optimistic, setShown] = useOptimistic(pathname);
+  // With the tab pager, the screen changes before the address does, and a swipe says where it is heading.
+  const pager = isTabPagerEnabled();
+  const ahead = useSyncExternalStore(tabAhead.subscribe, tabAhead.get, () => null);
+  const heading = useSyncExternalStore(tabHeading.subscribe, tabHeading.get, () => null);
+  const shown = pager && isTabPath(pathname) ? (heading ?? ahead ?? optimistic) : optimistic;
   const bar = useSlidingPill<HTMLDivElement>("[aria-current]", shown);
   const rail = useDesktopRail();
   const warm = useWarmTabs(pathname);
   const hideForKeyboard = keyboardOpen && !rail;
   useEffect(() => bendGlass(bar.current!), [bar]);
   return (
+    <>
+    {!hideForKeyboard && <div aria-hidden className="tabbar-floor" />}
     <nav
       aria-label="Main"
       aria-hidden={hideForKeyboard || undefined}
@@ -66,7 +75,6 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
           : "translate-y-0 opacity-100"
       }`}
     >
-      <div className="pointer-events-none absolute inset-x-[-12px] -top-8 h-8 bg-gradient-to-t from-[rgb(var(--page))] to-transparent lg:hidden" />
       <Link href="/" className="mb-6 mt-2 hidden min-h-11 items-center gap-2 px-3 font-serif text-xl font-medium tracking-[-0.05em] lg:flex">
         <BrandMark className="size-8" />
         {APP_NAME}
@@ -85,7 +93,7 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
         </svg>
         <span className="sled nav-sled" aria-hidden />
         {TABS.map(({ href, label, Icon }) => {
-          const active = shown === href;
+          const active = shown === href || (href === "/meals" && shown.startsWith("/meals/"));
           return (
             <WarmLink
               key={href}
@@ -101,9 +109,15 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
               }}
               onNavigate={(event) => {
                 event.preventDefault();
+                if (pager && isTabPath(pathname) && isTabPath(href)) {
+                  // The kept screen shows now; the address follows. The pager puts the page where that tab was left.
+                  if (href !== pathname || ahead) tabAhead.set(href);
+                  startTransition(() => router.push(href, { scroll: false }));
+                  return;
+                }
                 startTransition(() => {
                   setShown(href);
-                  router.push(href);
+                  router.push(href, pager ? { scroll: false } : undefined);
                 });
               }}
               className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-micro font-semibold lg:min-h-12 lg:flex-none lg:text-body-sm ${active ? "text-link" : "text-ink/75 hover:text-link"}`}
@@ -122,5 +136,6 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
         })}
       </div>
     </nav>
+    </>
   );
 }
