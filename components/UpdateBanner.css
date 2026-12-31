@@ -10,7 +10,7 @@
 
 .update-banner-slot[data-nav="true"] {
   /* Nav sits 10px above the safe area and is 64px tall; leave 12px between banner and tabs. */
-  bottom: calc(10px + 64px + 12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--chrome-bottom) + 12px);
 }
 
 .update-banner-slot[data-nav="false"] {

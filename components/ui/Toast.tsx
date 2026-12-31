@@ -44,7 +44,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(118px+env(safe-area-inset-bottom))] z-40">
+      <div aria-live="polite" className="toast-lane">
         <AnimatePresence>
           {toast && (
             <motion.div
@@ -55,7 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               transition={spring}
               className="mx-auto max-w-md px-4"
             >
-              <div className="glass-nav pointer-events-auto flex min-h-11 items-center gap-2 rounded-[26px] px-4 py-2 text-sm font-medium text-ink">
+              <div className="float-surface pointer-events-auto flex min-h-12 items-center gap-2 rounded-sheet px-4 py-2 text-sm font-medium text-ink">
                 <p className="min-w-0 flex-1 text-center">{toast.message}</p>
                 {toast.action && (
                   <button

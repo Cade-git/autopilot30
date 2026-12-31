@@ -80,7 +80,7 @@ describe("bottom nav keyboard hide", () => {
     expect(css).toContain('html[data-keyboard-open="true"]');
     expect(css).toContain("scroll-margin-bottom");
     expect(css).toContain("--keyboard-inset");
-    expect(css).toContain("112px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px)");
+    expect(css).toContain("var(--content-bottom) + var(--keyboard-inset, 0px)");
     expect(css).toContain("max-width: 1023px");
     expect(css).toContain("data-keyboard-sticky");
     expect(screen).toContain("app-main");

@@ -60,7 +60,7 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
       aria-hidden={hideForKeyboard || undefined}
       data-bottom-nav=""
       data-keyboard-hidden={hideForKeyboard ? "true" : "false"}
-      className={`fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[448px] transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:w-60 lg:max-w-none lg:translate-y-0 lg:border-r lg:border-line lg:bg-surface lg:p-4 lg:opacity-100 ${
+      className={`fixed inset-x-3 bottom-[calc(var(--tabbar-gap)+var(--safe-bottom))] z-nav mx-auto max-w-[448px] transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none lg:inset-y-0 lg:left-0 lg:right-auto lg:mx-0 lg:w-60 lg:max-w-none lg:translate-y-0 lg:border-r lg:border-line lg:bg-surface lg:p-4 lg:opacity-100 ${
         hideForKeyboard
           ? "pointer-events-none invisible translate-y-[calc(100%+1.5rem)] opacity-0"
           : "translate-y-0 opacity-100"
@@ -71,7 +71,7 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
         <BrandMark className="size-8" />
         {APP_NAME}
       </Link>
-      <div ref={bar} className="glass-nav relative flex rounded-full p-[5px] shadow-[0_9px_30px_rgba(29,29,31,0.11),0_2px_6px_rgba(0,0,0,0.07)] lg:flex-col lg:gap-1 lg:rounded-none lg:p-0 lg:shadow-none">
+      <div ref={bar} className="glass-nav relative flex rounded-full p-[5px] shadow-float lg:flex-col lg:gap-1 lg:rounded-none lg:p-0 lg:shadow-none">
         <span className="nav-plate" aria-hidden />
         <svg className="nav-rim" aria-hidden focusable="false">
           <defs>
@@ -106,10 +106,10 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
                   router.push(href);
                 });
               }}
-              className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-[12px] font-semibold lg:min-h-12 lg:flex-none lg:text-[15px] ${active ? "text-action" : "text-ink/75 hover:text-action"}`}
+              className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-micro font-semibold lg:min-h-12 lg:flex-none lg:text-body-sm ${active ? "text-link" : "text-ink/75 hover:text-link"}`}
             >
               <span className="flex flex-1 flex-col items-center justify-center gap-0.5 lg:flex-row lg:justify-start lg:gap-3 lg:px-4">
-                <Icon size={21} strokeWidth={active ? 2.35 : 2} aria-hidden />
+                <Icon size={22} strokeWidth={active ? 2.25 : 2} aria-hidden />
                 {label}
                 {href === "/today" && alertOnToday && (
                   <span className="absolute right-[calc(50%-18px)] top-2 size-2.5 rounded-full border-2 border-white bg-streak lg:right-4 lg:top-[19px]">

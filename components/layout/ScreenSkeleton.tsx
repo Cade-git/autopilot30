@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { APP_NAME } from "@/lib/config";
 
-export const MAIN_CLASS = "mx-auto max-w-xl space-y-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-4 lg:max-w-6xl lg:px-10 lg:pb-16";
+export const MAIN_CLASS = "mx-auto max-w-xl space-y-4 px-4 tab-screen-end pt-4 lg:max-w-6xl lg:px-10";
 
 const Bone = ({ className }: { className: string }) => <div className={`animate-pulse rounded-card bg-line/70 ${className}`} />;
 /** The size of a row of sliding pills. */
