@@ -87,8 +87,8 @@ function Ask({ icon, title, body, yes, more, busy = false, onYes, onNo }: { icon
     <section aria-label={title} className="surface-card animate-fade flex items-start gap-3 rounded-card py-3 pl-4 pr-1">
       <span className="mt-0.5 shrink-0 text-action">{icon}</span>
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-semibold leading-snug">{title}</p>
-        <p className="mt-0.5 text-[13px] leading-snug text-muted">{body}</p>
+        <p className="text-body-sm font-semibold">{title}</p>
+        <p className="mt-0.5 text-caption text-muted">{body}</p>
         <div className="-mb-2 flex flex-wrap gap-x-5">
           <button type="button" className={textButton} disabled={busy} onClick={onYes}>{yes}</button>
           {more}

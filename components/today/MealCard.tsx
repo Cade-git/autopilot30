@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, RefreshCw, Store } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { BatchPill } from "@/components/meals/BatchPill";
 import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
@@ -21,6 +21,7 @@ import type { PairSplit } from "@/lib/batch";
 import type { Eater } from "@/lib/portionCues";
 import type { SlotPortion } from "@/lib/portions";
 import type { PlannedMeal } from "@/lib/types";
+import { HERO_NAME_CLASS, heroNameSize, recipeEndScrollTop, topBarBottom } from "./todayLayout";
 
 interface Props {
   planned: PlannedMeal;
@@ -49,9 +50,23 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
 
+  /** Closes the recipe from its end and brings the top of the card, with Mark Eaten, back under the top bar. */
+  function hideFromEnd(event: MouseEvent<HTMLButtonElement>) {
+    const card = event.currentTarget.closest("[data-meal-card]");
+    if (!card) return setOpen(false);
+    // At once, before the recipe starts to close: a glide would be cut short as the page gets shorter under it.
+    const top = recipeEndScrollTop(card.getBoundingClientRect().top, window.scrollY, topBarBottom());
+    if (top !== null) window.scrollTo({ top, behavior: "instant" });
+    setOpen(false);
+    // The button they were on is gone with the recipe: whoever was on it goes to the one that opens it again.
+    card.querySelector<HTMLButtonElement>("[data-recipe-toggle]")?.focus({ preventScroll: true });
+  }
+
+  const quiet = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-1 text-sm font-semibold transition-transform duration-press active:scale-[0.978]";
+
   return (
-    <Card className="!p-5">
-      <div className="flex items-center justify-between gap-2">
+    <Card data-meal-card="" className="!p-4 !pb-1.5 min-[360px]:!p-5 min-[360px]:!pb-1.5">
+      <div className="-mr-2 -mt-2.5 flex min-h-11 items-center justify-between gap-2 min-[360px]:-mt-1.5">
         <p className="text-sm font-semibold text-muted">
           <span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · {order ? "eating out" : "1 plate"}
         </p>
@@ -68,10 +83,10 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? undefined : { opacity: 0, y: -8, scale: 0.98 }}
             transition={spring}
-            className="mt-2"
+            className="mt-1"
           >
             <h3 id={MEAL_HEADING_ID} tabIndex={-1} className="font-serif text-2xl font-medium tracking-[-0.035em] outline-none">{order.chain}</h3>
-            <p className="mt-1 text-[17px] leading-snug">{order.order}</p>
+            <p className="mt-1 text-callout">{order.order}</p>
             <p className="mt-2 text-sm tabular-nums text-muted">approx. {order.calories} kcal · {order.proteinG} g protein</p>
             {order.tip && <p className="mt-1 text-sm text-action">Tip: {order.tip}</p>}
             {size.shortfallKcal >= 100 && (
@@ -89,39 +104,50 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
             exit={reduce ? undefined : { opacity: 0, rotate: 4, scale: 0.96 }}
             transition={spring}
           >
-            <div className="mt-3 flex items-center gap-4">
-              <Dish meal={meal} className="size-28 sm:size-36" priority />
+            {/* One height for every meal, so the button under it does not move from meal to meal. */}
+            <div data-meal-head="" className="flex min-h-[108px] items-center gap-3 min-[360px]:min-h-32 min-[360px]:gap-4 sm:min-h-40 sm:gap-5 lg:min-h-44">
+              <Dish meal={meal} className="size-24 min-[360px]:size-32 sm:size-40 lg:size-44" priority />
               <div className="min-w-0">
-                <h3 id={MEAL_HEADING_ID} tabIndex={-1} className="text-balance break-words font-serif text-[22px] font-medium leading-[1.12] tracking-[-0.035em] outline-none sm:text-[28px]">{meal.name}</h3>
-                <p className="mt-2 text-sm leading-relaxed tabular-nums text-muted">
-                  {timeToMake(meal)}
-                  <br />
-                  {Math.round(meal.calories * size.portion)} kcal · {Math.round(meal.proteinG * size.portion)} g protein
-                </p>
+                <h3 id={MEAL_HEADING_ID} tabIndex={-1} className={`text-balance break-words font-serif font-medium leading-[1.12] tracking-[-0.035em] outline-none min-[360px]:leading-[1.12] sm:leading-[1.12] ${HERO_NAME_CLASS[heroNameSize(meal.name)]}`}>{meal.name}</h3>
+                <p className="mt-2 text-sm text-ink/80">{timeToMake(meal)}</p>
+                <p className="text-caption tabular-nums text-muted">{Math.round(meal.calories * size.portion)} kcal · {Math.round(meal.proteinG * size.portion)} g protein</p>
               </div>
             </div>
-            {planned.batchRole && <p className="mb-1 mt-3"><BatchPill role={planned.batchRole} /></p>}
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold text-action">
-              {open ? "Hide recipe" : "How to make it"}
-              <ChevronDown size={18} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
-            </button>
-            <Collapse open={open}>
-              <div className="mb-4"><MealDetails key={planned.batchRole ?? "single"} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
-            </Collapse>
           </motion.div>
         )}
       </AnimatePresence>
-      {note && <div className="mb-4">{note}</div>}
-      <div className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${order ? "mt-4" : ""}`}>
-        <Button variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
-          <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
-        </Button>
-        {order ? (
-          <Button variant="neutral" size="md" onClick={onUsePlanned}>My planned meal</Button>
-        ) : (
-          onSwap && <Button variant="neutral" size="md" onClick={onSwap}><RefreshCw size={16} aria-hidden /> Swap Meal</Button>
-        )}
-        <button type="button" onClick={onSomethingElse} className="min-h-11 rounded-full px-4 text-sm font-semibold text-muted">{order ? "Change it" : "I ate something else"}</button>
+      {/* The one main action sits right under the meal, above everything that can grow. */}
+      <Button className="mt-2 min-[360px]:mt-3" variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
+        <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
+      </Button>
+      {!order && planned.batchRole && <p className="mt-3"><BatchPill role={planned.batchRole} /></p>}
+      {note && <div className="mt-2 empty:hidden">{note}</div>}
+      {!order && (
+        <>
+          <button type="button" data-recipe-toggle="" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action">
+            {open ? "Hide recipe" : "How to make it"}
+            <ChevronDown size={18} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
+          </button>
+          <Collapse open={open}>
+            <div><MealDetails key={planned.batchRole ?? "single"} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
+            {/* After cooking, the reader is at the end of the recipe: one tap puts it away and brings Mark Eaten back. */}
+            <button type="button" data-recipe-end="" onClick={hideFromEnd} className="mb-1 mt-1 flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action">
+              Hide recipe
+              <ChevronDown size={18} className="rotate-180" aria-hidden />
+            </button>
+          </Collapse>
+        </>
+      )}
+      <div className={`border-t border-line pt-1 ${order ? "mt-3" : ""}`}>
+        {/* Pulled out by the buttons' own padding, so their words line up with the card's edge. */}
+        <div className="-mx-1 flex flex-wrap items-center justify-between gap-x-2">
+          {order ? (
+            <button type="button" onClick={onUsePlanned} className={`${quiet} text-ink`}>My planned meal</button>
+          ) : (
+            onSwap && <button type="button" onClick={onSwap} className={`${quiet} text-ink`}><RefreshCw size={16} strokeWidth={1.75} className="text-muted" aria-hidden /> Swap Meal</button>
+          )}
+          <button type="button" onClick={onSomethingElse} className={`${quiet} text-muted`}>{order ? "Change it" : "I ate something else"}</button>
+        </div>
       </div>
     </Card>
   );
@@ -133,22 +159,22 @@ export function MealRow({ planned, onOpen, onToggleEaten, note }: { planned: Pla
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   const name = order ? order.chain : meal.name;
   return (
-    <li className="flex items-center gap-1">
-      <button type="button" onClick={onOpen} className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 py-2 text-left">
+    <li className="flex items-center gap-0 min-[360px]:gap-1">
+      <button type="button" onClick={onOpen} className="flex min-h-[76px] min-w-0 flex-1 items-center gap-2 py-2 text-left min-[360px]:gap-3.5">
         {order ? (
-          <span className="grid size-14 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted"><Store size={22} aria-hidden /></span>
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted min-[360px]:size-14"><Store size={22} strokeWidth={1.75} aria-hidden /></span>
         ) : (
-          <Dish meal={meal} className="size-14" />
+          <Dish meal={meal} decorative className="size-10 min-[360px]:size-14" />
         )}
         <span className={`min-w-0 ${planned.eaten ? "text-muted" : ""}`}>
           <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}{!order && isCustomRecipeId(meal.id) && <> · <span className="font-medium text-link">Your recipe</span></>}</span>
-          <span className="block font-semibold leading-snug tracking-[-0.015em]">{name}</span>
+          <span className="block font-semibold leading-snug tracking-[-0.015em] max-[359px]:text-sm max-[359px]:leading-snug">{name}</span>
           {!order && planned.batchRole && <span className="mt-1 block"><BatchPill role={planned.batchRole} /></span>}
           {note}
         </span>
       </button>
       {!order && <FavoriteMealButton mealId={meal.id} name={meal.name} />}
-      <button type="button" aria-pressed={planned.eaten} aria-label={`${name} eaten`} onClick={onToggleEaten} className="-mr-2 grid size-12 shrink-0 place-items-center">
+      <button type="button" aria-pressed={planned.eaten} aria-label={`${name} eaten`} onClick={onToggleEaten} className="-mr-2 grid size-11 shrink-0 place-items-center min-[360px]:size-12">
         <CheckCircle done={planned.eaten} />
       </button>
     </li>

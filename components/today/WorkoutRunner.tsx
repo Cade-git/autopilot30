@@ -27,7 +27,7 @@ function CountdownRing({ progress, children }: { progress: number; children: Rea
   const clamped = Math.max(0, Math.min(1, progress));
 
   return (
-    <div className="relative grid size-[188px] shrink-0 place-items-center">
+    <div className="relative grid size-[188px] shrink-0 place-items-center [@media(max-height:600px)]:size-[132px]">
       <svg viewBox={`0 0 ${size} ${size}`} className="absolute inset-0 size-full -rotate-90" aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="rgb(var(--inset))" strokeWidth={stroke} />
         <circle
@@ -171,7 +171,7 @@ export function WorkoutRunner({
         onClose();
       }}
       className="m-0 !mt-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[rgb(var(--page))] px-4 text-ink pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))]">
-      <div className="mx-auto flex min-h-[calc(100dvh-32px)] w-full max-w-md flex-col">
+      <div className="mx-auto flex min-h-[calc(100dvh_-_40px_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] w-full max-w-md flex-col">
         <div className="mb-3 flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
             {phase === "done" ? "Workout complete" : `Exercise ${Math.min(exercise + 1, routine.moves.length)} of ${routine.moves.length}`}
@@ -190,12 +190,12 @@ export function WorkoutRunner({
             <p className="mt-3 text-sm font-semibold tabular-nums">
               Set {Math.min(setIndex + 1, move.sets)} of {move.sets} · {moveTargetLabel(move)}
             </p>
-            <div className="mt-6 grid flex-1 place-items-center">
+            <div className="mt-6 grid flex-1 place-items-center [@media(max-height:600px)]:mt-3">
               <CountdownRing progress={ringProgress}>
                 <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
                   {phase === "rest" ? "Rest" : phase === "work" && timed ? "Hold" : "Ready"}
                 </p>
-                <p className="mt-1 font-serif text-[56px] font-medium leading-none tracking-[-0.04em] tabular-nums">
+                <p className="mt-1 font-serif text-[56px] font-medium leading-none tracking-[-0.04em] tabular-nums [@media(max-height:600px)]:mt-0.5 [@media(max-height:600px)]:text-[40px]">
                   {phase === "ready" ? (timed ? move.durationSec : "Go") : remaining || (phase === "work" && !timed ? "Tap" : remaining)}
                 </p>
               </CountdownRing>
@@ -204,7 +204,7 @@ export function WorkoutRunner({
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <Button
                   variant={startIsPrimary ? "primary" : "neutral"}
-                  className={startIsPrimary ? "min-h-11" : GLASS_SECONDARY}
+                  className={`whitespace-nowrap max-[359px]:!px-3 ${startIsPrimary ? "min-h-11" : GLASS_SECONDARY}`}
                   onClick={() => {
                     if (phase === "ready") {
                       started.current = Date.now();
@@ -216,7 +216,7 @@ export function WorkoutRunner({
                 >
                   {phase === "ready" ? <><Play size={16} aria-hidden /> Start</> : running ? <><Pause size={16} aria-hidden /> Pause</> : <><Play size={16} aria-hidden /> Resume</>}
                 </Button>
-                <Button variant="neutral" className={GLASS_SECONDARY} disabled={phase !== "rest"} onClick={skipRest}>
+                <Button variant="neutral" className={`whitespace-nowrap max-[359px]:!px-3 ${GLASS_SECONDARY}`} disabled={phase !== "rest"} onClick={skipRest}>
                   <SkipForward size={16} aria-hidden /> Skip Rest
                 </Button>
               </div>

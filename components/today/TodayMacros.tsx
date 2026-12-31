@@ -24,7 +24,7 @@ export function TodayMacros({ dayName, day, calorieTarget, proteinFloorG = 0, ex
   const planned = computeDayMacros(day, calorieTarget, proteinFloorG);
 
   return (
-    <div className="glass overflow-hidden rounded-[22px]">
+    <div className="glass overflow-hidden rounded-card">
       <button
         type="button"
         aria-expanded={open}
@@ -33,13 +33,14 @@ export function TodayMacros({ dayName, day, calorieTarget, proteinFloorG = 0, ex
         className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold tracking-[-0.015em]">{dayName ? `${dayName}'s totals` : <>Today&apos;s totals</>}</span>
-          <span className="mt-0.5 block text-[13px] tabular-nums text-muted">
+          <span className="block text-body-sm font-semibold tracking-[-0.015em]">{dayName ? `${dayName}'s totals` : <>Today&apos;s totals</>}</span>
+          <span className="mt-0.5 block text-caption tabular-nums text-muted">
             {formatEatenSummary(eaten)}
-            <span className="text-detail"> · Auto-calculated</span>
+            {/* The two words stay together: a narrow phone must not break them at the hyphen. */}
+            <span className="whitespace-nowrap"> · Auto-calculated</span>
           </span>
         </span>
-        <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+        <ChevronDown size={18} strokeWidth={1.75} className={`shrink-0 text-muted transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
       <AnimatePresence initial={false}>
         {open && (
@@ -51,11 +52,11 @@ export function TodayMacros({ dayName, day, calorieTarget, proteinFloorG = 0, ex
             transition={spring}
             className="overflow-hidden"
           >
-            <dl className="space-y-2 border-t border-white/50 px-4 py-3 text-[14px]">
+            <dl className="space-y-2 border-t border-white/50 px-4 py-3 text-sm">
               {ROWS.map((row) => (
                 <div key={row.key} className="flex items-baseline justify-between gap-3">
                   <dt className="text-muted">{row.label}</dt>
-                  <dd className="tabular-nums font-semibold">
+                  <dd className="tabular-nums font-medium">
                     {row.key === "calories"
                       ? formatMacroPair(eaten.calories, planned.calories, "kcal")
                       : `${roundMacro(eaten[row.key]).toLocaleString("en-US")}g / ${roundMacro(planned[row.key]).toLocaleString("en-US")}g ${row.label.toLowerCase()}`}

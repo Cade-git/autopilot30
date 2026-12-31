@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import { WorkoutSafetyNote } from "@/components/legal/WorkoutSafetyNote";
 import { Button } from "@/components/ui/Button";
@@ -60,10 +61,28 @@ export function BonusWorkoutSheet({
   }
 
   return (
-      <Sheet title="Bonus workout" onClose={onClose}>
-        <WorkoutSafetyNote className="mb-3" />
-        <p className="mb-3 text-sm tabular-nums text-muted">Day {dayNumber} of 30 · optional extras</p>
-        <div className="mb-3 grid grid-cols-2 gap-2">
+      <Sheet
+        title="Bonus workout"
+        onClose={onClose}
+        // Two buttons, side by side from 360px, on a solid footer: the routine above them is what the sheet is for.
+        // Marking it done changes the words, never the height, so the list above does not move.
+        footer={
+          <div className="flex flex-col gap-2 min-[360px]:flex-row min-[360px]:items-center">
+            <Button className="min-w-0 flex-1 whitespace-nowrap !px-3" onClick={() => setRunning(true)}>Start Workout</Button>
+            {done ? (
+              <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 min-[360px]:gap-3">
+                <p role="status" className="flex items-center gap-1.5 whitespace-nowrap pl-1 text-sm font-semibold text-link"><Check size={16} strokeWidth={2.75} className="shrink-0" aria-hidden /> Marked Done</p>
+                <Button variant="neutral" className="shrink-0 whitespace-nowrap !px-4 !text-sm max-[359px]:!min-h-11 !w-auto" onClick={() => onToggle(routine)}>Undo</Button>
+              </div>
+            ) : (
+              <Button variant="neutral" className="shrink-0 whitespace-nowrap !px-4 !text-sm max-[359px]:!min-h-11 min-[360px]:!w-auto" onClick={() => onToggle(routine)}>Mark Workout Done</Button>
+            )}
+          </div>
+        }
+      >
+        <WorkoutSafetyNote className="mb-2" />
+        <p className="mb-2 text-sm tabular-nums text-muted">Day {dayNumber} of 30 · optional extras</p>
+        <div className="mb-2 grid grid-cols-2 gap-2 min-[360px]:grid-cols-4 min-[360px]:gap-1.5">
           {labels.map(([id, label]) => (
             <button
               key={id}
@@ -71,7 +90,7 @@ export function BonusWorkoutSheet({
               aria-pressed={mode === id}
               aria-label={WORKOUT_MODE_LABELS[id]}
               onClick={() => changeMode(id)}
-              className={`min-h-11 min-w-11 rounded-full px-3 text-[13px] font-semibold ${mode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+              className={`min-h-11 min-w-11 whitespace-nowrap rounded-full px-3 text-caption font-semibold min-[360px]:px-1 ${mode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
             >
               {label}
             </button>
@@ -85,12 +104,12 @@ export function BonusWorkoutSheet({
           <p className="mt-0.5 text-sm text-muted">
             Warm-up: {routine.warmup} · <span className="tabular-nums">~{routine.estKcal} kcal</span> estimated
           </p>
-          <ol className="mt-2.5 space-y-2">
+          <ol className="mt-2 space-y-1">
             {routine.moves.map((move, index) => (
               <li key={`${move.id}-${index}`} className="flex items-center justify-between gap-2">
                 <span className="min-w-0">
-                  <span className="block truncate text-[14px] font-medium">{move.name}</span>
-                  <span className="block text-[13px] tabular-nums text-muted">{moveTargetLabel(move)}</span>
+                  <span className="block truncate text-sm font-medium">{move.name}</span>
+                  <span className="block text-caption tabular-nums text-muted">{moveTargetLabel(move)}</span>
                 </span>
                 <button
                   type="button"
@@ -103,20 +122,9 @@ export function BonusWorkoutSheet({
             ))}
           </ol>
         </article>
-        <div className="sticky bottom-0 -mx-4 mt-3 border-t border-white/70 bg-[rgb(255_255_255_/_0.86)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgb(15_23_42_/_0.06)] [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]">
-          <p className="mb-3 text-sm text-muted">
-            Walks count, and you can mark this done after your own workout. Skipping extras is always fine.
-          </p>
-          <Button className="mb-2" onClick={() => setRunning(true)}>Start Workout</Button>
-          <Button
-            variant="neutral"
-            className="min-h-11 border-line bg-[rgb(255_255_255_/_0.72)] text-ink [-webkit-backdrop-filter:blur(16px)_saturate(1.4)] [backdrop-filter:blur(16px)_saturate(1.4)]"
-            onClick={() => onToggle(routine)}
-          >
-            {done ? "Undo" : "Mark Workout Done"}
-          </Button>
-          {done && <p className="mt-2 text-center text-sm font-semibold text-action">Marked Done</p>}
-        </div>
+        <p className="mt-2 text-sm text-muted">
+          Walks count, and you can mark this done after your own workout. Skipping extras is always fine.
+        </p>
       </Sheet>
   );
 }

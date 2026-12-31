@@ -21,7 +21,7 @@ const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 describe("meal photos", () => {
   afterEach(() => setLibrary(bundledLibrary()));
 
-  it("shows our photo when there is one and the meal's emoji when there isn't", () => {
+  it("shows our photo when there is one and a quiet placeholder when there isn't", () => {
     expect(MEAL_PHOTO_IDS.size).toBe(238);
     for (const id of MEAL_PHOTO_IDS) {
       expect(existsSync(path.join(root, "public/meals", `${id}.webp`)), id).toBe(true);
@@ -32,8 +32,10 @@ describe("meal photos", () => {
     for (const id of MEAL_PHOTO_WANTED) {
       expect([mealPhotoSrc(id), mealPhotoSrc(id, "full")], id).toEqual([null, null]);
       const html = renderToStaticMarkup(createElement(Dish, { meal: libraryMeal(id)! }));
+      // No file is asked for, so nothing can show as a broken image: a drawn icon stands in, and it is not read out.
       expect(html, id).not.toContain("<img");
-      expect(html, id).toContain(libraryMeal(id)!.emoji!);
+      expect(html, id).toMatch(/<span[^>]*aria-hidden="true"[^>]*><svg/);
+      expect(html.replace(/<[^>]+>/g, "").trim(), id).toBe("");
     }
     for (const meal of MEALS) {
       const photo = mealPhotoSrc(meal.id);
@@ -49,7 +51,6 @@ describe("meal photos", () => {
     }
     expect(mealPhotoSrc("custom-recipe")).toBeNull();
     expect(mealPhotoSrc("imported-recipe", "full")).toBeNull();
-    expect(read("components/meals/Dish.tsx")).toContain("emoji");
   });
 
   it("keeps a database photo as an override", () => {
@@ -64,27 +65,38 @@ describe("meal photos", () => {
   });
 
   it("renders photos from this origin in Dish", () => {
-    const dish = read("components/meals/Dish.tsx");
-    expect(dish).toContain("object-cover");
-    expect(dish).toContain("rounded-2xl");
-    expect(dish).toContain("mealPhotoSrc");
-    expect(dish).toContain("alt={meal.name}");
-    expect(dish).toContain('loading={priority ? "eager" : "lazy"}');
-    expect(dish).toContain('decoding="async"');
-    expect(dish).toContain("width={px}");
-    expect(dish).toContain("height={px}");
-    expect(dish).toContain("aspect-square");
-    expect(dish).not.toMatch(/https?:\/\//);
-    expect(read("components/today/MealCard.tsx")).toContain('<Dish meal={meal} className="size-28 sm:size-36" priority />');
-    expect(read("components/today/MealCard.tsx")).not.toContain('<Dish meal={meal} className="size-14" priority />');
+    const meal = libraryMeal("el001")!;
+    const draw = (props: Partial<Parameters<typeof Dish>[0]> = {}) => renderToStaticMarkup(createElement(Dish, { meal, ...props }));
+    const attr = (html: string, name: string) => new RegExp(` ${name}="([^"]*)"`).exec(html.slice(html.indexOf("<img")))?.[1];
+    // The small file, sized so the page never moves when it arrives, named for a screen reader, and loaded late.
+    const thumb = draw();
+    expect(attr(thumb, "src")).toBe("/meals/thumbs/el001.webp");
+    expect([attr(thumb, "width"), attr(thumb, "height")]).toEqual(["384", "384"]);
+    expect(attr(thumb, "alt")).toBe(meal.name);
+    expect(attr(thumb, "loading")).toBe("lazy");
+    expect(attr(thumb, "decoding")).toBe("async");
+    expect(thumb).not.toMatch(/https?:\/\//);
+    // The large file for a recipe.
+    expect(attr(draw({ size: "full" }), "src")).toBe("/meals/el001.webp");
+    expect(attr(draw({ size: "full" }), "width")).toBe("800");
+    // The first photo of a screen jumps the queue. The first rows of a list only load at once.
+    expect([attr(draw({ priority: true }), "loading"), attr(draw({ priority: true }), "fetchPriority")]).toEqual(["eager", "high"]);
+    expect([attr(draw({ eager: true }), "loading"), attr(draw({ eager: true }), "fetchPriority")]).toEqual(["eager", "auto"]);
+    // Inside a button that already says the meal's name, the photo is not read a second time.
+    expect(attr(draw({ decorative: true }), "alt")).toBe("");
+    // A recipe's large photo is left out when there is none, in place of an empty box.
+    const noPhoto = libraryMeal([...MEAL_PHOTO_WANTED][0])!;
+    expect(renderToStaticMarkup(createElement(Dish, { meal: noPhoto, photoOnly: true }))).toBe("");
+    expect(renderToStaticMarkup(createElement(Dish, { meal, photoOnly: true }))).toContain("<img");
+    // Today's own card is covered in tests/great-today.test.ts ("loads its photo first").
     expect(read("components/meals/MealDetails.tsx")).toContain('size="full"');
   });
 });
 
 describe("service worker cache", () => {
-  it("bumps the cache name to autopilot30-v10 and caps meal photos at runtime", () => {
+  it("names its cache by version and caps meal photos at runtime", () => {
     const sw = read("public/sw.js");
-    expect(sw).toContain('const CACHE = "autopilot30-v10"');
+    expect(Number(/const CACHE = "autopilot30-v(\d+)"/.exec(sw)?.[1])).toBeGreaterThanOrEqual(11);
     expect(sw).not.toContain("autopilot30-v8");
     expect(sw).toContain('const MEALS = "autopilot30-meals-v1"');
     expect(sw).toContain("const MEAL_LIMIT = 80");
@@ -130,7 +142,7 @@ describe("macro UI rounding", () => {
     expect(read("components/meals/MealDetails.tsx")).toContain("scaleMealMacros");
     expect(read("components/meals/MealDetails.tsx")).toContain("formatMealMacroLine");
     expect(read("components/today/MealCard.tsx")).toContain("portion={size.portion}");
-    expect(read("components/meals/MealLibraryCard.tsx")).toContain("<MealDetails meal={meal} eater={eater} />");
+    // The library's recipe is drawn, not read as text, in tests/great-meals.test.tsx.
   });
 });
 

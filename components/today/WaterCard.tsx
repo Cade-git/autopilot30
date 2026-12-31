@@ -33,7 +33,7 @@ export function WaterCard({ date, onSaid }: { date: string; onSaid: (line: strin
   const reduce = useReducedMotion();
 
   return (
-    <Card className={`space-y-3 overflow-hidden rounded-[22px] ${reached ? "ring-1 ring-action/25" : ""}`}>
+    <Card className={`space-y-3 overflow-hidden ${reached ? "ring-1 ring-action/25" : ""}`}>
       <div className="flex items-center gap-3">
         <div className="relative grid size-[84px] shrink-0 place-items-center" aria-hidden>
           <svg viewBox="0 0 84 84" className="size-[84px] -rotate-90">
@@ -77,7 +77,7 @@ export function WaterCard({ date, onSaid }: { date: string; onSaid: (line: strin
           <button
             key={preset.label}
             type="button"
-            className="press flex min-h-11 min-w-11 flex-col items-center justify-center rounded-full border border-line bg-surface px-1 text-[13px] font-semibold tabular-nums text-ink"
+            className="press flex min-h-11 min-w-11 flex-col items-center justify-center rounded-full border border-line bg-surface px-1 text-caption font-semibold tabular-nums text-ink"
             onClick={() => {
               app.addWater(date, preset.amountOz);
               onSaid(`Water added, ${formatWaterAmount(oz + preset.amountOz, unit)} of ${formatWaterAmount(target, unit)}`);
@@ -85,7 +85,7 @@ export function WaterCard({ date, onSaid }: { date: string; onSaid: (line: strin
             aria-label={`${preset.label} ${preset.hint}`}
           >
             <span>{preset.label}</span>
-            <span className="text-[11px] font-medium text-muted">{preset.hint}</span>
+            <span className="text-micro font-medium text-muted">{preset.hint}</span>
           </button>
         ))}
       </div>
@@ -98,7 +98,7 @@ export function WaterCard({ date, onSaid }: { date: string; onSaid: (line: strin
         }}
         className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-surface text-sm font-semibold text-ink disabled:text-dot"
       >
-        <Undo2 size={16} aria-hidden />
+        <Undo2 size={16} strokeWidth={1.75} aria-hidden />
         Undo
       </button>
     </Card>

@@ -47,12 +47,12 @@ export function DailyChecklist({ rows, footer }: { rows: ReturnType<typeof check
                 type="button"
                 aria-label={`${r.id === "weigh-in" ? "Weigh-in" : r.label}: jump to card`}
                 onClick={() => document.getElementById(r.id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })}
-                className="flex min-h-11 min-w-11 w-full flex-col items-center gap-1 px-1 py-2.5 text-center transition-transform duration-150 active:scale-[0.98] sm:py-3"
+                className="flex min-h-11 min-w-11 w-full flex-col items-center gap-1 px-1 py-2.5 text-center transition-transform duration-press active:scale-[0.978] sm:py-3"
               >
                 <span className={`relative grid size-12 place-items-center rounded-full transition-colors ${r.done ? "bg-action text-white" : ""}`}>
                   {r.done ? (
                     <motion.span initial={reduce ? false : { scale: 1 }} animate={reduce ? { scale: 1 } : checkPop} transition={checkSpring}>
-                      <Check size={22} strokeWidth={3} aria-hidden />
+                      <Check size={22} strokeWidth={2.75} aria-hidden />
                     </motion.span>
                   ) : (
                     <svg viewBox="0 0 48 48" className="absolute inset-0 -rotate-90" aria-hidden>
@@ -70,7 +70,7 @@ export function DailyChecklist({ rows, footer }: { rows: ReturnType<typeof check
           );
         })}
       </ul>
-      {footer && <p className="border-t border-line px-3 py-2 text-center text-[13px] tabular-nums text-muted">{footer}</p>}
+      {footer && <p className="border-t border-line px-3 py-2 text-center text-caption tabular-nums text-muted">{footer}</p>}
     </div>
   );
 }

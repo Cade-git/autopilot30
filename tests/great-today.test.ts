@@ -1,0 +1,385 @@
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { person, START } from "./foodState";
+import type { AppState } from "@/lib/types";
+
+/** What the store hands the screen. Each test sets the state and the date it needs. */
+const app = vi.hoisted(() => ({ state: null as unknown, today: "2027-01-04" }));
+vi.mock("@/lib/store", () => ({
+  useApp: () => ({ ...app, checked: true, sessionKnown: true, accountEmail: "someone@example.com", accountUser: { id: "user-1" }, commitOnboarding: () => {} }),
+}));
+vi.mock("next/navigation", () => ({ usePathname: () => "/today", useRouter: () => ({ replace: () => {}, push: () => {}, prefetch: () => {} }), useSearchParams: () => new URLSearchParams() }));
+
+import TodayPage from "@/app/today/page";
+import { BonusWorkoutSheet } from "@/components/today/BonusWorkoutSheet";
+import { DayDoneBanner } from "@/components/today/DayDoneBanner";
+import { DinnerPreview } from "@/components/today/DinnerPreview";
+import { MealCard, MealRow } from "@/components/today/MealCard";
+import { OffPlanSheet } from "@/components/today/OffPlanSheet";
+import { StepsCard } from "@/components/today/StepsCard";
+import { StreakHeader } from "@/components/today/StreakHeader";
+import { TodayMacros } from "@/components/today/TodayMacros";
+import { WeekSheet } from "@/components/today/WeekSheet";
+import { cardIsAbove, dinnerLine, HERO_NAME_CLASS, heroNameSize, recipeEndScrollTop, showDayPills } from "@/components/today/todayLayout";
+import { addDays } from "@/lib/dates";
+import { ateSomethingElse } from "@/lib/kitchen";
+import { ESTIMATES } from "@/lib/offPlan";
+import { MEALS } from "@/lib/data/library";
+import { getMeal } from "@/lib/plan";
+import { dayPortions } from "@/lib/portions";
+import { createSameSpotGuard, SAME_SPOT_MS } from "@/lib/ui/sameSpotGuard";
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const draw = (element: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(element);
+/** Where each of these first appears, to compare the order things come in. */
+const order = (html: string, ...marks: string[]) => marks.map((mark) => {
+  const at = html.indexOf(mark);
+  if (at < 0) throw new Error(`not on the screen: ${mark}`);
+  return at;
+});
+const inOrder = (places: number[]) => places.every((at, i) => i === 0 || places[i - 1] < at);
+/** The opening tag that carries a class or an attribute. */
+const tag = (html: string, mark: string) => html.slice(html.lastIndexOf("<", html.indexOf(mark)), html.indexOf(">", html.indexOf(mark)) + 1);
+
+const s = person();
+const today = s.plan[0];
+const sizeOf = (slot: (typeof today.meals)[number]["slot"]) => dayPortions(today, s.targets!.calorieTarget, s.targets!.proteinFloorG)[slot];
+const card = (planned = today.meals[0], extra: Partial<Parameters<typeof MealCard>[0]> = {}) => draw(createElement(MealCard, {
+  planned, size: sizeOf(planned.slot), eater: { dislikes: [], diet: "everything" },
+  onSwap: () => {}, onToggleEaten: () => {}, onSomethingElse: () => {}, onUsePlanned: () => {}, ...extra,
+}));
+
+describe("the meal to eat now", () => {
+  it("puts Mark Eaten right under the meal, before anything that can grow or arrive late", () => {
+    const html = card();
+    expect(inOrder(order(html, getMeal(today.meals[0].mealId).name, "Mark Eaten", "How to make it", "Swap Meal", "I ate something else"))).toBe(true);
+  });
+  it("has one filled button, and it says what it will do", () => {
+    const html = card();
+    expect(html.match(/btn-action/g)).toHaveLength(1);
+    expect(tag(html, "btn-action")).toContain('aria-pressed="false"');
+    const eaten = card({ ...today.meals[0], eaten: true });
+    expect(eaten).not.toContain("btn-action");
+    expect(eaten).toContain('aria-pressed="true"');
+    expect(eaten).toContain("Eaten");
+  });
+  it("loads its photo first, and names it for a screen reader", () => {
+    const img = tag(card(), "<img");
+    expect(img).toContain('loading="eager"');
+    expect(img).toContain('fetchPriority="high"');
+    expect(img).toContain(`alt="${getMeal(today.meals[0].mealId).name}"`);
+  });
+  it("keeps the note for a meal cooked twice on the card, under the button, in Legal's words", () => {
+    const cook = s.plan.flatMap((d) => d.meals).find((m) => m.batchRole === "cook")!;
+    const html = card(cook);
+    expect(inOrder(order(html, "Mark Eaten", "Cook 2 · save 1 for tomorrow", "Refrigerate the extra portion within 2 hours of cooking.", "How to make it"))).toBe(true);
+  });
+  it("never cuts a long name short: it is set smaller instead", () => {
+    expect([heroNameSize("Fish Florentine"), heroNameSize("a".repeat(28)), heroNameSize("a".repeat(29)), heroNameSize("a".repeat(40)), heroNameSize("a".repeat(41))]).toEqual(["short", "short", "medium", "medium", "long"]);
+    expect(new Set(Object.values(HERO_NAME_CLASS)).size).toBe(3);
+    const longest = [...MEALS].sort((a, b) => b.name.length - a.name.length)[0];
+    const html = card({ ...today.meals[0], mealId: longest.id });
+    expect(html).toContain(`>${longest.name}</h3>`);
+    expect(tag(html, 'id="meal-now"')).not.toMatch(/truncate|line-clamp/);
+  });
+  it("leaves out Swap on a day that is over, and offers the way back from an order", () => {
+    expect(card(today.meals[0], { onSwap: undefined })).not.toContain("Swap Meal");
+    expect(card(today.meals[0], { onSwap: undefined })).toContain("I ate something else");
+  });
+  it("gives every control a 44px target", () => {
+    const html = card();
+    for (const button of html.match(/<button[^>]*>/g)!) expect(button).toMatch(/min-h-11|min-h-\[52px\]|size-11/);
+  });
+});
+
+describe("the other meals of the day", () => {
+  const row = (planned = today.meals[1]) => draw(createElement("ul", null, createElement(MealRow, { planned, onOpen: () => {}, onToggleEaten: () => {} })));
+  it("names the meal once for a screen reader: the photo is decoration beside the name", () => {
+    const html = row();
+    const name = getMeal(today.meals[1].mealId).name;
+    expect(tag(html, "<img")).toContain('alt=""');
+    expect(html).toContain(`aria-label="${name} eaten"`);
+    expect(html.split(`>${name}<`)).toHaveLength(2);
+  });
+  it("says whether a meal is eaten with a pressed state, not with color alone", () => {
+    const name = getMeal(today.meals[1].mealId).name;
+    expect(tag(row(), `aria-label="${name} eaten"`)).toContain('aria-pressed="false"');
+    expect(tag(row({ ...today.meals[1], eaten: true }), `aria-label="${name} eaten"`)).toContain('aria-pressed="true"');
+  });
+  it("keeps Legal's note for a meal cooked twice on its row", () => {
+    const cook = s.plan.flatMap((d) => d.meals).find((m) => m.batchRole === "cook")!;
+    expect(row(cook)).toContain("Refrigerate the extra portion within 2 hours of cooking.");
+  });
+});
+
+describe("tonight's dinner in one line", () => {
+  const dinner = today.meals.find((m) => m.slot === "dinner")!;
+  const eatenDay = { ...today, meals: today.meals.map((m) => (m.slot === "dinner" ? { ...m, eaten: true } : m)) };
+  const text = (html: string) => html.replace(/<[^>]+>/g, "");
+  it("is there for as long as a meal is on the card, so the card under it never moves", () => {
+    expect(dinnerLine(today, "breakfast")).toEqual({ planned: dinner, state: "next" });
+    expect(dinnerLine(today, "lunch")).toEqual({ planned: dinner, state: "next" });
+    expect(dinnerLine(today, "dinner")).toEqual({ planned: dinner, state: "shown" });
+    expect(dinnerLine(eatenDay, "snack")?.state).toBe("eaten");
+    // Looking at a dinner that is already eaten is still looking at dinner.
+    expect(dinnerLine(eatenDay, "dinner")?.state).toBe("shown");
+  });
+  it("goes away only when no meal is on the card, or the day has no dinner", () => {
+    expect(dinnerLine(today, undefined)).toBeNull();
+    expect(dinnerLine({ ...today, meals: today.meals.filter((m) => m.slot !== "dinner") }, "breakfast")).toBeNull();
+  });
+  it("is one button that says the meal and its name, with words that are already in the app", () => {
+    const html = draw(createElement(DinnerPreview, { planned: dinner, state: "next", onOpen: () => {} }));
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(text(html)).toBe(`Dinner · ${getMeal(dinner.mealId).name}`);
+    expect(tag(html, "<button")).toContain('aria-pressed="false"');
+    expect(tag(html, "<img")).toContain('alt=""');
+  });
+  it("never cuts the name with an ellipsis on one line: a long one takes a second line in the same height", () => {
+    const html = draw(createElement(DinnerPreview, { planned: dinner, state: "next", onOpen: () => {} }));
+    expect(html).not.toMatch(/[" ]truncate[" ]/);
+    expect(html).toContain("line-clamp-2");
+    // One fixed height in every state.
+    for (const state of ["next", "shown", "eaten"] as const) {
+      expect(draw(createElement(DinnerPreview, { planned: dinner, state, onOpen: () => {} }))).toMatch(/data-dinner-preview="[a-z]+" class="[^"]*\bh-11\b/);
+    }
+  });
+  it("is a pressed button with a way back while they look at dinner early, and plain words when dinner is simply next", () => {
+    const peek = draw(createElement(DinnerPreview, { planned: dinner, state: "shown", onOpen: () => {}, onBack: () => {} }));
+    expect(tag(peek, "<button")).toContain('aria-pressed="true"');
+    const next = draw(createElement(DinnerPreview, { planned: dinner, state: "shown", onOpen: () => {} }));
+    expect(next).not.toContain("<button");
+    expect(text(next)).toBe(`Dinner · ${getMeal(dinner.mealId).name}`);
+  });
+  it("says a finished dinner is eaten in words for a screen reader, not with the check mark alone", () => {
+    const html = draw(createElement(DinnerPreview, { planned: { ...dinner, eaten: true }, state: "eaten", onOpen: () => {} }));
+    expect(text(html)).toBe(`Dinner · ${getMeal(dinner.mealId).name} eaten`);
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+});
+
+describe("the day header", () => {
+  const header = (currentDay: number, followed = 0, viewing = currentDay) => draw(createElement(StreakHeader, { day: s.plan[viewing - 1], currentDay, finished: false, followed, onChangeDay: () => {} }));
+  it("has no row of day pills on day 1, when there is no day to go back to", () => {
+    expect(showDayPills(1)).toBe(false);
+    expect(header(1)).not.toContain('aria-label="Plan day"');
+    // The arrows are still there, and say what they do.
+    expect(header(1)).toContain('aria-label="Previous day"');
+    expect(header(1)).toContain('aria-label="Next day"');
+  });
+  it("shows this week's seven days from day 2, with the days still to come switched off", () => {
+    expect(showDayPills(2)).toBe(true);
+    const html = header(3);
+    const pills = html.slice(html.indexOf('aria-label="Plan day"')).match(/<button[^>]*>/g)!;
+    expect(pills).toHaveLength(7);
+    expect(pills.map((pill) => pill.includes("disabled"))).toEqual([false, false, false, true, true, true, true]);
+    expect(pills.filter((pill) => pill.includes('aria-pressed="true"'))).toHaveLength(1);
+    for (const pill of pills) expect(pill).toContain("min-h-11");
+  });
+  it("has one title, and says how many days were followed in full to a screen reader", () => {
+    const html = header(5, 3);
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain("3 days followed");
+    expect(header(5, 1).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain("1 day followed");
+    expect(header(5, 0)).not.toContain("followed");
+  });
+  it("does not fade the count in each time the screen opens, only when it arrives", () => {
+    expect(tag(header(5, 3), "bg-brand-tint")).not.toContain("animate-fade");
+  });
+});
+
+describe("steps", () => {
+  const steps = (props: Partial<Parameters<typeof StepsCard>[0]>) => draw(createElement(StepsCard, { steps: undefined, target: 8000, done: false, isToday: true, onChange: () => {}, onToggleDone: () => {}, ...props }));
+  it("offers Hit goal with the app's own check icon", () => {
+    const html = steps({});
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain("Hit goal");
+    expect(html).not.toContain("✓");
+    expect(html.slice(html.indexOf("<button"))).toContain("<svg");
+  });
+  it("shows a reached goal as a quiet mark with nothing to press, never as a second filled button", () => {
+    const html = steps({ steps: 8200, done: true });
+    expect(html).toContain("Steps done");
+    expect(html).not.toContain("btn-action");
+    expect(html.match(/<button/g)).toBeNull();
+  });
+  it("still lets a goal that was ticked by hand be taken back", () => {
+    const html = steps({ steps: 3000, done: true });
+    expect(html.match(/<button[^>]*aria-pressed="true"/g)).toHaveLength(1);
+    expect(html).not.toContain("btn-action");
+  });
+});
+
+describe("sheets on Today", () => {
+  const routineSheet = () => draw(createElement(BonusWorkoutSheet, { dayNumber: 1, done: false, mode: "home", onMode: () => {}, onToggle: () => {}, onSave: () => {}, onClose: () => {} }));
+  it("opens the workout sheet on the safety note, and keeps both buttons in a footer that stays in view", () => {
+    const html = routineSheet();
+    const foot = html.indexOf("data-sheet-foot");
+    expect(foot).toBeGreaterThan(0);
+    const [note, said, start, mark] = order(html, "Stop if you feel pain", "Walks count, and you can mark this done after your own workout. Skipping extras is always fine.", "Start Workout", "Mark Workout Done");
+    expect(note).toBeLessThan(said);
+    expect(said).toBeLessThan(foot);
+    expect(start).toBeGreaterThan(foot);
+    expect(mark).toBeGreaterThan(foot);
+    // A solid footer: nothing behind it can be read through it.
+    expect(tag(html, "data-sheet-foot")).toContain("bg-surface");
+  });
+  it("shows a workout marked done in the same footer row, with Undo beside it, so the footer never grows", () => {
+    const done = draw(createElement(BonusWorkoutSheet, { dayNumber: 1, done: true, mode: "home", onMode: () => {}, onToggle: () => {}, onSave: () => {}, onClose: () => {} }));
+    const foot = done.slice(done.indexOf("data-sheet-foot"));
+    expect(inOrder(order(foot, "Start Workout", "Marked Done", "Undo"))).toBe(true);
+    expect(foot).not.toContain("Mark Workout Done");
+    expect(tag(foot, "Marked Done").length).toBeGreaterThan(0);
+    expect(foot).toContain('role="status"');
+    // Two buttons either way.
+    expect(foot.match(/<button/g)).toHaveLength(2);
+    expect(routineSheet().slice(routineSheet().indexOf("data-sheet-foot")).match(/<button/g)).toHaveLength(2);
+  });
+  it("keeps Grocery list in view under the week, with every dinner's whole name", () => {
+    const html = draw(createElement(WeekSheet, { plan: s.plan, today: START, onClose: () => {} }));
+    const foot = html.indexOf("data-sheet-foot");
+    expect(html.indexOf('href="/groceries?week=')).toBeGreaterThan(foot);
+    expect(html.indexOf("See every meal")).toBeLessThan(foot);
+    for (const day of s.plan.slice(0, 7)) {
+      const dinner = day.meals.find((m) => m.slot === "dinner")!;
+      expect(html).toContain(`>${getMeal(dinner.mealId).name}<`);
+    }
+    expect(html).not.toMatch(/truncate|line-clamp/);
+  });
+  it("offers three sizes and fast food for a meal that was not the planned one, with no Back on the first view", () => {
+    app.state = s;
+    app.today = START;
+    const html = draw(createElement(OffPlanSheet, { state: s as never, date: START, slot: "lunch", onClose: () => {} }));
+    expect(html.match(/about \d+ kcal/g)).toHaveLength(3);
+    expect(html).toContain("Fast food");
+    expect(html).not.toContain("data-sheet-foot");
+  });
+});
+
+describe("contrast on Today", () => {
+  const css = read("app/globals.css");
+  const luminance = (token: string) => {
+    const channels = new RegExp(`--${token}: (\\d+) (\\d+) (\\d+)`).exec(css)!.slice(1).map((v) => {
+      const c = Number(v) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const ratio = (text: string, back: string) => {
+    const [dark, light] = [luminance(text), luminance(back)].sort((a, b) => a - b);
+    return (light + 0.05) / (dark + 0.05);
+  };
+  it("uses the darker blue for words on the pale blue tint", () => {
+    expect(ratio("link", "pale")).toBeGreaterThanOrEqual(4.5);
+    const banner = draw(createElement(DayDoneBanner, { done: { title: "Day 1 complete. EasyLean on.", complete: true } }));
+    expect(banner).toContain("text-link");
+    expect(banner).not.toContain("text-action");
+    const streak = draw(createElement(StreakHeader, { day: s.plan[1], currentDay: 2, finished: false, followed: 1, onChangeDay: () => {} }));
+    expect(tag(streak, "bg-brand-tint")).toContain("text-link");
+    const done = draw(createElement(StepsCard, { steps: 9000, target: 8000, done: true, isToday: true, onChange: () => {}, onToggleDone: () => {} }));
+    expect(tag(done, "data-steps-done")).toContain("text-link");
+  });
+  it("sets the totals line in a grey that can be read", () => {
+    expect(ratio("muted", "surface")).toBeGreaterThanOrEqual(4.5);
+    const html = draw(createElement(TodayMacros, { day: today, calorieTarget: s.targets!.calorieTarget }));
+    expect(html).toContain("Auto-calculated");
+    // The two words are never split at the hyphen on a narrow phone.
+    expect(tag(html, " · Auto-calculated")).toContain("whitespace-nowrap");
+    expect(html).not.toMatch(/text-detail|text-dot/);
+  });
+});
+
+describe("a double tap on Mark Eaten", () => {
+  it("does not mark the next meal, whose button now sits in the same place", () => {
+    let now = 1000;
+    const guard = createSameSpotGuard(() => now);
+    expect(guard.tap("d1-breakfast", true)).toBe(true);
+    now += 90;
+    expect(guard.tap("d1-lunch", true)).toBe(false);
+    now += SAME_SPOT_MS;
+    expect(guard.tap("d1-lunch", true)).toBe(true);
+  });
+  it("is still what the screen puts in front of the store", () => {
+    expect(read("app/today/page.tsx")).toContain("sameSpot.current.tap(");
+  });
+});
+
+describe("closing the recipe from its end", () => {
+  it("brings the top of the card back under the top bar, and never scrolls past the top of the page", () => {
+    // The card top is 1,145px above the screen, the page is 1,338px down, the top bar ends at 57px.
+    expect(recipeEndScrollTop(-1145, 1338, 57)).toBe(124);
+    expect(recipeEndScrollTop(-40, 30, 57)).toBe(0);
+  });
+  it("leaves the page where it is when the card top is in view already", () => {
+    expect(recipeEndScrollTop(120, 400, 57)).toBeNull();
+  });
+});
+
+describe("opening a meal from its row", () => {
+  it("scrolls only when the card is hidden under the top bar", () => {
+    expect(cardIsAbove(40, 57)).toBe(true);
+    expect(cardIsAbove(-300, 104)).toBe(true);
+    expect(cardIsAbove(57, 57)).toBe(false);
+    expect(cardIsAbove(201, 57)).toBe(false);
+  });
+});
+
+describe("the whole Today screen", () => {
+  const screen = (state: AppState, date = START) => {
+    app.state = state;
+    app.today = date;
+    return draw(createElement(TodayPage));
+  };
+  const withDay = (state: AppState, dayNumber: number, change: (day: AppState["plan"][number]) => AppState["plan"][number]) => ({ ...state, plan: state.plan.map((d) => (d.dayNumber === dayNumber ? change(d) : d)) });
+
+  it("answers what to eat now first: the meal and Mark Eaten come before the rings, the totals and everything else", () => {
+    const html = screen(s);
+    expect(inOrder(order(html, "<h1", "Mark Eaten", "Eating out?", "Meals: jump to card", "Today&#x27;s totals", 'id="steps"', 'id="weigh-in"', 'aria-label="Optional extras"'))).toBe(true);
+  });
+  it("puts what counts toward the day before what is optional", () => {
+    const html = screen(s);
+    expect(inOrder(order(html, 'id="steps"', 'id="weigh-in"', "Optional water", "Bonus workout"))).toBe(true);
+  });
+  it("opens day 1 without the row of day pills, and day 2 with it", () => {
+    expect(screen(s)).not.toContain('aria-label="Plan day"');
+    expect(screen(s, addDays(START, 1))).toContain('aria-label="Plan day"');
+  });
+  it("keeps the dinner line under the header all day, so Mark Eaten is at one height from the first meal to the last", () => {
+    expect(screen(s)).toContain('data-dinner-preview="next"');
+    const upToDinner = withDay(s, 1, (d) => ({ ...d, meals: d.meals.map((m) => (m.slot === "dinner" || m.slot === "snack" ? m : { ...m, eaten: true })) }));
+    // Dinner is the meal on the card: the line stays, as words, with nothing to press.
+    expect(tag(screen(upToDinner), 'data-dinner-preview="shown"')).toMatch(/^<p /);
+    const afterDinner = withDay(s, 1, (d) => ({ ...d, meals: d.meals.map((m) => (m.slot === "snack" ? m : { ...m, eaten: true })) }));
+    expect(screen(afterDinner)).toContain('data-dinner-preview="eaten"');
+    // In all three the line comes before the card, and the card before everything else.
+    for (const state of [s, upToDinner, afterDinner]) expect(inOrder(order(screen(state), "data-dinner-preview", "Mark Eaten", "Eating out?"))).toBe(true);
+  });
+  it("puts the optional extras after the weigh-in and its numbers, in the same block, so a desktop's right column carries them", () => {
+    const html = screen(s);
+    expect(inOrder(order(html, 'id="weigh-in"', "Target ", 'aria-label="Optional extras"'))).toBe(true);
+    // One parent holds the steps card and the extras: a second column on a desktop, the same order on a phone.
+    const block = html.slice(html.lastIndexOf('<div class="space-y-4 lg:row-span-2"', html.indexOf('id="steps"')));
+    expect(block.indexOf('id="steps"')).toBeGreaterThan(0);
+    expect(block).toContain('aria-label="Optional extras"');
+  });
+  it("keeps the Undo row and the day note under the meals, so Mark Eaten does not move when they appear", () => {
+    const html = screen(ateSomethingElse(s, START, "breakfast", { orderId: ESTIMATES[1].id }, { today: START }));
+    expect(inOrder(order(html, "Mark Eaten", "Eating out?", "You ate something else for breakfast.", "Meals: jump to card"))).toBe(true);
+    expect(html).toContain('aria-label="Undo: put your planned breakfast back"');
+    expect(screen(s)).not.toContain("You ate something else for");
+  });
+  it("has one screen title and one filled button", () => {
+    const html = screen(s);
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html.match(/btn-action/g)).toHaveLength(1);
+  });
+  it("shows no meal card once every meal is eaten, and says the day is done at the top", () => {
+    const done = { ...withDay(s, 1, (d) => ({ ...d, meals: d.meals.map((m) => ({ ...m, eaten: true })) })), logs: { [START]: { date: START, stepsDone: true } } };
+    const html = screen(done);
+    expect(html).not.toContain("Mark Eaten");
+    expect(html).not.toContain("btn-action");
+    expect(inOrder(order(html, 'aria-label="Day complete"', 'id="meals"', "Meals: jump to card"))).toBe(true);
+  });
+});

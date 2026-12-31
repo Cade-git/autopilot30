@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createSameSpotGuard } from "@/lib/ui/sameSpotGuard";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -9,6 +10,7 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { ClipboardOffer } from "@/components/meals/ClipboardOffer";
 import { checklistRows, DailyChecklist, paceLine } from "@/components/today/DailyChecklist";
 import { DayDoneBanner } from "@/components/today/DayDoneBanner";
+import { DinnerPreview } from "@/components/today/DinnerPreview";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { NewTargetsCard } from "@/components/today/NewTargetsCard";
@@ -18,6 +20,7 @@ import { OptionalExtras } from "@/components/today/OptionalExtras";
 import { TodayMacros } from "@/components/today/TodayMacros";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
+import { cardIsAbove, dinnerLine, topBarBottom } from "@/components/today/todayLayout";
 import { WeighInCard } from "@/components/today/WeighInCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -92,6 +95,8 @@ function Today({ state }: { state: ReadyState }) {
 
   // A reminder about food to use opens the swap it suggests, once, unless that meal is eaten by now.
   useEffect(() => {
+    // Kept alive by the tab pager, this can run while the address still names the tab being left.
+    if (window.location.pathname !== "/today") return;
     const url = new URL(window.location.href);
     if (url.searchParams.has("week")) {
       url.searchParams.delete("week");
@@ -117,7 +122,7 @@ function Today({ state }: { state: ReadyState }) {
     if (!acted.current || was.date !== day.date || was.complete || !checklist.complete || day.date !== app.today || cheered === day.date) return;
     cheered = day.date;
     const canShare = !isDemo(state) && !isFilming(state) && !demoSessionActive();
-    toast(`Day ${day.dayNumber} complete.`, canShare ? { actionLabel: "Share", onAction: openShareToday } : undefined);
+    toast(`Day ${day.dayNumber} complete.`, canShare ? { actionLabel: "Share", onAction: openShareToday } : undefined, { durationMs: 4000 });
   }, [app.today, checklist.complete, day, state, toast]);
 
   // Marking a meal eaten takes its button off the screen. Whoever was on it goes on at the next meal.
@@ -127,6 +132,16 @@ function Today({ state }: { state: ReadyState }) {
     refocus.current = false;
     if (document.activeElement && document.activeElement !== document.body) return;
     (document.getElementById(MEAL_HEADING_ID) ?? document.getElementById("meals"))?.focus({ preventScroll: true });
+  });
+
+  // A row was tapped: bring its card into view, once the page has settled around it. Not when it is in view already.
+  const showCard = useRef(false);
+  useEffect(() => {
+    if (!showCard.current) return;
+    showCard.current = false;
+    const meals = document.getElementById("meals");
+    if (!meals || !cardIsAbove(meals.getBoundingClientRect().top, topBarBottom())) return;
+    meals.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   });
 
   async function startOver() {
@@ -161,6 +176,10 @@ function Today({ state }: { state: ReadyState }) {
     toast(weightKg === undefined ? "Weigh-in removed." : "Weigh-in saved.", { actionLabel: "Undo", onAction: () => app.setWeight(day.date, saved) });
   }
 
+  const dinner = past ? null : dinnerLine(day, focus?.slot);
+  /** The meal the card goes back to when a meal they opened is put away. */
+  const next = day.meals.find((m) => !m.eaten);
+
   return (
     <>
       <StreakHeader
@@ -169,10 +188,12 @@ function Today({ state }: { state: ReadyState }) {
         finished={finished}
         followed={daysFollowed(state)}
         onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
-      />
+      >
+        {dinner && <DinnerPreview {...dinner} onOpen={() => setOpened("dinner")} onBack={next && next.slot !== "dinner" ? () => setOpened(null) : undefined} />}
+      </StreakHeader>
       <p role="status" className="sr-only">{said}</p>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-6">
         <div className="space-y-4">
           {done && <DayDoneBanner done={done} />}
           {finished && isDemo(state) && (
@@ -184,19 +205,10 @@ function Today({ state }: { state: ReadyState }) {
           )}
           {newTargets && <NewTargetsCard targets={newTargets} units={profile.units} onDone={app.seenNewTargets} />}
           {checkIn && <CheckInCard checkIn={checkIn} onAnswer={answerCheckIn} />}
-          <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} footer={past ? undefined : paceLine(checklist, logs, app.today, profile.units)} />
-          {!past && !isDemo(state) && !isFilming(state) && <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} />}
 
-          <section id="meals" tabIndex={-1} className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-2 outline-none" aria-labelledby="meals-heading">
+          {/* The meal comes first: nothing that arrives late or changes size sits above Mark Eaten. */}
+          <section id="meals" tabIndex={-1} className="flex flex-col gap-3 outline-none" aria-labelledby="meals-heading">
             <h2 id="meals-heading" className="sr-only">Meals</h2>
-            {dayNote && <p className="px-1 text-sm text-muted">{dayNote}</p>}
-            {offPlan.map((slot) => (
-              <div key={slot} className="flex min-h-11 items-center justify-between gap-3 rounded-[18px] border border-line bg-surface py-1 pl-4 pr-1">
-                <p className="text-sm">You ate something else for {SLOT_LABEL[slot].toLowerCase()}.</p>
-                <button type="button" onClick={() => undoOffPlan(slot)} aria-label={`Undo: put your planned ${SLOT_LABEL[slot].toLowerCase()} back`} className="min-h-11 shrink-0 rounded-full px-4 text-[15px] font-semibold text-action">Undo</button>
-              </div>
-            ))}
-            {thaw && <p className="px-1 text-sm text-muted">Move the {listNames(thaw.foods)} from the freezer to the fridge today, for tomorrow&apos;s {thaw.meal}.</p>}
             {focus && (
               <MealCard
                 key={`${day.date}-${focus.slot}`}
@@ -219,31 +231,48 @@ function Today({ state }: { state: ReadyState }) {
                 }}
               />
             )}
-            <ul className="divide-y divide-line px-1">
-              {day.meals.filter((m) => m !== focus).map((m) => (
-                <MealRow
-                  key={m.slot}
-                  planned={m}
-                  note={day.date >= app.today ? dislikesOnPlate(m, state.foodDislikes).length > 0 ? <DislikedMealNote planned={m} state={state} action={false} /> : <UseSoonNote foods={bestSoon(state, day.date, m.slot, app.today)} /> : undefined}
-                  onOpen={() => { setOpened(m.slot); document.getElementById("meals")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }}
-                  onToggleEaten={() => toggleEaten(m.slot)}
-                />
-              ))}
-            </ul>
+            <div className="surface-card rounded-card px-3 min-[360px]:px-5">
+              <ul className="divide-y divide-line">
+                {day.meals.filter((m) => m !== focus).map((m) => (
+                  <MealRow
+                    key={m.slot}
+                    planned={m}
+                    note={day.date >= app.today ? dislikesOnPlate(m, state.foodDislikes).length > 0 ? <DislikedMealNote planned={m} state={state} action={false} /> : <UseSoonNote foods={bestSoon(state, day.date, m.slot, app.today)} /> : undefined}
+                    onOpen={() => { setOpened(m.slot); showCard.current = true; }}
+                    onToggleEaten={() => toggleEaten(m.slot)}
+                  />
+                ))}
+              </ul>
+              {!past && (
+                <Link href="/meals?eatingOut=1" className="flex min-h-11 items-center justify-between gap-2 border-t border-line text-sm font-semibold text-link">
+                  Eating out?
+                  <ChevronRight size={16} strokeWidth={1.75} className="shrink-0 text-muted" aria-hidden />
+                </Link>
+              )}
+            </div>
+            {/* Below the meals, so a note or an Undo row never moves the card above. */}
+            {offPlan.map((slot) => (
+              <div key={slot} className="flex min-h-11 items-center justify-between gap-3 rounded-inner border border-line bg-surface py-1 pl-4 pr-1">
+                <p className="text-sm">You ate something else for {SLOT_LABEL[slot].toLowerCase()}.</p>
+                <button type="button" onClick={() => undoOffPlan(slot)} aria-label={`Undo: put your planned ${SLOT_LABEL[slot].toLowerCase()} back`} className="min-h-11 shrink-0 rounded-full px-4 text-body-sm font-semibold text-action">Undo</button>
+              </div>
+            ))}
+            {dayNote && <p className="px-1 text-sm text-muted">{dayNote}</p>}
+            {thaw && <p className="px-1 text-sm text-muted">Move the {listNames(thaw.foods)} from the freezer to the fridge today, for tomorrow&apos;s {thaw.meal}.</p>}
           </section>
 
+          <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} footer={past ? undefined : paceLine(checklist, logs, app.today, profile.units)} />
+          {!past && !isDemo(state) && !isFilming(state) && <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} />}
           <TodayMacros dayName={past ? weekdayOf(day.date) : undefined} day={day} calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} extraFoods={log?.extraFoods} />
-          {!past && <Link href="/meals?eatingOut=1" className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-action">Eating out?</Link>}
-          {!isDemo(state) && <ClipboardOffer />}
           {(log?.extraFoods?.length ?? 0) > 0 && (
-            <Card className="space-y-2 rounded-[22px]">
+            <Card className="space-y-2">
               <p className="text-sm font-semibold">Logged foods</p>
               <ul className="divide-y divide-line">
                 {log!.extraFoods!.map((food) => (
                   <li key={food.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{food.name}</span>
-                      <span className="block text-xs tabular-nums text-muted">{Math.round(food.calories)} kcal · {Math.round(food.proteinG)}g protein</span>
+                      <span className="block text-micro tabular-nums text-muted">{Math.round(food.calories)} kcal · {Math.round(food.proteinG)}g protein</span>
                     </span>
                     <button type="button" className="min-h-11 min-w-11 text-sm font-semibold text-muted" onClick={() => app.removeLoggedFood(day.date, food.id)}>
                       Remove
@@ -253,11 +282,10 @@ function Today({ state }: { state: ReadyState }) {
               </ul>
             </Card>
           )}
-
-          <OptionalExtras date={day.date} dayNumber={day.dayNumber} onSaid={setSaid} />
         </div>
 
-        <div className="space-y-4">
+        {/* What counts toward the day comes before what is optional. On a desktop this is the right-hand column. */}
+        <div className="space-y-4 lg:row-span-2">
           <StepsCard
             steps={log?.steps}
             target={targets.stepTarget}
@@ -267,11 +295,15 @@ function Today({ state }: { state: ReadyState }) {
             onToggleDone={() => { acted.current = true; app.toggleStepsDone(day.date); }}
           />
           <WeighInCard key={day.date} weightKg={log?.weightKg} units={profile.units} heightCm={profile.heightCm} lastKg={lastWeightKg(logs, day.date) ?? profile.startWeightKg} onSave={saveWeight} onRemove={() => saveWeight(undefined)} />
-          <p className="text-center text-[13px] tabular-nums text-muted">
+          <p className="text-center text-caption tabular-nums text-muted">
             Target {targets.calorieTarget.toLocaleString("en-US")} kcal · Protein {targets.proteinFloorG} g+ · Steps {targets.stepTarget.toLocaleString("en-US")}
           </p>
           <WhyThisNumber targets={targets} profile={profile} className="!mt-0" />
+          {/* Here, not in a block of its own, so a desktop's two columns end near the same height. A phone reads them in this order anyway. */}
+          <OptionalExtras date={day.date} dayNumber={day.dayNumber} onSaid={setSaid} />
         </div>
+
+        {!isDemo(state) && <div className="empty:hidden lg:col-start-1"><ClipboardOffer /></div>}
       </div>
 
       {pickingFor && <OffPlanSheet state={state} date={day.date} slot={pickingFor} onClose={() => { setPickingFor(null); setOpened(null); }} />}
@@ -290,5 +322,5 @@ const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${n
 /** Only when it matters: food in this meal that is best used by tomorrow. */
 function UseSoonNote({ foods }: { foods: string[] }) {
   if (!foods.length) return null;
-  return <span className="mt-0.5 block text-[13px] text-streak-dark">Use soon: {listNames(foods)}. {DATES_NOTE}</span>;
+  return <span className="mt-0.5 block text-caption text-streak-dark">Use soon: {listNames(foods)}. {DATES_NOTE}</span>;
 }

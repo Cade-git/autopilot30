@@ -16,11 +16,16 @@ interface Props {
   onToggleDone: () => void;
 }
 
+/** A finished goal is a quiet tinted mark, never a second filled button next to Mark Eaten. */
+const DONE = "flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-action/30 bg-pale px-4 text-sm font-semibold text-link";
+/** The same mark where nothing can be pressed: words and a check, with no pill around them. */
+const DONE_PLAIN = "flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-link";
+
 export function StepsCard({ steps, target, done, isToday, onChange, onToggleDone }: Props) {
   const reached = (steps ?? 0) >= target;
   return (
-    <Card id="steps" className="scroll-mt-[calc(72px+env(safe-area-inset-top))] space-y-3">
-      <h2 className="card-title flex items-center gap-2"><Footprints size={20} className="text-brand" aria-hidden /> Steps</h2>
+    <Card id="steps" className="space-y-3">
+      <h2 className="card-title flex items-center gap-2"><Footprints size={20} strokeWidth={1.75} className="text-brand" aria-hidden /> Steps</h2>
       <NumberField
         label={isToday ? "Steps today" : "Steps that day"}
         unit="steps"
@@ -32,16 +37,18 @@ export function StepsCard({ steps, target, done, isToday, onChange, onToggleDone
         }}
       />
       <ProgressBar value={done ? target : (steps ?? 0)} max={target} label="Steps toward target" />
-      <Button
-        data-keyboard-action=""
-        variant={done ? "primary" : "outline"}
-        size="md"
-        className="w-full"
-        aria-pressed={done}
-        onClick={done ? (reached ? undefined : onToggleDone) : () => onChange(Math.max(steps ?? 0, target))}
-      >
-        {done ? <><Check size={16} strokeWidth={3} aria-hidden /> Steps done</> : "Hit goal ✓"}
-      </Button>
+      {done && reached ? (
+        // The number already says it: there is nothing here to press.
+        <p data-steps-done="" className={DONE_PLAIN}><Check size={16} strokeWidth={2.75} aria-hidden /> Steps done</p>
+      ) : done ? (
+        <button type="button" data-keyboard-action="" aria-pressed onClick={onToggleDone} className={`${DONE} transition-transform duration-press active:scale-[0.978]`}>
+          <Check size={16} strokeWidth={2.75} aria-hidden /> Steps done
+        </button>
+      ) : (
+        <Button data-keyboard-action="" variant="outline" size="md" className="w-full" aria-pressed={false} onClick={() => onChange(Math.max(steps ?? 0, target))}>
+          <Check size={16} strokeWidth={2.75} aria-hidden /> Hit goal
+        </Button>
+      )}
     </Card>
   );
 }
