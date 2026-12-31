@@ -64,25 +64,26 @@ export function BonusWorkoutSheet({
       <Sheet
         title="Bonus workout"
         onClose={onClose}
-        // Two buttons, side by side from 360px, on a solid footer: the routine above them is what the sheet is for.
+        // Two buttons, side by side at every width, on a solid footer: the routine above them is what the sheet is for.
         // Marking it done changes the words, never the height, so the list above does not move.
         footer={
-          <div className="flex flex-col gap-2 min-[360px]:flex-row min-[360px]:items-center">
-            <Button className="min-w-0 flex-1 whitespace-nowrap !px-3" onClick={() => setRunning(true)}>Start Workout</Button>
+          <div className="flex items-center gap-2">
+            <Button className="min-w-0 flex-1 whitespace-nowrap !px-3 max-[359px]:!px-2 max-[359px]:!text-sm" onClick={() => setRunning(true)}>Start Workout</Button>
             {done ? (
               <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 min-[360px]:gap-3">
-                <p role="status" className="flex items-center gap-1.5 whitespace-nowrap pl-1 text-sm font-semibold text-link"><Check size={16} strokeWidth={2.75} className="shrink-0" aria-hidden /> Marked Done</p>
-                <Button variant="neutral" className="shrink-0 whitespace-nowrap !px-4 !text-sm max-[359px]:!min-h-11 !w-auto" onClick={() => onToggle(routine)}>Undo</Button>
+                <p role="status" className="flex items-center gap-1.5 whitespace-nowrap pl-1 text-sm font-semibold text-link max-[359px]:gap-1 max-[359px]:pl-0 max-[359px]:text-caption"><Check size={16} strokeWidth={2.75} className="shrink-0" aria-hidden /> Marked Done</p>
+                <Button variant="neutral" className="shrink-0 whitespace-nowrap !px-4 !text-sm max-[359px]:!px-3 max-[359px]:!text-caption !w-auto" onClick={() => onToggle(routine)}>Undo</Button>
               </div>
             ) : (
-              <Button variant="neutral" className="shrink-0 whitespace-nowrap !px-4 !text-sm max-[359px]:!min-h-11 min-[360px]:!w-auto" onClick={() => onToggle(routine)}>Mark Workout Done</Button>
+              <Button variant="neutral" className="shrink-0 whitespace-nowrap !px-4 !text-sm max-[359px]:!px-3 max-[359px]:!text-caption !w-auto" onClick={() => onToggle(routine)}>Mark Workout Done</Button>
             )}
           </div>
         }
       >
         <WorkoutSafetyNote className="mb-2" />
         <p className="mb-2 text-sm tabular-nums text-muted">Day {dayNumber} of 30 · optional extras</p>
-        <div className="mb-2 grid grid-cols-2 gap-2 min-[360px]:grid-cols-4 min-[360px]:gap-1.5">
+        {/* Under 360px the four are one row that slides sideways, out to the sheet's edges, so the routine starts higher. */}
+        <div className="mb-2 flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-[359px]:-mx-4 max-[359px]:px-4 min-[360px]:grid min-[360px]:grid-cols-4 [&::-webkit-scrollbar]:hidden">
           {labels.map(([id, label]) => (
             <button
               key={id}
@@ -90,7 +91,7 @@ export function BonusWorkoutSheet({
               aria-pressed={mode === id}
               aria-label={WORKOUT_MODE_LABELS[id]}
               onClick={() => changeMode(id)}
-              className={`min-h-11 min-w-11 whitespace-nowrap rounded-full px-3 text-caption font-semibold min-[360px]:px-1 ${mode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+              className={`min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-full px-3 text-caption font-semibold min-[360px]:px-1 ${mode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
             >
               {label}
             </button>

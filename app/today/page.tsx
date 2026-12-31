@@ -10,7 +10,7 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { ClipboardOffer } from "@/components/meals/ClipboardOffer";
 import { checklistRows, DailyChecklist, paceLine } from "@/components/today/DailyChecklist";
 import { DayDoneBanner } from "@/components/today/DayDoneBanner";
-import { DinnerPreview } from "@/components/today/DinnerPreview";
+import { DinnerPreview, UndoLine } from "@/components/today/DinnerPreview";
 import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { NewTargetsCard } from "@/components/today/NewTargetsCard";
@@ -72,6 +72,8 @@ function Today({ state }: { state: ReadyState }) {
   /** A meal the user opened; otherwise the next uneaten one is in focus. */
   const [opened, setOpened] = useState<MealSlot | null>(null);
   const [weekOpen, setWeekOpen] = useState(false);
+  /** The meal they just said was something else, until the next thing they do: a short phone offers Undo for it under the date. */
+  const [justAte, setJustAte] = useState<MealSlot | null>(null);
 
   /** What a screen reader hears after a tap that only changes the picture. */
   const [said, setSaid] = useState("");
@@ -158,6 +160,7 @@ function Today({ state }: { state: ReadyState }) {
   function undoOffPlan(slot: MealSlot) {
     app.undoOffPlan(day.date, slot);
     setOpened(null);
+    setJustAte(null);
     toast(`Your planned ${SLOT_LABEL[slot].toLowerCase()} is back.`);
   }
 
@@ -167,6 +170,7 @@ function Today({ state }: { state: ReadyState }) {
     refocus.current = true;
     app.toggleEaten(day.date, slot);
     setOpened(null);
+    setJustAte(null);
     setSaid(`${SLOT_LABEL[slot]} ${eaten ? "eaten" : "not eaten"}, ${checklist.mealsEaten + (eaten ? 1 : -1)} of ${checklist.mealsTotal}`);
   }
 
@@ -187,9 +191,11 @@ function Today({ state }: { state: ReadyState }) {
         currentDay={currentDay}
         finished={finished}
         followed={daysFollowed(state)}
-        onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); }}
+        onChangeDay={(n) => { setViewed(n === currentDay ? null : n); setOpened(null); setJustAte(null); }}
       >
-        {dinner && <DinnerPreview {...dinner} onOpen={() => setOpened("dinner")} onBack={next && next.slot !== "dinner" ? () => setOpened(null) : undefined} />}
+        {dinner && (justAte && offPlan.includes(justAte)
+          ? <UndoLine slot={justAte} onUndo={() => undoOffPlan(justAte)} />
+          : <DinnerPreview {...dinner} onOpen={() => setOpened("dinner")} onBack={next && next.slot !== "dinner" ? () => setOpened(null) : undefined} />)}
       </StreakHeader>
       <p role="status" className="sr-only">{said}</p>
 
@@ -238,8 +244,9 @@ function Today({ state }: { state: ReadyState }) {
                     key={m.slot}
                     planned={m}
                     note={day.date >= app.today ? dislikesOnPlate(m, state.foodDislikes).length > 0 ? <DislikedMealNote planned={m} state={state} action={false} /> : <UseSoonNote foods={bestSoon(state, day.date, m.slot, app.today)} /> : undefined}
-                    onOpen={() => { setOpened(m.slot); showCard.current = true; }}
+                    onOpen={() => { setOpened(m.slot); setJustAte(null); showCard.current = true; }}
                     onToggleEaten={() => toggleEaten(m.slot)}
+                    onUndo={offPlan.includes(m.slot) ? () => undoOffPlan(m.slot) : undefined}
                   />
                 ))}
               </ul>
@@ -306,7 +313,7 @@ function Today({ state }: { state: ReadyState }) {
         {!isDemo(state) && <div className="empty:hidden lg:col-start-1"><ClipboardOffer /></div>}
       </div>
 
-      {pickingFor && <OffPlanSheet state={state} date={day.date} slot={pickingFor} onClose={() => { setPickingFor(null); setOpened(null); }} />}
+      {pickingFor && <OffPlanSheet state={state} date={day.date} slot={pickingFor} onAte={() => setJustAte(pickingFor)} onClose={() => { setPickingFor(null); setOpened(null); }} />}
       {weekOpen && <WeekSheet plan={plan} today={app.today} onClose={() => setWeekOpen(false)} />}
       {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}
     </>

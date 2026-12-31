@@ -15,14 +15,14 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/today", useRouter: () =
 import TodayPage from "@/app/today/page";
 import { BonusWorkoutSheet } from "@/components/today/BonusWorkoutSheet";
 import { DayDoneBanner } from "@/components/today/DayDoneBanner";
-import { DinnerPreview } from "@/components/today/DinnerPreview";
+import { DinnerPreview, UndoLine } from "@/components/today/DinnerPreview";
 import { MealCard, MealRow } from "@/components/today/MealCard";
 import { OffPlanSheet } from "@/components/today/OffPlanSheet";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
 import { TodayMacros } from "@/components/today/TodayMacros";
 import { WeekSheet } from "@/components/today/WeekSheet";
-import { cardIsAbove, dinnerLine, HERO_NAME_CLASS, heroNameSize, recipeEndScrollTop, showDayPills } from "@/components/today/todayLayout";
+import { cardIsAbove, DAY_PILLS_FIT_CLASS, dayPillsFit, dinnerLine, HERO_NAME_CLASS, heroNameSize, recipeEndScrollTop, showDayPills } from "@/components/today/todayLayout";
 import { addDays } from "@/lib/dates";
 import { ateSomethingElse } from "@/lib/kitchen";
 import { ESTIMATES } from "@/lib/offPlan";
@@ -76,6 +76,18 @@ describe("the meal to eat now", () => {
     const html = card(cook);
     expect(inOrder(order(html, "Mark Eaten", "Cook 2 · save 1 for tomorrow", "Refrigerate the extra portion within 2 hours of cooking.", "How to make it"))).toBe(true);
   });
+  it("keeps each figure with its unit, and never ends a line on a lone dot", () => {
+    const meal = getMeal(today.meals[0].mealId);
+    const line = `${Math.round(meal.calories * sizeOf("breakfast").portion)} kcal · ${Math.round(meal.proteinG * sizeOf("breakfast").portion)} g protein`;
+    const html = card();
+    // The words are unchanged.
+    expect(html.replace(/<[^>]+>/g, "")).toContain(line);
+    // Each figure is one unbreakable piece, and the dot starts the second piece: a break can only come before it.
+    const [kcal, protein] = line.split(" · ");
+    expect(html).toContain(`<span class="whitespace-nowrap">${kcal}</span> <span class="whitespace-nowrap">· ${protein}</span>`);
+    const order = card({ ...today.meals[0], fastFoodOrderId: ESTIMATES[1].id });
+    expect(order).toMatch(/<span class="whitespace-nowrap">approx\. \d+ kcal<\/span> <span class="whitespace-nowrap">· \d+ g protein<\/span>/);
+  });
   it("never cuts a long name short: it is set smaller instead", () => {
     expect([heroNameSize("Fish Florentine"), heroNameSize("a".repeat(28)), heroNameSize("a".repeat(29)), heroNameSize("a".repeat(40)), heroNameSize("a".repeat(41))]).toEqual(["short", "short", "medium", "medium", "long"]);
     expect(new Set(Object.values(HERO_NAME_CLASS)).size).toBe(3);
@@ -111,6 +123,33 @@ describe("the other meals of the day", () => {
   it("keeps Legal's note for a meal cooked twice on its row", () => {
     const cook = s.plan.flatMap((d) => d.meals).find((m) => m.batchRole === "cook")!;
     expect(row(cook)).toContain("Refrigerate the extra portion within 2 hours of cooking.");
+  });
+  it("gives the cooked-twice note the whole width of the row: it is a line of its own after the heart and the check", () => {
+    const cook = s.plan.flatMap((d) => d.meals).find((m) => m.batchRole === "cook")!;
+    const html = row(cook);
+    const name = getMeal(cook.mealId).name;
+    expect(inOrder(order(html, `>${name}<`, "to favorites", `aria-label="${name} eaten"`, "Cook 2 · save 1 for tomorrow", "Refrigerate the extra portion within 2 hours of cooking."))).toBe(true);
+    // The line is not inside the button that holds the photo and the name, which is only as wide as the name column.
+    const open = html.slice(html.indexOf("<button"), html.indexOf("</button>"));
+    expect(open).toContain(`>${name}<`);
+    expect(open).not.toContain("Cook 2");
+    // One button opens the meal; with the heart and the check that makes three, and the photo is not a fourth.
+    expect(html.match(/<button/g)).toHaveLength(3);
+    // A plain row has no such line.
+    expect(row()).not.toContain('data-row-notes=""');
+  });
+  it("offers Undo on the row of a meal that was not the planned one, where the heart is on other rows", () => {
+    const html = draw(createElement("ul", null, createElement(MealRow, { planned: { ...today.meals[1], eaten: true, fastFoodOrderId: ESTIMATES[1].id }, onOpen: () => {}, onToggleEaten: () => {}, onUndo: () => {} })));
+    const undo = tag(html, 'aria-label="Undo: put your planned lunch back"');
+    expect(undo).toMatch(/^<button/);
+    expect(undo).toContain("min-h-11");
+    expect(undo).toContain("min-w-11");
+    expect(html).toContain(">Undo</button>");
+    expect(html).not.toContain("to favorites");
+    expect(inOrder(order(html, "Something else", ">Undo</button>", 'aria-label="Something else eaten"'))).toBe(true);
+    // No Undo on a planned meal.
+    expect(row()).not.toContain("Undo");
+    expect(row()).toContain("to favorites");
   });
 });
 
@@ -160,6 +199,24 @@ describe("tonight's dinner in one line", () => {
   });
 });
 
+describe("Undo under the date on a short phone, right after a meal that was something else", () => {
+  const html = draw(createElement(UndoLine, { slot: "breakfast", onUndo: () => {} }));
+  it("says what happened in the words of the row under the meals, with one Undo button", () => {
+    expect(html.replace(/<[^>]+>/g, "")).toBe("You ate something else for breakfast.Undo");
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(tag(html, ">Undo<")).toContain('aria-label="Undo: put your planned breakfast back"');
+    expect(tag(html, ">Undo<")).toContain("min-h-11");
+  });
+  it("takes the dinner line's place and height, so the card under it does not move", () => {
+    const dinner = draw(createElement(DinnerPreview, { planned: today.meals.find((m) => m.slot === "dinner")!, state: "next", onOpen: () => {} }));
+    const frame = (markup: string) => /class="([^"]*)"/.exec(markup)![1].split(" ");
+    for (const rule of ["hidden", "h-11", "[@media(max-height:739px)]:flex", "lg:!hidden", "min-[360px]:mt-2"]) {
+      expect(frame(html)).toContain(rule);
+      expect(frame(dinner)).toContain(rule);
+    }
+  });
+});
+
 describe("the day header", () => {
   const header = (currentDay: number, followed = 0, viewing = currentDay) => draw(createElement(StreakHeader, { day: s.plan[viewing - 1], currentDay, finished: false, followed, onChangeDay: () => {} }));
   it("has no row of day pills on day 1, when there is no day to go back to", () => {
@@ -177,6 +234,20 @@ describe("the day header", () => {
     expect(pills.map((pill) => pill.includes("disabled"))).toEqual([false, false, false, true, true, true, true]);
     expect(pills.filter((pill) => pill.includes('aria-pressed="true"'))).toHaveLength(1);
     for (const pill of pills) expect(pill).toContain("min-h-11");
+  });
+  it("keeps the row of day pills for screens at least 360px wide and 600px tall, and says so to the browser in the same numbers", () => {
+    expect([dayPillsFit(320, 568), dayPillsFit(359, 800), dayPillsFit(375, 553), dayPillsFit(375, 599)]).toEqual([false, false, false, false]);
+    expect([dayPillsFit(360, 600), dayPillsFit(375, 667), dayPillsFit(390, 844), dayPillsFit(430, 932), dayPillsFit(768, 1024), dayPillsFit(1280, 800)]).toEqual([true, true, true, true, true, true]);
+    // The style rules hide the row one pixel under each limit, so the two cannot drift apart.
+    const narrow = Number(/max-\[(\d+)px\]:hidden/.exec(DAY_PILLS_FIT_CLASS)![1]);
+    const short = Number(/max-height:(\d+)px\)\]:hidden/.exec(DAY_PILLS_FIT_CLASS)![1]);
+    expect([dayPillsFit(narrow, 2000), dayPillsFit(narrow + 1, 2000)]).toEqual([false, true]);
+    expect([dayPillsFit(2000, short), dayPillsFit(2000, short + 1)]).toEqual([false, true]);
+    // The row carries those rules; the arrows do not, so every day stays reachable on a small screen.
+    const html = header(3);
+    for (const rule of DAY_PILLS_FIT_CLASS.split(" ")) expect(tag(html, 'aria-label="Plan day"')).toContain(rule);
+    expect(tag(html, 'aria-label="Previous day"')).not.toContain("hidden");
+    expect(tag(html, 'aria-label="Next day"')).not.toContain("hidden");
   });
   it("has one title, and says how many days were followed in full to a screen reader", () => {
     const html = header(5, 3);
@@ -284,9 +355,10 @@ describe("contrast on Today", () => {
   it("sets the totals line in a grey that can be read", () => {
     expect(ratio("muted", "surface")).toBeGreaterThanOrEqual(4.5);
     const html = draw(createElement(TodayMacros, { day: today, calorieTarget: s.targets!.calorieTarget }));
-    expect(html).toContain("Auto-calculated");
-    // The two words are never split at the hyphen on a narrow phone.
-    expect(tag(html, " · Auto-calculated")).toContain("whitespace-nowrap");
+    // The words are unchanged.
+    expect(html.replace(/<[^>]+>/g, "")).toContain("0 kcal · 0g protein · Auto-calculated");
+    // Each figure keeps its unit and "Auto-calculated" is never split at the hyphen; a line can only break before a dot, never after one.
+    expect(html).toContain('<span class="whitespace-nowrap">0 kcal</span> <span class="whitespace-nowrap">· 0g protein</span> <span class="whitespace-nowrap">· Auto-calculated</span>');
     expect(html).not.toMatch(/text-detail|text-dot/);
   });
 });
@@ -369,6 +441,18 @@ describe("the whole Today screen", () => {
     expect(inOrder(order(html, "Mark Eaten", "Eating out?", "You ate something else for breakfast.", "Meals: jump to card"))).toBe(true);
     expect(html).toContain('aria-label="Undo: put your planned breakfast back"');
     expect(screen(s)).not.toContain("You ate something else for");
+  });
+  it("offers Undo twice after a meal that was something else: on that meal's row, and in the row under the meals", () => {
+    const html = screen(ateSomethingElse(s, START, "breakfast", { orderId: ESTIMATES[1].id }, { today: START }));
+    expect(html.match(/aria-label="Undo: put your planned breakfast back"/g)).toHaveLength(2);
+    const first = html.indexOf('aria-label="Undo: put your planned breakfast back"');
+    // The first one is in the list of meals, before "Eating out?"; the second is the row under the list.
+    expect(first).toBeLessThan(html.indexOf("Eating out?"));
+    expect(html.lastIndexOf('aria-label="Undo: put your planned breakfast back"')).toBeGreaterThan(html.indexOf("You ate something else for breakfast."));
+    // The other meals keep their hearts and have no Undo.
+    const meals = html.slice(html.indexOf('id="meals"'), html.indexOf("Meals: jump to card"));
+    expect(meals.match(/>Undo<\/button>/g)).toHaveLength(2);
+    expect(meals.match(/to favorites/g)!.length).toBeGreaterThanOrEqual(3);
   });
   it("has one screen title and one filled button", () => {
     const html = screen(s);

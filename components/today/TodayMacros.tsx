@@ -2,7 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { formatEatenSummary, formatMacroPair, roundMacro } from "@/components/meals/macroFormat";
 import { spring } from "@/components/ui/springs";
 import { computeDayMacros, computeEatenMacros } from "@/lib/logic";
@@ -35,9 +35,10 @@ export function TodayMacros({ dayName, day, calorieTarget, proteinFloorG = 0, ex
         <span className="min-w-0 flex-1">
           <span className="block text-body-sm font-semibold tracking-[-0.015em]">{dayName ? `${dayName}'s totals` : <>Today&apos;s totals</>}</span>
           <span className="mt-0.5 block text-caption tabular-nums text-muted">
-            {formatEatenSummary(eaten)}
-            {/* The two words stay together: a narrow phone must not break them at the hyphen. */}
-            <span className="whitespace-nowrap"> · Auto-calculated</span>
+            {/* Each figure keeps its unit, and a line never ends on a lone dot: a narrow phone breaks before a dot, never after one. */}
+            {[...formatEatenSummary(eaten).split(" · "), "Auto-calculated"].map((figure, i) => (
+              <Fragment key={figure}>{i > 0 && " "}<span className="whitespace-nowrap">{i > 0 && "· "}{figure}</span></Fragment>
+            ))}
           </span>
         </span>
         <ChevronDown size={18} strokeWidth={1.75} className={`shrink-0 text-muted transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />

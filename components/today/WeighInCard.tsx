@@ -95,9 +95,9 @@ export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemov
           <div role="group" aria-label="Check your weight" className="rounded-control bg-inset p-3">
             <p role="alert" className="text-body-sm font-semibold">Is {parseNumber(text)} {weightUnit(units)} right?</p>
             <div className="mt-2 flex gap-2">
-              {/* Neither answer is a filled button: the one that keeps a likely typo must not be the loudest thing on the card. */}
-              <Button size="md" variant="neutral" className="flex-1" onClick={() => save(true)}>Yes</Button>
-              <Button size="md" variant="outline" className="flex-1" autoFocus onClick={fix}>Fix it</Button>
+              {/* Neither answer is a filled button. The blue outline is on the likely answer; focus still starts on the careful one. */}
+              <Button size="md" variant="outline" className="flex-1" onClick={() => save(true)}>Yes</Button>
+              <Button size="md" variant="neutral" className="flex-1" autoFocus onClick={fix}>Fix it</Button>
             </div>
           </div>
         ) : (

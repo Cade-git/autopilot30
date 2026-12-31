@@ -15,7 +15,7 @@ import { useApp } from "@/lib/store";
 import type { MealSlot } from "@/lib/types";
 
 /** One tap for a meal that wasn't the planned one. Nothing is logged food by food. */
-export function OffPlanSheet({ state, date, slot, onClose }: { state: ReadyState; date: string; slot: MealSlot; onClose: () => void }) {
+export function OffPlanSheet({ state, date, slot, onClose, onAte }: { state: ReadyState; date: string; slot: MealSlot; onClose: () => void; /** After a pick, before the sheet closes. */ onAte?: () => void }) {
   const app = useApp();
   const toast = useToast();
   const [view, setView] = useState<"start" | "orders" | "recipes">("start");
@@ -25,8 +25,9 @@ export function OffPlanSheet({ state, date, slot, onClose }: { state: ReadyState
 
   function done(what: { orderId: string } | { mealId: string }) {
     app.ateSomethingElse(date, slot, what);
+    onAte?.();
     onClose();
-    // No Undo here: the Undo row under the meals stays for as long as the choice does, and a toast with a button is taller and slower to leave.
+    // No Undo here: Undo is on the meal's row and under the meals for as long as the choice stays, and a toast with a button is taller and slower to leave.
     toast(past ? `Got it. ${weekdayOf(date)} is updated.` : "Got it. The rest of today is adjusted to fit.");
   }
 

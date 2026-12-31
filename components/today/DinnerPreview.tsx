@@ -4,7 +4,25 @@ import { Check, ChevronRight, Store, X } from "lucide-react";
 import { Dish } from "@/components/meals/Dish";
 import { getFastFood } from "@/lib/data/fastFood";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
+import type { MealSlot } from "@/lib/types";
 import type { DinnerLine } from "./todayLayout";
+
+/** One 44px line under the date, on a phone under 740px tall only. */
+const LINE = "hidden h-11 w-full items-center gap-2.5 rounded-full border text-left min-[360px]:mt-2 lg:!hidden [@media(max-height:739px)]:flex";
+
+/**
+ * Right after "I ate something else" on a short phone, the same line says so and offers Undo: the row that carries
+ * Undo is below the first screen there. It takes the dinner line's place and height, so nothing under it moves.
+ */
+export function UndoLine({ slot, onUndo }: { slot: MealSlot; onUndo: () => void }) {
+  const name = SLOT_LABEL[slot].toLowerCase();
+  return (
+    <p data-undo-line="" className={`${LINE} border-line bg-surface pl-4`}>
+      <span className="min-w-0 flex-1 text-balance text-caption leading-[17px] min-[360px]:text-sm min-[360px]:leading-[18px]">You ate something else for {name}.</span>
+      <button type="button" onClick={onUndo} aria-label={`Undo: put your planned ${name} back`} className="min-h-11 shrink-0 rounded-full px-4 text-body-sm font-semibold text-link transition-transform duration-press active:scale-[0.978]">Undo</button>
+    </p>
+  );
+}
 
 /**
  * Tonight's dinner in one line, for a short phone where the dinner row is below the first screen.
@@ -18,7 +36,7 @@ export function DinnerPreview({ planned, state, onOpen, onBack }: DinnerLine & {
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   const meal = getMeal(planned.mealId);
   const shown = state === "shown";
-  const frame = `mt-1 hidden h-11 w-full items-center gap-2.5 rounded-full border py-1 pl-1.5 pr-2.5 text-left min-[360px]:mt-2 lg:!hidden [@media(max-height:739px)]:flex ${shown ? "border-action/30 bg-pale" : "border-line bg-surface"}`;
+  const frame = `${LINE} py-1 pl-1.5 pr-2.5 ${shown ? "border-action/30 bg-pale" : "border-line bg-surface"}`;
   const body = (
     <>
       {order ? (

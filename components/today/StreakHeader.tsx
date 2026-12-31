@@ -6,7 +6,7 @@ import { SlidingPills } from "@/components/ui/SlidingPills";
 import { formatWeekday } from "@/lib/dates";
 import { weekRange, weekIndexFor } from "@/lib/groceries";
 import type { DailyPlan } from "@/lib/types";
-import { showDayPills } from "./todayLayout";
+import { DAY_PILLS_FIT_CLASS, showDayPills } from "./todayLayout";
 
 interface Props {
   day: DailyPlan;
@@ -29,8 +29,9 @@ export function StreakHeader({ day, currentDay, finished, followed, onChangeDay,
     return { id: String(n), label: String(n), disabled: n > currentDay };
   });
 
+  // Under 360px wide every gap is a little tighter, so the card's last row ends above the tab bar's fade (320x568).
   return (
-    <section className="max-[359px]:-mb-1">
+    <section className="max-[359px]:-mb-[9px] max-[359px]:-mt-3">
       <div className="flex items-center justify-between gap-x-1">
         <div className="-ml-3 flex min-w-0 items-center">
           <button type="button" aria-label="Previous day" className={arrow} disabled={day.dayNumber === 1} onClick={() => onChangeDay(day.dayNumber - 1)}>
@@ -53,8 +54,9 @@ export function StreakHeader({ day, currentDay, finished, followed, onChangeDay,
       <p className="-mt-1 text-sm text-muted lg:mt-0">
         {finished && isCurrent ? "Plan complete" : `${isCurrent ? "Today" : "Looking back"} · ${formatWeekday(day.date)}`}
       </p>
-      {/* Not on day 1: there is no other day to go to. Not under 360px wide either: with the row there, Mark Eaten sits
-          50px lower and a toast lands on it (measured at 320x568). The arrows beside the title do the same job. */}
+      {/* Not on day 1: there is no other day to go to. Not on a screen under 360px wide or under 600px tall either: with the
+          row there, Mark Eaten sits 50px lower and a toast lands on it (measured at 320x568). The arrows beside the title do
+          the same job. */}
       {showDayPills(currentDay) && (
         <SlidingPills
           items={days}
@@ -64,7 +66,7 @@ export function StreakHeader({ day, currentDay, finished, followed, onChangeDay,
           ariaLabel="Plan day"
           role="group"
           scroll
-          className="mt-2 max-[359px]:hidden lg:max-w-md"
+          className={`mt-2 lg:max-w-md ${DAY_PILLS_FIT_CLASS}`}
           itemClassName="min-w-11 flex-1 px-0"
         />
       )}
