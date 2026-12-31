@@ -39,7 +39,8 @@ import { dislikesOnPlate } from "@/lib/dislikedPlan";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { DATES_NOTE } from "@/lib/freshness";
 import { toThaw, bestSoon } from "@/lib/kitchen";
-import { mealNow } from "@/lib/mealNow";
+import { mealNow, slotAt } from "@/lib/mealNow";
+import { WEEK_CARD_DAYS, writeWeekCard } from "@/lib/ui/weekCard";
 import { offPlanNote } from "@/lib/rebalance";
 import { offPlanSlots } from "@/lib/undoOffPlan";
 import { currentDayNumber, isPlanFinished, SLOT_LABEL } from "@/lib/plan";
@@ -73,7 +74,9 @@ function Today({ state }: { state: ReadyState }) {
   const [swapping, setSwapping] = useState<MealSlot | null>(null);
   /** A meal the user opened; otherwise the one for this time of day is in focus. */
   const [opened, setOpened] = useState<MealSlot | null>(null);
-  const [weekOpen, setWeekOpen] = useState(false);
+  const [weekOpen, setWeekOpen] = useState<false | "link" | "card">(false);
+  /** The reminder has brought them to their week, so the card with the same words has nothing to add. */
+  const [weekSeen, setWeekSeen] = useState(false);
   /** The meal they just said was something else, until the next thing they do: a short phone offers Undo for it under the date. */
   const [justAte, setJustAte] = useState<MealSlot | null>(null);
 
@@ -92,6 +95,14 @@ function Today({ state }: { state: ReadyState }) {
   const dayNote = resizedNote ?? swapDayNote(day, targets.calorieTarget, targets.proteinFloorG);
   const offPlan = offPlanSlots(state, day);
   const hour = useMealHour(app.today);
+  // After some time away it is another part of the day, or another day: a meal opened before that no longer stays in front.
+  const partOfDay = `${app.today}|${hour === null ? "" : slotAt(hour)}`;
+  const [lookedAt, setLookedAt] = useState(partOfDay);
+  if (lookedAt !== partOfDay) {
+    setLookedAt(partOfDay);
+    setOpened(null);
+    setJustAte(null);
+  }
   /** The meal the card shows by itself. */
   const next = mealNow(day, past || viewed !== null ? null : hour);
   const focus = opened ? day.meals.find((m) => m.slot === opened) : next;
@@ -109,7 +120,9 @@ function Today({ state }: { state: ReadyState }) {
     if (url.searchParams.has("week")) {
       url.searchParams.delete("week");
       window.history.replaceState(null, "", url);
-      setWeekOpen(true);
+      setWeekOpen("link");
+      setWeekSeen(true);
+      writeWeekCard(app.today);
     }
     const slot = url.searchParams.get("swap");
     if (!slot) return;
@@ -117,7 +130,7 @@ function Today({ state }: { state: ReadyState }) {
     window.history.replaceState(null, "", url);
     const meal = day.meals.find((m) => m.slot === slot);
     if (meal && !meal.eaten) setSwapping(meal.slot);
-  }, [day]);
+  }, [day, app.today]);
 
   // Only for something they just did: not when a finished day opens, or arrives from another device.
   const acted = useRef(false);
@@ -211,7 +224,7 @@ function Today({ state }: { state: ReadyState }) {
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:gap-x-6">
         <div className="space-y-4">
-          {done && <DayDoneBanner done={done} />}
+          {done?.title && <DayDoneBanner done={done} />}
           {finished && isDemo(state) && (
             <Card className={`space-y-3 text-center ${CARD_PAD}`}>
               <p className="card-title">Day 30 of 30 · Plan complete</p>
@@ -225,6 +238,8 @@ function Today({ state }: { state: ReadyState }) {
           {/* The meal comes first: nothing that arrives late or changes size sits above Mark Eaten. */}
           <section id="meals" tabIndex={-1} className="flex flex-col gap-3 outline-none" aria-labelledby="meals-heading">
             <h2 id="meals-heading" className="sr-only">Meals</h2>
+            {/* Where the card was, so a card that is opened takes its place and nothing moves under a finger. */}
+            {!focus && done && !done.title && <DayDoneBanner done={done} />}
             {focus && (
               <MealCard
                 key={`${day.date}-${focus.slot}`}
@@ -280,7 +295,7 @@ function Today({ state }: { state: ReadyState }) {
           </section>
 
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} footer={past ? undefined : paceLine(checklist, logs, app.today, profile.units)} />
-          {!past && !isDemo(state) && !isFilming(state) && <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} onSeeWeek={currentDay > 1 && plan.some((d) => d.date > app.today) ? () => setWeekOpen(true) : undefined} />}
+          {!past && !isDemo(state) && !isFilming(state) && <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} onSeeWeek={!weekSeen && currentDay > 1 && plan.filter((d) => d.date > app.today).length >= WEEK_CARD_DAYS ? () => setWeekOpen("card") : undefined} />}
           <TodayMacros dayName={past ? weekdayOf(day.date) : undefined} day={day} calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} extraFoods={log?.extraFoods} />
           {(log?.extraFoods?.length ?? 0) > 0 && (
             <Card className={`space-y-2 ${CARD_PAD}`}>
@@ -325,7 +340,7 @@ function Today({ state }: { state: ReadyState }) {
       </div>
 
       {pickingFor && <OffPlanSheet state={state} date={day.date} slot={pickingFor} onAte={() => setJustAte(pickingFor)} onClose={() => { setPickingFor(null); setOpened(null); refocus.current = MEAL_HEADING_ID; }} />}
-      {weekOpen && <WeekSheet plan={plan} today={app.today} onClose={() => setWeekOpen(false)} />}
+      {weekOpen && <WeekSheet plan={plan} today={app.today} onClose={() => { if (weekOpen === "card") refocus.current = "today-totals"; setWeekOpen(false); }} />}
       {swapping && <SwapMealSheet date={day.date} slot={swapping} onClose={() => setSwapping(null)} />}
     </>
   );

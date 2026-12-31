@@ -1,4 +1,4 @@
-import { STORAGE_KEY } from "./config";
+import { LIST_MEMORY_KEY, STORAGE_KEY } from "./config";
 import { hasPendingQuiz } from "./onboardingGate";
 import { readSaved } from "./storage/localStorageAdapter";
 import { changesSince, toEntries } from "./sync";
@@ -109,6 +109,11 @@ export function clearPersonalKeys(box: Box | null = browserBox()): void {
     } catch {
       // Blocked storage holds nothing of ours.
     }
+  }
+  try {
+    window.sessionStorage.removeItem(LIST_MEMORY_KEY); // Their place in the grocery list, and "Hide checked".
+  } catch {
+    // Blocked: nothing was kept.
   }
 }
 

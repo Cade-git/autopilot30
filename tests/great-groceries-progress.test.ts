@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { LIST_MEMORY_KEY } from "@/lib/config";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { FREEZE_TIP_MS, FREEZE_TIP_REST_MS, FreezeTip, freezeTipFood, freezeTipLeft, freezeTipText } from "@/components/groceries/FreezeTip";
 import { GroceryRows, groceryRowLabel } from "@/components/groceries/GroceryRow";
 import {
-  LIST_MEMORY_KEY, readListMemory, rememberScroll, rememberWeek, saveListMemory, scrollToRestore, weekToOpen,
+  readListMemory, rememberScroll, rememberWeek, saveListMemory, scrollToRestore, weekToOpen,
 } from "@/components/groceries/listMemory";
 import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, noteAfter, showsHideChecked, weekInProgress } from "@/components/groceries/listView";
 import { groceryQtyLabel, groceryShareText } from "@/components/groceries/qty";

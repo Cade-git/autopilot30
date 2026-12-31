@@ -20,3 +20,6 @@ export const STORAGE_KEY = "autopilot30:v1";
 /** The meal library on this device, so plans open without a connection. */
 export const LIBRARY_KEY = "autopilot30:library";
 export const STORAGE_VERSION = 1;
+
+/** Where the shopper was in the list (components/groceries/listMemory.ts), for this browser session. */
+export const LIST_MEMORY_KEY = "easylean:grocery-list";

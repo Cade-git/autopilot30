@@ -4,7 +4,8 @@ import type { DailyPlan, MealSlot, PlannedMeal } from "./types";
 const LUNCH_FROM = 11;
 const DINNER_FROM = 16;
 
-const slotAt = (hour: number): MealSlot | null => (hour >= DINNER_FROM ? "dinner" : hour >= LUNCH_FROM ? "lunch" : null);
+/** Which of the day's meals an hour belongs to. Null before the first one it changes for. */
+export const slotAt = (hour: number): MealSlot | null => (hour >= DINNER_FROM ? "dinner" : hour >= LUNCH_FROM ? "lunch" : null);
 
 /**
  * The meal Today puts on its card: the first one not eaten yet from this time of day on, so dinner is there at 4:30 PM

@@ -43,7 +43,8 @@ export function NextStepCard({ firstDayDone, onSeeWeek }: { firstDayDone: boolea
   const turnedOff = chosen === true && !prefs.enabled;
   const reminders = canAsk && chosen !== null && !turnedOff && !(subscribed && prefs.enabled) && (picked || firstDayDone || !device.picks);
 
-  const week = !!onSeeWeek && weekCardDue(app.today, prefs.weekReadyDay, weekSeen);
+  // Switched off under Reminders, it stays away here too.
+  const week = !!onSeeWeek && prefs.weekReady && weekCardDue(app.today, prefs.weekReadyDay, weekSeen);
 
   useEffect(() => {
     if (waiting) return;

@@ -1,3 +1,4 @@
+import { LIST_MEMORY_KEY } from "@/lib/config";
 import { WEEK_COUNT } from "@/lib/groceries";
 
 /**
@@ -13,8 +14,6 @@ export interface ListMemory {
   /** "Hide checked" was on. */
   hide?: true;
 }
-
-export const LIST_MEMORY_KEY = "easylean:grocery-list";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 

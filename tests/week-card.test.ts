@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { claimPrompt, promptTurn } from "@/lib/ui/promptCoordinator";
-import { weekCardDue } from "@/lib/ui/weekCard";
+import { readWeekCard, weekCardDue, writeWeekCard } from "@/lib/ui/weekCard";
 
 describe("the week card", () => {
   it("is due on the chosen weekday only, until it is answered that day", () => {
@@ -9,6 +9,15 @@ describe("the week card", () => {
     expect(weekCardDue("2027-01-04", "Mon", null)).toBe(true);
     expect(weekCardDue("2027-01-03", "Sun", "2027-01-03")).toBe(false);
     expect(weekCardDue("2027-01-10", "Sun", "2027-01-03")).toBe(true);
+  });
+
+  it("stays away for the week once their reminder has shown it to them", () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal("window", { localStorage: { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) } });
+    writeWeekCard("2027-01-03");
+    expect(weekCardDue("2027-01-03", "Sun", readWeekCard())).toBe(false);
+    expect(weekCardDue("2027-01-10", "Sun", readWeekCard())).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it("waits for everything else that would like to ask", () => {

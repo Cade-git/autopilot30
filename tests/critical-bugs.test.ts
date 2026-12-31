@@ -15,7 +15,7 @@ import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as signout } from "@/app/api/auth/signout/route";
 import { DELETE as forgetDevice, POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as review } from "@/app/api/reviews/route";
-import { STORAGE_KEY } from "@/lib/config";
+import { LIST_MEMORY_KEY, STORAGE_KEY } from "@/lib/config";
 import { WEEK_CARD_KEY } from "@/lib/ui/weekCard";
 import { OPENING_KEY } from "@/lib/ui/openingScript";
 import { hideUntilKnown, ownerKnown, waitingForOwner, claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
@@ -90,6 +90,14 @@ describe("a shared phone never hands one person's data to the next", () => {
     expect(visit({ [STORAGE_KEY]: copyOf(A, false), [OPENING_KEY]: "their photo" })).toEqual([true, true, null, false]);
     // A quiz nobody has signed in with yet is this person's own: it opens at once.
     expect(visit({ [STORAGE_KEY]: JSON.stringify(emptyState()), [OPENING_KEY]: "own" })).toEqual([false, false, "own", false]);
+  });
+
+  it("starts the grocery list from the top for the next person, with nothing hidden", () => {
+    const session = box({ [LIST_MEMORY_KEY]: "their week, with checked food hidden" });
+    vi.stubGlobal("window", { localStorage: box({ [STORAGE_KEY]: copyOf(A, false) }), sessionStorage: session });
+    claimDevice(B);
+    expect(session.getItem(LIST_MEMORY_KEY)).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   describe("on the page where somebody else signs in", () => {

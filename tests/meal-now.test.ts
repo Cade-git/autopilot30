@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mealClock } from "@/components/today/useMealHour";
 import { mealNow } from "@/lib/mealNow";
 import type { AppState, MealSlot } from "@/lib/types";
 import { person, START } from "./foodState";
@@ -26,5 +27,32 @@ describe("the meal for this time of day", () => {
   it("is the first one not eaten on any other day", () => {
     expect(at(null)).toBe("breakfast");
     expect(at(null, "breakfast")).toBe("lunch");
+  });
+});
+
+describe("when Today looks at the clock", () => {
+  const phone = (time: string) => {
+    let now = new Date(`2026-12-31T${time}`);
+    return { now: () => now, at: (later: string) => { now = new Date(later.length > 5 ? later : `2026-12-31T${later}`); } };
+  };
+
+  it("reads it again after half an hour away, and not for a moment in another app", () => {
+    const time = phone("10:50");
+    const clock = mealClock(time.now);
+    expect(clock.back().hour).toBe(10);
+    clock.leave(); time.at("11:10");
+    expect(clock.back().hour).toBe(10);
+    clock.leave(); time.at("11:45");
+    expect(clock.back().hour).toBe(11);
+  });
+
+  it("counts a Today drawn out of sight as away, until it is first looked at", () => {
+    const time = phone("10:00");
+    const evening = mealClock(time.now); // Made as Today is left for Groceries.
+    time.at("18:00");
+    expect(evening.back()).toEqual({ date: "2026-12-31", hour: 18 });
+    const tomorrow = mealClock(time.now);
+    time.at("2027-01-01T08:00");
+    expect(tomorrow.back()).toEqual({ date: "2027-01-01", hour: 8 });
   });
 });

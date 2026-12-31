@@ -28,6 +28,7 @@ export function TodayMacros({ dayName, day, calorieTarget, proteinFloorG = 0, ex
     <div className="glass overflow-hidden rounded-card">
       <button
         type="button"
+        id="today-totals"
         aria-expanded={open}
         aria-controls="today-macros-drawer"
         onClick={() => setOpen((value) => !value)}
