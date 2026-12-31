@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ScreenSkeleton } from "@/components/layout/ScreenSkeleton";
 import { ShareTodayButton } from "@/components/share/ShareTodayButton";
+import { readSavedSwitches, tabsToWarm } from "@/lib/ui/warmTabs";
 import { Sheet, SheetError } from "@/components/ui/Sheet";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -71,5 +72,27 @@ describe("contrast of small text", () => {
     const [dark, light] = [luminance(text), luminance(back)].sort((a, b) => a - b);
     expect((light + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(4.5);
     expect(read(file)).toContain(classes);
+  });
+});
+
+describe("tab bar", () => {
+  it("asks the server for two tabs at most, and loads the ones on this device ahead for free", () => {
+    expect(tabsToWarm("/today", [])).toEqual(["/meals", "/groceries"]);
+    const second = ["/today>/meals", "/today>/groceries"];
+    expect(tabsToWarm("/today", second)).toEqual(["/meals", "/groceries", "/progress", "/settings"]);
+    expect(tabsToWarm("/meals", second)).toEqual(["/groceries", "/today"]); // kept per screen
+    expect(tabsToWarm("/terms", second)).toEqual([]);
+  });
+
+  it("starts over with a new release or damaged storage", () => {
+    const store = (value: string) => ({ getItem: () => value });
+    expect(readSavedSwitches("b1", store('{"build":"b1","switches":["/today>/meals"]}'))).toEqual(["/today>/meals"]);
+    expect(readSavedSwitches("b2", store('{"build":"b1","switches":["/today>/meals"]}'))).toEqual([]);
+    expect(readSavedSwitches("b1", store("{"))).toEqual([]);
+  });
+
+  it("loads the others from the first touch", () => {
+    expect(read("components/layout/BottomNav.tsx")).not.toContain("prefetch={true}");
+    expect(read("components/layout/WarmLink.tsx")).toContain("onTouchStart={reach}");
   });
 });

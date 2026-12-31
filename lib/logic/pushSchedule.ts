@@ -485,6 +485,27 @@ export function writeHeldPreferences(held: readonly string[], storage: PrefsStor
   }
 }
 
+const PUSH_ASKED_KEY = "easylean:push-asked";
+
+/** Notes what the account said about its reminders, so Today asks once a day and not on every open. Null forgets it. */
+export function writePushAnswer(answer: { user: string; day: string; chosen: boolean } | null, storage: PrefsStorage | null = browserStorage()): void {
+  try {
+    storage?.setItem(PUSH_ASKED_KEY, JSON.stringify(answer));
+  } catch {
+    // Private mode or blocked storage: it is asked for every time.
+  }
+}
+
+/** Whether the account ever chose reminders, when it said so today. Null when it has to be asked again. */
+export function readPushAnswer(user: string | null, day: string, storage: PrefsStorage | null = browserStorage()): boolean | null {
+  try {
+    const saved = JSON.parse(storage?.getItem(PUSH_ASKED_KEY) ?? "null") as { user?: unknown; day?: unknown; chosen?: unknown } | null;
+    return user && saved?.user === user && saved.day === day && typeof saved.chosen === "boolean" ? saved.chosen : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Keep a saved local time when the remote payload is only the default schedule. `held`: what the account doesn't have yet, so the device's own choice counts. */
 export function mergePushPreferences(local: unknown, remote: unknown, held: readonly string[] = []): PushPreferences {
   const merged = mergeSaved(local, remote);

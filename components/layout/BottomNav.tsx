@@ -11,7 +11,9 @@ import { isDemo } from "@/lib/demo";
 import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { useKeyboardOpen } from "@/lib/ui/useKeyboardOpen";
+import { useWarmTabs } from "@/lib/ui/warmTabs";
 import { isReady } from "./AppScreen";
+import { WarmLink } from "./WarmLink";
 import { bendGlass } from "./bendGlass";
 
 const TABS = [
@@ -49,6 +51,7 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
   const [shown, setShown] = useOptimistic(pathname);
   const bar = useSlidingPill<HTMLDivElement>("[aria-current]", shown);
   const rail = useDesktopRail();
+  const warm = useWarmTabs(pathname);
   const hideForKeyboard = keyboardOpen && !rail;
   useEffect(() => bendGlass(bar.current!), [bar]);
   return (
@@ -84,10 +87,10 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
         {TABS.map(({ href, label, Icon }) => {
           const active = shown === href;
           return (
-            <Link
+            <WarmLink
               key={href}
               href={href}
-              prefetch={true}
+              warm={warm.includes(href)}
               draggable={false}
               aria-current={active ? "page" : undefined}
               onClick={(event) => {
@@ -114,7 +117,7 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
                   </span>
                 )}
               </span>
-            </Link>
+            </WarmLink>
           );
         })}
       </div>

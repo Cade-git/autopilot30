@@ -2,7 +2,6 @@
 
 import { Settings, X } from "lucide-react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { isDemo } from "@/lib/demo";
@@ -10,6 +9,8 @@ import { demoSessionActive } from "@/lib/demoSession";
 import { APP_NAME } from "@/lib/config";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
+import { useWarmTabs } from "@/lib/ui/warmTabs";
+import { WarmLink } from "./WarmLink";
 
 /** Only Today has it, so the other tabs don't load it. */
 const ShareTodayButton = dynamic(() => import("@/components/share/ShareTodayButton").then((mod) => mod.ShareTodayButton), {
@@ -18,7 +19,9 @@ const ShareTodayButton = dynamic(() => import("@/components/share/ShareTodayButt
 
 export function TopBar() {
   const { state, today, updateSettings } = useApp();
-  const onToday = usePathname() === "/today";
+  const pathname = usePathname();
+  const onToday = pathname === "/today";
+  const warm = useWarmTabs(pathname);
   if (!state?.profile) return null;
   return (
     <header className="app-topbar sticky top-0 z-20 border-b border-line pt-[env(safe-area-inset-top)]">
@@ -46,9 +49,9 @@ export function TopBar() {
           </button>
         )}
         {onToday && <ShareTodayButton iconOnly />}
-        <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full text-ink">
+        <WarmLink href="/settings" warm={warm.includes("/settings")} aria-label="Settings" className="grid size-11 place-items-center rounded-full text-ink">
           <Settings size={20} aria-hidden />
-        </Link>
+        </WarmLink>
         </div>
       </div>
     </header>

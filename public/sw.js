@@ -87,7 +87,11 @@ async function savePage(path, response) {
   } finally {
     // Also when a file is gone or the disk is full: the next visit then asks the server first, so nobody stays on an old
     // copy. When only the connection dropped, the copy keeps opening at once and the next visit tries again.
-    if (release && !cutOff) await (await caches.open(RELEASE)).put("/release", new Response(release));
+    if (release && !cutOff) {
+      const before = await currentRelease();
+      await (await caches.open(RELEASE)).put("/release", new Response(release));
+      if (release !== before) await dropOldTabs(release);
+    }
   }
 }
 
@@ -136,6 +140,29 @@ async function refreshPage(event, path) {
     if (release !== before) (await self.clients.get(event.resultingClientId))?.postMessage({ type: "NEW_RELEASE" });
   }
   await fillShell();
+}
+
+/** What the app asks for when it switches tabs: a page of ours, with only the router's own mark in the address. */
+const isTab = (url) => APP_PAGES.includes(url.pathname) && [...url.searchParams.keys()].join() === "_rsc";
+
+/**
+ * Tab switches. The answer holds no personal data and only changes with a release, so the one on this device is used
+ * until then. `_rsc` stands for the headers that shape the answer, so the whole address is the key.
+ */
+async function openTab(request) {
+  const cache = await caches.open(CACHE);
+  const [copy, release] = await Promise.all([cache.match(request.url), currentRelease()]);
+  if (copy && release && releaseOf(copy) === release) return copy;
+  const response = await fetch(request);
+  if (response.ok && !response.redirected && releaseOf(response)) await cache.put(request.url, response.clone()).catch(() => {});
+  return response;
+}
+
+async function dropOldTabs(release) {
+  const cache = await caches.open(CACHE);
+  for (const request of await cache.keys()) {
+    if (isTab(new URL(request.url)) && releaseOf(await cache.match(request.url)) !== release) await cache.delete(request.url);
+  }
 }
 
 /** The saved copy of an app page, when it may open before the server has answered. */
@@ -218,6 +245,7 @@ self.addEventListener("fetch", (event) => {
 
   // The tab bar asking for a page means somebody is signed in, also when they got here without a full page load.
   if (url.searchParams.has("_rsc") && APP_PAGES.includes(url.pathname)) {
+    if (isTab(url)) event.respondWith(openTab(request));
     event.waitUntil(fillShell().catch(() => {}));
     return;
   }

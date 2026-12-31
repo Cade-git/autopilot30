@@ -20,11 +20,17 @@ function worker(server: (path: string) => Answer, boxes = new Map<string, Copies
   const listeners = new Map<string, (event: unknown) => void>();
   const asked: Asked[] = [];
   const messages: unknown[] = [];
-  const pathOf = (r: string | { url: string }) => (typeof r === "string" ? r : new URL(r.url).pathname);
+  /** Tab answers are kept under their whole address, pages and files under their path. */
+  const pathOf = (r: string | { url: string }) => {
+    const url = new URL(typeof r === "string" ? r : r.url, HOST);
+    return url.searchParams.has("_rsc") ? url.pathname + url.search : url.pathname;
+  };
   const box = (name: string) => boxes.get(name) ?? boxes.set(name, new Map()).get(name)!;
   const open = (name: string) => ({
     match: async (r: string | { url: string }) => box(name).get(pathOf(r))?.clone(),
     put: async (r: string | { url: string }, response: Response) => void box(name).set(pathOf(r), response),
+    keys: async () => [...box(name).keys()].map((path) => ({ url: HOST + path })),
+    delete: async (r: string) => box(name).delete(pathOf(r)),
   });
   runInNewContext(SOURCE, {
     self: {
@@ -71,6 +77,8 @@ function worker(server: (path: string) => Answer, boxes = new Map<string, Copies
 const page = (text: string, release = "r1"): Answer => () => new Response(text, { headers: { "X-Release": release } });
 /** What fetch gives for a redirect that is not followed. */
 const redirect: Answer = () => ({ ok: false, redirected: false, body: null, type: "opaqueredirect" }) as unknown as Response;
+/** What the tab bar asks for. */
+const tab = (path: string) => ({ method: "GET", mode: "cors", url: HOST + path });
 const offline: Answer = () => Promise.reject(new Error("offline"));
 
 describe("service worker", () => {
@@ -106,11 +114,9 @@ describe("service worker", () => {
     }
   });
 
-  it("also fills them in when the tab bar asks for a page, without touching that request", async () => {
+  it("also fills them in when the tab bar asks for a page", async () => {
     const sw = worker(() => page("page"));
-    const { answer, settled } = sw.send("fetch", { method: "GET", mode: "cors", url: `${HOST}/groceries?_rsc=abc` });
-    await settled();
-    expect(answer).toBeUndefined();
+    await sw.send("fetch", tab("/groceries?_rsc=abc")).settled();
     expect(APP_PAGES.every((path) => sw.stored.has(path))).toBe(true);
   });
 
@@ -249,6 +255,34 @@ describe("app pages open from the device", () => {
     const { sw, now } = await device();
     now.answer = () => offline;
     expect(await sw.read("/today?swap=dinner")).toBe("/today r1");
+  });
+
+  it("answers tab switches from the device until the next release", async () => {
+    const { sw, now } = await device();
+    const switchTo = async (path: string) => {
+      const { answer, settled } = sw.send("fetch", tab(path));
+      const text = await (await answer!).text();
+      await settled();
+      return text;
+    };
+    now.answer = () => page("tab r1");
+    expect(await switchTo("/meals?_rsc=abc")).toBe("tab r1");
+    now.answer = () => offline;
+    expect(await switchTo("/meals?_rsc=abc")).toBe("tab r1");
+    await expect(switchTo("/meals?_rsc=other")).rejects.toThrow("offline"); // the router then opens the saved page
+    now.answer = () => page("r2", "r2");
+    await sw.read("/today");
+    expect([...sw.stored.keys()].filter((path) => path.includes("_rsc"))).toEqual([]);
+    expect(await switchTo("/meals?_rsc=abc")).toBe("r2");
+    now.answer = () => redirect;
+    await sw.read("/today"); // signed out
+    now.answer = () => page("from the server", "r2");
+    expect(await switchTo("/meals?_rsc=abc")).toBe("from the server");
+  });
+
+  it("does not keep a tab with its own query", async () => {
+    const { sw } = await device();
+    expect(sw.send("fetch", tab("/meals?tab=recipes&_rsc=abc")).answer).toBeUndefined();
   });
 
   it("brings complete copies along when a new worker takes over without a connection, and leaves broken ones", async () => {

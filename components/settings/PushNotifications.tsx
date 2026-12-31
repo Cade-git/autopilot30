@@ -19,8 +19,10 @@ import {
   pushSummary,
   readHeldPreferences,
   readLocalPushPreferences,
+  readPushAnswer,
   writeHeldPreferences,
   writeLocalPushPreferences,
+  writePushAnswer,
   type PushPreferences,
 } from "@/lib/logic/pushSchedule";
 import { isIosDevice, isStandaloneDisplay, readRemindersWanted, writeRemindersWanted } from "@/lib/pwa";
@@ -53,11 +55,12 @@ function deviceTimeZone() {
   return typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
 }
 
-/** The reminder choices and turning them on, for Settings and the question on Today. */
-export function usePush() {
+/** The reminder choices and turning them on, for Settings and the question on Today. `daily`: the account's answer may be from earlier today. */
+export function usePush({ daily = false }: { daily?: boolean } = {}) {
   const app = useApp();
   const toast = useToast();
   const localOnly = !app.accountEmail || demoSessionActive() || isDemo(app.state) || isFilming(app.state);
+  const { accountUser: user, today } = app;
   const [prefs, setPrefs] = useState<PushPreferences>({
     ...DEFAULT_PUSH_PREFERENCES,
     enabled: false,
@@ -76,6 +79,13 @@ export function usePush() {
     if (stored) setPrefs({ ...stored, timezone: deviceTimeZone() });
     void deviceSubscribed().then(setSubscribed, () => setSubscribed(false));
     if (localOnly) return;
+    const answer = daily ? readPushAnswer(user, today) : null;
+    // Something to send means asking now: a new time zone, choices the account doesn't have, or the ones from onboarding.
+    const toSend = stored?.timezone !== deviceTimeZone() || readHeldPreferences().length > 0 || (answer === false && readRemindersWanted(window.localStorage));
+    if (answer !== null && !toSend) {
+      setChosen(answer);
+      return;
+    }
     void fetch("/api/push/preferences", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { preferences?: unknown; saved?: boolean; held?: string[]; canTest?: boolean } | null) => {
@@ -88,6 +98,7 @@ export function usePush() {
         writeLocalPushPreferences(next);
         setPrefs(next);
         setChosen(json.saved === true);
+        if (user) writePushAnswer({ user, day: today, chosen: json.saved === true });
         // What they picked in onboarding, before there was an account. The app on their Home Screen starts without it.
         if (json.saved === false && readRemindersWanted(window.localStorage)) {
           void persist({ ...next, enabled: true }).then(() => setChosen(true));
@@ -97,12 +108,13 @@ export function usePush() {
         if (json.saved && (moved || waiting.some((key) => !json.held?.includes(key)))) void persist(next);
       })
       .catch(() => {});
-  }, [localOnly]);
+  }, [daily, localOnly, today, user]);
 
   async function persist(next: PushPreferences) {
     const saved = writeLocalPushPreferences({ ...next, timezone: next.timezone || deviceTimeZone() });
     setPrefs(saved);
     if (localOnly) return;
+    writePushAnswer(null);
     // Until the account says what it saved, all of it waits here.
     writeHeldPreferences(ALL_PREFERENCES);
     const answer = await fetch("/api/push/preferences", {
