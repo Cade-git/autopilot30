@@ -13,6 +13,8 @@ import {
   keysMatch,
   signInRedirect,
 } from "@/lib/server/gates";
+import { createHash } from "node:crypto";
+import { isPublicFile, renewOnce, signInIsOver } from "@/lib/server/renewOnce";
 import { visitorIp } from "@/lib/server/request";
 import { SESSION_COOKIE, visitorAuth } from "@/lib/server/supabase";
 
@@ -20,22 +22,28 @@ type NewCookie = Parameters<Parameters<typeof visitorAuth>[0]["setAll"]>[0][numb
 
 /** Supabase's sign-ins last an hour and are then renewed. That happens here, because pages can't set cookies. */
 async function renewSignIn(request: NextRequest): Promise<NewCookie[]> {
-  const fresh: NewCookie[] = [];
-  if (!accountsReady() || !request.cookies.getAll().some((c) => c.name.startsWith(SESSION_COOKIE))) return fresh;
-  try {
-    await visitorAuth({
-      getAll: () => request.cookies.getAll(),
-      setAll: (all) => {
-        for (const cookie of all) {
-          request.cookies.set(cookie.name, cookie.value); // for the page being opened
-          fresh.push(cookie); // for the browser
-        }
-      },
-    }, visitorIp(request)).getSession();
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : "A sign-in could not be renewed");
-  }
-  return fresh;
+  const session = request.cookies.getAll().filter((c) => c.name.startsWith(SESSION_COOKIE));
+  if (!accountsReady() || !session.length || isPublicFile(request.nextUrl.pathname)) return [];
+  // The cookie exactly as the browser sent it: every request of one burst has the same one.
+  const key = createHash("sha256").update(session.map((c) => `${c.name}=${c.value}`).sort().join(";")).digest("hex");
+  const original = request.cookies.getAll();
+  const fresh = (await renewOnce(key, async () => {
+    const set: NewCookie[] = [];
+    let gone = false;
+    try {
+      const { error } = await visitorAuth({
+        getAll: () => original,
+        setAll: (all) => void set.push(...all),
+      }, visitorIp(request)).getSession();
+      gone = signInIsOver(error);
+      if (error && !gone) console.error(`A sign-in could not be renewed: ${error.code ?? error.name}`);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : "A sign-in could not be renewed");
+    }
+    return { set, gone };
+  })) as NewCookie[];
+  for (const cookie of fresh) request.cookies.set(cookie.name, cookie.value); // for the page being opened
+  return fresh; // for the browser
 }
 
 async function hasRealSession(request: NextRequest): Promise<boolean> {
