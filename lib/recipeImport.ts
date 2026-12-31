@@ -44,7 +44,7 @@ const WORDS: Record<string, string> = {
   consent_required: "Agree to the updated terms first, then try again.",
   not_paid: "Recipe import is part of the EasyLean plan.",
   photo_disabled: "Photo import is off right now. You can still paste or type a recipe.",
-  video_disabled: "Video import is not available right now. You can still paste or type a recipe.",
+  video_disabled: "Video import is not available right now. You can still import from a website or a photo.",
   link_disabled: "Importing from websites is off right now. You can still paste or type a recipe.",
   not_allowed: "Recipe import isn't open for your account yet.",
 };

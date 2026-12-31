@@ -6,7 +6,7 @@ test.beforeEach(() => {
 });
 
 test.describe("public pages and assets", () => {
-  for (const path of ["/privacy", "/terms", "/refunds"] as const) {
+  for (const path of ["/privacy", "/terms", "/refunds", "/support"] as const) {
     test(`${path} returns 200 with a heading`, async ({ page }) => {
       const response = await page.goto(path, { waitUntil: "domcontentloaded" });
       if (path === "/refunds" && response?.status() === 404) {
@@ -39,12 +39,19 @@ test.describe("public pages and assets", () => {
     }
   });
 
-  test("/api/library returns 238 meals", async ({ request }) => {
+  test("/api/library returns the full meal library", async ({ request }) => {
     const res = await request.get("/api/library");
     expect(res.status()).toBe(200);
     const json = (await res.json()) as { meals?: unknown };
     expect(Array.isArray(json.meals)).toBe(true);
-    expect((json.meals as unknown[]).length).toBe(238);
+    const meals = json.meals as unknown[];
+    expect(meals.length).toBeGreaterThanOrEqual(255);
+    const ids = meals.map((meal) =>
+      meal && typeof meal === "object" && "id" in meal ? (meal as { id: unknown }).id : undefined,
+    );
+    if (ids.every((id) => id !== undefined)) {
+      expect(new Set(ids).size).toBe(ids.length);
+    }
   });
 
   test("/api/version returns JSON and matches EXPECTED_SHA when set", async ({ request }) => {

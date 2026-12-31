@@ -3,7 +3,7 @@
  * GET /api/recipes/ai-status and is never trusted to decide.
  */
 export type RecipeAiKind = "photo" | "video";
-export type RecipeProviderName = "claude" | "gemini";
+export type RecipeProviderName = "claude";
 
 const text = (name: string) => process.env[name]?.trim() || null;
 
@@ -20,16 +20,15 @@ function wholeNumber(name: string, fallback: number): number {
 }
 
 export const claudeKey = () => text("ANTHROPIC_API_KEY");
-export const geminiKey = () => text("GEMINI_API_KEY");
 export const claudeModel = () => text("CLAUDE_RECIPE_MODEL") ?? "claude-haiku-5-5";
-export const geminiModel = () => text("GEMINI_RECIPE_MODEL") ?? "gemini-3.5-flash-lite";
-export const modelFor = (provider: RecipeProviderName) => (provider === "claude" ? claudeModel() : geminiModel());
+export const modelFor = (_provider: RecipeProviderName) => claudeModel();
 
 export const recipeAiKilled = () => text("RECIPE_AI_KILL_SWITCH") === "true";
 
 /** The switches alone. Says nothing about one person, their caps, or whether a provider key exists. */
 export function recipeAiEnabled(kind: RecipeAiKind): boolean {
   if (recipeAiKilled()) return false;
+  // Turning video import back on needs a new provider plus a Privacy Policy update first (Legal condition).
   return kind === "photo" ? onByDefault("RECIPE_PHOTO_ENABLED") : onWhenTrue("RECIPE_VIDEO_ENABLED");
 }
 
@@ -58,13 +57,13 @@ export function recipeAiLimits(kind: RecipeAiKind): { perUser: number; global: n
 export const videoMaxSeconds = () => wholeNumber("RECIPE_VIDEO_MAX_SECONDS", 180) || 180;
 export const videoMaxMb = () => wholeNumber("RECIPE_VIDEO_MAX_MB", 50) || 50;
 
-/** The chosen provider, or the other one when its key is missing. Only Gemini can watch and listen to a video. */
+/**
+ * Photo, pasted text, and website text use Claude when ANTHROPIC_API_KEY is set, otherwise none.
+ * RECIPE_PHOTO_PROVIDER and GEMINI_API_KEY are ignored. Video import has no provider and cannot run.
+ */
 export function recipeProvider(kind: RecipeAiKind): RecipeProviderName | null {
-  if (kind === "video") return geminiKey() ? "gemini" : null;
-  const chosen: RecipeProviderName = text("RECIPE_PHOTO_PROVIDER") === "gemini" ? "gemini" : "claude";
-  const other: RecipeProviderName = chosen === "claude" ? "gemini" : "claude";
-  const has = (name: RecipeProviderName) => !!(name === "claude" ? claudeKey() : geminiKey());
-  return has(chosen) ? chosen : has(other) ? other : null;
+  if (kind === "video") return null;
+  return claudeKey() ? "claude" : null;
 }
 
 export const PHOTO_TIMEOUT_MS = 25_000;
@@ -75,7 +74,6 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "claude-haiku-5-5": { input: 0.1, output: 0.5 }, // prompts up to 100,000 tokens; four photos stay far below that
   "claude-sonnet-5-6": { input: 2, output: 10 },
   "claude-opus-5-6": { input: 4, output: 20 },
-  "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
 };
 
 /** Null for a model without a listed price, so an unknown cost is never logged as free. */

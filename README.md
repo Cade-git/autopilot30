@@ -97,7 +97,7 @@ Count sign-ups from `signup_attribution`, not from `user_metadata`. **Rows with 
 
 ## Recipe import from websites, photos, and videos
 
-On by default, with daily caps per person and for everyone. Every setting is in `.env.example`. To stop it at once, set `RECIPE_AI_KILL_SWITCH=true` and redeploy. Recipe websites that list their recipe in a standard form need no AI and keep working then; `RECIPE_LINK_ENABLED=false` turns those off too. It needs `supabase/migrations/094_recipe_ai_import.sql`, which also makes the private `recipe-imports` bucket, and at least one of `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`. Videos need the Gemini key. What each import cost is in the `recipe_ai_usage` table:
+On by default, with daily caps per person and for everyone. Every setting is in `.env.example`. To stop it at once, set `RECIPE_AI_KILL_SWITCH=true` and redeploy. Recipe websites that list their recipe in a standard form need no AI and keep working then; `RECIPE_LINK_ENABLED=false` turns those off too. It needs `supabase/migrations/094_recipe_ai_import.sql`, which also makes the private `recipe-imports` bucket, and `ANTHROPIC_API_KEY`. What each import cost is in the `recipe_ai_usage` table:
 
 ```sql
 select day, kind, model, status, count(*), round(avg(est_cost_usd), 5) as average_usd, sum(est_cost_usd) as total_usd

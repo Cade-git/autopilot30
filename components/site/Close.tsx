@@ -99,6 +99,7 @@ export function Close({ legal }: { legal: boolean }) {
             )}
             <Link href="/refunds" className={footerLink}>Refunds</Link>
             {legal && <Link href="/consumer-health-data" className={footerLink}>Consumer Health Data Privacy Policy</Link>}
+            <Link href="/support" className={footerLink}>Support</Link>
             <a href={`mailto:${SUPPORT_EMAIL}`} className={footerLink}>{SUPPORT_EMAIL}</a>
           </p>
         </div>

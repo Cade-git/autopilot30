@@ -75,18 +75,6 @@ describe("recipe import re-consent", () => {
           usage: { input_tokens: 10, output_tokens: 10 },
         }));
       }
-      if (href.startsWith("https://generativelanguage.googleapis.com/")) {
-        return Promise.resolve(Response.json({
-          candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify({
-            isRecipe: true, title: "Garlic pasta", slot: "dinner", servings: 2,
-            ingredients: [{ name: "pasta", quantity: 200, unit: "g", note: null, aisle: "pantry_frozen" }],
-            steps: ["Boil the pasta."], prepMinutes: 5, cookMinutes: 10,
-            macrosPerServing: { calories: 450, protein_g: 15, carbs_g: 80, fat_g: 8, fiber_g: 4 },
-            tags: [], creatorHandle: null, confidence: 0.9, missingInfo: [],
-          }) }] } }],
-          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 },
-        }));
-      }
       throw new Error(`Unexpected request to ${href}`);
     }));
     for (const [k, v] of Object.entries({
@@ -133,8 +121,8 @@ describe("recipe import re-consent", () => {
     expect((await link(post("/api/recipes/link", { url: SITE }))).status).toBe(200);
     expect((await parse(post("/api/recipes/parse", PHOTO))).status).toBe(200);
     expect((await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" }))).status).toBe(200);
-    expect((await uploadUrl(post("/api/recipes/video/upload-url", { mimeType: "video/mp4", size: 1000 }))).status).toBe(200);
-    expect((await video(post("/api/recipes/video", { url: YOUTUBE }))).status).toBe(200);
+    expect((await uploadUrl(post("/api/recipes/video/upload-url", { mimeType: "video/mp4", size: 1000 }))).status).toBe(503);
+    expect((await video(post("/api/recipes/video", { url: YOUTUBE }))).status).toBe(503);
   });
 
   it("inserts a new consent row when agree is called with older versions, and stays idempotent for the current versions", async () => {
@@ -161,8 +149,7 @@ describe("recipe import re-consent", () => {
   it("shows the Legal re-consent prompt with an unchecked box, and keeps the pasted-text notice", () => {
     const prompt = read("components/meals/ImportConsentPrompt.tsx");
     expect(prompt).toContain("Updated Terms and Privacy Policy");
-    expect(prompt).toContain("Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. Videos, including their sound, YouTube links, and TikTok captions go only to Google. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.");
-    expect(prompt).toContain("Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.");
+    expect(prompt).toContain("Recipe import can send photos, any caption you add to them, pasted text, and the text of recipe websites without readable recipe details to Anthropic (Claude).");
     expect(prompt).toContain("I agree to the updated");
     expect(prompt).toContain("including the recipe import processing described above.");
     expect(prompt).toContain("Agree and continue");

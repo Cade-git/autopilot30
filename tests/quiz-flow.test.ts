@@ -183,8 +183,8 @@ describe("signed in or not", () => {
 
 describe("shared links and search", () => {
   it("lists the public pages only", () => {
-    expect(sitemap().map((entry) => new URL(entry.url).pathname)).toEqual(["/", "/privacy", "/terms", "/refunds", "/consumer-health-data"]);
-    for (const page of ["privacy", "terms", "refunds", "consumer-health-data"]) expect(read(`app/${page}/page.tsx`)).toContain(`canonical: "/${page}"`);
+    expect(sitemap().map((entry) => new URL(entry.url).pathname)).toEqual(["/", "/privacy", "/terms", "/refunds", "/consumer-health-data", "/support"]);
+    for (const page of ["privacy", "terms", "refunds", "consumer-health-data", "support"]) expect(read(`app/${page}/page.tsx`)).toContain(`canonical: "/${page}"`);
   });
 
   it("has a 1200 by 630 picture under 300 KB that other sites may show", () => {

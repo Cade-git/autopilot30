@@ -5,6 +5,7 @@ const OPEN_WITHOUT_CONSENT = new Set([
   "/privacy",
   "/refunds",
   "/consumer-health-data",
+  "/support",
   "/signin",
   "/login",
   "/reset",
