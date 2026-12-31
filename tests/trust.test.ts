@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +21,7 @@ import { POST as agree } from "@/app/api/auth/agree/route";
 import { GET as callback } from "@/app/api/auth/callback/route";
 import { GET as google } from "@/app/api/auth/google/route";
 import { SignInForm } from "@/components/account/SignInForm";
+import { AppProvider } from "@/lib/store";
 import { POST as signin } from "@/app/api/auth/signin/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { GET as cron } from "@/app/api/cron/notifications/route";
@@ -140,6 +141,9 @@ describe("sign-up attribution belongs to the server", () => {
   });
 });
 
+const form = (props: Pick<ComponentProps<typeof SignInForm>, "problem" | "start">) =>
+  createElement(AppProvider, null, createElement(SignInForm, { next: null, google: true, googleFailed: false, legal: false, ...props }));
+
 describe("proof of consent", () => {
   it("refuses an email sign-up without it, and makes no account", async () => {
     const attempt = async (body: object) => {
@@ -176,9 +180,7 @@ describe("proof of consent", () => {
   it("sends Google sign-up with an outdated consent version back to sign-up with the refresh message", async () => {
     expect((await google(get("/api/auth/google?consent=1&consentVersion=old"))).headers.get("location")).toBe("/login?mode=signup&problem=consent_outdated");
     expect(jar.has(CONSENT_COOKIE)).toBe(false);
-    const html = renderToStaticMarkup(createElement(SignInForm, {
-      next: null, google: true, googleFailed: false, problem: "consent_outdated", legal: false, start: "signup",
-    })).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    const html = renderToStaticMarkup(form({ problem: "consent_outdated", start: "signup" })).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
     expect(html).toContain("The Terms of Service or Privacy Policy changed since this page loaded. Refresh this page, then try again.");
     expect(html).not.toContain("Google sign-in didn't finish. Please try again.");
     expect(readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8")).toContain("redirect(search ? `/signin?${search}` : \"/signin\")");
@@ -187,7 +189,7 @@ describe("proof of consent", () => {
 
   it("never shows what a link put in ?problem=, only our own messages", () => {
     const shown = (problem: string | null) => {
-      const html = renderToStaticMarkup(createElement(SignInForm, { next: null, google: true, googleFailed: false, problem, legal: false, start: "signin" }));
+      const html = renderToStaticMarkup(form({ problem, start: "signin" }));
       // The message's words, without the small mark drawn in front of them (the mark is for the eye; a screen reader skips it).
       return /<p role="alert"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/^<svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>/, "").replace(/^<span class="min-w-0">(.*)<\/span>$/, "$1").replace(/&#x27;/g, "'") ?? null;
     };

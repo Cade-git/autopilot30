@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { backFromGoogle, claimDevice, clearPersonalKeys, hasKeptCopies, releaseDevice } from "./deviceOwner";
+import { claimDevice, clearPersonalKeys, hasKeptCopies, ownerKnown, releaseDevice, waitingForOwner } from "./deviceOwner";
 import { stopRemindersHere, thisDeviceEndpoint } from "./pushDevice";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes } from "./recipeOutbox";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
@@ -107,7 +107,7 @@ function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState
 }
 
 /** Asks for a newer meal library this often while the app stays open. */
-/** How long a plan stays off the screen after a trip to Google while the server says who came back. */
+/** How long a plan stays off the screen after a sign-in while the server says whose it is. */
 const WHO_MS = 5000;
 const LIBRARY_EVERY_MS = 6 * 3_600_000;
 
@@ -206,7 +206,7 @@ function useAppStore(unused: boolean) {
       state = { ...sample.current, access: state.access, settings: state.settings };
     } else sample.current = null;
     storage.save({ state, sync: mark.current });
-    saveOpening(state, todayKey());
+    if (!waitingForOwner()) saveOpening(state, todayKey());
     stored.current = toEntries(ref.current);
   }, [unused]);
   /** The account is gone: this page stops saving, and everything on the device goes. */
@@ -463,11 +463,13 @@ function useAppStore(unused: boolean) {
       setState(ref.current);
     }
 
-    // Back from Google, the copy here may be somebody else's. It is drawn once the server has said whose it is.
-    let holding = !filmingOn && !demoSession.current && !!mark.current && backFromGoogle();
+    // After a sign-in the copy here may be somebody else's. It is drawn once the server has said whose it is.
+    let holding = !filmingOn && !demoSession.current && !!mark.current && waitingForOwner();
+    if (!holding) ownerKnown();
     const draw = () => {
       if (!holding) return;
       holding = false;
+      ownerKnown();
       window.clearTimeout(waited);
       setState(ref.current);
     };
@@ -1177,6 +1179,15 @@ function useAppStore(unused: boolean) {
         clearOnboardingDraft();
         clearPersonalKeys();
         return "done";
+      },
+
+      /** Somebody else has signed in on this page and their own copy is in place: this page must not save over it. */
+      stopSaving: (): void => {
+        left.current = true;
+        mark.current = null;
+        window.clearTimeout(timer.current);
+        window.clearTimeout(retryTimer.current);
+        foodPrefPlanRef.current?.cancel();
       },
 
       /** After the account was deleted. */

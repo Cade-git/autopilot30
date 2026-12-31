@@ -45,28 +45,34 @@ export function deviceOwner(box: Box | null = browserBox()): string | null {
   }
 }
 
-/** Somebody left for Google from this tab, on a phone that holds an account's plan. */
-const GOOGLE_KEY = "easylean:google-return";
+/** Somebody is signing in from this tab, on a phone that holds an account's plan. Whose it will be is not known yet. */
+const HOLD_KEY = "easylean:who";
 
-/** Called as the Google button is pressed. Whose picture Today would open on is not known until they are back. */
-export function leaveForGoogle(): void {
+/** Called as the Google button is pressed. The copy here, and the photo Today would open on, wait for the answer. */
+export function hideUntilKnown(): void {
   if (!deviceOwner()) return;
   try {
-    window.sessionStorage.setItem(GOOGLE_KEY, "1");
+    window.sessionStorage.setItem(HOLD_KEY, "1");
     window.localStorage.removeItem("easylean:opening");
   } catch {
     // Blocked: the check after the page opens still clears another person's copy.
   }
 }
 
-/** True once after a trip to Google: the copy here waits off the screen until the server says who came back. */
-export function backFromGoogle(): boolean {
+/** True from then until the server has said who signed in, also after a reload. */
+export function waitingForOwner(): boolean {
   try {
-    const back = window.sessionStorage.getItem(GOOGLE_KEY) === "1";
-    if (back) window.sessionStorage.removeItem(GOOGLE_KEY);
-    return back;
+    return window.sessionStorage.getItem(HOLD_KEY) === "1";
   } catch {
     return false;
+  }
+}
+
+export function ownerKnown(): void {
+  try {
+    window.sessionStorage.removeItem(HOLD_KEY);
+  } catch {
+    // Blocked, so it was never set.
   }
 }
 

@@ -17,11 +17,12 @@ import { DELETE as forgetDevice, POST as subscribe } from "@/app/api/push/subscr
 import { POST as review } from "@/app/api/reviews/route";
 import { STORAGE_KEY } from "@/lib/config";
 import { OPENING_KEY } from "@/lib/ui/openingScript";
-import { backFromGoogle, leaveForGoogle, claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
+import { hideUntilKnown, ownerKnown, waitingForOwner, claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
 import { loadedBuildFiles } from "@/lib/loadedFiles";
 import { FOOD_PREF_PLAN_PENDING_KEY } from "@/lib/logic/foodPrefPlan";
 import { PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY } from "@/lib/logic/pushSchedule";
 import { hasPendingQuiz } from "@/lib/onboardingGate";
+import { handOverDevice } from "@/lib/signedInHere";
 import { stopRemindersHere, thisDeviceEndpoint } from "@/lib/pushDevice";
 import { REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY } from "@/lib/pwa";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes, type Sent } from "@/lib/recipeOutbox";
@@ -74,17 +75,62 @@ describe("a shared phone never hands one person's data to the next", () => {
     for (const key of PERSONAL_KEYS) expect(phone.getItem(key)).toBeNull();
   });
 
-  it("waits once for the server after a trip to Google, and only on a phone that holds an account's plan", () => {
+  it("keeps an account's plan and its photo off the screen from the Google button until the server has answered", () => {
     const visit = (saved: Record<string, string>) => {
       vi.stubGlobal("window", { localStorage: box(saved), sessionStorage: box({}) });
-      leaveForGoogle();
-      const seen = [backFromGoogle(), backFromGoogle(), window.localStorage.getItem(OPENING_KEY)];
+      hideUntilKnown();
+      // A reload while the answer is still on its way waits again.
+      const seen = [waitingForOwner(), waitingForOwner(), window.localStorage.getItem(OPENING_KEY)];
+      ownerKnown();
+      seen.push(waitingForOwner());
       vi.unstubAllGlobals();
       return seen;
     };
-    expect(visit({ [STORAGE_KEY]: copyOf(A, false), [OPENING_KEY]: "their photo" })).toEqual([true, false, null]);
+    expect(visit({ [STORAGE_KEY]: copyOf(A, false), [OPENING_KEY]: "their photo" })).toEqual([true, true, null, false]);
     // A quiz nobody has signed in with yet is this person's own: it opens at once.
-    expect(visit({ [STORAGE_KEY]: JSON.stringify(emptyState()), [OPENING_KEY]: "own" })).toEqual([false, false, "own"]);
+    expect(visit({ [STORAGE_KEY]: JSON.stringify(emptyState()), [OPENING_KEY]: "own" })).toEqual([false, false, "own", false]);
+  });
+
+  describe("on the page where somebody else signs in", () => {
+    /** The page still has A in memory, and saves that once more as it closes, unless it was told to stop. */
+    async function signIn(who: string | null, saved: Record<string, string>) {
+      const phone = box(saved);
+      const inMemory = saved[STORAGE_KEY];
+      vi.stubGlobal("window", { localStorage: phone, sessionStorage: box({}) });
+      vi.stubGlobal("fetch", async () => Response.json({ paid: true, user: who, email: null }));
+      let saving = true;
+      await handOverDevice(() => { saving = false; });
+      if (saving && inMemory) phone.setItem(STORAGE_KEY, inMemory);
+      const waits = waitingForOwner();
+      vi.unstubAllGlobals();
+      return { phone, saving, waits };
+    }
+
+    it("never writes the first person's plan back over the second's", async () => {
+      const { phone, saving } = await signIn(B, { [STORAGE_KEY]: copyOf(A, false) });
+      expect(saving).toBe(false);
+      expect(deviceOwner(phone)).toBeNull();
+    });
+
+    it("gives the second person back what they had not saved, also after the first signed out properly", async () => {
+      const kept = box({ [STORAGE_KEY]: copyOf(B, true) });
+      claimDevice(A, kept);
+      const parked = Object.fromEntries(kept.items);
+      for (const now of [{ ...parked, [STORAGE_KEY]: copyOf(A, false) }, parked]) {
+        const { phone } = await signIn(B, now);
+        expect(readSaved(phone.getItem(STORAGE_KEY)!)?.state.logs["2026-12-30"]?.weightKg).toBe(81.6);
+        expect(deviceOwner(phone)).toBe(B);
+      }
+    });
+
+    it("goes on saving for the person whose plan it is, and for a quiz nobody has signed in with", async () => {
+      expect((await signIn(A, { [STORAGE_KEY]: copyOf(A, true) })).saving).toBe(true);
+      expect((await signIn(A, { [STORAGE_KEY]: JSON.stringify(emptyState()) })).saving).toBe(true);
+    });
+
+    it("lets the next page wait when the server did not say who it is", async () => {
+      expect(await signIn(null, { [STORAGE_KEY]: copyOf(A, true) })).toMatchObject({ saving: true, waits: true });
+    });
   });
 
   it("keeps what the first person had not saved, for them alone, and gives it back when they return", () => {
