@@ -114,14 +114,15 @@ describe("the targets after a change in Settings", () => {
 
 describe("push services", () => {
   it("are the ones browsers use, and nothing else", () => {
-    for (const ok of ["https://fcm.googleapis.com/fcm/send/x", "https://web.push.apple.com/x", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://db5p.notify.windows.com/w/?token=x"]) expect(isPushService(ok), ok).toBe(true);
-    for (const bad of ["http://fcm.googleapis.com/x", "https://evil.example/x", "https://fcm.googleapis.com.evil.example/x", "https://notgoogleapis.com/x", "https://localhost/x", "https://169.254.169.254/x", "https://fcm.googleapis.com:8443/x", "https://a@fcm.googleapis.com/x", "nonsense"]) expect(isPushService(bad), bad).toBe(false);
+    for (const ok of ["https://fcm.googleapis.com/fcm/send/x", "https://android.googleapis.com/gcm/send/x", "https://web.push.apple.com/x", "https://api.push.apple.com/x", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://db5p.notify.windows.com/w/?token=x", "https://wns2-bn1p.notify.windows.com/w/?token=x"]) expect(isPushService(ok), ok).toBe(true);
+    for (const bad of ["http://fcm.googleapis.com/x", "https://evil.example/x", "https://fcm.googleapis.com.evil.example/x", "https://notgoogleapis.com/x", "https://localhost/x", "https://169.254.169.254/x", "https://fcm.googleapis.com:8443/x", "https://a@fcm.googleapis.com/x", "https://a:b@fcm.googleapis.com/x", "https://www.google.com/x", "https://googleapis.com/x", "https://accounts.google.com/x", "https://mozilla.com/x", "https://windows.com/x", "https://notify.windows.com.evil.example/x", "https://push.apple.com.evil.example/x", "nonsense"]) expect(isPushService(bad), bad).toBe(false);
   });
 
   it("are the only addresses the account keeps for a device", async () => {
     expect(await join()).toBe(200);
     const device = (endpoint: string) => subscribe(post("/api/push/subscribe", { endpoint, keys: { p256dh: "k", auth: "a" } }));
     expect((await device("https://evil.example/hook")).status).toBe(400);
+    expect((await device("https://www.google.com/hook")).status).toBe(400);
     expect((await device("https://web.push.apple.com/abc")).status).toBe(200);
     expect((await supabase.pg.query("select endpoint from public.push_subscriptions")).rows).toEqual([{ endpoint: "https://web.push.apple.com/abc" }]);
   });

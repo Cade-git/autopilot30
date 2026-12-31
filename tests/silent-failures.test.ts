@@ -89,7 +89,9 @@ describe("the log", () => {
     logFailure("B", new Error("no connection"));
     logFailure("C", null);
     logFailure("D", "text");
-    expect(log.mock.calls.map((c) => c[0])).toEqual(["A: 23505", "B: no connection", "C: unknown", "D: unknown"]);
+    expect(log.mock.calls.map((c) => c[0])).toEqual(["A: 23505", "B: Error", "C: unknown", "D: unknown"]);
+    expect(log.mock.calls.flat().join(" ")).not.toContain(SECRET);
+    expect(log.mock.calls.flat().join(" ")).not.toContain("no connection");
   });
 });
 

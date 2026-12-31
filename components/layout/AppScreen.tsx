@@ -23,7 +23,7 @@ export const isReady = (s: AppState): s is ReadyState => !!s.profile && !!s.targ
 
 /** Shell for the four tab screens: access rules, loading skeleton, top bar. The tab bar is in the root layout. */
 export function AppScreen({ children }: { children: (state: ReadyState) => ReactNode }) {
-  const { state, today, checked, sessionKnown, accountEmail, accountUser, commitOnboarding } = useApp();
+  const { state, today, checked, sessionKnown, accountEmail, accountUser, commitOnboarding, holdingOwner } = useApp();
   const router = useRouter();
   const address = usePathname();
   // Kept alive by the tab pager, a screen is drawn for its own tab while the address may name another.
@@ -79,7 +79,7 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
     else if (needsProfile) router.replace("/onboarding");
   }, [checked, commitOnboarding, demo, filming, finishSetup, holdForQuiz, locked, needsProfile, pathname, router, sessionKnown, signedIn, state]);
 
-  const waiting = !state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state);
+  const waiting = holdingOwner || !state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state);
   useEffect(() => {
     if (!waiting) endOpening();
   }, [waiting]);

@@ -31,15 +31,17 @@ export function pushTestAllowed(): boolean {
 }
 
 /**
- * Who runs the push services of Chrome, Safari, Firefox and Edge, and of the browsers built on them. By owner, because
- * the exact host differs and changes. Without this anybody could have our server post to an address of their choice.
+ * The push services of Chrome, Safari, Firefox and Edge, and of the browsers built on them. Exact hosts, except Apple
+ * (`*.push.apple.com`, as their docs ask) and Windows WNS (`*.notify.windows.com`, regional). Without this anybody
+ * could have our server post to an address of their choice.
  */
-const PUSH_HOSTS = ["googleapis.com", "google.com", "push.apple.com", "mozilla.com", "windows.com"];
+const PUSH_HOSTS = new Set(["fcm.googleapis.com", "android.googleapis.com", "web.push.apple.com", "updates.push.services.mozilla.com"]);
 
 export function isPushService(endpoint: string): boolean {
   try {
-    const { protocol, hostname, port, username } = new URL(endpoint);
-    return protocol === "https:" && !port && !username && PUSH_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+    const { protocol, hostname, port, username, password } = new URL(endpoint);
+    if (protocol !== "https:" || port || username || password) return false;
+    return PUSH_HOSTS.has(hostname) || hostname.endsWith(".push.apple.com") || hostname.endsWith(".notify.windows.com");
   } catch {
     return false;
   }

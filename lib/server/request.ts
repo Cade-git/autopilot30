@@ -8,11 +8,11 @@ export const fail = (status: number, error: string) =>
 
 /**
  * Writes down why something failed, for the server's own log. A database message can quote what somebody typed, so
- * when the error has a code only the code is written.
+ * only the error code or name is written.
  */
 export function logFailure(what: string, error: unknown): void {
-  const { code, name, message } = (typeof error === "object" && error ? error : {}) as { code?: unknown; name?: unknown; message?: unknown };
-  const reason = [code, message, name].find((v) => typeof v === "string" && v) ?? "unknown";
+  const { code, name } = (typeof error === "object" && error ? error : {}) as { code?: unknown; name?: unknown };
+  const reason = [code, name].find((v) => typeof v === "string" && v) ?? "unknown";
   console.error(`${what}: ${reason}`);
 }
 

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { ConsentGate } from "@/components/layout/ConsentGate";
+import { OwnerCheckRetry } from "@/components/layout/OwnerCheckRetry";
 import { InstallProvider } from "@/components/pwa/InstallProvider";
 import { ReviewPromptHost } from "@/components/review/ReviewPromptHost";
 import { RefCapture } from "@/components/share/RefCapture";
@@ -18,6 +19,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <MotionProvider>
       <AppProvider>
+        <OwnerCheckRetry />
         <InstallProvider>
           <ToastProvider>
             <RefCapture />

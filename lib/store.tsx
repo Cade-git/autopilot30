@@ -107,8 +107,6 @@ function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState
 }
 
 /** Asks for a newer meal library this often while the app stays open. */
-/** How long a plan stays off the screen after a sign-in while the server says whose it is. */
-const WHO_MS = 5000;
 const LIBRARY_EVERY_MS = 6 * 3_600_000;
 
 /** Whether the app was used in this browser, so there is something to open. */
@@ -125,6 +123,10 @@ function useAppStore(unused: boolean) {
   const [today, setToday] = useState("");
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
+  /** After a sign-in, the saved plan stays hidden until `/api/access` answers. */
+  const [holdingOwner, setHoldingOwner] = useState(false);
+  /** `/api/access` did not answer while that hold is on, so the person can try again. */
+  const [ownerCheckFailed, setOwnerCheckFailed] = useState(false);
   /** True after `/api/access` answered. Offline, a signed-in cookie must not look signed out. */
   const [sessionKnown, setSessionKnown] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
@@ -466,20 +468,24 @@ function useAppStore(unused: boolean) {
     // After a sign-in the copy here may be somebody else's. It is drawn once the server has said whose it is.
     let holding = !filmingOn && !demoSession.current && !!mark.current && waitingForOwner();
     if (!holding) ownerKnown();
+    setHoldingOwner(holding);
+    setOwnerCheckFailed(false);
     const draw = () => {
       if (!holding) return;
       holding = false;
       ownerKnown();
-      window.clearTimeout(waited);
+      setHoldingOwner(false);
+      setOwnerCheckFailed(false);
       setState(ref.current);
     };
-    const waited = holding ? window.setTimeout(draw, WHO_MS) : 0;
     if (holding) setState(null);
 
     let first = true;
     let asked = 0;
+    let answered = false;
     /** Asks who is signed in, then brings this device up to date. */
     const bringUpToDate = async () => {
+      answered = false;
       if (filming.current) {
         setChecked(true);
         return;
@@ -510,6 +516,7 @@ function useAppStore(unused: boolean) {
         return;
       }
       if (access) {
+        answered = true;
         const { user, paid, email } = access;
         setSessionKnown(true);
         setAccountEmail(email ?? null);
@@ -633,6 +640,11 @@ function useAppStore(unused: boolean) {
         }
         refused.current = false;
       }
+      if (holding && !access) {
+        // Still not known whose this copy is. Keep it off the screen and ask again.
+        setOwnerCheckFailed(true);
+        return;
+      }
       setChecked(true); // Offline: keep what the last check said.
       void resumeFoodPrefPlanRef.current();
     };
@@ -642,9 +654,10 @@ function useAppStore(unused: boolean) {
       } catch (error) {
         // Whatever went wrong, the copy on this device is good, and no screen may wait for an answer that never comes.
         console.error("The app could not be brought up to date", error);
-        setChecked(true);
+        if (holding) setOwnerCheckFailed(true);
+        else setChecked(true);
       }
-      draw();
+      if (answered) draw();
     };
     startAgain.current = start;
     // Local copy is already on screen. Access checks and the first sync wait until after paint.
@@ -722,7 +735,6 @@ function useAppStore(unused: boolean) {
       window.cancelAnimationFrame(frame);
       stopIdle();
       window.clearInterval(clock);
-      window.clearTimeout(waited);
       window.clearTimeout(timer.current);
       window.clearTimeout(retryTimer.current);
       document.removeEventListener("visibilitychange", refresh);
@@ -1109,6 +1121,12 @@ function useAppStore(unused: boolean) {
         return ref.current;
       },
 
+      /** After a sign-in, asks `/api/access` again without drawing the copy that is still hidden. */
+      retryOwnerCheck: async (): Promise<void> => {
+        setOwnerCheckFailed(false);
+        await startAgain.current();
+      },
+
       /** Marks consent locally so ConsentGate cannot bounce back to /agree during refresh. */
       markConsented: () => {
         awaitingConsent.current = false;
@@ -1491,7 +1509,7 @@ function useAppStore(unused: boolean) {
     return (await resumeFoodPrefPlanRunRef.current?.()) ?? null;
   };
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;
