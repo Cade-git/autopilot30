@@ -21,6 +21,8 @@ const AISLE_IDS: readonly Aisle[] = ["meat_deli", "dairy_eggs", "produce", "pant
 const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1e6;
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 
+const isDay = (v: unknown) => v === undefined || (typeof v === "string" && DATE.test(v));
+
 export function isStockItem(v: unknown): v is StockItem {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const item = v as Record<string, unknown>;
@@ -28,9 +30,16 @@ export function isStockItem(v: unknown): v is StockItem {
   return (
     isText(item.name, 200) && isAmount(item.qty) && isText(item.unit, 40) && AISLE_IDS.includes(item.aisle as Aisle) &&
     typeof item.boughtOn === "string" && DATE.test(item.boughtOn) &&
-    (item.frozenOn === undefined || (typeof item.frozenOn === "string" && DATE.test(item.frozenOn))) &&
-    (last === undefined || (typeof last === "object" && last !== null && isText(last.id, 120) && isAmount(last.qty)))
+    isDay(item.frozenOn) &&
+    (last === undefined || (typeof last === "object" && last !== null && isText(last.id, 120) && isAmount(last.qty) && isDay(last.boughtOn) && isDay(last.frozenOn))) &&
+    (item.lists === undefined || isLists(item.lists))
   );
+}
+
+/** One entry for each week of the plan that has the food ticked. */
+function isLists(v: unknown): boolean {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  return Object.entries(v).every(([week, line]) => /^\d$/.test(week) && typeof line === "object" && line !== null && isAmount((line as { covers?: unknown }).covers) && isAmount((line as { bought?: unknown }).bought));
 }
 
 /** The day a food is best used by, or null when it keeps or we don't know. */
@@ -50,33 +59,57 @@ export function onHand(stock: Stock, key: string, today: string): number {
 
 const round = (qty: number) => Math.round(qty * 100) / 100;
 
-/** Bought. What was still there joins the new food and keeps its older date, unless hardly anything was left. */
-export function addStock(stock: Stock, bought: readonly FoodAmount[], today: string, id: string): Record<string, StockItem> {
+/**
+ * Bought. What was still there joins the new food and keeps its older date, unless hardly anything was left. Food past
+ * its best starts over, except the part that ticked weeks still count on (`counted`): their lists don't ask for it again.
+ */
+export function addStock(stock: Stock, bought: readonly FoodAmount[], today: string, id: string, counted = 0): Record<string, StockItem> {
   const next = { ...stock };
   for (const { key, name, aisle, qty, unit } of bought) {
     if (!(qty > 0) || isStapleName(name)) continue;
     const old = next[key]?.unit === unit ? next[key] : undefined;
-    const left = old ? onHand(stock, key, today) : 0;
-    const keepsDate = old && left > 0.15 * qty;
+    const left = old ? Math.max(onHand(stock, key, today), Math.min(old.qty, counted)) : 0;
+    // Food past its best never makes what was bought today look old.
+    const keepsDate = old && onHand(stock, key, today) > 0.15 * qty;
     next[key] = {
       name, aisle, unit, qty: round(left + qty), boughtOn: keepsDate ? old.boughtOn : today,
       ...(keepsDate && old.frozenOn ? { frozenOn: old.frozenOn } : {}),
-      last: { id, qty: round(left) },
+      // Taking the purchase back brings the old food back as it was, with its own dates.
+      last: { id, qty: old?.qty ?? 0, ...(old && !keepsDate ? { boughtOn: old.boughtOn, ...(old.frozenOn ? { frozenOn: old.frozenOn } : {}) } : {}) },
+      ...(old?.lists ? { lists: old.lists } : {}),
     };
   }
   return next;
 }
 
+/** Writes down what a week's ticked line stands for, or forgets it. */
+export function setLine(stock: Stock, key: string, week: number, line: { covers: number; bought: number } | null): Record<string, StockItem> {
+  const item = stock[key];
+  if (!item || (!line && !item.lists?.[week])) return { ...stock };
+  const { lists, ...rest } = item;
+  const { [week]: _old, ...others } = lists ?? {};
+  const next = line ? { ...others, [week]: { covers: round(line.covers), bought: round(line.bought) } } : others;
+  return { ...stock, [key]: { ...rest, ...(Object.keys(next).length ? { lists: next } : {}) } };
+}
+
 /** Not bought after all. */
-export function takeBack(stock: Stock, bought: readonly FoodAmount[], id: string): Record<string, StockItem> {
+export function takeBack(stock: Stock, bought: readonly FoodAmount[], id: string, others = 0): Record<string, StockItem> {
   const next = { ...stock };
   for (const { key, qty } of bought) {
     const item = next[key];
     if (!item) continue;
-    const left = item.last?.id === id ? item.last.qty : Math.max(0, item.qty - qty);
-    if (left > 0) next[key] = { ...item, qty: round(left), last: undefined };
+    const exact = item.last?.id === id ? item.last : undefined;
+    const left = exact ? exact.qty : Math.max(0, item.qty - qty, Math.min(item.qty, others));
+    const { last: _last, ...rest } = item;
+    // Older food comes back with its own dates.
+    if (exact?.boughtOn) {
+      rest.boughtOn = exact.boughtOn;
+      if (exact.frozenOn) rest.frozenOn = exact.frozenOn;
+      else delete rest.frozenOn;
+    }
+    // A used-up food that another week's line stands for is kept, so that line isn't asked for again.
+    if (left > 0 || item.lists) next[key] = { ...rest, qty: round(left) };
     else delete next[key];
-    if (next[key]) delete next[key].last;
   }
   return next;
 }
@@ -122,8 +155,9 @@ export function freezeFood(stock: Stock, key: string, today: string): Record<str
 }
 
 /** Forgets what is long used up or too old to matter. Returns the same object when nothing goes. */
-export function tidyStock(stock: Stock, today: string): Stock {
-  const keep = Object.entries(stock).filter(([, item]) => {
+export function tidyStock(stock: Stock, today: string, needed: (key: string) => boolean = () => false): Stock {
+  const keep = Object.entries(stock).filter(([key, item]) => {
+    if (needed(key)) return true;
     const age = daysBetween(item.boughtOn, today);
     const until = bestBy(item);
     if (item.qty <= 0 && age > FORGET_EMPTY_DAYS) return false;

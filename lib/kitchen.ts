@@ -1,11 +1,11 @@
 import { CALORIE_FLOOR } from "./calc";
-import { markBatches } from "./batch";
+import { dropBroken, forgetCooked, isCooked, markBatches, noteCooked } from "./batch";
 import { targetsOn } from "./checkin";
 import { addDays, daysBetween } from "./dates";
 import { getFastFood } from "./data/library";
 import { FREEZE_AFTER_DAYS, shelfLife } from "./freshness";
-import { buildGroceryList, checkKey, foodsAhead, isMoreKey, weekIndexFor } from "./groceries";
-import { addStock, bestBy, freezeFood, mealFoods, missingFoods, onHand, returnFoods, takeBack, tidyStock, takeFoods, type Stock } from "./logic/inventory";
+import { buildGroceryList, checkKey, foodsAhead, isMoreKey, WEEK_COUNT, weekIndexFor } from "./groceries";
+import { addStock, bestBy, freezeFood, mealFoods, missingFoods, onHand, returnFoods, setLine, takeBack, tidyStock, takeFoods, type Stock } from "./logic/inventory";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { isStapleName, type FoodAmount } from "./logic/storeFoods";
 import { getMeal, listSwapOptions, mealsForPlan, recentMealIds, targetSlot } from "./plan";
@@ -25,7 +25,11 @@ const ready = (s: AppState): s is Ready => !!s.profile && !!s.targets;
 const stockOf = (s: AppState): Stock => s.stock ?? {};
 const dayOn = (s: AppState, date: string) => s.plan.find((d) => d.date === date);
 /** Every change to a day goes through here, so a dinner cooked for two and its lunch are never left half marked. */
-const withDay = (s: AppState, day: DailyPlan): AppState => ({ ...s, plan: markBatches(s.plan.map((d) => (d.date === day.date ? day : d))) });
+function withDay(s: AppState, day: DailyPlan): AppState {
+  const plan = markBatches(s.plan.map((d) => (d.date === day.date ? day : d)), s.cooked);
+  const cooked = dropBroken(s.plan, plan, s.cooked);
+  return cooked === s.cooked ? { ...s, plan } : { ...s, plan, cooked };
+}
 const extraKcal = (s: AppState, date: string) => (s.logs[date]?.extraFoods ?? []).reduce((sum, food) => sum + food.calories, 0);
 const kcalOn = (s: Ready) => (date: string) => targetsOn(s, date);
 
@@ -41,11 +45,29 @@ export function setEaten(s: AppState, date: string, slot: MealSlot, eaten: boole
   const day = dayOn(s, date);
   const planned = day?.meals.find((m) => m.slot === slot);
   if (!day || !planned || planned.eaten === eaten) return s;
-  const next = withDay(s, { ...day, meals: day.meals.map((m) => (m === planned ? { ...m, eaten } : m)) });
+  // Taken back, a dinner for one leaves nothing behind. One for two stays known: its plate may be in the fridge.
+  const cooked = slot !== "dinner" ? s.cooked : eaten ? noteCooked(s.cooked, day) : s.cooked?.[date]?.plates === 1 ? forgetCooked(s.cooked, date) : s.cooked;
+  const next = withDay(cooked === s.cooked ? s : { ...s, cooked }, { ...day, meals: day.meals.map((m) => (m === planned ? { ...m, eaten } : m)) });
   if (!ready(s) || !s.stock) return next;
   const id = `eat:${date}:${slot}`;
   const foods = foodsOf(s, day, slot);
-  return { ...next, stock: eaten ? takeFoods(s.stock, foods, id) : returnFoods(s.stock, foods, id) };
+  if (!eaten) return { ...next, stock: returnFoods(s.stock, foods, id) };
+  // Food that was never ticked for this week came out of what another week bought.
+  const week = weekIndexFor(day.dayNumber);
+  const others = tickedLines(s, date);
+  const stock = foods.filter(({ key }) => !s.groceryChecks[checkKey(week, key)])
+    .reduce<Stock>((all, { key }) => askAgain(s.stock!, all, key, others(key, week)), takeFoods(s.stock, foods, id));
+  return { ...next, stock: { ...stock } };
+}
+
+/** Food at home that is spoken for: by the days around this one, and by a later week that has it ticked. */
+function spokenFor(s: Ready, others: DailyPlan[], today: string, week: number): Map<string, number> {
+  const reserved = foodsAhead(others, today, week, kcalOn(s), Math.max(0, week - 1));
+  for (let later = week + 1; later < WEEK_COUNT; later++) {
+    if (!Object.keys(s.groceryChecks).some((key) => s.groceryChecks[key] && key.startsWith(`${later}:`))) continue;
+    for (const [key, qty] of foodsAhead(s.plan, today, later, kcalOn(s), later)) if (s.groceryChecks[checkKey(later, key)]) reserved.set(key, (reserved.get(key) ?? 0) + qty);
+  }
+  return reserved;
 }
 
 /** Counts the foods of a meal that aren't at home. Before the first shop, the ones that aren't on this week's list. */
@@ -62,7 +84,7 @@ function toBuy(s: Ready, date: string): (meal: Meal) => number {
   // This day's own food is free to use. What the other days need is spoken for.
   const others = s.plan.filter((d) => d !== day);
   if (Object.values(stock).some((item) => item.qty > 0)) {
-    const reserved = foodsAhead(others, date, week, kcalOn(s), Math.max(0, week - 1));
+    const reserved = spokenFor(s, others, date, week);
     return once((meal) => missingFoods(meal, 1, stock, date, reserved).length);
   }
   const listed = new Set(foodsAhead(s.plan, date, week, kcalOn(s), week).keys());
@@ -71,7 +93,9 @@ function toBuy(s: Ready, date: string): (meal: Meal) => number {
 
 export const rebalanceContext = (s: Ready, date: string): RebalanceContext => {
   const { calorieTarget, proteinFloorG } = targetsOn(s, date);
-  return { calorieTarget, proteinFloorG, extraKcal: extraKcal(s, date), profile: s.profile, foodDislikes: s.foodDislikes, foodLikes: s.foodLikes, calorieFloor: CALORIE_FLOOR[s.profile.sex] };
+  const day = dayOn(s, date);
+  const cooked = day?.meals.some((m) => isCooked(s.plan, s.cooked, day.dayNumber, m));
+  return { calorieTarget, proteinFloorG, ...(cooked && { cooked: "lunch" as const }), extraKcal: extraKcal(s, date), profile: s.profile, foodDislikes: s.foodDislikes, foodLikes: s.foodLikes, calorieFloor: CALORIE_FLOOR[s.profile.sex] };
 };
 
 /** After meals changed on days that were resized: from `today` on, each one lands on its calories again. */
@@ -115,6 +139,13 @@ export function undoOffPlan(s: AppState, date: string, slot: MealSlot, today = d
   let next = day.meals.reduce((state, m) => setEaten(state, date, m.slot, false), s);
   next = forgetOffPlan(withDay(next, { ...before, meals: before.meals.map((m) => ({ ...m, eaten: false })) }), date);
   next = before.meals.filter((m) => m.eaten).reduce((state, m) => setEaten(state, date, m.slot, true), next);
+  // The dinner was on the table already. What was cooked then hasn't changed.
+  const known = s.cooked?.[date];
+  const dinner = (of: DailyPlan) => of.meals.find((m) => m.slot === "dinner");
+  if (known && dinner(day)?.eaten && dinner(before)?.eaten && dinner(before)?.mealId === known.mealId) {
+    const cooked = { ...next.cooked, [date]: known };
+    next = { ...next, cooked, plan: markBatches(next.plan, cooked) };
+  }
   const others = saved.eats.filter((eat) => eat.slot !== slot);
   if (others.length) return others.reduce((state, eat) => ateSomethingElse(state, date, eat.slot, eat.what, { keep: slot, today }), next);
   const out = before.meals.find((m) => m.fastFoodOrderId && !m.eaten);
@@ -152,7 +183,10 @@ export function putMeal(s: AppState, date: string, slot: MealSlot, mealId: strin
       ...(m.portion !== undefined ? { portion: portionFor(getMeal(mealId), slotBudget(base, slot, 0)) } : {}),
     }),
   };
-  return withDay(clean, ready(clean) ? settleDay(put, rebalanceContext(clean, date)) : put);
+  const next = withDay(clean, ready(clean) ? settleDay(put, rebalanceContext(clean, date)) : put);
+  // It was eaten, so it was cooked: the plate they saved stays known if they pick the dish again.
+  const known = slot === "dinner" && planned.eaten ? s.cooked?.[date] : undefined;
+  return known ? { ...next, cooked: { ...next.cooked, [date]: known } } : next;
 }
 
 /** Calories and protein there is room for at a meal, leaving a small plate for each of the others still to come. */
@@ -182,7 +216,7 @@ export function addToThisWeek(s: AppState, mealId: string, today: string): { sta
   const open = (day: DailyPlan) => {
     const slot = targetSlot(day, getMeal(mealId));
     const m = day.meals.find((x) => x.slot === slot)!;
-    return !m.eaten && !m.fastFoodOrderId ? { slot, own: isCustomRecipeId(m.mealId) } : null;
+    return !m.eaten && !m.fastFoodOrderId && !isCooked(s.plan, s.cooked, day.dayNumber, m) ? { slot, own: isCustomRecipeId(m.mealId) } : null;
   };
   const inOrder = [...days.filter((d) => d.date > today), ...days.filter((d) => d.date === today)];
   const day = inOrder.find((d) => open(d)?.own === false) ?? inOrder.find((d) => open(d));
@@ -216,7 +250,7 @@ export function planNewRecipe(s: AppState, id: string, today: string): { state: 
     const open = week.find((d) => !isOwn(d) && !mealOn(d)!.eaten && !mealOn(d)!.fastFoodOrderId && !mealOn(d)!.swapCount);
     if (open) plan[plan.indexOf(open)] = { ...open, meals: open.meals.map((m) => (m.slot === recipe.slot ? { ...m, mealId: id, originalMealId: id } : m)) };
   }
-  return { state: { ...added.state, plan }, date: added.date };
+  return { state: { ...added.state, plan: markBatches(plan, s.cooked) }, date: added.date };
 }
 
 /** Puts a day back exactly as it was, with the food that belonged to it. */
@@ -232,16 +266,77 @@ export function groceryItems(s: AppState, week: number, today: string): GroceryI
 
 const buyId = (week: number, key: string) => `buy:${week}:${key}`;
 
+type TickedLines = (key: string, except?: number) => { week: number; bought: number; ahead: number }[];
+
+/** The weeks that have a food ticked, the last one first: what each line bought, and what its meals still need. */
+function tickedLines(s: AppState, today: string): TickedLines {
+  const ahead = new Map<number, Map<string, number>>();
+  return (key, except) => {
+    if (!ready(s)) return [];
+    return Array.from({ length: WEEK_COUNT }, (_, n) => WEEK_COUNT - 1 - n)
+      .filter((week) => week !== except && s.groceryChecks[checkKey(week, key)])
+      .map((week) => {
+        if (!ahead.has(week)) ahead.set(week, foodsAhead(s.plan, today, week, kcalOn(s), week));
+        const need = ahead.get(week)!.get(key) ?? 0;
+        return { week, bought: stockOf(s)[key]?.lists?.[week]?.bought ?? need, ahead: need };
+      });
+  };
+}
+
+/**
+ * Food that other weeks counted on is gone: what they are short of since `before` comes off what their lines cover, the
+ * last week first, so that week's list asks for it.
+ */
+function askAgain(before: Stock, after: Stock, key: string, lines: ReturnType<TickedLines>): Stock {
+  const need = lines.reduce((sum, line) => sum + line.ahead, 0);
+  const short = (stock: Stock) => Math.max(0, need - (stock[key]?.qty ?? 0));
+  let gap = short(after) - short(before);
+  let next = after;
+  for (const line of lines) {
+    const saved = next[key]?.lists?.[line.week];
+    if (gap <= 0 || !saved) continue;
+    const less = Math.min(gap, saved.covers, line.ahead);
+    next = setLine(next, key, line.week, { ...saved, covers: saved.covers - less });
+    gap -= less;
+  }
+  return next;
+}
+
+/** Puts a line's food in the kitchen, and writes down what the line stands for. */
+function buy(stock: Stock, week: number, item: GroceryItem, today: string, lines: TickedLines, before = 0): Stock {
+  const { key } = item.food;
+  const counted = lines(key).reduce((sum, line) => sum + line.ahead, 0);
+  return setLine(addStock(stock, [item.food], today, buyId(week, item.key), counted), key, week, { covers: item.covers ?? item.food.qty, bought: before + item.food.qty });
+}
+
+/**
+ * Takes out what a week's line put in: its own amount, and any "more to buy" since. Part of it may be eaten already, so
+ * it never reaches into what another week bought. A later week may have counted on the rest of this package.
+ */
+function putBack(stock: Stock, week: number, food: GroceryItem["food"], itemKey: string, ticked: TickedLines): Stock {
+  const { key } = food;
+  const lines = ticked(key, week);
+  const kept = lines.reduce((sum, line) => sum + Math.min(line.bought, line.ahead), 0);
+  const id = buyId(week, itemKey);
+  const next = takeBack(setLine(stock, key, week, null), [{ ...food, qty: stock[key]?.lists?.[week]?.bought ?? food.qty }], id, kept);
+  return stock[key]?.last?.id === id ? next : askAgain(stock, next, key, lines);
+}
+
 /** Checks an item off, which puts it in the kitchen, or takes the check back. */
 export function toggleGroceryItem(s: AppState, week: number, itemKey: string, today: string): AppState {
-  const item = groceryItems(s, week, today).find((i) => i.key === itemKey);
+  const items = groceryItems(s, week, today);
+  const item = items.find((i) => i.key === itemKey);
   const key = checkKey(week, itemKey);
   const checks = { ...s.groceryChecks, [key]: !s.groceryChecks[key] };
   if (!item) return { ...s, groceryChecks: checks };
-  const id = buyId(week, itemKey);
   // The rest of something already bought: once it is home the food's own line covers it.
-  if (isMoreKey(itemKey)) return { ...s, stock: addStock(stockOf(s), [item.food], today, id) };
-  return { ...s, groceryChecks: checks, stock: item.checked ? takeBack(stockOf(s), [item.food], id) : addStock(stockOf(s), [item.food], today, id) };
+  if (isMoreKey(itemKey)) {
+    // A line ticked by an older app didn't write down what it bought.
+    const before = stockOf(s)[item.food.key]?.lists?.[week]?.bought ?? Math.max(0, (items.find((i) => i.key === item.food.key)?.food.qty ?? 0) - item.food.qty);
+    return { ...s, stock: { ...buy(stockOf(s), week, item, today, tickedLines(s, today), before) } };
+  }
+  const others = tickedLines(s, today);
+  return { ...s, groceryChecks: checks, stock: { ...(item.checked ? putBack(stockOf(s), week, item.food, item.key, others) : buy(stockOf(s), week, item, today, others)) } };
 }
 
 const isTracked = (item: GroceryItem) => item.checked && item.food.qty > 0 && !isStapleName(item.food.name);
@@ -250,13 +345,19 @@ const isTracked = (item: GroceryItem) => item.checked && item.food.qty > 0 && !i
 export function doneShopping(s: AppState, week: number, today: string): { state: AppState; count: number } {
   const checked = groceryItems(s, week, today).filter((item) => item.checked);
   const missing = checked.filter((item) => isTracked(item) && !stockOf(s)[item.food.key]);
-  const stock = missing.reduce((all, item) => addStock(all, [item.food], today, buyId(week, item.key)), stockOf(s));
+  const stock = missing.reduce((all, item) => buy(all, week, item, today, tickedLines(s, today)), stockOf(s));
   return { state: missing.length ? { ...s, stock: { ...stock } } : s, count: checked.length };
 }
 
 /** Unchecks a week. The food goes back to the store with it. */
 export function clearGroceries(s: AppState, week: number, today: string): AppState {
-  const stock = groceryItems(s, week, today).filter(isTracked).reduce((all, item) => takeBack(all, [item.food], buyId(week, item.key)), stockOf(s));
+  const others = tickedLines(s, today);
+  const listed = groceryItems(s, week, today).filter(isTracked).reduce((all, item) => putBack(all, week, item.food, item.key, others), stockOf(s));
+  // Also what was bought for a meal that has been swapped out since.
+  const stock = Object.entries(listed).reduce((all, [key, { name, aisle, unit, lists }]) => {
+    const line = s.groceryChecks[checkKey(week, key)] && lists?.[week];
+    return line ? putBack(all, week, { key, name, aisle, unit, qty: line.bought }, key, others) : all;
+  }, listed);
   return { ...s, stock: { ...stock }, groceryChecks: Object.fromEntries(Object.entries(s.groceryChecks).filter(([key]) => !key.startsWith(`${week}:`))) };
 }
 
@@ -289,7 +390,7 @@ export function swapGroups(s: AppState, date: string, slot: MealSlot, today: str
   // Food for the week's other meals is spoken for. The food of the meal being replaced is free.
   const others = s.plan.map((d) => (d !== day ? d : { ...d, meals: d.meals.map((m) => (m.slot === slot ? { ...m, eaten: true } : m)) }));
   const week = weekIndexFor(day.dayNumber);
-  const reserved = stocked ? foodsAhead(others, today, week, kcalOn(s), Math.max(0, week - 1)) : new Map<string, number>();
+  const reserved = stocked ? spokenFor(s, others, today, week) : new Map<string, number>();
   const groups: SwapGroups = { have: [], one: [], rest: [] };
   for (const meal of options) {
     if (using && !mealFoods(meal).some((food) => food.key === using)) continue;
@@ -332,7 +433,8 @@ export function toThaw(s: AppState, today: string): { foods: string[]; meal: str
   if (!tomorrow || !ready(s)) return null;
   const stock = stockOf(s);
   for (const planned of tomorrow.meals) {
-    if (planned.eaten || planned.fastFoodOrderId) continue;
+    // A leftover is cooked tonight, or already: its meat is not for tomorrow.
+    if (planned.eaten || planned.fastFoodOrderId || planned.batchRole === "leftover") continue;
     const foods = foodsOf(s, tomorrow, planned.slot).filter(({ key }) => {
       const item = stock[key];
       return !!item?.frozenOn && item.qty > 0 && daysBetween(item.frozenOn, tomorrow.date) > FREEZE_AFTER_DAYS;
@@ -345,6 +447,9 @@ export function toThaw(s: AppState, today: string): { foods: string[]; meal: str
 /** Forgets food that is long gone. Called when the app opens. */
 export function tidyKitchen(s: AppState, today: string): AppState {
   if (!s.stock) return s;
-  const stock = tidyStock(s.stock, today);
+  const now = s.plan.find((day) => day.date >= today);
+  const week = now ? weekIndexFor(now.dayNumber) : WEEK_COUNT;
+  // A week that isn't over still counts on what was ticked for it.
+  const stock = tidyStock(s.stock, today, (key) => Object.keys(s.stock![key].lists ?? {}).some((n) => Number(n) >= week && s.groceryChecks[checkKey(Number(n), key)]));
   return stock === s.stock ? s : { ...s, stock: { ...stock } };
 }

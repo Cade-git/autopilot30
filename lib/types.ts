@@ -164,6 +164,8 @@ export interface GroceryItem {
   mealIds: string[];
   /** The same amount as the kitchen counts it. */
   food: { key: string; name: string; aisle: Aisle; qty: number; unit: string };
+  /** How much of the week's need is taken care of once this line is ticked, in the kitchen's unit. */
+  covers?: number;
   /** The first and last day a meal still to come needs it. */
   neededFrom?: string;
   neededOn?: string;
@@ -180,7 +182,12 @@ export interface StockItem {
   boughtOn: string; // local YYYY-MM-DD
   frozenOn?: string;
   /** The last thing that changed it, so taking that back is exact. */
-  last?: { id: string; qty: number };
+  last?: { id: string; qty: number; boughtOn?: string; frozenOn?: string };
+  /**
+   * What each ticked grocery line stands for, by week of the plan. `covers`: how much of that week's need is taken care
+   * of. `bought`: what the line added, so taking it back is exact.
+   */
+  lists?: Record<string, { covers: number; bought: number }>;
 }
 
 /** One answered plan check-in. */
@@ -228,6 +235,8 @@ export interface AppState {
   followedBefore?: number;
   /** Days with "I ate something else" on them, as they were before. Stays on this device, see lib/undoOffPlan.ts. */
   offPlan?: Record<string, OffPlanDay>;
+  /** Dinners that were ticked, by date: the dish, and the plates it was cooked for. Stays on this device, see lib/batch.ts. */
+  cooked?: Record<string, { mealId: string; plates: 1 | 2 }>;
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;

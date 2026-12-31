@@ -1,4 +1,4 @@
-import { markBatches } from "./batch";
+import { isCooked, markBatches } from "./batch";
 import { targetsOn } from "./checkin";
 import { getFastFood } from "./data/library";
 import { settlePlan } from "./kitchen";
@@ -32,7 +32,8 @@ export function swapOutSlow(s: AppState, today: string): AppState {
 
   /** The day with the slow meals of these slots traded for quick ones. */
   const quicken = (day: DailyPlan, near: ReadonlySet<string>, slots?: ReadonlySet<MealSlot>): DailyPlan => {
-    const slow = day.meals.filter((m) => isSlow(m) && (!slots || slots.has(m.slot)));
+    // A lunch that is cooked already only has to be reheated.
+    const slow = day.meals.filter((m) => isSlow(m) && !isCooked(s.plan, s.cooked, day.dayNumber, m) && (!slots || slots.has(m.slot)));
     if (!slow.length) return day;
     const { calorieTarget, proteinFloorG } = targetsOn({ ...s, targets }, day.date);
     const portions = dayPortions(day, calorieTarget, proteinFloorG);
@@ -71,5 +72,5 @@ export function swapOutSlow(s: AppState, today: string): AppState {
   const planChanged = plan.some((day, i) => day !== s.plan[i]);
   const savedChanged = Object.entries(offPlan).some(([date, saved]) => saved !== s.offPlan![date]);
   if (!planChanged && !savedChanged) return settlePlan(s, today);
-  return settlePlan({ ...s, ...(planChanged ? { plan: markBatches(plan), groceryChecks: {} } : {}), ...(savedChanged ? { offPlan } : {}) }, today);
+  return settlePlan({ ...s, ...(planChanged ? { plan: markBatches(plan, s.cooked), groceryChecks: {} } : {}), ...(savedChanged ? { offPlan } : {}) }, today);
 }

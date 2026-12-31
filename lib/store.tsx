@@ -713,7 +713,7 @@ function useAppStore(unused: boolean) {
     update((cur) => settlePlan({
       // The answers are the same, so the calories a check-in or a new cycle has set stay.
       ...cur,
-      plan: keepLivedDays(cur.plan, made.plan, now, { diet: s.profile!.dietPreference }),
+      plan: keepLivedDays(cur.plan, made.plan, now, { diet: s.profile!.dietPreference }, cur.cooked),
       groceryChecks: {},
       recipesChanged: false,
     }, now));
@@ -817,7 +817,7 @@ function useAppStore(unused: boolean) {
           planId: newPlanId(),
           profile,
           targets: made.targets,
-          plan: keep ? keepLivedDays(s.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }) : made.plan,
+          plan: keep ? keepLivedDays(s.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }, s.cooked) : made.plan,
           logs: isDemo(s) ? {} : s.logs,
           groceryChecks: {},
           cycleNumber: keep ? (s.cycleNumber ?? 1) : 1,
@@ -874,7 +874,7 @@ function useAppStore(unused: boolean) {
           return settlePlan({
             ...next,
             targets: made.targets,
-            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }),
+            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }, cur.cooked),
           }, now);
         });
         await syncNow(true);
@@ -1238,7 +1238,7 @@ function useAppStore(unused: boolean) {
             ...cur,
             profile,
             targets: made.targets,
-            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference }),
+            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference }, cur.cooked),
             groceryChecks: {},
             adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
           };
@@ -1447,7 +1447,7 @@ function useAppStore(unused: boolean) {
       foodDislikes: pending.foodDislikes,
       foodLikes: pending.foodLikes,
       targets: made.targets,
-      plan: keepLivedDays(ref.current.plan, made.plan, now, { diet: s.profile!.dietPreference, foodDislikes: pending.foodDislikes }),
+      plan: keepLivedDays(ref.current.plan, made.plan, now, { diet: s.profile!.dietPreference, foodDislikes: pending.foodDislikes }, ref.current.cooked),
       groceryChecks: {},
     }, now));
     await syncNow(true);

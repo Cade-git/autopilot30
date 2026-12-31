@@ -32,6 +32,8 @@ export interface RebalanceContext {
   calorieFloor?: number;
   /** A meal that stays as planned, whatever happens. */
   keep?: MealSlot;
+  /** A meal that is in the fridge already: never another dish, and never a bigger plate than was put away. */
+  cooked?: MealSlot;
   /** Eaten besides the plan. */
   extraKcal?: number;
   /** The day is over: write down what was eaten and leave the other meals alone. */
@@ -103,10 +105,10 @@ interface Choice {
 }
 
 /** The plates for the meals still to come: other sizes before other dishes, and as few of them changed as the calories allow. */
-function choosePlates(planned: Plate[], paired: boolean[], pools: (readonly Meal[])[], spent: { kcal: number; proteinG: number }, ctx: RebalanceContext, growth: Sizes): Choice {
+function choosePlates(planned: Plate[], paired: boolean[], ready: boolean[], pools: (readonly Meal[])[], spent: { kcal: number; proteinG: number }, ctx: RebalanceContext, growth: Sizes): Choice {
   const highest = ctx.calorieTarget + NEAR;
   const lowest = Math.max(ctx.calorieTarget - NEAR, Math.min(ctx.calorieTarget, ctx.calorieFloor ?? 0));
-  const options = planned.map((p, i) => platesFor(p, pools[i], ctx, growth));
+  const options = planned.map((p, i) => platesFor(p, pools[i], ctx, ready[i] ? { ...growth, times: 1 } : growth));
 
   const judge = (plates: Plate[], touched: number): Choice => {
     const kcal = plates.reduce((sum, p) => sum + p.kcal, spent.kcal);
@@ -178,7 +180,8 @@ export function rebalanceDay(day: DailyPlan, slot: MealSlot, patch: Partial<Plan
     return choosePlates(
       these.map((m) => plate(getMeal(m.mealId), m.portion!)),
       these.map((m) => !!m.batchRole),
-      these.map((m) => mealsForSlot(m.slot, ctx.profile, ctx.foodDislikes).filter((meal) => !taken.has(meal.id) && totalMinutes(meal) <= totalMinutes(getMeal(m.mealId)) + slower)),
+      these.map((m) => m.slot === ctx.cooked),
+      these.map((m) => m.slot === ctx.cooked ? [] : mealsForSlot(m.slot, ctx.profile, ctx.foodDislikes).filter((meal) => !taken.has(meal.id) && totalMinutes(meal) <= totalMinutes(getMeal(m.mealId)) + slower)),
       { kcal: rest.reduce((sum, m) => sum + plateKcal(m, m.portion!), spent), proteinG: rest.reduce((sum, m) => sum + plateProtein(m, m.portion!), spentProtein) },
       ctx,
       growth,

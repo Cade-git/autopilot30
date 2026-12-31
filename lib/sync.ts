@@ -1,4 +1,4 @@
-import { markBatches } from "./batch";
+import { markBatches, rememberCooked } from "./batch";
 import { addDays } from "./dates";
 import { isDemo } from "./demo";
 import { cycleStartDateOf, normalizeCycleNumber } from "./cycle";
@@ -135,11 +135,13 @@ export function fromEntries(received: Entries, device: AppState): AppState {
       waterAdds: log.waterAdds ? normalizeWaterAdds(log.waterAdds) : undefined,
     };
   }
-  const plan: DailyPlan[] = markBatches([...days].sort(([x], [y]) => x - y).map(([dayNumber, meals]) => ({
+  const synced: DailyPlan[] = [...days].sort(([x], [y]) => x - y).map(([dayNumber, meals]) => ({
     dayNumber,
     date: addDays(core!.profile!.startDate, dayNumber - 1),
     meals: meals.sort((x, y) => SLOTS.indexOf(x.slot) - SLOTS.indexOf(y.slot)),
-  })));
+  }));
+  const cooked = rememberCooked(synced, device.cooked);
+  const plan = markBatches(synced, cooked);
   return {
     ...device,
     planId: core?.planId ?? "",
@@ -149,6 +151,7 @@ export function fromEntries(received: Entries, device: AppState): AppState {
     targets: core?.targets ?? null,
     adjustments: (core && (entries[`adjust:${core.planId}`] as AppState["adjustments"] | null)) || [],
     plan,
+    ...(cooked && { cooked }),
     logs,
     groceryChecks,
     favoriteMealIds: entries.favorites === undefined
