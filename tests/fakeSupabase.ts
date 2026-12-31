@@ -151,7 +151,7 @@ export class FakeSupabase {
           }
           return new Response(null, { status: 201 });
         }
-        if (method === "GET") {
+        if (method === "GET" || method === "DELETE") {
           const filters = [...url.searchParams.entries()].filter(([key]) => !["select", "limit", "offset", "order"].includes(key));
           const OPERATORS: Record<string, string> = { eq: "=", gt: ">", gte: ">=", lt: "<", lte: "<=" };
           const values: unknown[] = [];
@@ -163,6 +163,12 @@ export class FakeSupabase {
             }
             return `${key} ${OPERATORS[operator!]} $${values.push(value)}`;
           }).join(" and ");
+          if (method === "DELETE") {
+            // As the real API: the person's own role, so the row rules decide what may go. Never without a filter.
+            if (!where) return Response.json({ message: "DELETE requires a WHERE clause", code: "21000" }, { status: 400 });
+            await run(`delete from public.${table} where ${where}`, values);
+            return new Response(null, { status: 204 });
+          }
           const limit = url.searchParams.get("limit");
           const order = url.searchParams.get("order")?.replaceAll(".asc", "").replaceAll(".desc", " desc");
           const offset = Number(url.searchParams.get("offset") ?? 0);
