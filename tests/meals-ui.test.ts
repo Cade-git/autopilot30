@@ -113,9 +113,9 @@ describe("macro UI rounding", () => {
     expect(scaled.calories).toBe(412.5);
     expect(roundMacro(scaled.calories)).toBe(413);
     expect(formatMealMacroLine(scaled)).toBe(
-      `${Math.round(scaled.proteinG)}g P · ${Math.round(scaled.carbs)}g C · ${Math.round(scaled.fat)}g F · ${Math.round(scaled.fiber)}g fiber`,
+      `${Math.round(scaled.proteinG)} g protein · ${Math.round(scaled.carbs)} g carbs · ${Math.round(scaled.fat)} g fat · ${Math.round(scaled.fiber)} g fiber`,
     );
-    expect(formatMealMacroLine(scaleMealMacros(meal, 1))).toBe("28g P · 42g C · 5g F · 5g fiber");
+    expect(formatMealMacroLine(scaleMealMacros(meal, 1))).toBe("28 g protein · 42 g carbs · 5 g fat · 5 g fiber");
 
     const [day] = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" });
     const target = 1630;
@@ -129,7 +129,7 @@ describe("macro UI rounding", () => {
       `${Math.round(eaten.calories).toLocaleString("en-US")} / ${Math.round(planned.calories).toLocaleString("en-US")} kcal`,
     );
     const portion = dayPortions(eatenDay, target)[eatenDay.meals[0].slot].portion;
-    expect(formatMealMacroLine(scaleMealMacros(getMeal(eatenDay.meals[0].mealId), portion))).toContain("g P ·");
+    expect(formatMealMacroLine(scaleMealMacros(getMeal(eatenDay.meals[0].mealId), portion))).toContain(" g protein · ");
   });
 
   it("uses Math.round in the Today totals drawer and meal recipe macros", () => {

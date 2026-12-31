@@ -11,6 +11,7 @@ import {
   emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
   guessAisle,
+  looksLikeRecipeInstruction,
   MAX_CUSTOM_RECIPES,
   MAX_INGREDIENTS,
   newCustomRecipeId,
@@ -62,22 +63,25 @@ function toForm(draft: ParsedRecipeDraft) {
 }
 type Form = ReturnType<typeof toForm>;
 
-/** What an empty field offers as an example. Steps left empty are saved as these two. */
+/** What an empty title and an empty first ingredient offer as an example. */
 const EXAMPLE = toForm(emptyRecipeDraft());
 
 /**
- * The form a recipe opens with. A blank recipe starts with nothing written in its title, its first ingredient or its
- * steps: the examples show as placeholders, so nothing can be saved until a title and an ingredient are typed.
- * The numbers keep their starting values, because an empty number is not asked for again before saving.
+ * The form a recipe opens with. A blank recipe starts with nothing written in its title or its first ingredient: the
+ * examples show as placeholders, so nothing can be saved until both are typed. Its steps start as two real lines to
+ * keep or change, and the numbers with their starting values: whatever is saved has been on the screen.
  */
 export function openingForm(draft: ParsedRecipeDraft, blank: boolean): Form {
   const form = toForm(draft);
-  return blank ? { ...form, title: "", steps: "", rows: form.rows.slice(0, 1).map((row) => ({ ...row, name: "" })) } : form;
+  return blank ? { ...form, title: "", rows: form.rows.slice(0, 1).map((row) => ({ ...row, name: "" })) } : form;
 }
 
-/** Whether a form has enough to save: a title and at least one ingredient with a name. */
-export function hasEnoughToSave(form: Pick<Form, "title" | "rows">): boolean {
-  return !!form.title.trim() && form.rows.some((row) => row.name.trim());
+/**
+ * Whether a form has enough to save: a title, at least one ingredient, and at least one step. Without one of them the
+ * clean-up before saving would write in an example nobody saw. It also drops an "ingredient" that reads as a step.
+ */
+export function hasEnoughToSave(form: Pick<Form, "title" | "rows" | "steps">): boolean {
+  return !!form.title.trim() && !!form.steps.trim() && form.rows.some((row) => row.name.trim() && !looksLikeRecipeInstruction(row.name.trim()));
 }
 
 /** "1/2", "1 1/2" and "0,5" as numbers. Undefined for anything else. */
@@ -236,11 +240,11 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           <ul className="mt-1 space-y-2">
             {form.rows.map((row, i) => (
               <li key={row.key}>
-                {/* On the narrowest phones the name has a row to itself, so it is not cut to a few letters. */}
+                {/* On the narrowest phones the name has the first row to itself: it is the one field that must be filled, and it is not cut to a few letters. */}
                 <div className="flex flex-wrap gap-1.5">
                   <input aria-label={`Amount of ingredient ${i + 1}`} className={`${field} !w-14 shrink-0 !px-2 text-center ${unclear.has(row.key) ? "!border-streak !bg-streak-tint" : ""}`} inputMode="decimal" value={row.qty} onChange={(e) => setRow(row.key, { qty: e.target.value })} />
                   <input aria-label={`Unit of ingredient ${i + 1}`} className={`${field} !w-[68px] shrink-0 !px-2`} maxLength={12} autoCapitalize="none" value={row.unit} onChange={(e) => setRow(row.key, { unit: e.target.value })} />
-                  <input aria-label={`Ingredient ${i + 1}`} className={`${field} min-w-0 flex-1 placeholder:text-muted max-[359px]:order-last max-[359px]:basis-full`} maxLength={60} placeholder={i === 0 ? EXAMPLE.rows[0]?.name : undefined} value={row.name} onChange={(e) => setRow(row.key, { name: e.target.value, aisle: guessAisle(e.target.value) })} />
+                  <input aria-label={`Ingredient ${i + 1}`} className={`${field} min-w-0 flex-1 placeholder:text-muted max-[359px]:order-first max-[359px]:basis-full`} maxLength={60} placeholder={i === 0 ? EXAMPLE.rows[0]?.name : undefined} value={row.name} onChange={(e) => setRow(row.key, { name: e.target.value, aisle: guessAisle(e.target.value) })} />
                   <button type="button" aria-label={`Remove ${row.name || "ingredient"}`} onClick={() => set("rows", form.rows.filter((r) => r.key !== row.key))} className="grid size-11 shrink-0 place-items-center rounded-full text-muted max-[359px]:ml-auto">
                     <Trash2 size={18} aria-hidden />
                   </button>
@@ -259,8 +263,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
 
         <label className="block text-sm font-medium">Steps, one per line
           <textarea
-            className="mt-1 block min-h-[150px] w-full rounded-inner border border-line bg-surface px-3 py-3 text-base placeholder:text-muted"
-            placeholder={EXAMPLE.steps}
+            className="mt-1 block min-h-[150px] w-full rounded-inner border border-line bg-surface px-3 py-3 text-base"
             value={form.steps}
             onChange={(e) => set("steps", e.target.value)}
           />

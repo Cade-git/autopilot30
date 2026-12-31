@@ -5,7 +5,7 @@ import { Dish } from "@/components/meals/Dish";
 import { DotLine } from "@/components/meals/DotLine";
 import { FastFoodCard } from "@/components/meals/FastFoodCard";
 import { FilterPills } from "@/components/meals/FilterPills";
-import { servingFacts, shownFoodName } from "@/components/meals/foodNames";
+import { servingFacts, shownBrand, shownFoodName, shownServing } from "@/components/meals/foodNames";
 import { MealDetails } from "@/components/meals/MealDetails";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { MealSheet } from "@/components/meals/MealSheet";
@@ -13,10 +13,11 @@ import { dayPillText, hrefForView, MEALS_VIEWS, mootTags, scrollEdges, tabAfterK
 import { addCardMode } from "@/components/meals/MyRecipes";
 import { OrderFinder } from "@/components/meals/OrderFinder";
 import { PillFade } from "@/components/meals/PillFade";
-import { firstStep, onlyLinks, rememberedStatus } from "@/components/meals/RecipeImport";
+import { firstStep, linkProblem, onlyLinks, RecipeImportPanel, rememberedStatus } from "@/components/meals/RecipeImport";
 import { hasEnoughToSave, openingForm, RecipeReview } from "@/components/meals/RecipeImportReview";
 import { recipeRebuildPending } from "@/components/meals/RecipePlanControl";
 import { mealColumns } from "@/components/meals/ThirtyDayPlan";
+import { WholeWords } from "@/components/meals/WholeWords";
 import { emptyRecipeDraft, parseRecipeText } from "@/lib/logic/customRecipes";
 import { libraryMeal } from "@/lib/data/library";
 import { MEAL_PHOTO_WANTED } from "@/lib/data/mealPhotoIds";
@@ -112,6 +113,8 @@ describe("a pill bar that scrolls sideways", () => {
       expect(fade).toContain('aria-hidden="true"');
       expect(fade).toContain("pointer-events-none");
     }
+    // Their layer ends at the bar, so on a scrolled page they pass under the sticky top bar and never over it.
+    expect(/^<div class="([^"]*)"/.exec(html)![1].split(" ")).toContain("isolate");
     // The bar itself is untouched and comes first, so it stays the thing that scrolls.
     expect(html.indexOf('role="group"')).toBeLessThan(html.indexOf("data-fade"));
   });
@@ -270,6 +273,24 @@ describe("facts on one line", () => {
     // The dots are drawn, not read out one by one.
     expect(html.match(/aria-hidden="true"/g)).toHaveLength(2);
   });
+
+  it("breaks four facts two and two when they do not fit on one line", () => {
+    const facts = ["133 kcal", "23 g protein", "9 g carbs", "1 g fat"];
+    const html = draw(createElement(DotLine, { items: facts, pairs: true }));
+    expect(words(html)).toBe("133 kcal · 23 g protein · 9 g carbs · 1 g fat");
+    // Each pair is one piece of the wrapping line.
+    const pairs = html.split('<span class="flex">').slice(1).map(words);
+    expect(pairs).toEqual(["133 kcal · 23 g protein", "· 9 g carbs · 1 g fat"]);
+  });
+
+  it("keeps a short hyphenated word of a name on one line, and changes no letter of it", () => {
+    const html = draw(createElement(WholeWords, null, "Beef and Broccoli Stir-Fry"));
+    expect(html).toBe('Beef and Broccoli <span class="whitespace-nowrap">Stir-Fry</span>');
+    expect(draw(createElement(WholeWords, null, "Lentil Soup"))).toBe("Lentil Soup");
+    // A long one may still break, so it never runs out of a narrow card.
+    expect(draw(createElement(WholeWords, null, "Slow-Cooker-Style Beans"))).toBe("Slow-Cooker-Style Beans");
+    for (const m of MEALS) expect(words(draw(createElement("p", null, createElement(WholeWords, null, m.name)))).replace(/ (?=[,)])/g, "")).toBe(m.name);
+  });
 });
 
 describe("food search results", () => {
@@ -282,6 +303,19 @@ describe("food search results", () => {
     expect(shownFoodName("PROTEIN BAR 20G")).toBe("Protein Bar 20g");
     expect(shownFoodName("CAFÉ ÉCLAIR")).toBe("Café Éclair");
     for (const kept of ["Greek Yogurt Mango on the Bottom", "chobani", "Chobani", "siggi's", "iPhone", "A", "", "2%"]) expect(shownFoodName(kept)).toBe(kept);
+  });
+
+  it("writes a small-letter brand with capitals, leaves out one that only repeats the name, and spaces a serving size", () => {
+    expect(shownBrand("chobani", "Greek Yogurt")).toBe("Chobani");
+    expect(shownBrand("TRADER JOE'S", "Eggs")).toBe("Trader Joe's");
+    expect(shownBrand("siggi's", "Skyr")).toBe("Siggi's");
+    expect(shownBrand("Fage Total", "Yogurt")).toBe("Fage Total");
+    expect(shownBrand("chobani", "Chobani")).toBe("");
+    expect(shownBrand("", "Eggs")).toBe("");
+    expect(shownBrand(undefined, "Eggs")).toBe("");
+    expect(shownServing("160g")).toBe("160 g");
+    expect(shownServing("1 container (5.3oz)")).toBe("1 container (5.3 oz)");
+    for (const kept of ["150 g", "1 large", "2 eggs", ""]) expect(shownServing(kept)).toBe(kept);
   });
 
   it("says what a serving holds in words, for the serving size that is picked", () => {
@@ -426,10 +460,12 @@ describe("My Recipes", () => {
     expect(addCardMode("manual")).toBe("manual");
   });
 
-  it("starts a blank recipe with nothing written, and keeps what a pasted or saved recipe already says", () => {
+  it("starts a blank recipe with an empty title and ingredient and two real steps, and keeps what a pasted or saved recipe already says", () => {
     const blank = openingForm(emptyRecipeDraft(), true);
     expect(blank.title).toBe("");
-    expect(blank.steps).toBe("");
+    // The steps are real text to keep or change, so nothing is saved that was not on the screen.
+    expect(blank.steps).toBe(emptyRecipeDraft().steps.join("\n"));
+    expect(blank.steps).not.toBe("");
     expect(blank.rows).toHaveLength(1);
     expect(blank.rows[0].name).toBe("");
     // The numbers keep their starting values: an empty number is not asked for again before saving.
@@ -440,13 +476,16 @@ describe("My Recipes", () => {
     expect(pasted.rows.some((row) => /black beans/i.test(row.name))).toBe(true);
   });
 
-  it("cannot save a recipe until it has a title and one ingredient", () => {
+  it("cannot save a recipe until it has a title, one ingredient and one step", () => {
     const blank = openingForm(emptyRecipeDraft(), true);
     expect(hasEnoughToSave(blank)).toBe(false);
     expect(hasEnoughToSave({ ...blank, title: "Bean Chili" })).toBe(false);
     expect(hasEnoughToSave({ ...blank, rows: [{ ...blank.rows[0], name: "Black beans" }] })).toBe(false);
     expect(hasEnoughToSave({ ...blank, title: "   ", rows: [{ ...blank.rows[0], name: "Black beans" }] })).toBe(false);
     expect(hasEnoughToSave({ ...blank, title: "Bean Chili", rows: [{ ...blank.rows[0], name: "Black beans" }] })).toBe(true);
+    // Steps that were cleared would come back as example lines nobody saw, and so would an ingredient that reads as a step.
+    expect(hasEnoughToSave({ ...blank, title: "Bean Chili", steps: " \n ", rows: [{ ...blank.rows[0], name: "Black beans" }] })).toBe(false);
+    expect(hasEnoughToSave({ ...blank, title: "Bean Chili", rows: [{ ...blank.rows[0], name: "Simmer for ten minutes" }] })).toBe(false);
   });
 
   it("draws a blank recipe with examples as placeholders, both save buttons off, and the meal as a four-way switch", () => {
@@ -457,6 +496,9 @@ describe("My Recipes", () => {
     expect(title).toContain('value=""');
     expect(html).toContain('placeholder="Main ingredient"');
     expect(html).not.toContain('value="Main ingredient"');
+    const steps = /<textarea([^>]*)>([^<]*)<\/textarea>/.exec(html)!;
+    expect(steps[1]).not.toContain("placeholder");
+    expect(steps[2].trim().split("\n")).toEqual(emptyRecipeDraft().steps);
     const saves = (html.match(/<button[^>]*>(?:(?!<\/button>)[^])*<\/button>/g) ?? []).filter((button) => /Save/.test(words(button)));
     expect(saves.map(words)).toEqual(expect.arrayContaining(["Save and add to this week", "Save recipe"]));
     for (const button of saves) expect(button).toMatch(/<button[^>]*\sdisabled/);
@@ -466,6 +508,17 @@ describe("My Recipes", () => {
     expect(group).not.toBeNull();
     expect((group![1].match(/<button[^>]*role="radio"[^>]*>.*?<\/button>/g) ?? []).map(words)).toEqual(["Breakfast", "Lunch", "Dinner", "Snack"]);
     expect(group![1].match(/aria-checked="true"/g)).toHaveLength(1);
+  });
+
+  it("says what is wrong with an address in the app's own words, not in the browser's bubble", () => {
+    expect(linkProblem("notalink")).toEqual({ code: "bad_link", message: "Paste the full address of a recipe page." });
+    expect(linkProblem("not a link")).not.toBeNull();
+    for (const good of ["https://www.budgetbytes.com/lentil-soup/", "budgetbytes.com/lentil-soup"]) expect(linkProblem(good)).toBeNull();
+    const off = { enabled: false, remainingToday: 0, dailyLimit: 0 };
+    const status = { link: { enabled: true }, photo: off, video: { ...off, maxSeconds: 60, maxMb: 50 } } as unknown as ImportStatus;
+    const html = draw(createElement(RecipeImportPanel, { status, savedCount: 0, onDraft: () => {}, onChecked: () => {} }));
+    expect(html).toMatch(/<form[^>]*\snovalidate/i);
+    expect(html).not.toContain('role="alert"');
   });
 
   it("puts the plan control first only when there is a week to rebuild", () => {

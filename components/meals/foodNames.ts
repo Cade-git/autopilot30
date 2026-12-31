@@ -7,6 +7,17 @@ export function shownFoodName(text: string): string {
   return text.toLowerCase().replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (_, before: string, letter: string) => before + letter.toUpperCase());
 }
 
+/** The brand under a food's name, and nothing when it only repeats the name. A brand written all in small letters gets its capitals. */
+export function shownBrand(brand: string | undefined, name: string): string {
+  if (!brand || brand.trim().toLowerCase() === name.trim().toLowerCase()) return "";
+  return /\p{Lu}/u.test(brand) ? shownFoodName(brand) : shownFoodName(brand.toUpperCase());
+}
+
+/** "160g" as "160 g", so every serving size on the list is written the same way. */
+export function shownServing(size: string): string {
+  return size.replace(/(\d)(g|mg|kg|ml|l|oz|lb)\b/gi, "$1 $2");
+}
+
 /** What a serving holds, in words: "120 kcal", "23 g protein", "9 g carbs", "1 g fat". Each part stays whole when the line wraps. */
 export function servingFacts(food: { calories: number; proteinG: number; carbs: number; fat: number }, multiplier = 1): string[] {
   const of = (value: number) => Math.round(value * multiplier);

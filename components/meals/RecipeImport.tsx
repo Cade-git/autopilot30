@@ -64,6 +64,12 @@ export function firstStep(status: ImportStatus, at: { sharedVideo: boolean; shar
   return onlyLinks(status) ? "link" : "choose";
 }
 
+/**
+ * What is wrong with an address before anything is sent, or null. The server's own words for the same thing
+ * (app/api/recipes/link), so it is said the same way whoever notices first.
+ */
+export const linkProblem = (link: string) => (readPageLink(link) ? null : { code: "bad_link", message: "Paste the full address of a recipe page." });
+
 /** Worth another try as it is, without changing anything. */
 const RETRY = new Set(["try_again", "offline", "slow_down", "page_failed", "upload_failed"]);
 
@@ -108,6 +114,8 @@ export function RecipeImportPanel({
   const videoLeft = status.video.remainingToday > 0;
   const photoLeft = status.photo.remainingToday > 0;
   const isVideo = !!readRecipeLink(link.trim()) || isVideoSite(link.trim());
+  /** An address that cannot be used is said under its field, tied to it. Every other problem has the box at the top. */
+  const wrongLink = step === "link" && problem?.code === "bad_link" ? problem.message : null;
   const linkReady = !!link.trim() && !full && (isVideo ? videoOn && videoLeft : status.link.enabled);
 
   async function run(kind: Work["kind"], read: (signal: AbortSignal) => Promise<unknown>) {
@@ -159,7 +167,7 @@ export function RecipeImportPanel({
     try {
       const copied = linkInText(await navigator.clipboard.readText());
       const usable = !!copied && !!(readRecipeLink(copied) || readPageLink(copied));
-      if (usable) setLink(copied);
+      if (usable) { setLink(copied); setProblem(null); }
       else linkField.current?.focus();
       setOffered(usable);
     } catch {
@@ -194,7 +202,7 @@ export function RecipeImportPanel({
       )}
       {videoOn && problem && problem.message === "We couldn't read this TikTok. Paste the caption or save the video and upload it." ? (
         <p role="status" className="text-sm text-muted">{problem.message}</p>
-      ) : problem && (
+      ) : problem && !wrongLink && (
         <div role="alert" className="space-y-2 rounded-inner border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
           <p>{problem.message}</p>
           {RETRY.has(problem.code) && last.current && <Button size="md" variant="neutral" onClick={() => last.current?.()}>Try again</Button>}
@@ -287,18 +295,28 @@ export function RecipeImportPanel({
       {step === "link" && (
         <form
           className="space-y-3"
+          // The browser's own bubble would cover the field's buttons. What is wrong is said under the field instead.
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             const url = link.trim();
             if (!linkReady) return;
             if (isVideo && videoOn) void run("link", (signal) => importLink(url, caption, signal));
-            else if (!isVideo) void run("website", (signal) => importPage(url, signal));
+            if (isVideo) return;
+            const wrong = linkProblem(url);
+            if (wrong) {
+              setProblem(wrong);
+              linkField.current?.focus();
+            } else void run("website", (signal) => importPage(url, signal));
           }}
         >
           {back}
+          <div>
           <label className="block text-sm font-medium">Link to the recipe
-            <input ref={linkField} className={`${field} mt-1`} type="url" inputMode="url" autoComplete="off" autoCapitalize="none" maxLength={1000} placeholder="https://" value={link} onChange={(e) => { setLink(e.target.value); setOffered(false); }} />
+            <input ref={linkField} className={`${field} mt-1 ${wrongLink ? "!border-streak" : ""}`} type="url" aria-invalid={wrongLink ? true : undefined} aria-describedby={wrongLink ? "recipe-link-problem" : undefined} inputMode="url" autoComplete="off" autoCapitalize="none" maxLength={1000} placeholder="https://" value={link} onChange={(e) => { setLink(e.target.value); setOffered(false); if (wrongLink) setProblem(null); }} />
           </label>
+          {wrongLink && <p id="recipe-link-problem" role="alert" className="mt-1.5 text-sm text-streak-dark">{wrongLink}</p>}
+          </div>
           <Button size="md" variant="neutral" onClick={() => void pasteLink()}>
             <ClipboardPaste size={16} aria-hidden />
             Paste link

@@ -9,6 +9,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { SlotIcon } from "./Dish";
+import { DotLine } from "./DotLine";
 import { RecipeDislikeNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { ImportConsentPrompt } from "./ImportConsentPrompt";
@@ -134,10 +135,9 @@ export function MyRecipes({ state }: { state: ReadyState }) {
 
   return (
     <div className="space-y-3 lg:grid lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
-      <Card className="space-y-3">
+      <Card className="space-y-3 md:max-w-xl">
         <h2 className="font-serif text-lg font-medium">{recipes.length ? "Add a recipe" : "Add your first favorite recipe"}</h2>
         {!recipes.length && <p className="text-sm">Save the meals you already love, and we can plan your week around them.</p>}
-        {mode && <p className="text-sm text-muted">{status && canImport ? `Bring it from ${importSources(status)}, or type it in.` : "Paste or type it in."} You can edit everything before you save.</p>}
         {!checked && <div role="status" aria-label="Loading" className="h-[52px] animate-pulse rounded-full bg-line" />}
         {canImport && (
           <Button onClick={openImport}>
@@ -188,12 +188,14 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           </div>
         )}
         {busy && <p role="status" className="text-sm text-muted">Reading the recipe…</p>}
+        {/* Under what was just opened, so the control that was tapped does not move away from the finger. */}
+        {mode && <p className="text-sm text-muted">{status && canImport ? `Bring it from ${importSources(status)}, or type it in.` : "Paste or type it in."} You can edit everything before you save.</p>}
       </Card>
 
       <div className="space-y-3">
       {controlOnTop && <RecipePlanControl state={state} />}
 
-      <ul className="space-y-2">
+      <ul className="space-y-2 md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:items-start md:max-lg:gap-3 md:max-lg:space-y-0">
         {recipes.map((recipe) => (
           <li key={recipe.id} id={`recipe-${recipe.id}`} className="scroll-mb-[var(--content-bottom)] scroll-mt-20">
             <Card className="space-y-2">
@@ -209,7 +211,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               </div>
               {recipe.pinned && <p className="text-caption text-link">On your plan every week</p>}
               {!fitsStyle.has(recipe.id) && <p className="text-caption text-streak-dark">Not planned for you: it doesn&apos;t match your eating style.</p>}
-              <p className="text-sm tabular-nums text-muted">{recipe.calories} kcal · {recipe.proteinG} g protein a serving · {recipe.prepMinutes} min</p>
+              <DotLine className="text-sm tabular-nums text-muted" items={[`${recipe.calories} kcal`, `${recipe.proteinG} g protein a serving`, `${recipe.prepMinutes} min`]} />
               <RecipeCredit sourceUrl={recipe.sourceUrl} creatorHandle={recipe.creatorHandle} siteName={recipe.siteName} />
               <RecipeDislikeNote recipe={recipe} state={state} />
               <div className="grid grid-cols-[minmax(0,1fr)] gap-2 min-[360px]:grid-cols-2">

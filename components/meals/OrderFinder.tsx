@@ -43,7 +43,7 @@ export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, se
   return (
     <div className="space-y-3">
       {/* The same field as Food Search: the app's own clear button at full size, and the shared focus ring on the field. */}
-      <div className="relative lg:max-w-md">
+      <div className="relative md:max-w-md">
         <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-muted" aria-hidden><Search size={18} strokeWidth={1.75} /></span>
         <input
           type="text"

@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { formatMealMacroLine } from "@/components/meals/macroFormat";
+import { DotLine } from "./DotLine";
 import { Collapse } from "@/components/ui/Collapse";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import type { PairSplit } from "@/lib/batch";
@@ -111,7 +112,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
         <p className="mt-1 text-xs text-muted">Hand and cup sizes are estimates. Use a scale or measuring cups if you want exact amounts.</p>
       </div>
       {/* The numbers come after the food: what to cook and how, then what the plate adds up to. */}
-      <p className="text-caption tabular-nums text-muted">Your plate: {formatMealMacroLine(scaleMealMacros(meal, eaten))}</p>
+      <DotLine pairs className="text-caption tabular-nums text-muted" items={`Your plate: ${formatMealMacroLine(scaleMealMacros(meal, eaten))}`.split(" · ")} />
       <div>
         <button type="button" aria-expanded={guide} onClick={() => setGuide(!guide)} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-action">
           No scale? Visual guide

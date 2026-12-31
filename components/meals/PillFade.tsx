@@ -9,7 +9,8 @@ const FADE = "pointer-events-none absolute inset-y-px z-20 w-9 from-inset to-ins
 /**
  * Wraps a pill bar that scrolls sideways. Whichever end has more to show fades out, so a hidden pill reads as
  * "there is more" and not as the end of the bar. The fade is drawn over the bar, inside its border, so the bar keeps
- * its own shape. It never takes a tap.
+ * its own shape. It never takes a tap. `isolate` keeps its layer inside the bar, so it slides under the sticky top bar
+ * with the pills and never over it.
  *
  * `tabs` adds what a tab bar owes a keyboard: left and right arrows, Home and End.
  */
@@ -45,7 +46,7 @@ export function PillFade({ children, tabs = false, className = "" }: { children:
   }
 
   return (
-    <div ref={wrap} onKeyDown={tabs ? onKeyDown : undefined} className={`relative min-w-0 sm:w-fit sm:max-w-full ${className}`}>
+    <div ref={wrap} onKeyDown={tabs ? onKeyDown : undefined} className={`relative isolate min-w-0 sm:w-fit sm:max-w-full ${className}`}>
       {children}
       <span aria-hidden data-fade="left" className={`${FADE} left-px rounded-l-full bg-gradient-to-r ${edges.left ? "opacity-100" : "opacity-0"}`} />
       <span aria-hidden data-fade="right" className={`${FADE} right-px rounded-r-full bg-gradient-to-l ${edges.right ? "opacity-100" : "opacity-0"}`} />

@@ -32,6 +32,7 @@ import { dayPillText } from "./mealsView";
 import { PillFade } from "./PillFade";
 import { RecipePlanControl, useRebuildOnTop, YourRecipeBadge } from "./RecipePlanControl";
 import { SwapMealSheet } from "./SwapMealSheet";
+import { WholeWords } from "./WholeWords";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const app = useApp();
@@ -62,6 +63,8 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
     <div className="space-y-3 max-[359px]:space-y-2 [@media(max-height:700px)]:space-y-2">
       {/* Above the week only while it is asking for something. Otherwise the plan opens on food and this waits under it. */}
       {rebuildPending && <RecipePlanControl state={state} />}
+      {/* The week and its days: one under the other on a phone, side by side from a tablet up, where both fit. */}
+      <div className="flex flex-col gap-3 max-[359px]:gap-2 [@media(max-height:700px)]:gap-2 md:flex-row md:items-center md:!gap-3">
       <PillFade>
         <SlidingPills
           items={Array.from({ length: WEEK_COUNT }, (_, i) => ({ id: String(i), label: `Week ${i + 1}` }))}
@@ -72,7 +75,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
           role="group"
           scroll
           className="w-full sm:!w-fit"
-          itemClassName="min-w-0 flex-1 px-1 text-micro min-[360px]:text-caption sm:flex-none sm:px-3.5 sm:text-sm"
+          itemClassName="min-w-0 flex-1 px-1 text-micro min-[360px]:text-caption sm:flex-none sm:px-3.5 sm:text-sm md:px-2.5 xl:px-3.5"
         />
       </PillFade>
       {/* Seven days at 44px each are wider than the narrowest phone's column: there the bar stays in the column and scrolls, with the chosen day in view. */}
@@ -100,30 +103,32 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
           scroll
           className="w-full sm:!w-fit"
           // A full week shares the bar out. The two days of week 5 keep their own width, so they read as days and not as a two-way switch.
-          itemClassName={`min-h-12 min-w-11 sm:flex-none sm:px-3.5 ${to - from === 6 ? "flex-1 px-1" : "flex-none px-3.5"}`}
+          itemClassName={`min-h-12 min-w-11 sm:flex-none sm:px-3.5 md:px-2 xl:px-3.5 ${to - from === 6 ? "flex-1 px-1" : "flex-none px-3.5"}`}
         />
       </PillFade>
+      </div>
 
-      <div className="px-1 pt-1 max-[359px]:pt-0 [@media(max-height:700px)]:pt-0">
+      {/* One line from a tablet up. */}
+      <div className="px-1 pt-1 max-[359px]:pt-0 md:flex md:flex-wrap md:items-baseline md:gap-x-4 [@media(max-height:700px)]:pt-0">
         <h2 className="font-sans text-callout font-semibold tracking-normal tabular-nums">
           Day {day.dayNumber}
           {dayNumber === currentDay ? " · Today" : dayNumber < currentDay ? " · Past day" : " · Upcoming"}
         </h2>
-        <p className="mt-0.5 text-caption tabular-nums text-muted">
+        <p className="mt-0.5 text-caption tabular-nums text-muted md:mt-0">
           {formatKcal(macros.calories)} planned · Target {targets.calorieTarget.toLocaleString("en-US")} kcal
         </p>
         <p className="text-caption tabular-nums text-muted">
           {roundMacro(macros.proteinG)} g protein · floor {targets.proteinFloorG} g
         </p>
         {swapDayNote(day, targets.calorieTarget, targets.proteinFloorG) && (
-          <p className="mt-1 text-sm text-muted">{swapDayNote(day, targets.calorieTarget, targets.proteinFloorG)}</p>
+          <p className="mt-1 text-sm text-muted md:basis-full">{swapDayNote(day, targets.calorieTarget, targets.proteinFloorG)}</p>
         )}
       </div>
 
       {/* One list. On a wide screen it is two stacks side by side, so an open recipe makes its own stack longer and leaves no hole beside it. */}
-      <div role="list" className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">
+      <div role="list" className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 md:items-start lg:gap-4">
         {mealColumns(day.meals).map((column, i) => (
-          <div key={i} role="presentation" className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          <div key={i} role="presentation" className="contents md:flex md:min-w-0 md:flex-col md:gap-3 lg:gap-4">
             {column.map((planned) => (
               <div role="listitem" key={`${day.date}-${planned.slot}`}>
                 <PlanMealCard
@@ -177,7 +182,7 @@ function PlanMealCard({
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   const scaled = scaleMealMacros(meal, portion);
   // One picture size for every card, photo or not, so titles share a left edge and the list keeps one rhythm.
-  const tile = "size-20 !rounded-inner min-[360px]:size-24 sm:size-28";
+  const tile = "size-20 !rounded-inner min-[360px]:size-24 sm:size-28 md:size-24 xl:size-28";
 
   return (
     <Card>
@@ -194,7 +199,7 @@ function PlanMealCard({
               {!order && " · 1 plate"}
             </p>
             {!order && isCustomRecipeId(meal.id) && <p className="mb-1 mt-0.5"><YourRecipeBadge mealId={meal.id} /></p>}
-            <h3 className="card-title mt-0.5 break-words">{order ? order.chain : meal.name}</h3>
+            <h3 className="card-title mt-0.5 break-words">{order ? order.chain : <WholeWords>{meal.name}</WholeWords>}</h3>
             <p className="mt-1 text-caption tabular-nums text-muted">
               {order
                 ? `${order.calories} kcal · ${order.proteinG} g protein`
@@ -219,7 +224,7 @@ function PlanMealCard({
               <ChevronDown size={18} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
             </button>
             {canSwap && (
-              <Button variant="neutral" size="md" className="order-last mt-1 w-full shrink-0 min-[375px]:order-none min-[375px]:mt-0 min-[375px]:w-auto min-[375px]:px-3 min-[390px]:px-3.5" onClick={onSwap}>
+              <Button variant="neutral" size="md" className="order-last mt-1 w-full shrink-0 min-[375px]:order-none min-[375px]:mt-0 min-[375px]:w-auto min-[375px]:px-3 min-[390px]:px-3.5 md:px-3 xl:px-3.5" onClick={onSwap}>
                 <RefreshCw size={16} aria-hidden /> Swap Meal
               </Button>
             )}

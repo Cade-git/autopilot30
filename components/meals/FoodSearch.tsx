@@ -10,7 +10,7 @@ import { SERVING_MULTIPLIERS, type ServingMultiplier } from "@/lib/logic/loggedF
 import { useApp } from "@/lib/store";
 import { TINT_BUTTON } from "./buttonLooks";
 import { DotLine } from "./DotLine";
-import { servingFacts, shownFoodName } from "./foodNames";
+import { servingFacts, shownBrand, shownFoodName, shownServing } from "./foodNames";
 
 const EXAMPLE_SEARCHES = ["Rotisserie chicken", "Greek yogurt", "Eggs", "Chipotle bowl", "Avocado"] as const;
 
@@ -70,7 +70,7 @@ export function FoodSearch({ date }: { date: string }) {
 
   return (
     <div className="space-y-3">
-      <label className="relative block lg:max-w-xl">
+      <label className="relative block md:max-w-xl">
         <span className="sr-only">Search foods</span>
         {/* Above the field, which is its own layer. While a search runs the glass turns into a ring: nothing moves. */}
         <span className="pointer-events-none absolute left-4 top-1/2 z-10 grid size-[18px] -translate-y-1/2 place-items-center text-muted" aria-hidden>
@@ -154,18 +154,20 @@ export function FoodSearch({ date }: { date: string }) {
           {" "}(ODbL).
         </p>
       )}
-      <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 transition-opacity duration-fast lg:grid-cols-2 lg:gap-3 ${status === "loading" ? "opacity-60" : ""}`}>
-        {hits.map((hit) => (
+      <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 transition-opacity duration-fast md:grid-cols-2 lg:gap-3 ${status === "loading" ? "opacity-60" : ""}`}>
+        {hits.map((hit) => {
+          const brand = shownBrand(hit.brand, hit.name);
+          return (
           <li key={hit.id}>
             <Card className="flex h-full items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-3 break-words font-semibold leading-snug min-[360px]:line-clamp-2">{shownFoodName(hit.name)}</p>
                 {/* A long brand is cut short. The serving size is the fact a portion is chosen by, so it is not. */}
                 <p className="flex min-w-0 text-sm text-muted">
-                  {hit.brand && <span className="min-w-0 truncate">{shownFoodName(hit.brand)}</span>}
-                  {hit.servingSize && <span className="max-w-full shrink-0 truncate">{hit.brand ? "\u00a0· " : ""}{hit.servingSize}</span>}
+                  {brand && <span className="min-w-0 truncate">{brand}</span>}
+                  {hit.servingSize && <span className="max-w-full shrink-0 truncate">{brand ? "\u00a0· " : ""}{shownServing(hit.servingSize)}</span>}
                 </p>
-                <p className="mt-0.5 text-caption tabular-nums text-muted"><DotLine items={servingFacts(hit, multiplier)} /></p>
+                <p className="mt-0.5 text-caption tabular-nums text-muted"><DotLine pairs items={servingFacts(hit, multiplier)} /></p>
               </div>
               <button
                 type="button"
@@ -176,7 +178,8 @@ export function FoodSearch({ date }: { date: string }) {
               </button>
             </Card>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );
