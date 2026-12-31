@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, motionEngine, useReducedMotion } from "@/components/ui/motion";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoSessionActive } from "@/lib/demoSession";
@@ -250,7 +250,7 @@ export function UpdateBanner() {
             className="update-banner"
             role="status"
             aria-live="polite"
-            initial={enter}
+            initial={motionEngine() ? enter : false}
             animate={shown}
             exit={exit}
             transition={reduce ? { duration: 0.18 } : spring}

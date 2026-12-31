@@ -11,7 +11,7 @@ import type { MealFilter } from "@/components/meals/FilterPills";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { MealSheet } from "@/components/meals/MealSheet";
-import { hrefForView, MEALS_VIEWS, mootTags, viewFromSearch, viewNamedBy, viewOnArrival, type MealsView } from "@/components/meals/mealsView";
+import { askedView, askForView, hrefForView, MEALS_VIEWS, mootTags, viewFromSearch, viewNamedBy, viewOnArrival, type MealsView } from "@/components/meals/mealsView";
 import { MyRecipes } from "@/components/meals/MyRecipes";
 import { PillFade } from "@/components/meals/PillFade";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
@@ -36,7 +36,7 @@ export default function MealsPage() {
 function Meals({ state }: { state: ReadyState }) {
   // This only ever draws in the browser, after the plan has loaded, so the address is read for the first paint:
   // a link to a view opens on that view, with no flash of the plan first.
-  const [view, setView] = useState<MealsView>(() => (typeof window === "undefined" ? "plan" : viewFromSearch(window.location.search)));
+  const [view, setView] = useState<MealsView>(() => (typeof window === "undefined" ? "plan" : askedView() ?? viewFromSearch(window.location.search)));
   const pathname = usePathname();
   const shownView = useRef(view);
   const toTop = useRef(false);
@@ -47,12 +47,15 @@ function Meals({ state }: { state: ReadyState }) {
   useLayoutEffect(() => {
     if (pathname !== "/meals") return;
     const was = shownView.current;
-    const next = viewOnArrival(pathname, window.location.search, was);
+    const next = askedView() ?? viewOnArrival(pathname, window.location.search, was);
+    const named = askedView() ?? viewNamedBy(window.location.search);
+    if (askedView()) window.history.replaceState(window.history.state, "", hrefForView(next));
+    askForView(null);
     if (next !== was) {
       shownView.current = next;
       toTop.current = true;
       setView(next);
-    } else if (!viewNamedBy(window.location.search) && was !== "plan") {
+    } else if (!named && was !== "plan") {
       // Back by the tab bar: the view is as it was left, so the address says so too and a reload lands here.
       window.history.replaceState(window.history.state, "", hrefForView(was));
     }

@@ -8,11 +8,10 @@ import { Sheet } from "@/components/ui/Sheet";
 import {
   WORKOUT_MODE_LABELS,
   moveTargetLabel,
-  routineForDay,
-  swapExercise,
   type GuidedRoutine,
   type WorkoutMode,
 } from "@/lib/logic/workouts";
+import { routineForDay, swapExercise } from "@/lib/logic/routines";
 import { WorkoutRunner } from "./WorkoutRunner";
 
 export function BonusWorkoutSheet({

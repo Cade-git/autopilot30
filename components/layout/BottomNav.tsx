@@ -3,6 +3,7 @@
 import { CalendarCheck, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { askForView } from "@/components/meals/mealsView";
 import { startTransition, useEffect, useOptimistic, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useSlidingPill } from "@/components/ui/useSlidingPill";
@@ -109,6 +110,7 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
               }}
               onNavigate={(event) => {
                 event.preventDefault();
+                askForView(null);
                 if (pager && isTabPath(pathname) && isTabPath(href)) {
                   // The kept screen shows now; the address follows. The pager puts the page where that tab was left.
                   if (href !== pathname || ahead) tabAhead.set(href);

@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/Card";
+import { PaceNote } from "@/components/progress/PaceNote";
 import { completedDays, isFreshStartDay, planPaceStatus, trendLine, weekTrend } from "@/components/progress/pace";
 import { currentDayNumber } from "@/lib/plan";
 import { adherence } from "@/lib/progress";
@@ -49,9 +50,7 @@ export function PaceSummary({ plan, logs, startDate, today, units, sinceStart }:
       </div>
       {detail && <p className="mt-3 text-body-sm tabular-nums text-ink">{detail}</p>}
       {weight && <p className={`${detail ? "mt-1" : "mt-3"} text-sm tabular-nums text-muted`}>{weight}</p>}
-      <p className={`${detail || weight ? "mt-2" : "mt-3"} text-micro text-muted`}>
-        This tracks the plan you logged. Daily weight moves around, and results vary.
-      </p>
+      <PaceNote className={detail || weight ? "mt-2" : "mt-3"} />
     </Card>
   );
 }

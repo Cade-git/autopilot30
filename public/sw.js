@@ -131,6 +131,12 @@ async function store(request, response) {
  */
 const filesOf = (html) => [...new Set(html.replace(/<script\b[^>]*\snomodule\b[^>]*>/gi, "").match(/\/_next\/static\/[\w./~()%@-]+\.(?:js|css|woff2)(?:\?[\w=.-]+)?/g))];
 
+/**
+ * The parts a script loads only when they are needed, such as a sheet. No page names them, and after a new release the
+ * new page is saved while the old one is open, so without this they would be missing on the next visit offline.
+ */
+const partsOf = (code, file) => (code.match(/static\/chunks\/[\w.~()%@-]+\.(?:js|css)/g) || []).map((part) => `/_next/${part}${/\?.*$/.exec(file)?.[0] ?? ""}`);
+
 const releaseOf = (response) => response.headers.get("X-Release");
 const currentRelease = async () => (await (await caches.open(RELEASE)).match("/release"))?.text();
 
@@ -142,6 +148,7 @@ async function savePage(path, response) {
   const cache = await caches.open(CACHE);
   const release = APP_PAGES.includes(path) && releaseOf(response);
   let cutOff = false;
+  const inside = [];
   try {
     await Promise.all(
       filesOf(await response.clone().text()).map(async (file) => {
@@ -151,10 +158,12 @@ async function savePage(path, response) {
           throw error;
         });
         if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
+        if (release && /\.js\b/.test(file)) inside.push(...partsOf(await answer.clone().text(), file));
         await cache.put(file, answer);
       }),
     );
     await cache.put(path, response);
+    await keepFiles(inside);
   } finally {
     // Also when a file is gone or the disk is full: the next visit then asks the server first, so nobody stays on an old
     // copy. When only the connection dropped, the copy keeps opening at once and the next visit tries again.

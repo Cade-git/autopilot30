@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, type LucideIcon } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { moveRadioFocus } from "@/components/ui/SlidingPills";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 

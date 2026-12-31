@@ -4,7 +4,7 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Button } from "@/components/ui/Button";
-import { routineForDay } from "@/lib/logic/workouts";
+import { routineForDay } from "@/lib/logic/routines";
 
 /** What each button on the last drawing says and does. */
 const buttons = vi.hoisted((): ComponentProps<typeof Button>[] => []);

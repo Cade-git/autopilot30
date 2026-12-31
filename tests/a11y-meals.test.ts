@@ -75,7 +75,7 @@ describe("page titles", () => {
       expect(renderToStaticMarkup(createElement(Fragment, null, Layout({ children: "the page" })))).toBe("the page");
       return metadata.title;
     }));
-    expect(titles).toEqual(["Today", "Meals", "Import recipe", "Groceries", "Progress", "Settings"]);
+    expect(titles).toEqual(["Today", "Meals", "Import recipe", "Groceries", "Progress", "Settings"].map((name) => `${name}: EasyLean`));
   });
 });
 

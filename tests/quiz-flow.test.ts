@@ -136,7 +136,7 @@ describe("quiz before the meals are here", () => {
   });
 
   it("keeps the store waiting for the meals and makes only the last page wait with it", () => {
-    expect(read("lib/store.tsx")).toContain("if (!libraryReady) return;");
+    expect(read("lib/store.tsx")).toContain("if (unused || (!libraryReady && !openedHere.current)) return;");
     const quiz = read("components/onboarding/Onboarding.tsx");
     // While the meals download, a device with nothing saved gets the questions; anyone else gets the quiz's own loading shape.
     expect(quizMayOpenEarly(memoryStorage())).toBe(true);

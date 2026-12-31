@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { startTransition, useEffect, useMemo, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { swapGroups, type SwapChoice } from "@/lib/kitchen";
@@ -12,6 +12,8 @@ import type { MealSlot } from "@/lib/types";
 import { Dish } from "./Dish";
 import { FavoriteBadge } from "./FavoriteBadge";
 
+/** What fits on the tallest phone as the sheet arrives. The rest is drawn right behind it, so the tap answers at once. */
+const FIRST_ROWS = 8;
 const EAGER_ROWS = 6;
 
 export function SwapMealSheet({
@@ -28,6 +30,12 @@ export function SwapMealSheet({
   const state = app.state;
   const { today } = app;
   const planned = state?.plan.find((d) => d.date === date)?.meals.find((m) => m.slot === slot);
+  // From tablets up the sheet is centered and as tall as its rows, so more of them later would move it.
+  const [all, setAll] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => startTransition(() => setAll(true)));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const groups = useMemo(() => (state ? swapGroups(state, date, slot, today) : null), [state, date, slot, today]);
 
   if (!state || !planned || !groups) return null;
@@ -44,11 +52,17 @@ export function SwapMealSheet({
   }
 
   const known = groups.have.length > 0 || groups.one.length > 0;
-  const sections: [string | null, SwapChoice[]][] = [
+  const everything: [string | null, SwapChoice[]][] = [
     ["You have everything", groups.have],
     ["Missing 1 item", groups.one],
     [known ? "Needs a few things" : null, groups.rest],
   ];
+  let room = all ? Infinity : FIRST_ROWS;
+  const sections = everything.map(([title, choices]): [string | null, SwapChoice[]] => {
+    const shown = choices.slice(0, Math.max(0, room));
+    room -= choices.length;
+    return [title, shown];
+  });
   // The first rows are on screen as the sheet arrives, so their photos are asked for at once.
   const early = new Set(sections.flatMap(([, choices]) => choices).slice(0, EAGER_ROWS).map((choice) => choice.meal.id));
 

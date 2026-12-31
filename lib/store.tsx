@@ -91,6 +91,7 @@ import {
 import type { AppState, DailyLog, Meal, MealSlot, UserProfile } from "./types";
 import { swapOutDisliked } from "./dislikedPlan";
 import { swapOutSlow } from "./quickPlan";
+import { saveOpening } from "./ui/openingPhoto";
 import { mustWipe, wipeDevice } from "./wipeDevice";
 
 /** Swap this one line to change where data is stored. */
@@ -113,8 +114,12 @@ export const usedHere = () => storage.load() !== null || demoSessionActive() || 
 
 function useAppStore(unused: boolean) {
   const [state, setState] = useState<AppState | null>(null);
-  /** Plans are only ids, so nothing opens before the meals are on this device. After the first time they always are. */
+  /**
+   * Plans are only ids, so nothing opens before the meals are on this device. After the first time they always are, and
+   * then the saved plan opens in the same step (openedHere): this turns true only for meals that had to be downloaded.
+   */
   const [libraryReady, setLibraryReady] = useState(false);
+  const openedHere = useRef(false);
   const [today, setToday] = useState("");
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
@@ -199,6 +204,7 @@ function useAppStore(unused: boolean) {
       state = { ...sample.current, access: state.access, settings: state.settings };
     } else sample.current = null;
     storage.save({ state, sync: mark.current });
+    saveOpening(state, todayKey());
     stored.current = toEntries(ref.current);
   }, [unused]);
   /** The account is gone: this page stops saving, and everything on the device goes. */
@@ -384,13 +390,13 @@ function useAppStore(unused: boolean) {
         retry = window.setTimeout(() => void refresh(), 5000);
         return;
       }
-      setLibraryReady(true);
+      if (!openedHere.current) setLibraryReady(true);
       // Meals may have changed under the plan on screen.
       if (result === "new") setState((now) => (now ? { ...now } : now));
     };
     let stopIdle = () => {};
     if (openSavedLibrary()) {
-      setLibraryReady(true);
+      openedHere.current = true;
       stopIdle = afterIdle(() => void refresh(), 3000);
     } else void refresh();
     const again = () => { if (document.visibilityState === "visible") void refresh(); };
@@ -405,8 +411,9 @@ function useAppStore(unused: boolean) {
     };
   }, [unused]);
 
+  // After the effect above, in the same pass.
   useEffect(() => {
-    if (!libraryReady) return;
+    if (unused || (!libraryReady && !openedHere.current)) return;
     const demoEntry = demoQueryOpen() || demoPathOpen();
     const filmingOn = filmingQueryOpen() || filmingPathOpen() || (!demoEntry && filmingSessionActive());
     const demoOn = !filmingOn && (demoEntry || demoSessionActive());

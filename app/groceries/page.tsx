@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronRight, Share, ShoppingCart, type LucideIcon } from "lucide-react";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { LayoutGroup, motion, useReducedMotion } from "@/components/ui/motion";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
@@ -18,7 +18,7 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SlidingPills } from "@/components/ui/SlidingPills";
-import { gentle, softSpring } from "@/components/ui/springs";
+import { softSpring } from "@/components/ui/springs";
 import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { AISLES, buildGroceryList, isMoreKey, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekRange } from "@/lib/groceries";
@@ -398,12 +398,7 @@ function Groceries({ state }: { state: ReadyState }) {
                 aria-valuetext={`${checked} of ${items.length} items`}
                 className="absolute inset-x-4 bottom-0 h-1 overflow-hidden rounded-full bg-line md:inset-x-8 lg:inset-x-10"
               >
-                <motion.div
-                  className="h-full origin-left rounded-full bg-accent"
-                  initial={false}
-                  animate={{ scaleX: checked / items.length }}
-                  transition={reduce ? { duration: 0 } : gentle}
-                />
+                <div className="h-full origin-left rounded-full bg-accent transition-transform duration-300 ease-out" style={{ transform: `scaleX(${checked / items.length})` }} />
               </div>
             </div>
             <div ref={listRef} className="mt-4 space-y-4">

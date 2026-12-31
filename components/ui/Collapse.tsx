@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "@/components/ui/motion";
 import type { ReactNode } from "react";
 import { spring } from "./springs";
 

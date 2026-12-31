@@ -13,7 +13,7 @@ import { bringIntoView, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/c
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText } from "@/components/ui/Toast";
-import { useReducedMotion } from "motion/react";
+import { usePrefersReducedMotion } from "@/components/ui/motion";
 import {
   quizAgeAllowed,
   quizAgeError,
@@ -116,7 +116,7 @@ const STEP_TITLE: Record<QuizTopic, string> = {
 export function FinishSetup() {
   const app = useApp();
   const router = useRouter();
-  const reduce = useReducedMotion();
+  const reduce = usePrefersReducedMotion();
   const { state, checked, accountUser, accountEmail } = app;
   const [busy, setBusy] = useState(false);
   /** A save that did not go through. It shows above the button and stays until the next tap. */

@@ -24,7 +24,7 @@ import { WaterCard } from "@/components/today/WaterCard";
 import { WorkoutRunner } from "@/components/today/WorkoutRunner";
 import { CheckCircle } from "@/components/ui/CheckCircle";
 import { closeWhenFree } from "@/components/ui/Toast";
-import { routineForDay } from "@/lib/logic/workouts";
+import { routineForDay } from "@/lib/logic/routines";
 import { dayChecklist } from "@/lib/progress";
 import { buildTodayShareData } from "@/lib/shareCard";
 import type { DailyLog } from "@/lib/types";

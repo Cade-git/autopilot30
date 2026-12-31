@@ -1,7 +1,7 @@
 "use client";
 
 import { Star } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "@/components/ui/motion";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FeatureShareCheckbox } from "@/components/review/FeatureShareCheckbox";

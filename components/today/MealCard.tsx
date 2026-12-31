@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, RefreshCw } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "@/components/ui/motion";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { BatchPill } from "@/components/meals/BatchPill";

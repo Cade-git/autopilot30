@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 import { todayPaceStatus, trendLabel, weekTrend } from "@/components/progress/pace";
 import type { DayChecklist } from "@/lib/progress";

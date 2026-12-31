@@ -20,6 +20,7 @@ export const PERSONAL_KEYS = [
   "easyLean.remindersAsked",
   "easyLean.remindersWanted",
   "easylean:food-pref-plan-pending",
+  "easylean:opening",
   "easylean:unreadable",
 ] as const;
 

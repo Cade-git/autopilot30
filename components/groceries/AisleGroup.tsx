@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { softSpring } from "@/components/ui/springs";

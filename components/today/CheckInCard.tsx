@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { Button } from "@/components/ui/Button";
 import { spring } from "@/components/ui/springs";
 import type { CheckIn } from "@/lib/checkin";
