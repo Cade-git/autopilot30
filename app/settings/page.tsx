@@ -38,8 +38,10 @@ import { accountBadge, emailParts, foldScroll, planWeightBlock, weightToSave, wh
 import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
 
 const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
+/** The keyboard ring is drawn inside the row, with the card's own corners, so the card never clips it. */
+const ringInside = "focus-visible:rounded-card focus-visible:outline-offset-[-3px]";
 /** Every row that does something answers a touch the same way. */
-const press = "transition-colors duration-press active:bg-inset lg:hover:bg-inset";
+const press = `transition-colors duration-press active:bg-inset lg:hover:bg-inset ${ringInside}`;
 const actionRow = `${row} ${press} w-full text-left font-semibold text-action`;
 const tapRow = `${row} ${press} w-full text-left`;
 const divided = "divide-y divide-line";
@@ -62,9 +64,9 @@ const RowHold = () => (
 );
 
 /** The same touch answer for the rows that account components draw themselves. */
-const pressInside = "[&>button]:transition-colors [&>button]:duration-press [&>button:active]:bg-inset lg:[&>button:hover]:bg-inset";
+const pressInside = "[&>button]:transition-colors [&>button]:duration-press [&>button:active]:bg-inset lg:[&>button:hover]:bg-inset [&>button:focus-visible]:rounded-card [&>button:focus-visible]:outline-offset-[-3px]";
 /** The support address stays with its full stop when the line wraps, and keeps a tall touch area. */
-const subscriptionFit = "[&_p>a]:inline [&_p>a]:py-3.5 [&>a:active]:bg-inset [&>button:active]:bg-inset [&>div>button:active]:bg-inset";
+const subscriptionFit = "[&_p>a]:inline [&_p>a]:py-3.5 [&>a:active]:bg-inset [&>button:active]:bg-inset [&>div>button:active]:bg-inset [&>a:focus-visible]:rounded-card [&>a:focus-visible]:outline-offset-[-3px] [&>button:focus-visible]:rounded-card [&>button:focus-visible]:outline-offset-[-3px] [&>div>button:focus-visible]:rounded-card [&>div>button:focus-visible]:outline-offset-[-3px]";
 
 /** An open fold keeps its heading in reach under the top bar, however long it is. The line under it is drawn as a shadow so it travels along. */
 const heldHeading = "sticky top-[calc(57px+env(safe-area-inset-top))] z-10 bg-surface shadow-[0_1px_0_rgb(var(--line))]";
@@ -119,7 +121,7 @@ function SettingsFold({
             <span className="block font-semibold">{title}</span>
             {/* Each fact stays whole when the line wraps, so a number never parts from its unit. */}
             <span className="block text-balance text-sm font-normal text-muted">
-              {summary.split(" · ").map((fact, i) => <span key={i} className={fact.length < 24 ? "whitespace-nowrap" : undefined}>{i > 0 && " · "}{fact}</span>)}
+              {summary.split(" · ").map((fact, i, all) => <span key={i}><span className={fact.length < 24 ? "whitespace-nowrap" : undefined}>{fact}{i < all.length - 1 && " ·"}</span>{" "}</span>)}
             </span>
           </span>
           <ChevronDown size={18} className={`shrink-0 text-muted transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
@@ -235,7 +237,8 @@ function Settings({ state }: { state: ReadyState }) {
     setGoalTouched(true);
     // The button stays live, so a tap always answers: the reason shows next to it, and the field that needs fixing comes into view.
     if (weightBlock) {
-      setPlanError("Check the numbers and try again.");
+      // One message for one mistake: the field says what is wrong, and the line by the button is only for a field with nothing to say.
+      setPlanError(weightBlock.needsMessage ? "Check the numbers and try again." : null);
       // A field keeps its own message back while it is being typed in. On a phone the tap leaves the cursor there.
       if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input")) document.activeElement.blur();
       const field = weightBlock.field;
@@ -521,7 +524,7 @@ function Settings({ state }: { state: ReadyState }) {
       </SettingsGroup>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-4 lg:sticky lg:top-[72px] lg:self-start">
 
       <SettingsGroup title="Subscription" className={subscriptionFit}>
         <SubscriptionCard offline={localOnly} />
@@ -561,7 +564,8 @@ function Settings({ state }: { state: ReadyState }) {
           }
         >
           <div className="space-y-4">
-            <div data-plan-row="" className="grid grid-cols-2 gap-3">
+            {/* A field that is wrong is marked on its own edge, and says why on one full line under the pair. */}
+            <div data-plan-row="" className="grid grid-cols-2 gap-x-3 [&_input[aria-invalid=true]]:border-streak-dark [&_p[id$=error]]:sr-only">
               <div
                 data-plan-field="weight"
                 onFocus={() => setWeightFocused(true)}
@@ -586,6 +590,7 @@ function Settings({ state }: { state: ReadyState }) {
               >
                 <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={(text) => { setGoal(text); setPlanError(null); }} error={goalError} />
               </div>
+              {[...new Set([weightError, goalError])].map((text) => text && <p key={text} aria-hidden className="col-span-2 mt-1.5 text-pretty text-sm text-streak-dark">{text}</p>)}
             </div>
             <div data-plan-row="">
               <p className="mb-1.5 text-sm font-medium" aria-hidden>Pace</p>

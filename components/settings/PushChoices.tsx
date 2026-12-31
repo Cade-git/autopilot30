@@ -51,11 +51,11 @@ export function PauseRow({ prefs, today, onChange }: { prefs: PushPreferences; t
   const button = "min-h-11 rounded-full px-3 text-sm font-semibold text-action";
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 px-4 py-2">
-      <div>
+      <div className="min-w-0 flex-1 basis-52">
         <p className="font-medium">Pause</p>
-        <p className="text-xs text-muted" role="status">{isPaused(prefs, today) ? `Nothing arrives until ${pauseDate(prefs.pausedUntil!)}.` : "Take a break. They start again by themselves."}</p>
+        <p className="text-pretty text-sm text-muted" role="status">{isPaused(prefs, today) ? `Nothing arrives until ${pauseDate(prefs.pausedUntil!)}.` : "Take a break. They start again by themselves."}</p>
       </div>
-      <div className="-mr-3 flex">
+      <div className="-mx-3 flex">
         {isPaused(prefs, today)
           ? <button type="button" className={button} onClick={() => onChange({ pausedUntil: undefined })}>Resume now</button>
           : [1, 2].map((weeks) => <button key={weeks} type="button" className={button} onClick={() => onChange({ pausedUntil: addDays(today, 7 * weeks) })}>{weeks} {weeks === 1 ? "week" : "weeks"}</button>)}
@@ -69,7 +69,7 @@ export function PushRow({ label, hint, checked, onToggle, children }: { label: s
   return (
     <div className="px-4 py-2">
       <SwitchRow label={label} checked={checked} onChange={onToggle} />
-      <p className="pb-1 text-xs text-muted">{hint}</p>
+      <p className="pb-1 text-pretty text-sm text-muted">{hint}</p>
       {checked && children}
     </div>
   );
@@ -87,10 +87,10 @@ export function TimeRow({ label = "Time", value, held = false, onChange }: { lab
           aria-describedby={held ? note : undefined}
           onChange={(e) => onChange(e.target.value)}
           onBlur={(e) => onChange(e.target.value)}
-          className="min-h-11 max-w-[9.75rem] rounded-control border border-line bg-surface px-3 text-base"
+          className="min-h-11 w-[9.75rem] rounded-control border border-line bg-surface px-3 text-base"
         />
       </label>
-      {held && <p id={note} className="text-xs text-streak-dark">This is in your quiet hours, so it won&apos;t arrive.</p>}
+      {held && <p id={note} className="text-sm text-streak-dark">This is in your quiet hours, so it won&apos;t arrive.</p>}
     </div>
   );
 }

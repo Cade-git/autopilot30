@@ -10,7 +10,7 @@ export function Hero() {
           <h1 className="max-w-[8.2em] text-balance font-serif text-[clamp(2.1rem,10.4vw,2.9rem)] font-medium leading-[1.02] tracking-[-0.045em] lg:text-[clamp(3.6rem,5.6vw,4.9rem)]">
             Skip the food tracking. Your meals are planned.
           </h1>
-          <p className="mt-4 max-w-[33rem] text-[17px] leading-normal text-muted lg:mt-6 lg:text-xl">
+          <p className="mt-4 max-w-[33rem] text-pretty text-callout leading-normal text-muted lg:mt-6 lg:text-xl">
             Tracking food burns people out. {APP_NAME} plans 30 days of meals for your goal, and you just follow along. No food diary to fill in.
           </p>
           <p className="mt-3 text-[17px] font-semibold lg:text-xl">No gym required.</p>

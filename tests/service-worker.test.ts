@@ -449,6 +449,6 @@ describe("a page with no saved copy, without a connection", () => {
   it("says nothing it cannot know: no promise about saved data, no claims", async () => {
     const sw = worker(() => offline);
     const words = (await sw.read("/support")).replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    expect(words).toBe("EasyLean EasyLean You&#39;re offline This page needs a connection. Try again Back to Today");
+    expect(words).toBe("You&#39;re offline: EasyLean EasyLean You&#39;re offline This page needs a connection. Try again Back to Today");
   });
 });

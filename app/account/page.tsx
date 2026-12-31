@@ -24,7 +24,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
   const toPlan = access === "unreachable" || !paywall || access.paid;
   const back = backLink(toPlan, query?.from === "settings");
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 pb-10 pt-[calc(8px+env(safe-area-inset-top))]">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 pb-10 pt-[calc(8px+env(safe-area-inset-top))] lg:max-w-xl lg:pt-6">
       <Link href={back.href} className="-ml-2 flex min-h-11 items-center gap-0.5 self-start rounded-full pl-1 pr-3 font-semibold text-action transition-colors duration-press active:bg-inset">
         <ChevronLeft size={22} strokeWidth={1.75} aria-hidden />
         {back.label}

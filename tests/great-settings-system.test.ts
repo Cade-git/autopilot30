@@ -6,7 +6,12 @@ import AccountLoading from "@/app/account/loading";
 import NotFound, { metadata as notFoundMetadata } from "@/app/not-found";
 import SupportPage from "@/app/support/page";
 import { offersToday, RecoveryScreen, RETRY_SHOWN_MS, retryShownLeft, todayLeads } from "@/components/layout/RecoveryScreen";
+import { SubscriptionCard } from "@/components/account/SubscriptionCard";
 import { InstallGuideModal, IphoneSteps } from "@/components/pwa/InstallGuideModal";
+import { MainPushChoices } from "@/components/settings/PushChoices";
+import { SharePlanButton } from "@/components/share/SharePlanButton";
+import { shareOrCopyText } from "@/components/share/shareText";
+import { DEFAULT_PUSH_PREFERENCES } from "@/lib/logic/pushSchedule";
 import { backLink } from "@/components/settings/accountBack";
 import { emailParts, foldScroll, weightToSave, wholeRowShift, zoneLabel } from "@/components/settings/settingsView";
 import { activeSection, colorBehind, stripEnd } from "@/components/site/navSpy";
@@ -258,9 +263,11 @@ describe("install guide", () => {
   it("drops pictures, never a step, on a short phone", () => {
     const out = html(createElement(IphoneSteps, { topShare: false }));
     for (const step of ["Tap Share", "Add to Home Screen", "Tap Add"]) expect(out).toContain(step);
-    // Two pictures go below 700px tall, and the last one below 600px. Each is hidden from a screen reader anyway.
-    expect(out.match(/\[@media\(max-height:700px\)\]:hidden/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(out.match(/aria-hidden="true" class="[^"]*\[@media\(max-height:600px\)\]:hidden/g)).toHaveLength(3);
+    // All three pictures follow one rule, so a phone never shows some steps with a picture and some without. Each is hidden from a screen reader anyway.
+    const pictures = out.match(/<div aria-hidden="true" class="[^"]*"/g) ?? [];
+    expect(pictures).toHaveLength(3);
+    expect(new Set(pictures).size).toBe(1);
+    expect(pictures[0]).toContain("[@media(max-height:700px)]:hidden");
   });
   it("shows only Install when the browser can install it in one tap", () => {
     const out = html(createElement(InstallGuideModal, { onClose: () => {}, onInstall: () => {} }));
@@ -391,5 +398,65 @@ describe("the loading frames of the five tabs", () => {
     const bar = (pathname: string) => { const html = frame(pathname); return html.slice(html.indexOf("app-topbar"), html.indexOf("tab-screen-end")); };
     expect(bar("/today")).not.toContain("animate-pulse");
     expect(bar("/meals")).toContain("animate-pulse");
+  });
+});
+
+describe("sharing where there is no share sheet", () => {
+  const abort = Object.assign(new Error("closed"), { name: "AbortError" });
+  const refused = Object.assign(new Error("no"), { name: "NotAllowedError" });
+  const device = (share: (() => Promise<void>) | undefined, copies = true) => {
+    const copied: string[] = [];
+    return { copied, share, copy: async (text: string) => { if (copies) copied.push(text); return copies; } };
+  };
+
+  it("uses the share sheet when the device has one, and copies nothing", async () => {
+    const d = device(async () => {});
+    expect(await shareOrCopyText("line", "title", d)).toBe("shared");
+    expect(d.copied).toEqual([]);
+  });
+
+  it("treats closing the share sheet as a choice: nothing is copied behind their back", async () => {
+    const d = device(async () => { throw abort; });
+    expect(await shareOrCopyText("line", "title", d)).toBe("cancelled");
+    expect(d.copied).toEqual([]);
+  });
+
+  it("copies the line and its link when there is no share sheet, or the sheet refuses", async () => {
+    const none = device(undefined);
+    expect(await shareOrCopyText("line https://easylean.app?ref=a1", "title", none)).toBe("copied");
+    expect(none.copied).toEqual(["line https://easylean.app?ref=a1"]);
+    const refuses = device(async () => { throw refused; });
+    expect(await shareOrCopyText("line", "title", refuses)).toBe("copied");
+    expect(refuses.copied).toEqual(["line"]);
+  });
+
+  it("never claims a copy that did not happen", async () => {
+    expect(await shareOrCopyText("line", "title", device(undefined, false))).toBe("failed");
+    expect(await shareOrCopyText("line", "title", { copy: async () => { throw new Error("blocked"); } })).toBe("failed");
+  });
+
+  it("keeps the button's own words: the answer comes as a notice, not as a new label", () => {
+    const out = html(createElement(SharePlanButton, { calorieTarget: 1610, proteinFloorG: 135 }));
+    expect(out).toMatch(/<button[^>]*>.*Share My 2027 Plan<\/button>/);
+    expect(out).not.toContain("Copied");
+  });
+});
+
+describe("rows that open a page look alike", () => {
+  it("draws Request a refund as a link to /refunds with the quiet chevron, not as a blue action", () => {
+    const out = html(createElement(SubscriptionCard, { offline: true }));
+    const link = /<a [^>]*href="\/refunds"[^>]*>(.*?)<\/a>/.exec(out);
+    expect(link?.[1]).toContain("Request a refund");
+    expect(link?.[0]).not.toContain("text-action");
+    expect(link?.[1]).toMatch(/<svg[^>]*text-muted[^>]*aria-hidden="true"/);
+  });
+});
+
+describe("reminder times", () => {
+  it("gives the Day list and the Time fields one width, so their edges line up", () => {
+    const out = html(createElement(MainPushChoices, { prefs: { ...DEFAULT_PUSH_PREFERENCES, tonightDinner: true, weekReady: true }, onChange: () => {} }));
+    const widths = [...out.matchAll(/<(?:select|input)[^>]*class="([^"]*)"/g)].map((m) => m[1].split(" ").filter((c) => /^(?:max-)?w-/.test(c)).join(" "));
+    expect(widths.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(widths)).toEqual(new Set(["w-[9.75rem]"]));
   });
 });

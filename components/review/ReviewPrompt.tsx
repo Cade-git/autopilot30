@@ -59,7 +59,7 @@ export function ReviewPrompt({
     }
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const frame = window.requestAnimationFrame(() => dialog.current?.focus());
+    const frame = window.requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
     return () => {
       document.body.style.overflow = previous;
       window.cancelAnimationFrame(frame);
@@ -71,12 +71,13 @@ export function ReviewPrompt({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (!thanks) onDismiss();
+        // Escape always closes it, the thank-you included: Done does the same there.
+        onDismiss();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onDismiss, thanks]);
+  }, [open, onDismiss]);
 
   async function submit() {
     if (!rating || busy) return;
@@ -127,7 +128,7 @@ export function ReviewPrompt({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="review-prompt-scrim fixed inset-0 z-[60] flex items-end justify-center overflow-x-hidden overflow-y-auto bg-ink/40 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))] sm:items-center"
+          className="review-prompt-scrim fixed inset-0 z-[60] flex items-start justify-center overflow-x-hidden overflow-y-auto overscroll-contain bg-ink/40 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))]"
           initial={reduce ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={reduce ? undefined : { opacity: 0 }}
@@ -141,20 +142,25 @@ export function ReviewPrompt({
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            className="review-prompt-card glass glass-strong my-auto w-full max-w-md overflow-x-hidden rounded-card p-0 outline-none"
+            className="review-prompt-card glass glass-strong my-auto flex max-h-full w-full max-w-md flex-col overflow-x-hidden rounded-card p-0 outline-none"
             {...motionProps}
             onClick={(event) => event.stopPropagation()}
           >
-            <Card className="review-prompt-body border-0 bg-transparent p-6 shadow-none">
+            {/*
+              Never taller than the screen: the questions scroll inside the card, and its buttons stay in view under them.
+              With the keyboard up there is no room for that, so the whole card scrolls as one piece.
+            */}
+            <Card className="review-prompt-body flex min-h-0 flex-col border-0 bg-transparent p-0 shadow-none [html[data-keyboard-open=true]_&]:block">
               {thanks ? (
-                <div className="space-y-5 text-center">
+                <div className="space-y-5 p-6 text-center">
                   <h2 id={titleId} className="font-serif text-[26px] font-medium tracking-[-0.04em]">
                     Thanks! Your feedback goes straight to the team.
                   </h2>
                   <Button onClick={onDismiss}>Done</Button>
                 </div>
               ) : (
-                <div className="space-y-5">
+                <>
+                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 pb-4 pt-6 [@media(max-height:600px)]:space-y-4 [@media(max-height:600px)]:px-5 [@media(max-height:600px)]:pt-5 [html[data-keyboard-open=true]_&]:overflow-visible">
                   <div className="space-y-2">
                     <h2 id={titleId} className="font-serif text-[26px] font-medium leading-[1.15] tracking-[-0.04em]">
                       How&apos;s EasyLean going so far?
@@ -211,17 +217,17 @@ export function ReviewPrompt({
 
                   <FeatureShareCheckbox id={featureId} checked={canFeature} onChange={setCanFeature} />
 
-                  {error && <p className="text-sm text-streak-dark">{error}</p>}
-
-                  <div className="space-y-2.5 pt-0.5">
-                    <Button data-keyboard-action="" disabled={!rating || busy} onClick={() => void submit()}>
-                      Submit
-                    </Button>
-                    <Button variant="neutral" onClick={onDismiss}>
-                      Not now
-                    </Button>
-                  </div>
+                  {error && <p role="alert" className="text-sm text-streak-dark">{error}</p>}
                 </div>
+                <div className="shrink-0 space-y-2.5 border-t border-line px-6 pb-6 pt-4 [@media(max-height:600px)]:px-5 [@media(max-height:600px)]:pb-5 [@media(max-height:600px)]:pt-3">
+                  <Button data-keyboard-action="" disabled={!rating || busy} onClick={() => void submit()}>
+                    Submit
+                  </Button>
+                  <Button variant="neutral" onClick={onDismiss}>
+                    Not now
+                  </Button>
+                </div>
+                </>
               )}
             </Card>
           </motion.div>

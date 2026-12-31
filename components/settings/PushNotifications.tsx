@@ -221,12 +221,12 @@ export function PushNotifications() {
             void persist({ ...prefs, enabled });
           }}
         />
-        <p className="pb-1 text-xs text-muted">{subscribed && prefs.enabled ? pushSummary(prefs) : `Off on this device, so nothing arrives here. Once it's on: ${pushSummary(prefs)}`}</p>
+        <p className="pb-1 text-pretty text-sm text-muted">{subscribed && prefs.enabled ? pushSummary(prefs) : `Off on this device, so nothing arrives here. Once it's on: ${pushSummary(prefs)}`}</p>
       </div>
       <MainPushChoices prefs={prefs} onChange={persistTime} />
       <QuietHours prefs={prefs} onChange={persistTime} />
       <PauseRow prefs={prefs} today={today} onChange={persistTime} />
-      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-12 w-full items-center justify-between px-4 text-left font-medium transition-colors duration-press active:bg-inset">
+      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-12 w-full items-center justify-between px-4 text-left font-medium transition-colors duration-press active:bg-inset focus-visible:rounded-card focus-visible:outline-offset-[-3px]">
         More reminders <ChevronDown size={18} className={`text-muted transition-transform ${more ? "rotate-180" : ""}`} aria-hidden />
       </button>
       <Collapse open={more}>

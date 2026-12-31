@@ -22,8 +22,8 @@ export function Pricing() {
       </h2>
       <p className="mt-3 max-w-[28rem] text-pretty text-lg leading-snug text-muted">
         {paywall
-          ? <>Meals, grocery list, steps, and drive-thru orders are already decided. Subscriptions renew automatically until you cancel. {REFUND_PROMISE}.</>
-          : "Creating an account is free, and right now it includes the full app: meals, grocery list, steps, and drive-thru orders. We don't ask for a card, so nothing can charge you or renew. Paid subscriptions aren't on sale right now."}
+          ? <>Meals, grocery list, steps, and <span className="whitespace-nowrap">drive-thru</span> orders are already decided. Subscriptions renew automatically until you cancel. {REFUND_PROMISE}.</>
+          : <>{"Creating an account is free, and right now it includes the full app: meals, grocery list, steps, and "}<span className="whitespace-nowrap">drive-thru</span>{" orders. We don't ask for a card, so nothing can charge you or renew. Paid subscriptions aren't on sale right now."}</>}
       </p>
 
       {paywall && (

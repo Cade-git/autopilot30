@@ -30,7 +30,7 @@ const OFFLINE_PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F5F5F7">
-<title>EasyLean</title>
+<title>You&#39;re offline: EasyLean</title>
 <style>
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}

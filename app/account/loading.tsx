@@ -6,7 +6,7 @@ const bone = "animate-pulse bg-line/70 motion-reduce:animate-none";
  */
 export default function AccountLoading() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 pb-10 pt-[calc(8px+env(safe-area-inset-top))]">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 pb-10 pt-[calc(8px+env(safe-area-inset-top))] lg:max-w-xl lg:pt-6">
       <p role="status" className="sr-only">Loading</p>
       <div aria-hidden>
         <div className="flex min-h-11 items-center"><div className={`${bone} h-4 w-36 rounded-full`} /></div>
