@@ -56,7 +56,7 @@ function worker(server: (path: string) => Answer, boxes = new Map<string, Copies
   const send = (name: string, request: object = {}) => {
     const work: Promise<unknown>[] = [];
     let answer: Promise<Response> | undefined;
-    listeners.get(name)!({ request, resultingClientId: "page", waitUntil: (p: Promise<unknown>) => work.push(p), respondWith: (p: Promise<Response>) => (answer = p) });
+    listeners.get(name)!({ request, data: (request as { data?: unknown }).data, resultingClientId: "page", waitUntil: (p: Promise<unknown>) => work.push(p), respondWith: (p: Promise<Response>) => (answer = p) });
     const settled = async () => {
       await answer;
       for (let i = 0; i < work.length; i++) await work[i];
@@ -321,5 +321,60 @@ describe("meal photo caching", () => {
       expect(await cacheFor(path)).toBe("public, max-age=604800, stale-while-revalidate=2592000");
     }
     for (const path of ["/meals", "/meals/import"]) expect(await cacheFor(path)).toBeNull();
+  });
+});
+
+describe("a first visit", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const files = ["/_next/static/chunks/app.js", "/_next/static/chunks/lazy-sheet.js", "/_next/static/chunks/lazy-chart.js", "/_next/static/chunks/lazy-share.js"];
+  /** Today names one script. The three others are only loaded when the page runs, so no page names them. */
+  const server = (down = false) => (path: string): Answer =>
+    down ? offline : path === "/today" ? page('<script src="/_next/static/chunks/app.js"></script>today') : files.includes(path) ? page(`code of ${path}`) : redirect;
+
+  it("saves what the page loaded before the worker took over, so Today opens offline after one visit", async () => {
+    const boxes = new Map<string, Copies>();
+    const sw = worker(server(), boxes);
+    // The worker installs while the page is already running: it saves Today and the one script Today names.
+    await sw.send("install").settled();
+    expect(sw.stored.has("/_next/static/chunks/lazy-sheet.js")).toBe(false);
+    // It takes over, and the page lists what it had loaded by itself.
+    await sw.send("message", { data: { type: "KEEP_FILES", files } }).settled();
+    for (const file of files) expect(sw.stored.has(file)).toBe(true);
+
+    // The connection is gone. Today and every part of it still come from the device.
+    const later = worker(server(true), boxes);
+    expect(await later.read("/today")).toContain("today");
+    for (const file of files) {
+      const { answer } = later.send("fetch", { method: "GET", mode: "no-cors", url: HOST + file });
+      expect(await (await answer!).text()).toBe(`code of ${file}`);
+    }
+  });
+
+  it("does not fetch a file it already has, and saves nothing but our own build files", async () => {
+    const sw = worker(server());
+    await sw.send("install").settled();
+    const before = sw.asked.length;
+    await sw.send("message", { data: { type: "KEEP_FILES", files: ["/_next/static/chunks/app.js", "/api/access", "https://evil.example/x.js", "/_next/static/../../api/secret.js", 7, null] } }).settled();
+    expect(sw.asked.length).toBe(before);
+    await sw.send("message", { data: { type: "KEEP_FILES", files: "nonsense" } }).settled();
+    await sw.send("message", { data: { type: "KEEP_FILES" } }).settled();
+    expect(sw.asked.length).toBe(before);
+  });
+
+  it("keeps a file under its whole address when the host adds a query to it", async () => {
+    const sw = worker(() => page("code"));
+    await sw.send("message", { data: { type: "KEEP_FILES", files: ["/_next/static/chunks/lazy.js?dpl=abc_1"] } }).settled();
+    expect(sw.asked.map((r) => r.path)).toEqual(["/_next/static/chunks/lazy.js"]);
+    expect(sw.stored.size).toBe(1);
+  });
+
+  it("keeps going when the connection drops halfway, and never saves a failed answer", async () => {
+    const sw = worker((path) => (path.includes("lazy-chart") ? offline : path.includes("lazy-share") ? () => new Response("gone", { status: 404 }) : server()(path)));
+    await sw.send("install").settled();
+    await sw.send("message", { data: { type: "KEEP_FILES", files } }).settled();
+    expect(sw.stored.has("/_next/static/chunks/lazy-sheet.js")).toBe(true);
+    expect(sw.stored.has("/_next/static/chunks/lazy-chart.js")).toBe(false);
+    expect(sw.stored.has("/_next/static/chunks/lazy-share.js")).toBe(false);
   });
 });
