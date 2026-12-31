@@ -51,6 +51,18 @@ export function swipeCommits(dx: number, speed: number, width: number): boolean 
   return Math.abs(dx) > width * COMMIT_SHARE || (Math.abs(dx) > COMMIT_MIN && speed * towards > COMMIT_SPEED);
 }
 
+/** A finger resting this long before it lifts was placed, not flicked. */
+export const STILL_MS = 90;
+
+/**
+ * How fast the finger was moving when it lifted, in px per ms, signed like the move.
+ * Zero when it had stopped first, however fast it was moving earlier.
+ */
+export function liftSpeed(x: number, prevX: number, at: number, prevAt: number, liftedAt: number): number {
+  if (liftedAt - at > STILL_MS || at <= prevAt) return 0;
+  return (x - prevX) / (at - prevAt);
+}
+
 /**
  * What a touch started on that keeps it from becoming a tab swipe: a sideways scroller, a field, a slider,
  * a chart, an open sheet, or anything marked data-no-swipe.

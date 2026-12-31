@@ -12,6 +12,7 @@ import {
   SWIPE_BLOCKERS,
   TAB_PATHS,
   followOffset,
+  liftSpeed,
   neighbourTab,
   readDirection,
   remembersPlace,
@@ -248,9 +249,7 @@ export function TabPager({ children }: { children: ReactNode }) {
     if (!d.swiping || !shown) return;
     swipedAt.current = e.timeStamp;
     const dx = d.x - d.x0;
-    // A finger that stopped before it lifted is not a flick, however fast it was moving earlier.
-    const still = e.timeStamp - d.at > 90;
-    const speed = !still && d.at > d.prevAt ? (d.x - d.prevX) / (d.at - d.prevAt) : 0;
+    const speed = liftSpeed(d.x, d.prevX, d.at, d.prevAt, e.timeStamp);
     const to = neighbourTab(shown, dx);
     const commit = e.type === "pointerup" && !!to && swipeCommits(dx, speed, window.innerWidth);
     if (reducedMotion()) {
