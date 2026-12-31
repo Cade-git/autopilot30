@@ -39,7 +39,7 @@ export function OptionCard({ label, icon: Icon, description, selected, onSelect 
             )}
           </span>
         </span>
-        {description && <span className="block text-sm text-muted">{description}</span>}
+        {description && <span className="block text-balance text-sm text-muted">{description}</span>}
       </span>
     </motion.button>
   );

@@ -9,11 +9,12 @@ import { AllergenNote } from "@/components/legal/AllergenNote";
 import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
 import { Arrives } from "@/components/onboarding/Arrives";
 import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
-import { NumberField } from "@/components/onboarding/NumberField";
+import { FillList } from "@/components/onboarding/FillList";
+import { FieldError, NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PacePicker } from "@/components/plan/PacePicker";
 import { markBuildTap, PlanBuildingShell } from "@/components/onboarding/PlanBuilding";
-import { bringIntoView, FILL_LIST, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
+import { bringIntoView, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { switchedText, type Switched } from "@/components/onboarding/unitSwitch";
 import { Segmented } from "@/components/ui/Segmented";
@@ -367,10 +368,12 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
             ) : (
               <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
             )}
-            {heightError && <p className="mt-1.5 text-sm text-streak-dark md:hidden">{heightError}</p>}
+            {heightError && <FieldError className="mt-1.5 flex md:hidden">{heightError}</FieldError>}
           </div>
           {/* The row's one message line from a tablet up. Its room is always kept, so a message moves nothing under it. */}
-          <p className="hidden min-h-5 text-sm leading-5 text-streak-dark md:col-span-3 md:block">{[ageError, heightError].filter(Boolean).join(" ")}</p>
+          <div className="hidden min-h-5 md:col-span-3 md:block">
+            {(ageError || heightError) && <FieldError className="flex">{[ageError, heightError].filter(Boolean).join(" ")}</FieldError>}
+          </div>
           </div>
           <div
             onFocus={() => setWeightFocused(true)}
@@ -408,7 +411,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
       )}
       {step === 3 && (
         <div className="space-y-3">
-          <p className="text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
+          <p className="pb-1.5 text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
           <div role="radiogroup" aria-label={TITLES[2]} className="grid gap-3 md:grid-cols-2">
             {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
           </div>
@@ -440,7 +443,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
         <div className={FILL_STEP}>
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
           <AllergenNote />
-          <div className={FILL_LIST}>
+          <FillList>
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
@@ -449,7 +452,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
             defaultOpen={foodsOpen}
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
-          </div>
+          </FillList>
         </div>
       )}
     </QuizStep>

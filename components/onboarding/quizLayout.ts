@@ -53,11 +53,13 @@ export function bringIntoView(node: HTMLElement | null, reduce: boolean) {
 /**
  * The last step from a tablet up, on a screen tall enough for the card: the card keeps the height of the other steps,
  * the words above the food list stay put, and only the list scrolls. On a phone these do nothing and the page scrolls.
+ * The list runs on under the button strip's fade (54px of it, see QUIZ_FOOT_FILL), so it is seen to continue, and its
+ * own bottom padding is more than that, so the last row clears the fade once it is scrolled to the end.
  */
 export const FILL_STEP =
   "space-y-3 [@media(min-width:768px)_and_(min-height:640px)]:flex [@media(min-width:768px)_and_(min-height:640px)]:min-h-0 [@media(min-width:768px)_and_(min-height:640px)]:flex-1 [@media(min-width:768px)_and_(min-height:640px)]:flex-col";
 export const FILL_LIST =
-  "[@media(min-width:768px)_and_(min-height:640px)]:-mx-8 [@media(min-width:768px)_and_(min-height:640px)]:-mb-4 [@media(min-width:768px)_and_(min-height:640px)]:min-h-0 [@media(min-width:768px)_and_(min-height:640px)]:flex-1 [@media(min-width:768px)_and_(min-height:640px)]:overflow-y-auto [@media(min-width:768px)_and_(min-height:640px)]:overscroll-contain [@media(min-width:768px)_and_(min-height:640px)]:px-8 [@media(min-width:768px)_and_(min-height:640px)]:pb-6 [@media(min-width:768px)_and_(min-height:640px)]:pt-1 [@media(min-width:768px)_and_(min-height:640px)]:[scrollbar-width:thin]";
+  "[@media(min-width:768px)_and_(min-height:640px)]:-mx-8 [@media(min-width:768px)_and_(min-height:640px)]:min-h-0 [@media(min-width:768px)_and_(min-height:640px)]:flex-1 [@media(min-width:768px)_and_(min-height:640px)]:overflow-y-auto [@media(min-width:768px)_and_(min-height:640px)]:overscroll-contain [@media(min-width:768px)_and_(min-height:640px)]:px-8 [@media(min-width:768px)_and_(min-height:640px)]:border-t [@media(min-width:768px)_and_(min-height:640px)]:pb-16 [@media(min-width:768px)_and_(min-height:640px)]:pt-1 [@media(min-width:768px)_and_(min-height:640px)]:[scrollbar-width:thin]";
 
 /**
  * The food list is long. On a short phone it starts closed, so the row that opens it and the button that

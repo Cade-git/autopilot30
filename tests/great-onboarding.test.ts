@@ -22,7 +22,7 @@ import { OptionCard } from "@/components/onboarding/OptionCard";
 import { BUILD_LINE_MS, BUILD_LINES, BUILD_MS, buildTimeLeft, PlanBuilding, PlanBuildingShell } from "@/components/onboarding/PlanBuilding";
 import { PlanReveal } from "@/components/onboarding/PlanReveal";
 import { chartNaming, ProjectedCurve } from "@/components/onboarding/ProjectedCurve";
-import { foodsStartOpen, footRoomOf, PANE_FOOT_ROOM, QUIZ_FOOT_ROOM, scrollToShow } from "@/components/onboarding/quizLayout";
+import { FILL_LIST, foodsStartOpen, footRoomOf, PANE_FOOT_ROOM, QUIZ_FOOT_ROOM, scrollToShow } from "@/components/onboarding/quizLayout";
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { ReminderPicks } from "@/components/onboarding/ReminderPicks";
 import { switchedText } from "@/components/onboarding/unitSwitch";
@@ -117,6 +117,24 @@ describe("the quiz frame", () => {
     expect(quizStep({ valid: true })).not.toContain('role="alert"');
   });
 
+  it("keeps the mark in the middle: the sides around it are equal, in the quiz and while it loads", () => {
+    for (const markup of [quizStep({ onBack: () => {} }), quizStep({}), html(createElement(QuizSkeleton))]) expect(markup).toContain("grid-cols-[1fr_auto_1fr]");
+  });
+
+  it("lets a list that scrolls by itself run on under the button strip, and its last row clear it", () => {
+    const px = (text: string, find: RegExp) => Number(find.exec(text)?.[1] ?? NaN);
+    const foot = (markup: string) => /<div class="([^"]*)" data-quiz-foot=""/.exec(markup)?.[1] ?? "";
+    const over = px(foot(quizStep({ fill: true, valid: true })), /:!-mt-\[(\d+)px\]/);
+    const fade = px(foot(quizStep({ fill: true, valid: true })), /surface\)\)_calc\(100%-(4\d)px\)/);
+    // The list goes further under the strip than the fade is tall, so the fade is over rows, not over an empty gap.
+    expect(over).toBeGreaterThan(fade);
+    // The room under the last row (Tailwind steps of 4px) is more than what the strip covers.
+    expect(px(FILL_LIST, /:pb-(\d+)/) * 4).toBeGreaterThan(over);
+    // With a message in the strip, it is solid behind the words. Steps that do not scroll a list keep the usual strip.
+    expect(foot(quizStep({ fill: true, valid: true, problem: "Try again." }))).not.toContain(`calc(100%-${fade}px)`);
+    expect(foot(quizStep({ valid: true }))).not.toContain("!-mt-");
+  });
+
   it("keeps Back and the progress bar together above the title", () => {
     const step = quizStep({ onBack: () => {}, step: 3 });
     const back = step.indexOf('aria-label="Back"');
@@ -191,7 +209,10 @@ describe("quiz answers", () => {
     const age = html(createElement(NumberField, { label: "Age", unit: "years", value: "16", onChange: () => {}, error: "Enter an age of 18 or older.", rowError: true }));
     const id = /aria-describedby="([^"]+)"/.exec(age)?.[1];
     expect(id).toBeTruthy();
-    expect(age).toMatch(new RegExp(`<p id="${id}"[^>]*>Enter an age of 18 or older\\.</p>`));
+    const message = new RegExp(`<p id="${id}"[^>]*>(.*?)</p>`).exec(age)?.[1] ?? "";
+    expect(words(message).trim()).toBe("Enter an age of 18 or older.");
+    // Not colour alone: a mark comes with the words, and a screen reader skips it.
+    expect(message).toMatch(/<svg[^>]*aria-hidden="true"/);
     expect(age).toContain('aria-invalid="true"');
   });
 
@@ -329,6 +350,12 @@ describe("the plan reveal", () => {
     expect(words(week)).not.toMatch(/vegan|safe to eat/i);
   });
 
+  it("has the first meal half there in the very first frame of its first play, and all of them there on a replay", () => {
+    const meals = (animate: boolean) => html(createElement(FirstWeek, { plan: state.plan, targets: state.targets!, animate })).split('<div class="space-y-2">')[1].split("<ul")[0];
+    expect(meals(true)).toMatch(/^<div style="opacity:0\.5/);
+    expect(meals(false)).not.toMatch(/^<div style="opacity:0/);
+  });
+
   it("asks about reminders with one switch and nothing else", () => {
     const card = html(createElement(ReminderPicks));
     expect(count(card, 'role="switch"')).toBe(1);
@@ -390,6 +417,14 @@ describe("account forms", () => {
     const markup = html(createElement(NewPasswordForm, { token: "abc" }));
     expect(words(markup)).toContain("At least 8 characters. Your other devices will be signed out.");
     expect(words(markup)).toContain("Save and sign in");
+  });
+
+  it("keeps room for a message on the new-password form, so the button stays put", () => {
+    const markup = html(createElement(NewPasswordForm, { token: "abc" }));
+    expect(markup).toMatch(/<div class="[^"]*min-h-10[^"]*"><\/div><button/);
+    // The length rule is a line of its own, so it can turn into the message; the other sentence stays a plain line.
+    const hint = /<p id="[^"]+"[^>]*>(.*?)<\/p>/.exec(markup)?.[1];
+    expect(hint).toBe("At least 8 characters.");
   });
 
   it("replaces the form with one way forward when a reset link is used up", () => {

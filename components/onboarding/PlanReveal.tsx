@@ -218,7 +218,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       )}
       </div>
       {preview && !demo && !signedIn && !isPaywallEnabled() && (
-        <p className="mb-6 text-center text-sm text-muted">Create your free account to unlock your plan. Free account · No credit card.</p>
+        <p className="mb-6 text-center text-sm text-muted"><span className="inline-block text-balance">Create your free account to unlock your plan.</span> <span className="whitespace-nowrap">Free account · No credit card.</span></p>
       )}
       {!preview && !demo && dayNumber === 1 && (
         <Link href="/meals?tab=recipes" className={`${buttonClass("neutral")} mb-3`}>Add your favorite recipes</Link>
@@ -226,8 +226,9 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       <div className="mb-4">
         <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} />
       </div>
-      <Disclaimer />
       </div>
+      {/* Under both columns on a wide screen, so the meals are not left beside a long empty space. */}
+      <div className="md:col-span-2 md:row-start-4"><Disclaimer /></div>
     </main>
   );
 }

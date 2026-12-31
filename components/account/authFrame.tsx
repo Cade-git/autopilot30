@@ -33,10 +33,11 @@ export const CLICKWRAP_ROOMY = "max-md:[&_label]:text-body-sm max-md:[&_label>sp
 /** A message that something went wrong, in the forms' one error style. The mark says it is a problem, so colour is not the only sign. */
 export function Problem({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    // The mark sits in the first line and the words wrap under it, so a long message keeps the full width of a phone.
-    <p role="alert" className={`text-sm leading-5 text-streak-dark ${className}`}>
-      <CircleAlert size={18} strokeWidth={1.75} className="mr-1.5 inline-block align-[-4px]" aria-hidden />
-      {children}
+    // The mark has its own column, so every line of the words starts at one edge. Under 390px the words wrap under the
+    // mark instead, so a long message does not take a line more.
+    <p role="alert" className={`text-sm leading-5 text-streak-dark min-[390px]:flex min-[390px]:items-start min-[390px]:gap-1.5 ${className}`}>
+      <CircleAlert size={18} strokeWidth={1.75} className="inline-block shrink-0 align-[-4px] max-[389px]:mr-1.5 min-[390px]:mt-px" aria-hidden />
+      <span className="min-w-0">{children}</span>
     </p>
   );
 }

@@ -189,7 +189,7 @@ describe("proof of consent", () => {
     const shown = (problem: string | null) => {
       const html = renderToStaticMarkup(createElement(SignInForm, { next: null, google: true, googleFailed: false, problem, legal: false, start: "signin" }));
       // The message's words, without the small mark drawn in front of them (the mark is for the eye; a screen reader skips it).
-      return /<p role="alert"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/^<svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>/, "").replace(/&#x27;/g, "'") ?? null;
+      return /<p role="alert"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/^<svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>/, "").replace(/^<span class="min-w-0">(.*)<\/span>$/, "$1").replace(/&#x27;/g, "'") ?? null;
     };
     const generic = "That didn't work just now. Check your connection and try again.";
     expect(shown(null)).toBeNull();

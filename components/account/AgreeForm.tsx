@@ -53,7 +53,7 @@ export function AgreeForm({ next }: { next: string | null }) {
       <AuthBrand />
       <h1 className={AUTH_TITLE}>Agree to continue</h1>
       <p className="mb-6 mt-2 text-muted">Please confirm the Terms and Privacy Policy before EasyLean opens.</p>
-      <div className={`mb-4 ${CLICKWRAP_FLOW} ${CLICKWRAP_ROOMY}`}>
+      <div className={`mb-6 ${CLICKWRAP_FLOW} ${CLICKWRAP_ROOMY}`}>
         <p className="mb-3 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
         <Clickwrap checked={agreed} onChange={setAgreed} />
       </div>

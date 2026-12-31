@@ -21,9 +21,10 @@ export function PlanMealRow({ planned, rise = null }: { planned: PlannedMeal; ri
   const meal = getMeal(planned.mealId);
   return (
     <motion.div
-      initial={rise === null ? false : { opacity: 0, y: 8 }}
+      // The first meal is already half there in the first frame, so no empty space shows between the days and the totals.
+      initial={rise === null ? false : { opacity: rise === 0 ? 0.5 : 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={rise === null ? { duration: 0 } : { ...softSpring, delay: 0.3 + rise * 0.06 }}
+      transition={rise === null ? { duration: 0 } : { ...softSpring, delay: rise * 0.06 }}
     >
       <Card className="flex items-center gap-3.5 !p-2.5">
         <Dish meal={meal} priority className="size-16 !rounded-control min-[360px]:size-20 md:size-24" />

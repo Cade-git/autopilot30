@@ -43,10 +43,20 @@ const QUIZ_HEAD =
 const QUIZ_PANE =
   "flex-1 pb-4 pt-6 [&_button]:scroll-mb-32 [&_input]:scroll-mb-32 [&_input]:scroll-mt-24 [@media(max-height:600px)]:pt-3 [@media(min-width:768px)_and_(min-height:640px)]:-mx-8 [@media(min-width:768px)_and_(min-height:640px)]:min-h-0 [@media(min-width:768px)_and_(min-height:640px)]:overflow-y-auto [@media(min-width:768px)_and_(min-height:640px)]:px-8 [@media(min-width:768px)_and_(min-height:640px)]:[scrollbar-width:thin]";
 const QUIZ_PANE_FILL =
-  "[@media(min-width:768px)_and_(min-height:640px)]:flex [@media(min-width:768px)_and_(min-height:640px)]:flex-col";
+  "[@media(min-width:768px)_and_(min-height:640px)]:pb-0 [@media(min-width:768px)_and_(min-height:640px)]:flex [@media(min-width:768px)_and_(min-height:640px)]:flex-col";
 /** The button's own strip: solid behind the line and the button, with a short 14px fade above, so words under it are either readable or gone. */
 const QUIZ_FOOT =
   "pointer-events-none sticky bottom-0 z-10 -mx-5 bg-[linear-gradient(to_top,rgb(var(--page))_calc(100%-14px),rgb(var(--page)/0))] px-5 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3.5 [@media(pointer:coarse)]:group-has-[input:focus]:static md:-mx-8 md:rounded-b-card md:bg-[linear-gradient(to_top,rgb(var(--surface))_calc(100%-14px),rgb(var(--surface)/0))] md:px-8 md:pb-6 [@media(min-width:768px)_and_(min-height:640px)]:-mt-3.5";
+
+/**
+ * Over a list that scrolls by itself (fill), the strip reaches up over the list by the room kept for the line (54px), and
+ * that room is the fade: the rows are seen to go on under the button. While a message shows there, it is solid behind it.
+ */
+const QUIZ_FOOT_FILL = "[@media(min-width:768px)_and_(min-height:640px)]:!-mt-[54px]";
+const QUIZ_FOOT_FILL_FADE =
+  "[@media(min-width:768px)_and_(min-height:640px)]:!bg-[linear-gradient(to_top,rgb(var(--surface))_calc(100%-48px),rgb(var(--surface)/0))]";
+/** Back, the mark and the count. The two sides are equal, so the mark sits in the middle whatever the count says. */
+const QUIZ_BAR = "grid min-h-14 grid-cols-[1fr_auto_1fr] items-center";
 
 /** What the quiz looks like before it can be answered: the same bar, title and button, in the same places. */
 export function QuizSkeleton() {
@@ -54,10 +64,10 @@ export function QuizSkeleton() {
     <main className={QUIZ_MAIN}>
       <div className={QUIZ_FRAME} role="status" aria-label="Loading">
         <div className={QUIZ_HEAD}>
-          <div className="flex min-h-14 items-center justify-between">
+          <div className={QUIZ_BAR}>
             <span className="-ml-1 size-11 rounded-full bg-line" />
             <BrandMark className="size-7" />
-            <span className="h-4 w-20 rounded-full bg-line" />
+            <span className="h-4 w-20 justify-self-end rounded-full bg-line" />
           </div>
           <div className="h-2 rounded-full bg-line" />
         </div>
@@ -101,7 +111,7 @@ export function QuizStep({ step, total, title, valid, hint = null, problem = nul
         className={QUIZ_FRAME}
       >
         <div className={QUIZ_HEAD}>
-        <div className="flex min-h-14 items-center justify-between">
+        <div className={QUIZ_BAR}>
           {onBack ? (
             <button type="button" onClick={onBack} aria-label="Back" className="btn-sheen -ml-1 grid size-11 place-items-center rounded-full border border-line transition-transform duration-press active:scale-[0.978]">
               <ArrowLeft size={22} strokeWidth={1.75} aria-hidden />
@@ -110,7 +120,7 @@ export function QuizStep({ step, total, title, valid, hint = null, problem = nul
             <span className="-ml-1 size-11" aria-hidden />
           )}
           <BrandMark className="size-7" />
-          <span className="text-sm text-muted">Step {step} of {total}</span>
+          <span className="justify-self-end text-sm tabular-nums text-muted">Step {step} of {total}</span>
         </div>
         <ProgressBar value={step} max={total} label={`Step ${step} of ${total}`} />
         </div>
@@ -126,13 +136,13 @@ export function QuizStep({ step, total, title, valid, hint = null, problem = nul
           {children}
         </motion.div>
         {/* Always on screen, except while a phone's keyboard is up: there it would cover the field being typed in. */}
-        <div className={QUIZ_FOOT} data-quiz-foot="">
+        <div className={fill ? `${QUIZ_FOOT} ${QUIZ_FOOT_FILL} ${hint || problem ? "" : QUIZ_FOOT_FILL_FADE}` : QUIZ_FOOT} data-quiz-foot="">
           {/* From a tablet up the line keeps its room, so Continue does not jump when the answer arrives. */}
           {problem ? (
             // Not colour alone: the mark says it is a problem. It stays until the next tap, so it cannot be missed.
             <p id={hintId} role="alert" className="mb-2 flex items-start justify-center gap-1.5 pt-1.5 text-sm leading-5 text-streak-dark md:pt-3">
               <CircleAlert size={18} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden />
-              <span className="min-w-0">{problem}</span>
+              <span className="min-w-0 text-balance">{problem}</span>
             </p>
           ) : (
             <p id={hintId} aria-live="polite" className={hint ? "mb-2 pt-1.5 text-center text-sm leading-5 text-muted md:pt-3" : "sr-only md:not-sr-only md:invisible md:mb-2 md:block md:h-8"}>{hint}</p>

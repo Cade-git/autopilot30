@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { Problem } from "./authFrame";
@@ -26,11 +26,18 @@ export function NewPasswordForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  /** Tried with a password under 8 characters. As on sign-up, the hint says so until it is long enough. */
+  const [tooShort, setTooShort] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const hydrated = useHydrated();
 
   async function submit() {
-    // The browser's own check is off (noValidate): a password that is too short gets the app's message, and nothing is sent.
-    if (password.length < MIN_PASSWORD) return setError("bad_password");
+    // The browser's own check is off (noValidate): with a password that is too short the hint turns into the message, and nothing is sent.
+    if (password.length < MIN_PASSWORD) {
+      setTooShort(true);
+      setError(null);
+      return form.current?.querySelector("input")?.focus();
+    }
     setBusy(true);
     setError(null);
     const { status, data } = await postJson("/api/auth/reset", { token, password });
@@ -40,12 +47,15 @@ export function NewPasswordForm({ token }: { token: string }) {
   }
   if (error === "bad_link") return <ResetLinkGone />;
   return (
-    <form method="post" noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+    <form ref={form} method="post" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <TextField
         label="New password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} value={password}
-        onChange={(e) => setPassword(e.target.value)} hint="At least 8 characters. Your other devices will be signed out."
+        onChange={(e) => { setPassword(e.target.value); if (e.target.value.length >= MIN_PASSWORD) setTooShort(false); }}
+        hint="At least 8 characters." hintIsProblem={tooShort}
       />
-      {!!error && <Problem>{problemText(error)}</Problem>}
+      <p className="text-sm leading-5 text-muted">Your other devices will be signed out.</p>
+      {/* Room for the message, as on sign-in, so the button and the title stay put when one shows. */}
+      <div className="my-1.5 min-h-10 max-[359px]:min-h-[60px]">{!!error && <Problem>{problemText(error)}</Problem>}</div>
       <Button type={hydrated ? "submit" : "button"} disabled={busy}>{busy ? "Saving…" : "Save and sign in"}</Button>
     </form>
   );

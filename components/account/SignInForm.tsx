@@ -2,7 +2,7 @@
 
 import { CircleCheck } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { Button } from "@/components/ui/Button";
@@ -83,6 +83,9 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const sentBox = useRef<HTMLParagraphElement>(null);
+  // The form is gone once the link is sent: a keyboard or screen reader lands on what took its place.
+  useEffect(() => { if (sent) sentBox.current?.focus({ preventScroll: true }); }, [sent]);
   const [agreed, setAgreed] = useState(false);
   /** Sign-up was tried with a password under 8 characters. The hint says so until the password is long enough. */
   const [shortPassword, setShortPassword] = useState(false);
@@ -182,7 +185,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           {googleError && <Problem className="mt-2">{googleError}</Problem>}
           {/* The line keeps its room once the box is ticked, so nothing below it moves. */}
           {needsAgreement && (
-            <p className={`my-1.5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`} aria-hidden={ready}>
+            <p className={`mb-3.5 mt-1.5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`} aria-hidden={ready}>
               Check the box above to continue.
             </p>
           )}
@@ -199,7 +202,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
         </p>
       )}
       {sent ? (
-        <p role="status" className="flex items-start gap-2.5 rounded-control bg-brand-tint p-3 text-sm">
+        <p ref={sentBox} tabIndex={-1} role="status" className="flex items-start gap-2.5 rounded-control bg-brand-tint p-3 text-sm outline-none">
           <CircleCheck size={20} strokeWidth={1.75} className="shrink-0 text-link" aria-hidden />
           <span className="min-w-0 [overflow-wrap:anywhere]">If {email} has an account, a link is on its way. Check your spam folder too.</span>
         </p>
@@ -216,10 +219,10 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
             />
           )}
           {/* Room for the message, so the button does not move when one shows: two lines, and one on sign-up, the long screen. The forgot form is short, so on a narrow phone it keeps a third. */}
-          <div className={`!mt-1.5 ${mode === "signup" ? "min-h-5" : mode === "forgot" ? "min-h-10 max-[359px]:min-h-[60px]" : "min-h-10"}`}>
+          <div className={`${mode === "signup" ? "!mt-1 min-h-5" : mode === "forgot" ? "!mt-1.5 min-h-10 max-[359px]:min-h-[60px]" : "!mt-1.5 min-h-10"}`}>
             {error && <Problem>{error}</Problem>}
           </div>
-          <Button type={hydrated ? "submit" : "button"} disabled={busy || !ready} aria-disabled={busy || !ready} className="!mt-1.5">
+          <Button type={hydrated ? "submit" : "button"} disabled={busy || !ready} aria-disabled={busy || !ready} className={mode === "signup" ? "!mt-1" : "!mt-1.5"}>
             {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy(quizDone).button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>

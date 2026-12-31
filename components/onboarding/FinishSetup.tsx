@@ -5,10 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
-import { NumberField } from "@/components/onboarding/NumberField";
+import { FillList } from "@/components/onboarding/FillList";
+import { FieldError, NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PacePicker } from "@/components/plan/PacePicker";
-import { bringIntoView, FILL_LIST, FILL_STEP, useToastAboveFoot } from "@/components/onboarding/quizLayout";
+import { bringIntoView, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText } from "@/components/ui/Toast";
@@ -125,6 +126,7 @@ export function FinishSetup() {
   const [touched, setTouched] = useState({ age: false, height: false, weight: false, goal: false });
   const [weightFocused, setWeightFocused] = useState(false);
   const [goalFocused, setGoalFocused] = useState(false);
+  const [foodsOpen] = useState(() => foodsStartOpen(typeof window === "undefined" ? null : { width: window.innerWidth, height: window.innerHeight }));
   const missing = useMemo(() => missingRequiredQuizFields(state?.profile), [state?.profile]);
   const steps = useMemo(() => stepsFor(missing), [missing]);
   const seeded = useRef(false);
@@ -280,7 +282,7 @@ export function FinishSetup() {
               <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
             )
           )}
-          {missing.includes("heightCm") && heightError && <p className="mt-1.5 text-sm text-streak-dark">{heightError}</p>}
+          {missing.includes("heightCm") && heightError && <FieldError>{heightError}</FieldError>}
           {missing.includes("startWeightKg") && (
             <div
               onFocus={() => setWeightFocused(true)}
@@ -363,16 +365,16 @@ export function FinishSetup() {
           })()}
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
           <AllergenNote />
-          <div className={FILL_LIST}>
+          <FillList>
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
             collapsible
             quiet
-            defaultOpen
+            defaultOpen={foodsOpen}
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
-          </div>
+          </FillList>
         </div>
       )}
     </QuizStep>

@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { CircleAlert } from "lucide-react";
+import { useId, type ReactNode } from "react";
 
 interface Props {
   label: string;
@@ -14,6 +15,16 @@ interface Props {
   unitInName?: boolean;
   /** From a tablet up this box shares a row, and the row shows the message on one full line of its own. The line here is the phone's. */
   rowError?: boolean;
+}
+
+/** What is wrong with an answer. The mark says it is a problem, so colour is not the only sign. */
+export function FieldError({ id, className = "mt-1.5 flex", children }: { id?: string; className?: string; children: ReactNode }) {
+  return (
+    <p id={id} className={`items-start gap-1.5 text-sm leading-5 text-streak-dark ${className}`}>
+      <CircleAlert size={18} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden />
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
 }
 
 export function NumberField({ label, unit, whole = false, value, onChange, onBlur, error, placeholder, unitInName = false, rowError = false }: Props) {
@@ -40,7 +51,7 @@ export function NumberField({ label, unit, whole = false, value, onChange, onBlu
         />
         {unit && <span id={`${id}-unit`} className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm text-muted">{unit}</span>}
       </div>
-      {error && <p id={`${id}-error`} className={`mt-1.5 text-sm text-streak-dark ${rowError ? "md:hidden" : ""}`}>{error}</p>}
+      {error && <FieldError id={`${id}-error`} className={rowError ? "mt-1.5 flex md:hidden" : undefined}>{error}</FieldError>}
     </div>
   );
 }
