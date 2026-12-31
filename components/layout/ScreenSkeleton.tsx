@@ -54,17 +54,20 @@ const SHAPES: Record<string, ReactNode> = {
     <>
       {/* Narrow and short phones pull the title, the note and the pills closer, as the screen does. */}
       <Title className="max-[359px]:-mt-2 [@media(max-height:700px)]:-mt-2">Meals</Title>
-      <Bone className="h-[60px] !rounded-control max-[359px]:!mt-1.5 min-[360px]:h-10 lg:h-5 lg:max-w-xl [@media(max-height:700px)]:!mt-1.5" />
-      <Pills className="max-[359px]:!mt-2.5 lg:max-w-[611px] [@media(max-height:700px)]:!mt-2.5" />
+      <Bone className="h-[60px] !rounded-control max-[359px]:!mt-1.5 min-[360px]:h-10 md:h-5 lg:max-w-xl [@media(max-height:700px)]:!mt-1.5" />
+      <Pills className="max-[359px]:!mt-2.5 sm:max-w-[539px] lg:max-w-[611px] [@media(max-height:700px)]:!mt-2.5" />
       <div className="space-y-3 max-[359px]:!mt-2 max-[359px]:space-y-2 [@media(max-height:700px)]:!mt-2 [@media(max-height:700px)]:space-y-2">
-        <Pills className="sm:max-w-[399px]" />
-        <Bone className="h-[60px] !rounded-full sm:max-w-[358px]" />
-        <div className="h-[66px] px-1 pt-1 max-[359px]:!h-[62px] max-[359px]:!pt-0 [@media(max-height:700px)]:!h-[62px] [@media(max-height:700px)]:!pt-0">
-          <Line box="h-7" className="h-5 w-40" />
-          <Line box="h-5" className="h-3 w-56 max-w-full" />
+        {/* From a tablet up the week and its days share a row, and so do the day's name and its numbers. */}
+        <div className="flex flex-col gap-3 max-[359px]:gap-2 [@media(max-height:700px)]:gap-2 md:flex-row md:items-center md:!gap-3">
+          <Pills className="w-full sm:max-w-[399px] md:max-w-[359px] xl:max-w-[399px]" />
+          <Bone className="h-[60px] w-full !rounded-full sm:max-w-[358px] md:max-w-[323px] xl:max-w-[358px]" />
         </div>
-        <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
-          {[1, 2, 3, 4].map((card) => <Bone key={card} className={`${card === 1 ? "h-[246px]" : "h-[222px]"} min-[360px]:h-[178px] sm:h-[194px]`} />)}
+        <div className="h-[66px] px-1 pt-1 max-[359px]:!h-[62px] max-[359px]:!pt-0 md:!h-7 md:flex md:gap-4 [@media(max-height:700px)]:!h-[62px] [@media(max-height:700px)]:!pt-0 md:[@media(max-height:700px)]:!h-6">
+          <Line box="h-7 md:h-6" className="h-5 w-40" />
+          <Line box="h-5 md:h-6" className="h-3 w-56 max-w-full" />
+        </div>
+        <div className="grid gap-3 md:grid-cols-2 lg:gap-4">
+          {[1, 2, 3, 4].map((card) => <Bone key={card} className={`${card === 1 ? "h-[246px]" : "h-[222px]"} min-[360px]:h-[178px] sm:h-[194px] md:h-[178px] xl:h-[194px]`} />)}
         </div>
       </div>
     </>
@@ -78,16 +81,16 @@ const SHAPES: Record<string, ReactNode> = {
         </div>
         <Bone className="h-11 w-[46px] shrink-0 !rounded-full min-[360px]:w-[97px]" />
       </div>
-      <Pills className="max-[359px]:!mt-2" />
+      <Pills className="max-[359px]:!mt-2 max-[359px]:!h-[50px]" />
       <div className="!mt-2 max-[359px]:!mt-0">
-        {/* The count and its bar, then the aisles: one column on a phone, two on a desktop, as the list has them. */}
+        {/* The count and its bar, then the aisles: one column on a phone, two from tablet width, as the list has them. */}
         <div className="relative flex h-11 items-center justify-between gap-3">
           <Bone className="h-3 w-20 !rounded-full" /><Bone className="h-7 w-28 !rounded-full" />
           <Bone className="absolute inset-x-0 bottom-0 h-1 !rounded-full" />
         </div>
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
           <div className="space-y-4"><Bone className="h-[172px] min-[360px]:h-[160px]" /><Bone className="h-[676px] min-[360px]:h-[616px]" /></div>
-          <div className="hidden space-y-4 lg:block"><Bone className="h-[673px]" /><Bone className="h-[118px]" /></div>
+          <div className="hidden space-y-4 md:block"><Bone className="h-[673px]" /><Bone className="h-[118px]" /></div>
         </div>
       </div>
     </>
@@ -106,9 +109,9 @@ const SHAPES: Record<string, ReactNode> = {
     <>
       <Title>Settings</Title>
       <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
-        {/* Account card, Your plan, Reminders, Account. Then Subscription and Legal & Support. */}
+        {/* Account card over both columns. Your plan, Reminders, Account. Then Subscription and Legal & Support. */}
+        <Bone className="h-[118px] min-[360px]:h-[98px] min-[390px]:h-[82px] lg:col-span-2" />
         <div className="space-y-4">
-          <Bone className="h-[118px] min-[360px]:h-[98px] min-[390px]:h-[82px]" />
           <Group className="h-[208px]" />
           <Group className="h-[90px] min-[430px]:h-[70px]" />
           <Group className="h-[264px]" />

@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { TodayShareCard } from "@/components/share/TodayShareCard";
+import { Button } from "@/components/ui/Button";
 import { spring } from "@/components/ui/springs";
 import { useModalDialog } from "@/components/ui/useModalDialog";
 import {
@@ -86,7 +87,7 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
     if (!open) return;
     const node = previewRef.current;
     if (!node) return;
-    const update = () => setScale(Math.max(0.2, node.clientWidth / SHARE_CARD_WIDTH));
+    const update = () => setScale(node.clientWidth / SHARE_CARD_WIDTH);
     update();
     const observer = new ResizeObserver(update);
     observer.observe(node);
@@ -226,15 +227,14 @@ export function ShareTodayButton({ iconOnly = false }: { iconOnly?: boolean }) {
                 </div>
               </div>
             </div>
-            <button type="button" className="share-today-primary" disabled={shareDisabled} onClick={share}>
-              {preparing ? <span className="share-today-spinner" aria-hidden /> : <Share size={18} aria-hidden />}
-              {preparing ? "Preparing…" : "Share"}
-            </button>
-            {statusCopy(status) && (
-              <p className="mt-2 text-center text-sm text-muted" role="status">
-                {statusCopy(status)}
-              </p>
-            )}
+            {/* The answer to the tap has its own line above the button, so it is always in view and moves nothing. */}
+            <div className="share-today-foot">
+              <p className="share-today-status" role="status">{statusCopy(status)}</p>
+              <Button disabled={shareDisabled} onClick={share}>
+                {preparing ? <span className="share-today-spinner" aria-hidden /> : <Share size={18} aria-hidden />}
+                {preparing ? "Preparing…" : "Share"}
+              </Button>
+            </div>
           </ShareDialog>
         )}
       </AnimatePresence>

@@ -17,6 +17,20 @@
   bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
+/*
+ * While it is up over the tab bar, the page ends behind the banner instead of showing a sliced line of text in the gap between
+ * the two: the floor under the bar is solid up to the banner's middle, then fades. The page scrolls things clear of the banner too.
+ */
+@media (max-width: 1023px) {
+  html:has(.update-banner-slot[data-nav="true"] .update-banner) .tabbar-floor {
+    height: calc(var(--chrome-bottom) + 36px + 2rem);
+    background: linear-gradient(to top, rgb(var(--page)) calc(100% - 2rem), rgb(var(--page) / 0));
+  }
+  html:has(.update-banner-slot[data-nav="true"] .update-banner):not([data-keyboard-open="true"]) {
+    scroll-padding-bottom: calc(var(--content-bottom) + 56px);
+  }
+}
+
 @media (min-width: 1024px) {
   .update-banner-slot[data-nav="true"] {
     /*
@@ -56,10 +70,10 @@
   line-height: 1.2;
 }
 
-/* Phones draw no blur behind it, so there it is close to solid: nothing shows through the words. */
+/* Phones draw no blur behind it, so there it is solid, like everything else that floats: nothing shows through the words. */
 @media (hover: none), (pointer: coarse) {
   .update-banner {
-    background: rgb(255 255 255 / 0.96);
+    background: rgb(var(--surface));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

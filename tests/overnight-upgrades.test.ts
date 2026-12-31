@@ -119,7 +119,7 @@ describe("share text and referral capture", () => {
   it("builds a brag line that never leaks private weight", () => {
     const text = planShareText({ calorieTarget: 1850, proteinFloorG: 145, refCode: "cade2027" });
     expect(text).toBe(
-      "Just got my 30-day EasyLean plan — 1,850 cal · 145g protein · no calorie counting. Try it free: https://easylean.app?ref=cade2027",
+      "Just got my 30-day EasyLean plan: 1,850 cal · 145g protein · no calorie counting. Try it free: https://easylean.app?ref=cade2027",
     );
     expect(planShareContainsPrivateWeight(text, [180, 155, 81.6])).toBe(false);
     expect(text).not.toMatch(/180|155|lb|kg|weight/i);

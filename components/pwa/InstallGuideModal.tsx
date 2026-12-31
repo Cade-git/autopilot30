@@ -82,7 +82,7 @@ function Step({ n, title, note, children }: { n: number; title: string; note: st
         <Number n={n} />
         <div className="min-w-0">
           <p className="font-semibold leading-7 [@media(max-height:600px)]:leading-6">{title}</p>
-          <p className="text-sm text-muted [@media(max-height:600px)]:text-caption">{note}</p>
+          <p className="text-pretty text-sm text-muted [@media(max-height:600px)]:text-caption">{note}</p>
         </div>
       </div>
       <div aria-hidden className="pointer-events-none mt-2 select-none [@media(max-height:700px)]:hidden">{children}</div>

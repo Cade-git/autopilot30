@@ -34,7 +34,7 @@ export function Problem() {
                 <span>{task.map((part, i) => <Fragment key={part}>{i > 0 && " "}<span className="tracked-task">{part}</span></Fragment>)}</span>
               </li>
             ))}
-            <li className="pt-4 text-[17px] font-semibold text-link">With EasyLean, none of this is on your list.</li>
+            <li className="text-balance pt-4 text-[17px] font-semibold text-link">With EasyLean, none of this is on your list.</li>
           </ol>
         </div>
 

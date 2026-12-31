@@ -38,6 +38,20 @@ export function planWeightBlock(weight: TypedWeight, goal: TypedWeight, parse: (
   return { field: bad(weight) ? "weight" : "goal", needsMessage: !weight.error && !goal.error };
 }
 
+/** A weight field's text and the weight it stands for, kept while the field reads as a real weight. */
+export interface GoodWeights {
+  weight: string;
+  goal: string;
+}
+
+/**
+ * The weights the plan sheet may calculate from: what is typed while both weights are good, and the last good pair while
+ * either one is not. So the preview never shows a target the app would not give. The same object comes back when nothing changed.
+ */
+export function lastGoodWeights(last: GoodWeights, typed: GoodWeights, blocked: boolean): GoodWeights {
+  return blocked || (typed.weight === last.weight && typed.goal === last.goal) ? last : typed;
+}
+
 /** What the account card shows in its round badge: a person where there is no account to name, else the email's first letter. */
 export function accountBadge(email: string | null, localOnly: boolean, pending: boolean): "person" | string {
   if (localOnly || pending) return "person";

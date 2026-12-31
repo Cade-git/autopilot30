@@ -34,7 +34,7 @@ import { formatSyncAge } from "@/lib/syncLabel";
 import { EATING_STYLES } from "@/lib/eatingStyle";
 import type { DietPreference, Pace } from "@/lib/types";
 import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
-import { accountBadge, emailParts, foldScroll, planWeightBlock, weightToSave, wholeRowShift, type PlanField } from "@/components/settings/settingsView";
+import { accountBadge, emailParts, foldScroll, lastGoodWeights, planWeightBlock, weightToSave, wholeRowShift, type PlanField } from "@/components/settings/settingsView";
 import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
 
 const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
@@ -120,7 +120,7 @@ function SettingsFold({
           <span className="min-w-0">
             <span className="block font-semibold">{title}</span>
             {/* Each fact stays whole when the line wraps, so a number never parts from its unit. */}
-            <span className="block text-balance text-sm font-normal text-muted">
+            <span className="block text-pretty text-sm font-normal text-muted">
               {summary.split(" · ").map((fact, i, all) => <span key={i}><span className={fact.length < 24 ? "whitespace-nowrap" : undefined}>{fact}{i < all.length - 1 && " ·"}</span>{" "}</span>)}
             </span>
           </span>
@@ -186,9 +186,20 @@ function Settings({ state }: { state: ReadyState }) {
     document.getElementById("reminders")?.scrollIntoView({ block: "start" });
   }, []);
 
+  const weightLiveError =
+    quizWeightTooLowError(weight, units, profile.heightCm, true, "current") ?? quizWeightError(weight, units, true);
+  const goalLiveError =
+    quizWeightTooLowError(goal, units, profile.heightCm, true, "goal") ?? quizWeightError(goal, units, true);
+  const weightBlock = planWeightBlock({ text: weight, error: weightLiveError }, { text: goal, error: goalLiveError }, parseNumber);
+  // While a weight is wrong or half typed, the preview and the paces stay on the last good pair.
+  const [heldWeights, setHeldWeights] = useState({ weight: shownWeight, goal: shownGoal });
+  const goodWeights = lastGoodWeights(heldWeights, { weight, goal }, weightBlock !== null);
+  if (goodWeights !== heldWeights) setHeldWeights(goodWeights);
+  const toKg = (shown: number) => fromDisplayWeight(shown, units);
+  const startWeightKg = weightToSave(goodWeights.weight, shownWeight, profile.startWeightKg, toKg, parseNumber) ?? profile.startWeightKg;
+  const goalWeightKg = weightToSave(goodWeights.goal, shownGoal, profile.goalWeightKg, toKg, parseNumber) ?? profile.goalWeightKg;
+
   const preview = useMemo(() => {
-    const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
-    const goalWeightKg = parseNumber(goal) === null ? profile.goalWeightKg : fromDisplayWeight(parseNumber(goal)!, units);
     const dailyStepTarget = parseNumber(steps) ?? state.targets.stepTarget;
     return calcTargets({
       sex: profile.sex,
@@ -200,15 +211,10 @@ function Settings({ state }: { state: ReadyState }) {
       pace,
       dailyStepTarget,
     });
-  }, [diet, goal, meals, pace, profile, state.targets.stepTarget, steps, units, weight]);
+  }, [goalWeightKg, pace, profile, startWeightKg, state.targets.stepTarget, steps]);
 
-  const weightLiveError =
-    quizWeightTooLowError(weight, units, profile.heightCm, true, "current") ?? quizWeightError(weight, units, true);
-  const goalLiveError =
-    quizWeightTooLowError(goal, units, profile.heightCm, true, "goal") ?? quizWeightError(goal, units, true);
   const weightError = !weightFocused && weightTouched ? weightLiveError : null;
   const goalError = !goalFocused && goalTouched ? goalLiveError : null;
-  const weightBlock = planWeightBlock({ text: weight, error: weightLiveError }, { text: goal, error: goalLiveError }, parseNumber);
 
   /** Bring one part of the sheet to the top of the view, starting on a whole row. */
   function showPlanField(field: PlanField, focus = true) {
@@ -268,6 +274,7 @@ function Settings({ state }: { state: ReadyState }) {
   function openPlan(field: PlanField) {
     setWeight(shownWeight);
     setGoal(shownGoal);
+    setHeldWeights({ weight: shownWeight, goal: shownGoal });
     setWeightFocused(false);
     setGoalFocused(false);
     setWeightTouched(false);
@@ -302,8 +309,7 @@ function Settings({ state }: { state: ReadyState }) {
       <h1 className="screen-title">Settings</h1>
 
       <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
-      <div className="space-y-4">
-      <Card className="flex items-center gap-3">
+      <Card className="flex items-center gap-3 lg:col-span-2">
         <span className="grid size-12 shrink-0 place-items-center rounded-full bg-pale text-lg font-semibold text-link" aria-hidden>
           {badge === "person" ? <User size={22} strokeWidth={1.75} /> : badge}
         </span>
@@ -322,6 +328,7 @@ function Settings({ state }: { state: ReadyState }) {
         </div>
       </Card>
 
+      <div className="space-y-4">
       <SettingsGroup title="Your plan">
         <SettingsFold
           title="Plan & Targets"
@@ -601,8 +608,8 @@ function Settings({ state }: { state: ReadyState }) {
                 sex: profile.sex,
                 age: profile.age,
                 heightCm: profile.heightCm,
-                startWeightKg: parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units),
-                goalWeightKg: parseNumber(goal) === null ? profile.goalWeightKg : fromDisplayWeight(parseNumber(goal)!, units),
+                startWeightKg,
+                goalWeightKg,
                 activityLevel: profile.activityLevel,
               }}
               />
@@ -637,9 +644,12 @@ function Settings({ state }: { state: ReadyState }) {
             <div data-plan-row="" className="rounded-inner bg-pale px-4 py-3">
               <p className="text-sm font-semibold text-link">Live preview</p>
               <p className="mt-1 text-body-sm tabular-nums">
-                {preview.calorieTarget.toLocaleString("en-US")} kcal · {preview.proteinFloorG} g protein · {preview.stepTarget.toLocaleString("en-US")} steps
+                {/* Each number stays with its unit when the line wraps. */}
+                <span className="whitespace-nowrap">{preview.calorieTarget.toLocaleString("en-US")} kcal ·</span>{" "}
+                <span className="whitespace-nowrap">{preview.proteinFloorG} g protein ·</span>{" "}
+                <span className="whitespace-nowrap">{preview.stepTarget.toLocaleString("en-US")} steps</span>
               </p>
-              <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of your start and goal weight. It is never under 90 g or over 210 g.</p>
+              <p className="mt-1 text-pretty text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of your start and goal weight. It is never under 90&nbsp;g or over 210&nbsp;g.</p>
             </div>
           </div>
         </Sheet>

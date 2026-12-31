@@ -11,7 +11,7 @@ type Change = (patch: Partial<PushPreferences>) => void;
 export function MainPushChoices({ prefs, onChange }: { prefs: PushPreferences; onChange: Change }) {
   return (
     <div className="divide-y divide-line">
-      <PushRow label="Tonight's dinner" hint="What to cook and how long it takes, before you get hungry. On slow cooker days it comes at 9 AM." checked={prefs.tonightDinner} onToggle={(tonightDinner) => onChange({ tonightDinner })}>
+      <PushRow label="Tonight's dinner" hint={"What to cook and how long it takes, before you get hungry. On slow cooker days it comes at\u00a09\u00a0AM."} checked={prefs.tonightDinner} onToggle={(tonightDinner) => onChange({ tonightDinner })}>
         <TimeRow value={prefs.tonightTime} held={heldBack(prefs, prefs.tonightTime)} onChange={(tonightTime) => onChange({ tonightTime })} />
       </PushRow>
       <PushRow label="Your week is ready" hint="Once a week: the coming dinners and your grocery list" checked={prefs.weekReady} onToggle={(weekReady) => onChange({ weekReady })}>
@@ -53,7 +53,7 @@ export function PauseRow({ prefs, today, onChange }: { prefs: PushPreferences; t
     <div className="flex flex-wrap items-center justify-between gap-x-3 px-4 py-2">
       <div className="min-w-0 flex-1 basis-52">
         <p className="font-medium">Pause</p>
-        <p className="text-pretty text-sm text-muted" role="status">{isPaused(prefs, today) ? `Nothing arrives until ${pauseDate(prefs.pausedUntil!)}.` : "Take a break. They start again by themselves."}</p>
+        <p className="mt-1 text-pretty text-sm text-muted" role="status">{isPaused(prefs, today) ? `Nothing arrives until ${pauseDate(prefs.pausedUntil!)}.` : "Take a break. They start again by themselves."}</p>
       </div>
       <div className="-mx-3 flex">
         {isPaused(prefs, today)
@@ -64,13 +64,16 @@ export function PauseRow({ prefs, today, onChange }: { prefs: PushPreferences; t
   );
 }
 
+/** What a reminder does, close under its name. The switch's own touch area reaches down behind the words, so they let taps through to it. */
+export const HINT = "pointer-events-none -mt-1 pb-1 text-pretty text-sm text-muted";
+
 /** A switch, and its time while it is on. */
 export function PushRow({ label, hint, checked, onToggle, children }: { label: string; hint: string; checked: boolean; onToggle: (on: boolean) => void; children?: ReactNode }) {
   return (
     <div className="px-4 py-2">
       <SwitchRow label={label} checked={checked} onChange={onToggle} />
-      <p className="pb-1 text-pretty text-sm text-muted">{hint}</p>
-      {checked && children}
+      <p className={HINT}>{hint}</p>
+      {checked && children && <div className="mt-2">{children}</div>}
     </div>
   );
 }

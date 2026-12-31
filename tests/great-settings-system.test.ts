@@ -13,14 +13,16 @@ import { SharePlanButton } from "@/components/share/SharePlanButton";
 import { shareOrCopyText } from "@/components/share/shareText";
 import { DEFAULT_PUSH_PREFERENCES } from "@/lib/logic/pushSchedule";
 import { backLink } from "@/components/settings/accountBack";
-import { emailParts, foldScroll, weightToSave, wholeRowShift, zoneLabel } from "@/components/settings/settingsView";
+import { emailParts, foldScroll, lastGoodWeights, planWeightBlock, weightToSave, wholeRowShift, zoneLabel, type GoodWeights } from "@/components/settings/settingsView";
 import { activeSection, colorBehind, stripEnd } from "@/components/site/navSpy";
 import { SignedInProvider } from "@/components/site/SignedIn";
-import { STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
+import { calcTargets, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
 import { APP_NAME, SUPPORT_EMAIL } from "@/lib/config";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
 import { planSettingsChange, withStepGoal } from "@/lib/logic/planSettings";
+import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
+import { planShareText } from "@/lib/sharePlan";
 import type { AppState, UserProfile } from "@/lib/types";
 import { fromDisplayWeight, parseNumber, toDisplayWeight } from "@/lib/units";
 
@@ -378,9 +380,9 @@ describe("the loading frames of the five tabs", () => {
     expect(frame("/settings")).toContain("lg:grid-cols-2");
   });
 
-  it("lay Groceries out in two columns on a desktop too, with the second kept off a phone", () => {
-    expect(frame("/groceries")).toContain("lg:grid-cols-2");
-    expect(frame("/groceries")).toContain("hidden space-y-4 lg:block");
+  it("lay Groceries out in two columns from tablet width, with the second kept off a phone", () => {
+    expect(frame("/groceries")).toContain("md:grid-cols-2");
+    expect(frame("/groceries")).toContain("hidden space-y-4 md:block");
   });
 
   it("draw the four tabs and the Settings gear from the first frame, so the bars never arrive empty", () => {
@@ -458,5 +460,69 @@ describe("reminder times", () => {
     const widths = [...out.matchAll(/<(?:select|input)[^>]*class="([^"]*)"/g)].map((m) => m[1].split(" ").filter((c) => /^(?:max-)?w-/.test(c)).join(" "));
     expect(widths.length).toBeGreaterThanOrEqual(3);
     expect(new Set(widths)).toEqual(new Set(["w-[9.75rem]"]));
+  });
+});
+
+describe("Edit your plan: the live preview while a weight is wrong", () => {
+  const { profile } = midPlan();
+  const saved: GoodWeights = { weight: "180", goal: "160" };
+  /** The sheet, as it reads after each thing typed. */
+  const type = (typed: GoodWeights[]) => {
+    let good = saved;
+    return typed.map((now) => {
+      const error = (text: string, which: "current" | "goal") => quizWeightTooLowError(text, "imperial", 170, true, which) ?? quizWeightError(text, "imperial", true);
+      const blocked = planWeightBlock({ text: now.weight, error: error(now.weight, "current") }, { text: now.goal, error: error(now.goal, "goal") }, parseNumber) !== null;
+      good = lastGoodWeights(good, now, blocked);
+      const kg = (text: string) => fromDisplayWeight(parseNumber(text)!, "imperial");
+      return { good, targets: calcTargets({ ...profile, heightCm: 170, startWeightKg: kg(good.weight), goalWeightKg: kg(good.goal) }) };
+    });
+  };
+
+  it("keeps the last good numbers for a half typed, empty or impossible weight", () => {
+    for (const bad of ["", "1", "17", "5", "9999", "abc"]) {
+      const [step] = type([{ weight: bad, goal: "160" }]);
+      expect(step.good).toBe(saved);
+      expect(step.targets).toEqual(type([saved])[0].targets);
+    }
+    expect(type([{ weight: "180", goal: "12" }])[0].good).toBe(saved);
+  });
+
+  it("follows a good weight, and stays on it when the next key makes it wrong", () => {
+    const [good, wrong] = type([{ weight: "200", goal: "160" }, { weight: "2000", goal: "160" }]);
+    expect(good.good.weight).toBe("200");
+    expect(wrong.targets).toEqual(good.targets);
+    expect(good.targets).not.toEqual(type([saved])[0].targets);
+  });
+
+  it("never shows a protein floor outside what the note under it says", () => {
+    for (const { targets } of type(["5", "20", "150", "9999", "400"].map((weight) => ({ weight, goal: weight })))) {
+      expect(targets.proteinFloorG).toBeGreaterThanOrEqual(90);
+      expect(targets.proteinFloorG).toBeLessThanOrEqual(210);
+      expect(targets.calorieTarget).toBeGreaterThanOrEqual(1350);
+    }
+  });
+});
+
+describe("the text people send out", () => {
+  it("names the plan with a colon, and has no em dash", () => {
+    const text = planShareText({ calorieTarget: 1610, proteinFloorG: 135, refCode: "a1" });
+    expect(text).toContain("Just got my 30-day EasyLean plan: 1,610 cal · 135g protein");
+    expect(text).not.toContain("—");
+  });
+});
+
+describe("a reminder's explanation", () => {
+  it("sits over the end of the switch's touch area, so it lets taps through to it", () => {
+    const out = html(createElement(MainPushChoices, { prefs: DEFAULT_PUSH_PREFERENCES, onChange: () => {} }));
+    const hints = [...out.matchAll(/<\/button><p class="([^"]*)"/g)].map((m) => m[1].split(" "));
+    expect(hints).toHaveLength(4);
+    for (const classes of hints) expect(classes).toContain("pointer-events-none");
+  });
+});
+
+describe("Settings on a desktop while it loads", () => {
+  it("draws the account card over both columns, as the real screen does", () => {
+    const out = html(createElement(ScreenSkeleton, { pathname: "/settings" }));
+    expect(out.indexOf("lg:col-span-2")).toBeGreaterThan(out.indexOf("lg:grid-cols-2"));
   });
 });

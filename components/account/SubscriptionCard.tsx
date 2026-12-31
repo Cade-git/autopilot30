@@ -106,7 +106,7 @@ export function SubscriptionCard({ offline = false }: { offline?: boolean }) {
           <p className="mb-4 text-muted">{asking === "cancel" ? cancelText(view) : resubscribeText(view)}</p>
           <div className="space-y-2">
             <SheetError>{error}</SheetError>
-            <Button variant={asking === "cancel" ? "amber" : "primary"} disabled={busy} onClick={() => void change(asking)}>
+            <Button disabled={busy} onClick={() => void change(asking)}>
               {asking === "cancel" ? (busy ? "Canceling…" : "Cancel subscription") : busy ? "Resubscribing…" : "Resubscribe"}
             </Button>
             <Button variant="neutral" disabled={busy} onClick={() => setAsking(null)}>{asking === "cancel" ? "Keep my plan" : "Not now"}</Button>

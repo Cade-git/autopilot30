@@ -6,7 +6,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FeatureShareCheckbox } from "@/components/review/FeatureShareCheckbox";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { lockScroll } from "@/components/ui/lockScroll";
 import { pressSpring, softSpring } from "@/components/ui/springs";
 import { REVIEW_COMMENT_MAX, clipReviewComment } from "@/lib/review/comment";
@@ -142,7 +141,7 @@ export function ReviewPrompt({
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            className="review-prompt-card glass glass-strong my-auto flex max-h-full w-full max-w-md flex-col overflow-x-hidden rounded-card p-0 outline-none"
+            className="review-prompt-card my-auto flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-card bg-surface shadow-float outline-none"
             {...motionProps}
             onClick={(event) => event.stopPropagation()}
           >
@@ -150,7 +149,7 @@ export function ReviewPrompt({
               Never taller than the screen: the questions scroll inside the card, and its buttons stay in view under them.
               With the keyboard up there is no room for that, so the whole card scrolls as one piece.
             */}
-            <Card className="review-prompt-body flex min-h-0 flex-col border-0 bg-transparent p-0 shadow-none [html[data-keyboard-open=true]_&]:block">
+            <div className="review-prompt-body flex min-h-0 flex-col [html[data-keyboard-open=true]_&]:block">
               {thanks ? (
                 <div className="space-y-5 p-6 text-center">
                   <h2 id={titleId} className="font-serif text-[26px] font-medium tracking-[-0.04em]">
@@ -160,12 +159,12 @@ export function ReviewPrompt({
                 </div>
               ) : (
                 <>
-                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 pb-4 pt-6 [@media(max-height:600px)]:space-y-4 [@media(max-height:600px)]:px-5 [@media(max-height:600px)]:pt-5 [html[data-keyboard-open=true]_&]:overflow-visible">
+                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 pb-4 pt-6 [@media(max-height:600px)]:space-y-3 [@media(max-height:600px)]:px-5 [@media(max-height:600px)]:pb-2 [@media(max-height:600px)]:pt-4 [html[data-keyboard-open=true]_&]:overflow-visible">
                   <div className="space-y-2">
-                    <h2 id={titleId} className="font-serif text-[26px] font-medium leading-[1.15] tracking-[-0.04em]">
+                    <h2 id={titleId} className="text-balance font-serif text-[26px] font-medium leading-[1.15] tracking-[-0.04em]">
                       How&apos;s EasyLean going so far?
                     </h2>
-                    <p className="text-[15px] leading-snug text-muted">{daysIn}</p>
+                    <p className="text-pretty text-[15px] leading-snug text-muted">{daysIn}</p>
                   </div>
 
                   <div role="radiogroup" aria-label="Star rating" className="flex justify-center gap-0.5 py-0.5">
@@ -189,7 +188,7 @@ export function ReviewPrompt({
                           <Star
                             size={28}
                             aria-hidden
-                            className={selected ? "fill-streak text-streak" : "text-line"}
+                            className={selected ? "fill-streak text-streak" : "text-muted"}
                             strokeWidth={selected ? 1.6 : 1.8}
                           />
                         </motion.button>
@@ -208,7 +207,7 @@ export function ReviewPrompt({
                       rows={3}
                       placeholder="What's working? What's annoying? (optional)"
                       onChange={(event) => setComment(clipReviewComment(event.target.value))}
-                      className="review-comment min-h-[96px] w-full resize-none rounded-control px-3.5 py-3 text-[15px] leading-relaxed text-ink outline-none"
+                      className="review-comment min-h-[96px] w-full [@media(max-height:600px)]:h-[76px] [@media(max-height:600px)]:min-h-0 resize-none rounded-control px-3.5 py-3 text-[15px] leading-relaxed text-ink outline-none"
                     />
                     <p className="text-right text-xs tabular-nums text-muted" aria-live="polite">
                       {comment.length}/{REVIEW_COMMENT_MAX}
@@ -219,7 +218,8 @@ export function ReviewPrompt({
 
                   {error && <p role="alert" className="text-sm text-streak-dark">{error}</p>}
                 </div>
-                <div className="shrink-0 space-y-2.5 border-t border-line px-6 pb-6 pt-4 [@media(max-height:600px)]:px-5 [@media(max-height:600px)]:pb-5 [@media(max-height:600px)]:pt-3">
+                {/* Side by side on a short phone, so every question fits above them. */}
+                <div className="grid shrink-0 gap-2.5 border-t border-line px-6 pb-6 pt-4 [@media(max-height:600px)]:grid-cols-2 [@media(max-height:600px)]:px-5 [@media(max-height:600px)]:pb-4 [@media(max-height:600px)]:pt-3">
                   <Button data-keyboard-action="" disabled={!rating || busy} onClick={() => void submit()}>
                     Submit
                   </Button>
@@ -229,7 +229,7 @@ export function ReviewPrompt({
                 </div>
                 </>
               )}
-            </Card>
+            </div>
           </motion.div>
         </motion.div>
       )}

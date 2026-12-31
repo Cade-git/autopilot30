@@ -28,7 +28,7 @@ import {
 import { isIosDevice, isStandaloneDisplay, readRemindersWanted, writeRemindersWanted } from "@/lib/pwa";
 import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
-import { MainPushChoices, PauseRow, PushRow, QuietHours, TimeRow } from "./PushChoices";
+import { HINT, MainPushChoices, PauseRow, PushRow, QuietHours, TimeRow } from "./PushChoices";
 import { zoneLabel } from "./settingsView";
 
 function urlBase64ToUint8Array(base64: string) {
@@ -221,7 +221,7 @@ export function PushNotifications() {
             void persist({ ...prefs, enabled });
           }}
         />
-        <p className="pb-1 text-pretty text-sm text-muted">{subscribed && prefs.enabled ? pushSummary(prefs) : `Off on this device, so nothing arrives here. Once it's on: ${pushSummary(prefs)}`}</p>
+        <p className={HINT}>{subscribed && prefs.enabled ? pushSummary(prefs) : `Off on this device, so nothing arrives here. Once it's on: ${pushSummary(prefs)}`}</p>
       </div>
       <MainPushChoices prefs={prefs} onChange={persistTime} />
       <QuietHours prefs={prefs} onChange={persistTime} />

@@ -46,7 +46,7 @@
   border-radius: 28px 28px 0 0;
   background: #ffffff;
   color: #1d1d1f;
-  padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+  padding: 8px 16px 0;
 }
 
 .share-today-grabber {
@@ -87,41 +87,40 @@
 }
 
 .share-today-preview {
-  margin: 0 auto;
-  width: 100%;
-  max-width: 272px;
+  margin: 0 auto 18px;
+  /* The whole 9:16 picture fits over the button: 212px is the sheet's heading and foot. */
+  width: clamp(96px, calc((92dvh - 206px - env(safe-area-inset-bottom)) * 9 / 16), 272px);
+  max-width: 100%;
   overflow: hidden;
   border-radius: 24px;
   background: #f5f5f7;
-  box-shadow: 0 18px 40px -18px rgb(29 29 31 / 0.28), 0 4px 12px rgb(29 29 31 / 0.08);
+  box-shadow: 0 8px 20px -10px rgb(29 29 31 / 0.28), 0 2px 8px rgb(29 29 31 / 0.08);
 }
 
-.share-today-primary {
-  display: inline-flex;
-  width: 100%;
-  height: 52px;
-  min-height: 52px;
-  margin-top: 16px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 0;
-  border-radius: 16px;
-  background: #007aff;
-  color: #ffffff;
-  font-size: 17px;
-  font-weight: 600;
+/* Stays in view if the sheet ever has to scroll (a phone on its side, very large text). */
+.share-today-foot {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -16px;
+  padding: 2px 16px calc(20px + env(safe-area-inset-bottom));
+  background: #ffffff;
 }
 
-.share-today-primary:disabled {
-  opacity: 0.55;
+.share-today-status {
+  min-height: 20px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .share-today-spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid rgb(255 255 255 / 0.35);
-  border-top-color: #ffffff;
+  border: 2px solid #dedee3;
+  border-top-color: #606066;
   border-radius: 999px;
   animation: share-today-spin 0.7s linear infinite;
 }
@@ -135,7 +134,7 @@
 @media (prefers-reduced-motion: reduce) {
   .share-today-spinner {
     animation: none;
-    border-top-color: rgb(255 255 255 / 0.35);
+    border-top-color: #dedee3;
     opacity: 0.85;
   }
 }
