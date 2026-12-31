@@ -1,3 +1,5 @@
+import { askServerNext } from "./savedPages";
+
 /** Remembers the deploy the banner already offered, so it never comes back for that id. */
 export const UPDATE_SEEN_KEY = "easyLean.updateSeenBuildId";
 /** Session-only hide after ×; localStorage still records the deploy as seen. */
@@ -142,6 +144,43 @@ export function parseVersionPayload(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
   const buildId = (data as { buildId?: unknown }).buildId;
   return typeof buildId === "string" && buildId.trim() ? buildId.trim() : null;
+}
+
+/** The build that is live now, or null when the server can't be reached. */
+export async function fetchRemoteBuildId(): Promise<string | null> {
+  const urls = ["/api/version", "/version"];
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) continue;
+      const id = parseVersionPayload(await response.json());
+      if (id) return id;
+    } catch {
+      // Offline or blocked: try the other public path, then wait for the next check.
+    }
+  }
+  return null;
+}
+
+/** The build this tab already reloaded for, so a reload never repeats. */
+export const UPDATE_RELOADED_KEY = "easyLean.reloadedForBuildId";
+
+/**
+ * For when something broke on a page of an older release, such as a file that is no longer on the server: opens the
+ * live release. Does nothing on the live release itself or without a connection.
+ */
+export async function reloadIfOutdated(): Promise<boolean> {
+  const live = await fetchRemoteBuildId();
+  if (!live || !buildsDiffer(clientBuildId(), live)) return false;
+  try {
+    if (window.sessionStorage.getItem(UPDATE_RELOADED_KEY) === live) return false;
+    window.sessionStorage.setItem(UPDATE_RELOADED_KEY, live);
+  } catch {
+    return false;
+  }
+  await askServerNext();
+  window.location.reload();
+  return true;
 }
 
 /**

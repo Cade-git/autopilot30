@@ -8,11 +8,15 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { WeightPoint } from "@/lib/calc";
 import type { UnitSystem } from "@/lib/types";
+import { reloadIfOutdated } from "@/lib/update";
 import { formatWeight, toDisplayWeight, weightUnit } from "@/lib/units";
 import type { ChartRow } from "./WeightChartPlot";
 
 const WeightChartPlot = dynamic(
-  () => import("./WeightChartPlot").then((m) => m.WeightChartPlot).catch(() => NoChart),
+  () => import("./WeightChartPlot").then((m) => m.WeightChartPlot).catch(() => {
+    void reloadIfOutdated();
+    return NoChart;
+  }),
   { ssr: false },
 );
 

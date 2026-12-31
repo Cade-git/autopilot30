@@ -7,14 +7,15 @@ import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
 import { afterIdle } from "@/lib/idle";
+import { askServerNext } from "@/lib/savedPages";
 import { useApp } from "@/lib/store";
 import {
   VERSION_POLL_MS,
   clientBuildId,
   deployIdForUpdate,
+  fetchRemoteBuildId,
   hasBottomNav,
   overlayIsOpen,
-  parseVersionPayload,
   readSeenBuildId,
   readSessionDismissed,
   shouldHoldUpdateBanner,
@@ -27,21 +28,6 @@ import {
 import "./UpdateBanner.css";
 
 const spring = { type: "spring" as const, stiffness: 420, damping: 34, mass: 0.85 };
-
-async function fetchRemoteBuildId(): Promise<string | null> {
-  const urls = ["/api/version", "/version"];
-  for (const url of urls) {
-    try {
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) continue;
-      const id = parseVersionPayload(await response.json());
-      if (id) return id;
-    } catch {
-      // Offline or blocked: try the other public path, then wait for the next check.
-    }
-  }
-  return null;
-}
 
 function waitingWorker(registration: ServiceWorkerRegistration | undefined | null): ServiceWorker | null {
   if (!registration?.waiting) return null;
@@ -97,12 +83,22 @@ export function UpdateBanner() {
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onFocus);
+    // The app also opens without a connection, so the first check may have failed.
+    window.addEventListener("online", onFocus);
+    // The worker refreshed the page behind the saved copy and got a newer release (public/sw.js).
+    const onWorker = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === "NEW_RELEASE") void checkVersion();
+    };
+    const workers = "serviceWorker" in navigator ? navigator.serviceWorker : null;
+    workers?.addEventListener("message", onWorker);
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void checkVersion();
     }, VERSION_POLL_MS);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onFocus);
+      workers?.removeEventListener("message", onWorker);
       window.clearInterval(timer);
     };
   }, [checkVersion]);
@@ -216,8 +212,10 @@ export function UpdateBanner() {
     } catch {
       // Local writes already landed in localStorage on every change.
     }
-    writeSeenBuildId(window.localStorage, deployId);
+    // Hidden for this visit only: if the old copy opens anyway because the server can't be reached, it is offered again.
+    writeSessionDismissed(window.sessionStorage, deployId);
     updateRequested.current = true;
+    await askServerNext();
     const worker = waitingWorker(registrationRef.current);
     if (worker) {
       worker.postMessage({ type: "SKIP_WAITING" });

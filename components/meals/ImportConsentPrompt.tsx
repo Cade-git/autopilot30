@@ -6,6 +6,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { postJson } from "@/lib/api";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { useApp } from "@/lib/store";
+import { reloadIfOutdated } from "@/lib/update";
 
 /** Exact re-consent copy shown before the first AI recipe import after a privacy version bump. */
 export function ImportConsentPrompt({ onAgreed, onNotNow }: { onAgreed: () => void; onNotNow: () => void }) {
@@ -20,6 +21,7 @@ export function ImportConsentPrompt({ onAgreed, onNotNow }: { onAgreed: () => vo
     setError(null);
     const { status } = await postJson("/api/auth/agree", { agreed: true, consentVersion: CONSENT_VERSION });
     if (status !== 200) {
+      if (status === 409 && (await reloadIfOutdated())) return; // these Terms are not the current ones
       setBusy(false);
       setError("That didn't work just now. Check your connection and try again.");
       return;

@@ -28,7 +28,7 @@ describe("service worker takes over without a reload", () => {
     expect(shouldReloadOnControllerChange({ hadController: true, updateRequested: false })).toBe(false);
     expect(shouldReloadOnControllerChange({ hadController: true, updateRequested: true })).toBe(true);
   });
-  it("keeps new workers waiting until then, and always fetches pages fresh", () => {
+  it("keeps new workers waiting until then, and refreshes pages from the server", () => {
     const sw = read("public/sw.js");
     expect(sw.slice(sw.indexOf('"install"'), sw.indexOf('"message"'))).not.toContain("skipWaiting()");
     expect(sw).toContain("fetch(request)");

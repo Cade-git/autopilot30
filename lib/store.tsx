@@ -38,6 +38,7 @@ import {
 } from "./filming";
 import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem, undoOffPlan } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
+import { askServerNext } from "./savedPages";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
 import { keepLivedDays } from "./livedPlan";
@@ -1060,6 +1061,7 @@ function useAppStore() {
         const m = mark.current;
         if (!force && m && !isDemo(ref.current) && !filming.current && !demoSession.current && !isFilming(ref.current) && Object.keys(without(changesSince(m.saved, toEntries(ref.current)), held.current)).length) return "unsaved";
         if ((await postJson("/api/auth/signout")).status !== 200) return "offline";
+        await askServerNext();
         left.current = true;
         mark.current = null;
         foodPrefPlanRef.current?.cancel();
