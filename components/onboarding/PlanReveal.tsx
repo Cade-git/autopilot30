@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/Button";
-import { SharePlanButton } from "@/components/share/SharePlanButton";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { failureText, useToast } from "@/components/ui/Toast";
 import { revealSpring } from "@/components/ui/springs";
@@ -226,9 +225,6 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       {!preview && !demo && dayNumber === 1 && (
         <Link href="/meals?tab=recipes" className={`${buttonClass("neutral")} mb-3`}>Add your favorite recipes</Link>
       )}
-      <div className="mb-4">
-        <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} />
-      </div>
       </div>
       {/* Under both columns on a wide screen, so the meals are not left beside a long empty space. */}
       <div className="md:col-span-2 md:row-start-4"><Disclaimer /></div>

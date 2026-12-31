@@ -16,8 +16,6 @@ import { generatePlan, getMeal } from "@/lib/plan";
 import { raiseProtein } from "@/lib/protein";
 import {
   captureRefFromSearch,
-  planShareContainsPrivateWeight,
-  planShareText,
   readRefFromSearch,
   readStoredRef,
   sanitizeRefCode,
@@ -114,19 +112,6 @@ describe("Eating-Out Rescue filters", () => {
 });
 
 describe("share text and referral capture", () => {
-  it("builds a brag line that never leaks private weight", () => {
-    const text = planShareText({ calorieTarget: 1850, proteinFloorG: 145, refCode: "cade2027" });
-    expect(text).toBe(
-      "Just got my 30-day EasyLean plan: 1,850 cal · 145g protein · no calorie counting. Try it free: https://easylean.app?ref=cade2027",
-    );
-    expect(planShareContainsPrivateWeight(text, [180, 155, 81.6])).toBe(false);
-    expect(text).not.toMatch(/180|155|lb|kg|weight/i);
-    // Today shares the picture instead, which carries no calorie target.
-    expect(read("app/today/page.tsx")).not.toContain("SharePlanButton");
-    expect(read("components/onboarding/PlanReveal.tsx")).toContain("SharePlanButton");
-    expect(read("components/share/SharePlanButton.tsx")).toContain("Share My 2027 Plan");
-  });
-
   it("captures ?ref= into localStorage and ignores junk codes", () => {
     expect(readRefFromSearch("?ref=friend_01")).toBe("friend_01");
     expect(sanitizeRefCode("bad code")).toBeNull();

@@ -9,8 +9,6 @@ import { offersToday, RecoveryScreen, RETRY_SHOWN_MS, retryShownLeft, todayLeads
 import { SubscriptionCard } from "@/components/account/SubscriptionCard";
 import { InstallGuideModal, IphoneSteps } from "@/components/pwa/InstallGuideModal";
 import { MainPushChoices } from "@/components/settings/PushChoices";
-import { SharePlanButton } from "@/components/share/SharePlanButton";
-import { shareOrCopyText } from "@/components/share/shareText";
 import { DEFAULT_PUSH_PREFERENCES } from "@/lib/logic/pushSchedule";
 import { backLink } from "@/components/settings/accountBack";
 import { emailParts, foldScroll, lastGoodWeights, planWeightBlock, weightToSave, wholeRowShift, zoneLabel, type GoodWeights } from "@/components/settings/settingsView";
@@ -22,7 +20,6 @@ import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createDemoState } from "@/lib/demoSeed";
 import { planSettingsChange, withStepGoal } from "@/lib/logic/planSettings";
 import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
-import { planShareText } from "@/lib/sharePlan";
 import type { AppState, UserProfile } from "@/lib/types";
 import { fromDisplayWeight, parseNumber, toDisplayWeight } from "@/lib/units";
 
@@ -403,47 +400,6 @@ describe("the loading frames of the five tabs", () => {
   });
 });
 
-describe("sharing where there is no share sheet", () => {
-  const abort = Object.assign(new Error("closed"), { name: "AbortError" });
-  const refused = Object.assign(new Error("no"), { name: "NotAllowedError" });
-  const device = (share: (() => Promise<void>) | undefined, copies = true) => {
-    const copied: string[] = [];
-    return { copied, share, copy: async (text: string) => { if (copies) copied.push(text); return copies; } };
-  };
-
-  it("uses the share sheet when the device has one, and copies nothing", async () => {
-    const d = device(async () => {});
-    expect(await shareOrCopyText("line", "title", d)).toBe("shared");
-    expect(d.copied).toEqual([]);
-  });
-
-  it("treats closing the share sheet as a choice: nothing is copied behind their back", async () => {
-    const d = device(async () => { throw abort; });
-    expect(await shareOrCopyText("line", "title", d)).toBe("cancelled");
-    expect(d.copied).toEqual([]);
-  });
-
-  it("copies the line and its link when there is no share sheet, or the sheet refuses", async () => {
-    const none = device(undefined);
-    expect(await shareOrCopyText("line https://easylean.app?ref=a1", "title", none)).toBe("copied");
-    expect(none.copied).toEqual(["line https://easylean.app?ref=a1"]);
-    const refuses = device(async () => { throw refused; });
-    expect(await shareOrCopyText("line", "title", refuses)).toBe("copied");
-    expect(refuses.copied).toEqual(["line"]);
-  });
-
-  it("never claims a copy that did not happen", async () => {
-    expect(await shareOrCopyText("line", "title", device(undefined, false))).toBe("failed");
-    expect(await shareOrCopyText("line", "title", { copy: async () => { throw new Error("blocked"); } })).toBe("failed");
-  });
-
-  it("keeps the button's own words: the answer comes as a notice, not as a new label", () => {
-    const out = html(createElement(SharePlanButton, { calorieTarget: 1610, proteinFloorG: 135 }));
-    expect(out).toMatch(/<button[^>]*>.*Share My 2027 Plan<\/button>/);
-    expect(out).not.toContain("Copied");
-  });
-});
-
 describe("rows that open a page look alike", () => {
   it("draws Request a refund as a link to /refunds with the quiet chevron, not as a blue action", () => {
     const out = html(createElement(SubscriptionCard, { offline: true }));
@@ -500,14 +456,6 @@ describe("Edit your plan: the live preview while a weight is wrong", () => {
       expect(targets.proteinFloorG).toBeLessThanOrEqual(210);
       expect(targets.calorieTarget).toBeGreaterThanOrEqual(1350);
     }
-  });
-});
-
-describe("the text people send out", () => {
-  it("names the plan with a colon, and has no em dash", () => {
-    const text = planShareText({ calorieTarget: 1610, proteinFloorG: 135, refCode: "a1" });
-    expect(text).toContain("Just got my 30-day EasyLean plan: 1,610 cal · 135g protein");
-    expect(text).not.toContain("—");
   });
 });
 
