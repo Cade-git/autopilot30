@@ -1,7 +1,7 @@
 /** Verbatim copy of app/consumer-health-data/consumer-health-data.md. */
 export const CONSUMER_HEALTH_DATA_MARKDOWN = `# Consumer Health Data Privacy Policy
 
-Effective Date: December 29, 2026
+Effective Date: December 30, 2026
 
 This policy describes how EasyLean collects, uses, and shares consumer health data. It is separate from the Privacy Policy at https://easylean.app/privacy.
 
@@ -27,7 +27,7 @@ EasyLean shares consumer health data only with service providers that process it
 
 - Supabase, which provides the database and sign-in system;
 - Vercel, which hosts the website and app;
-- Anthropic and Google, only if you import a recipe from a photo, video, link, caption, or pasted text, in which case that content is sent to the Anthropic Claude API or the Google Gemini API to prepare a recipe draft. Photos and pasted text go to Anthropic Claude Haiku, as does the text of a recipe website when that page has no recipe details our server can read; these go to Google Gemini instead if Anthropic is not set up or we select Gemini. Videos, including their sound and captions, YouTube links, and TikTok captions go only to Google Gemini. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.
+- Anthropic, only if you import a recipe from a photo, link, caption, or pasted text, in which case that content is sent to the Anthropic Claude API (Claude Haiku) to prepare a recipe draft. This includes the text of a recipe website when that page has no recipe details our server can read. Before December 30, 2026, some imports were also sent to the Google Gemini API, including Google's unpaid Gemini API service, under which Google may use content it received to improve its products and human reviewers may read it.
 
 EasyLean does not sell consumer health data. EasyLean does not share consumer health data for advertising. A third party does not collect consumer health data over time and across different websites through EasyLean.
 

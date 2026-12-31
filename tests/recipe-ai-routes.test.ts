@@ -82,15 +82,6 @@ describe("recipe import routes", () => {
       if (aiStatus !== 200) return Response.json({ type: "error", error: { type: "api_error", message: "secret detail" } }, { status: aiStatus });
       return Response.json({ id: "m", type: "message", role: "assistant", model: "x", stop_reason: "end_turn", content: [{ type: "text", text: text() }], usage: { input_tokens: 3000, output_tokens: 500 } });
     }
-    if (url.startsWith("https://generativelanguage.googleapis.com/")) {
-      if (url.includes(":generateContent")) {
-        if (aiStatus !== 200) return Response.json({ error: { message: aiStatus === 400 ? "mime_type must be set when media_processing is specified." : "backend failed" } }, { status: aiStatus });
-        return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: text() }] } }], usageMetadata: { promptTokenCount: 9000, candidatesTokenCount: 600, thoughtsTokenCount: 100 } });
-      }
-      if (url.endsWith("/upload/v1beta/files")) return new Response(null, { headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/put-here" } });
-      if (url.endsWith("/put-here")) return Response.json({ file: { name: "files/abc", uri: "https://generativelanguage.googleapis.com/v1beta/files/abc", state: "ACTIVE" } });
-      return Response.json({});
-    }
     if (url.startsWith("https://www.tiktok.com/oembed")) return Response.json(tiktok);
     throw new Error(`Unexpected request to ${url}`);
   }
@@ -142,7 +133,7 @@ describe("recipe import routes", () => {
     }
     expect(await (await status()).json()).toMatchObject({ photo: { enabled: false }, video: { enabled: false } });
     vi.stubEnv("RECIPE_AI_ALLOWLIST", "Cook@example.com");
-    expect((await video(post("/v", { url: YOUTUBE }))).status).toBe(200);
+    expect((await video(post("/v", { url: YOUTUBE }))).status).toBe(503);
 
     jar = new Map();
     for (const res of [await video(post("/v", { url: YOUTUBE })), await parse(post("/p", PHOTO)), await uploadUrl(post("/u")), await status()]) expect(res.status).toBe(401);
@@ -284,146 +275,114 @@ describe("recipe import routes", () => {
     expect(row).toMatchObject({ kind: "photo", provider: "claude", model: "claude-haiku-5-5", status: "ok", input_tokens: 3000, output_tokens: 500 });
     expect(Number(row.est_cost_usd)).toBeCloseTo(0.00055);
     expect(JSON.stringify(row)).not.toContain("QUJD");
-    expect(await (await status()).json()).toMatchObject({ photo: { enabled: true, remainingToday: 9, dailyLimit: 10 }, video: { enabled: true, remainingToday: 3, maxSeconds: 180, maxMb: 50 } });
+    expect(await (await status()).json()).toMatchObject({ photo: { enabled: true, remainingToday: 9, dailyLimit: 10 }, video: { enabled: false, remainingToday: 0, maxSeconds: 180, maxMb: 50 } });
     expect((await parse(post("/p", { images: Array(5).fill(PHOTO.images[0]) }))).status).toBe(400);
     expect((await parse(post("/p", { images: [{ base64: "QUJD", mimeType: "image/svg+xml" }] }))).status).toBe(400);
   });
 
-  it("reads photos with Gemini when Claude has no key, and says so when nobody can read a video", async () => {
+  it("does not fall back to Gemini when Claude has no key, and video import cannot run", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
-    expect((await (await parse(post("/p", PHOTO))).json()).source).toBe("gemini");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    vi.stubEnv("RECIPE_PHOTO_PROVIDER", "gemini");
+    const photo = await parse(post("/p", PHOTO));
+    expect([photo.status, (await photo.json()).error]).toEqual([503, "photo_unavailable"]);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
+    expect(said("api.anthropic.com")).toEqual([]);
     vi.stubEnv("ANTHROPIC_API_KEY", "claude-key");
-    vi.stubEnv("GEMINI_API_KEY", "");
     const res = await video(post("/v", { url: YOUTUBE }));
     expect([res.status, (await res.json()).message]).toEqual([503, "Video import is temporarily unavailable."]);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
   });
 
-  it("gives YouTube links to Gemini by address, with only the allowed length", async () => {
+  it("does not send YouTube links to any Google endpoint", async () => {
     const res = await video(post("/v", { url: YOUTUBE, caption: "2 cloves garlic" }));
-    expect(await res.json()).toMatchObject({ source: "gemini", remainingToday: 2, recipe: { sourceType: "link", sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
-    expect(sent).toHaveLength(1); // we never open the video ourselves
-    const { parts } = JSON.parse(sent[0].body).contents[0];
-    expect(parts[0]).toEqual({ fileData: { fileUri: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", mimeType: "video/*" }, mediaProcessing: "STATIC", videoMetadata: { endOffset: "180s" } });
-    expect(JSON.stringify(parts)).toContain("2 cloves garlic");
-    expect(JSON.stringify(parts)).toMatch(/spoken quantities/);
-    expect(sent[0].url).not.toContain("gemini-key");
-    expect((await usage())[0]).toMatchObject({ kind: "video", input_tokens: 9000, output_tokens: 700 });
+    expect([res.status, (await res.json()).error]).toEqual([503, "video_unavailable"]);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
+    expect(await usage()).toEqual([]);
   });
 
-  it("treats a YouTube 400 from our request as a provider failure, and a private video as unreadable", async () => {
-    aiStatus = 400;
-    const bad = await video(post("/v", { url: YOUTUBE }));
-    expect([bad.status, (await bad.json()).error]).toEqual([502, "try_again"]);
-    expect(logged.join()).toContain("mime_type must be set when media_processing is specified.");
-    expect(logged.join()).not.toContain("gemini-key");
-    aiStatus = 200;
-  });
-
-  it("refuses other hosts without opening them or counting", async () => {
-    for (const url of ["https://evil.example/video.mp4", "http://169.254.169.254/", "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ"]) {
+  it("refuses video import even when the video flag is on, without calling Google", async () => {
+    vi.stubEnv("RECIPE_VIDEO_ENABLED", "true");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    for (const url of ["https://evil.example/video.mp4", "http://169.254.169.254/", "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ", YOUTUBE]) {
       const res = await video(post("/v", { url }));
-      expect([res.status, (await res.json()).error]).toEqual([400, "bad_link"]);
+      expect([res.status, (await res.json()).error]).toEqual([503, "video_unavailable"]);
     }
     expect(sent).toEqual([]);
     expect(await usage()).toEqual([]);
   });
 
-  it("asks for an upload for Instagram, and for TikTok without a recipe in the caption", async () => {
+  it("does not read Instagram or TikTok videos while video import has no provider", async () => {
     const insta = await video(post("/v", { url: "https://www.instagram.com/reel/abc/" }));
-    expect(await insta.json()).toMatchObject({ error: "needs_upload", message: expect.stringContaining("Instagram doesn't let apps pull videos") });
+    expect([insta.status, (await insta.json()).error]).toEqual([503, "video_unavailable"]);
     expect(sent).toEqual([]);
     const tik = await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1" }));
-    expect(await tik.json()).toMatchObject({ error: "needs_upload", message: "We couldn't read this TikTok. Paste the caption or save the video and upload it." });
-    expect(sent.map((r) => r.url)).toEqual(["https://www.tiktok.com/oembed?url=https%3A%2F%2Fwww.tiktok.com%2F%40cook%2Fvideo%2F1"]);
+    expect([tik.status, (await tik.json()).error]).toEqual([503, "video_unavailable"]);
+    expect(sent).toEqual([]);
     expect(await usage()).toEqual([]);
   });
 
-  it("reads a recipe from a TikTok caption, from TikTok or pasted", async () => {
+  it("does not import a recipe from a TikTok caption while video import cannot run", async () => {
     tiktok = { title: "Garlic pasta: 200g pasta, 2 tbsp butter", author_unique_id: "cook" };
-    expect(await (await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1" }))).json()).toMatchObject({ recipe: { sourceType: "link", creatorHandle: "@cook", sourceUrl: "https://www.tiktok.com/@cook/video/1" } });
-    expect(JSON.parse(said(":generateContent")[0].body).contents[0].parts[0].text).toContain("200g pasta");
-    tiktok = { title: "Weeknight dinner", description: "Garlic pasta: 200g pasta, 2 tbsp butter", author_unique_id: "cook" };
-    expect((await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1" }))).status).toBe(200);
-    expect(JSON.parse(said(":generateContent").at(-1)!.body).contents[0].parts[0].text).toContain("200g pasta");
-    tiktok = {};
-    expect((await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1", caption: "200g pasta, 2 tbsp butter" }))).status).toBe(200);
+    expect((await video(post("/v", { url: "https://www.tiktok.com/@cook/video/1" }))).status).toBe(503);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
+    expect(said("tiktok.com")).toEqual([]);
   });
 
-  it("gives a one-time upload address in the person's own folder, for allowed files only", async () => {
+  it("does not give a video upload address while video import cannot run", async () => {
     const res = await uploadUrl(post("/u", { mimeType: "video/quicktime", size: 1000 }));
-    const made = await res.json();
-    expect(made.path).toMatch(new RegExp(`^${userId}/[0-9a-f-]{36}\\.mov$`));
-    expect(made.uploadUrl).toContain(`${SUPABASE}/storage/v1/object/upload/sign/recipe-imports/`);
-    expect((await uploadUrl(post("/u", { mimeType: "video/mp4", size: 51 * 1024 * 1024 }))).status).toBe(413);
-    expect((await uploadUrl(post("/u", { mimeType: "text/html", size: 5 }))).status).toBe(400);
+    expect([res.status, (await res.json()).error]).toEqual([503, "video_unavailable"]);
     expect(await usage()).toEqual([]);
   });
 
-  it("deletes the video from our storage and Gemini after it is read", async () => {
+  it("does not read an uploaded video or call Google", async () => {
     const path = uploaded();
-    expect((await (await video(post("/v", { path }))).json()).recipe).toMatchObject({ title: "Garlic pasta", sourceType: "video" });
-    expect(files.size).toBe(0);
-    expect(said("DELETE https://generativelanguage.googleapis.com/v1beta/files/abc")).toHaveLength(1);
+    const res = await video(post("/v", { path }));
+    expect([res.status, (await res.json()).error]).toEqual([503, "video_unavailable"]);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
+    expect(await usage()).toEqual([]);
   });
 
-  it("deletes the video after a failure too, gives the import back, and keeps the provider's words out of the log", async () => {
-    aiStatus = 500;
+  it("does not send a failed video import to Google", async () => {
     const path = uploaded();
     const res = await video(post("/v", { path, caption: "private caption" }));
-    expect([res.status, (await res.json()).error]).toEqual([502, "try_again"]);
-    expect(files.size).toBe(0);
-    expect(said("DELETE https://generativelanguage.googleapis.com/v1beta/files/abc")).toHaveLength(1);
-    expect((await usage()).map((r) => r.status)).toEqual(["error"]);
-    expect((await (await status()).json()).video.remainingToday).toBe(3);
-    expect(logged.join()).toContain("Gemini answered 500");
+    expect([res.status, (await res.json()).error]).toEqual([503, "video_unavailable"]);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
     expect(logged.join()).not.toContain("private caption");
   });
 
-  it("deletes a video that is too large without reading it, and never touches someone else's", async () => {
+  it("does not read a video upload while video import cannot run", async () => {
     const path = uploaded(51 * 1024 * 1024);
-    expect((await video(post("/v", { path }))).status).toBe(413);
-    expect(files.size).toBe(0);
+    expect((await video(post("/v", { path }))).status).toBe(503);
     const theirs = uploaded(1000, "44444444-4444-4444-8444-444444444444");
-    expect((await video(post("/v", { path: theirs }))).status).toBe(400);
+    expect((await video(post("/v", { path: theirs }))).status).toBe(503);
     expect(files.has(theirs)).toBe(true);
-    expect(said("generativelanguage")).toEqual([]);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
     expect(await usage()).toEqual([]);
   });
 
-  it("asks again after a bad answer, and gives the import back after two", async () => {
-    const answers: unknown[] = ["oops", ANSWER];
-    ai = () => answers.shift();
-    expect((await video(post("/v", { url: YOUTUBE }))).status).toBe(200);
-    expect(said(":generateContent")).toHaveLength(2);
-    ai = () => "oops";
-    expect((await video(post("/v", { url: YOUTUBE }))).status).toBe(502);
-    expect((await usage()).map((r) => r.status)).toEqual(["ok", "error"]);
+  it("does not retry a video import against Google", async () => {
+    expect((await video(post("/v", { url: YOUTUBE }))).status).toBe(503);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
+    expect(await usage()).toEqual([]);
   });
 
-  it("counts a video without a recipe", async () => {
-    ai = () => ({ ...ANSWER, isRecipe: false, ingredients: [], steps: [] });
+  it("does not count a video import while video cannot run", async () => {
     const res = await video(post("/v", { url: YOUTUBE }));
-    expect([res.status, await res.json()]).toEqual([422, { error: "not_a_recipe", message: "We couldn't find a recipe in that. Try another link, video, or photo." }]);
-    expect((await (await status()).json()).video.remainingToday).toBe(2);
+    expect([res.status, (await res.json()).error]).toEqual([503, "video_unavailable"]);
+    expect((await (await status()).json()).video.remainingToday).toBe(0);
   });
 
-  it("stops one person at their cap and everyone at the shared one", async () => {
-    for (let i = 0; i < 3; i++) expect((await video(post("/v", { url: YOUTUBE }))).status).toBe(200);
-    const over = await video(post("/v", { url: YOUTUBE }));
-    expect([over.status, await over.json()]).toEqual([429, { error: "daily_limit", message: "You've used today's 3 video imports. They reset at midnight." }]);
-    expect((await parse(post("/p", PHOTO))).status).toBe(200); // photos have their own cap
-    expect(said(":generateContent")).toHaveLength(3);
-
-    await person("second@example.com");
-    vi.stubEnv("RECIPE_VIDEO_GLOBAL_DAILY_LIMIT", "3");
-    const busy = await video(post("/v", { url: YOUTUBE }));
-    expect([busy.status, (await busy.json()).message]).toEqual([429, "Video import is busy today. Try again tomorrow."]);
-    expect((await (await status()).json()).video).toMatchObject({ enabled: true, remainingToday: 0 });
+  it("keeps photo caps independent while video import cannot run", async () => {
+    expect((await video(post("/v", { url: YOUTUBE }))).status).toBe(503);
+    expect((await parse(post("/p", PHOTO))).status).toBe(200);
+    expect(sent.filter((r) => r.url.includes("googleapis.com"))).toEqual([]);
+    expect((await (await status()).json()).video).toMatchObject({ enabled: false, remainingToday: 0 });
   });
 
-  it("limits bursts to 5 a minute per person", async () => {
+  it("limits photo bursts to 5 a minute per person", async () => {
     const answers = [];
-    for (let i = 0; i < 6; i++) answers.push((await video(post("/v", { url: "nope" }))).status);
+    for (let i = 0; i < 6; i++) answers.push((await parse(post("/p", { images: [{ base64: "not-valid", mimeType: "image/jpeg" }] }))).status);
     expect(answers).toEqual([400, 400, 400, 400, 400, 429]);
   });
 
@@ -435,9 +394,9 @@ describe("recipe import routes", () => {
 
   it("closes imports when the counts can't be read", async () => {
     supabase.before = (_m, path) => { if (path.includes("recipe_ai")) throw new TypeError("down"); };
-    expect((await video(post("/v", { url: YOUTUBE }))).status).toBe(503);
+    expect((await parse(post("/p", PHOTO))).status).toBe(503);
     expect(sent).toEqual([]);
-    expect((await (await status()).json()).video.enabled).toBe(false);
+    expect((await (await status()).json()).photo.enabled).toBe(false);
   });
 
   it("cleans up old uploads for the scheduler only", async () => {

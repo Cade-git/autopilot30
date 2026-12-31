@@ -3,7 +3,6 @@ import type { RecipeDraft } from "@/lib/logic/customRecipes";
 import { estimateCostUsd, modelFor, recipeAiEnabled, recipeAiLimits, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
 import { db } from "../supabase";
 import { claudeExtractor } from "./claude";
-import { geminiExtractor } from "./gemini";
 import { RecipeAiError, type AiUsage, type RecipeExtractor } from "./types";
 
 type Place =
@@ -69,7 +68,7 @@ export async function extractWithinQuota(
     }
   };
   try {
-    const recipe = await work(provider === "claude" ? claudeExtractor : geminiExtractor, { signal: AbortSignal.timeout(timeoutMs), usage });
+    const recipe = await work(claudeExtractor, { signal: AbortSignal.timeout(timeoutMs), usage });
     await finish("ok");
     return { recipe, remaining: place.remaining };
   } catch (error) {

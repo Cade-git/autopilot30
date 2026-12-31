@@ -77,14 +77,15 @@ describe("legal launch pages", () => {
     expect(terms).toContain("Questions about these Terms can be sent to EasyLean at");
     expect(terms).toContain("Last Updated: December 28, 2026");
     expect(TERMS_MARKDOWN.trim()).toBe(read("app/terms/terms.md").trim());
-    expect(TERMS_VERSION).toBe("2026-12-28.3");
+    expect(TERMS_VERSION).toBe("2026-12-30.1");
+    expect(terms).toContain("Effective Date: December 30, 2026");
   });
 
   it("publishes /consumer-health-data and links it from /privacy", () => {
     const page = text(ConsumerHealthDataPage());
     expect(page).toContain("Consumer Health Data Privacy Policy");
     expect(page).toContain("EasyLean does not sell consumer health data.");
-    expect(page).toContain("Effective Date: December 29, 2026");
+    expect(page).toContain("Effective Date: December 30, 2026");
     const privacyNode = PrivacyPage();
     const privacy = text(privacyNode);
     expect(privacy).toContain("If you are a Washington or Nevada consumer, also read the Consumer Health Data Privacy Policy at");
@@ -95,7 +96,8 @@ describe("legal launch pages", () => {
     expect(privacy).toContain("We do not knowingly collect personal information from anyone under 18.");
     expect(privacy).not.toContain("18 to 80");
     expect(CONSUMER_HEALTH_DATA_MARKDOWN.trim()).toBe(read("app/consumer-health-data/consumer-health-data.md").trim());
-    expect(PRIVACY_VERSION).toBe("2026-12-29.3");
+    expect(PRIVACY_VERSION).toBe("2026-12-30.1");
+    expect(privacy).toContain("Effective Date: December 30, 2026");
     expect(privacy).toContain("the foods you have at home, the date you bought each one, and the date you froze it");
     expect(CONSUMER_HEALTH_DATA_MARKDOWN).toContain("purchase dates, and freeze dates");
     expect(CONSUMER_HEALTH_DATA_MARKDOWN).toContain("adjust targets and explain each change, which you can review and change in Settings");

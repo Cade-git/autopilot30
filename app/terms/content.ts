@@ -1,7 +1,7 @@
 /** Verbatim copy of app/terms/terms.md. */
 export const TERMS_MARKDOWN = `# Terms of Service
 
-Effective Date: December 28, 2026
+Effective Date: December 30, 2026
 Last Updated: December 28, 2026
 
 These Terms of Service (the "Terms") are a binding agreement between you and EasyLean, the operator of the EasyLean website and app available at https://easylean.app (together, the "Service"). By creating an account and checking the agreement box, you agree to these Terms and acknowledge the Privacy Policy at https://easylean.app/privacy. If you do not agree, do not create an account and do not use the Service. Questions about these Terms can be sent to support@easylean.app.
@@ -75,7 +75,7 @@ If you believe content on the Service infringes your copyright, write to support
 
 ## 8. Third-Party Services
 
-The Service relies on third-party services, which may include Supabase for accounts and data storage, Vercel for hosting, Google for "Continue with Google" sign-in and for the Gemini AI service used to read recipe photos, videos, links, and text, Anthropic for the Claude AI service used to read recipe photos and text, recipe websites you link to, YouTube, TikTok, and Instagram for videos you link to, Stripe for payments if paid subscriptions are offered, USDA FoodData Central and Open Food Facts for food search, and your browser's or device's push notification service if you turn on reminders. Your use of a third-party service may also be subject to that provider's own terms and privacy policy.
+The Service relies on third-party services, which may include Supabase for accounts and data storage, Vercel for hosting, Google for "Continue with Google" sign-in, Anthropic for the Claude AI service used to read recipe photos, links, and text, recipe websites you link to, YouTube, TikTok, and Instagram for videos you link to, Stripe for payments if paid subscriptions are offered, USDA FoodData Central and Open Food Facts for food search, and your browser's or device's push notification service if you turn on reminders. Your use of a third-party service may also be subject to that provider's own terms and privacy policy.
 
 Content produced with AI, such as recipe details and estimated nutrition filled in from a photo, video, link, caption, or pasted text, can be inaccurate or incomplete. Review and edit it before saving or relying on it. EasyLean is not responsible for third-party services or for third-party websites linked from the Service.
 
