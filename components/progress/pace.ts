@@ -29,6 +29,15 @@ export function trendLabel(trend: { deltaKg: number; fullWeek: boolean } | null,
   return trend.fullWeek ? `7-day trend ${change}` : `Trend ${change}`;
 }
 
+/**
+ * The trend line of the top card. Until there is a full week to compare, the trend covers the same days as "Since
+ * start", and the same number under two names makes people look for a difference: then it is left out.
+ */
+export function trendLine(trend: { deltaKg: number; fullWeek: boolean } | null, units: UnitSystem, sinceStart?: string): string | null {
+  if (trend && !trend.fullWeek && formatWeightChange(trend.deltaKg, units) === sinceStart) return null;
+  return trendLabel(trend, units);
+}
+
 export function todayPaceStatus(doneCount: number, mealsEaten: number, complete: boolean): string {
   if (complete) return "All core targets hit";
   if (doneCount > 0 || mealsEaten > 0) return "On pace today";

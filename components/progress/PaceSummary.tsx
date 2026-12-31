@@ -1,7 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/Card";
-import { completedDays, isFreshStartDay, planPaceStatus, trendLabel, weekTrend } from "@/components/progress/pace";
+import { completedDays, isFreshStartDay, planPaceStatus, trendLine, weekTrend } from "@/components/progress/pace";
 import { currentDayNumber } from "@/lib/plan";
 import { adherence } from "@/lib/progress";
 import type { DailyLog, DailyPlan, UnitSystem } from "@/lib/types";
@@ -12,6 +12,8 @@ interface Props {
   startDate: string;
   today: string;
   units: UnitSystem;
+  /** The number the "Since start" tile shows under this card, when there is one. */
+  sinceStart?: string;
 }
 
 /**
@@ -25,12 +27,12 @@ export function paceDetail(fresh: boolean, done: number, rate: number): string |
   return `${done} ${done === 1 ? "day" : "days"} complete · ${rate}% adherence`;
 }
 
-export function PaceSummary({ plan, logs, startDate, today, units }: Props) {
+export function PaceSummary({ plan, logs, startDate, today, units, sinceStart }: Props) {
   const day = currentDayNumber(startDate, today);
   const done = completedDays(plan, logs, today);
   const rate = adherence(plan, logs, today);
   const status = planPaceStatus(plan, logs, today);
-  const trend = trendLabel(weekTrend(logs, today), units);
+  const trend = trendLine(weekTrend(logs, today), units, sinceStart);
   const detail = paceDetail(isFreshStartDay(plan, logs, today), done, rate);
   // Until there is a trend the chart card below says what to do next. Saying it here as well asked three times.
   const weight = trend;

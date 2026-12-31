@@ -57,7 +57,7 @@ function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: () => voi
       exit={{ opacity: 0, transition: reduce ? { duration: 0 } : { delay: 0.14, duration: 0.1 } }}
       inert={!present}
     >
-      <div className="-mx-2 flex items-stretch max-[399px]:-mr-3">
+      <div className="-mx-2 flex items-stretch max-[399px]:-ml-1.5 max-[399px]:-mr-3">
         {/*
           Three columns: the box, the name, the amount. The name wraps between words, never inside one. The amount keeps
           its own column and its one line, and gives way only when the name's longest word would not fit beside it.
@@ -69,7 +69,7 @@ function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: () => voi
           aria-label={groceryRowLabel(item)}
           aria-describedby={`${detailsId}-qty`}
           onClick={onToggle}
-          className="grid min-h-14 min-w-0 flex-1 scroll-mb-28 scroll-mt-28 touch-manipulation grid-cols-[2.75rem_minmax(min-content,1fr)_auto] items-center gap-x-2 rounded-control max-[399px]:grid-cols-[2.5rem_minmax(min-content,1fr)_auto] py-3 text-left transition-transform duration-press active:scale-[0.978]"
+          className="grid min-h-14 min-w-0 flex-1 scroll-mb-28 scroll-mt-28 touch-manipulation grid-cols-[2.75rem_minmax(min-content,1fr)_auto] items-center gap-x-2 rounded-control max-[399px]:gap-x-1.5 max-[399px]:grid-cols-[2.5rem_minmax(min-content,1fr)_auto] py-3 text-left transition-transform duration-press active:scale-[0.978]"
         >
           <span className="grid place-items-center" aria-hidden>
             <span className={`grid size-7 place-items-center rounded-xs border-2 transition-colors duration-press ${checked ? "border-action bg-action text-white" : "border-muted/80"}`}>

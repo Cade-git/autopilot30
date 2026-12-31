@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
-import { FREEZE_TIP_MS, FreezeTip, freezeTipLeft, freezeTipText } from "@/components/groceries/FreezeTip";
+import { FREEZE_TIP_MS, FREEZE_TIP_REST_MS, FreezeTip, freezeTipFood, freezeTipLeft, freezeTipText } from "@/components/groceries/FreezeTip";
 import { GroceryRows, groceryRowLabel } from "@/components/groceries/GroceryRow";
 import {
   LIST_MEMORY_KEY, readListMemory, rememberScroll, rememberWeek, saveListMemory, scrollToRestore, weekToOpen,
@@ -14,7 +14,7 @@ import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { AdherenceSummary, DAY_MARKS, LEGEND, daySheetRows, legendFor } from "@/components/progress/AdherenceSummary";
 import { HydrationSummary, hydrationLine } from "@/components/progress/HydrationSummary";
 import { PaceSummary, paceDetail } from "@/components/progress/PaceSummary";
-import { movesTowardGoal, planPaceStatus, progressTiles } from "@/components/progress/pace";
+import { movesTowardGoal, planPaceStatus, progressTiles, trendLine } from "@/components/progress/pace";
 import { ProgressTiles } from "@/components/progress/ProgressTiles";
 import { ResetButton } from "@/components/progress/ResetButton";
 import { WeightChart, weightChartSummary } from "@/components/progress/WeightChart";
@@ -228,17 +228,35 @@ describe("what the grocery screen shows", () => {
 });
 
 describe("the freezer tip", () => {
-  const draw = (some: boolean) => renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken breast", some, until: 0, row: "chicken breast" }, onFroze: () => {}, onDismiss: () => {} }));
+  const NAME = "Chicken breasts, boneless";
+  const draw = (some: boolean, frozen = false) => renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken breast", name: NAME, some, raised: 0, until: 0, row: "chicken breast", frozen }, onFroze: () => {}, onDismiss: () => {} }));
 
-  it("says the same words as before, with the food-date note word for word", () => {
-    expect(freezeTipText(true)).toBe("Freeze what you won't cook in 2 days, we'll remind you to thaw it the day before.");
-    expect(freezeTipText(false)).toBe("Freeze this, we'll remind you to thaw it the day before.");
+  it("names the food it is about, with the food-date note word for word", () => {
+    expect(freezeTipText(NAME, true)).toBe("Freeze the chicken breasts you won't cook in 2 days, we'll remind you to thaw it the day before.");
+    expect(freezeTipText("Raw peeled shrimp", false)).toBe("Freeze the raw peeled shrimp, we'll remind you to thaw it the day before.");
     expect(DATES_NOTE).toBe("Dates are estimates. When in doubt, throw it out.");
     for (const some of [true, false]) {
       const words = text(draw(some));
-      expect(words).toContain(`${freezeTipText(some)} ${DATES_NOTE}`);
+      expect(words).toContain(`${freezeTipText(NAME, some)} ${DATES_NOTE}`);
       expect(words).not.toMatch(/[\u2013\u2014]|safe to eat|expire|spoil/i);
     }
+  });
+
+  it("calls a food by its short name, in the middle of a sentence", () => {
+    expect(freezeTipFood("Chicken thighs, boneless")).toBe("chicken thighs");
+    expect(freezeTipFood("Lean ground beef (93/7)")).toBe("lean ground beef");
+    // A place or a brand in capitals is written the same everywhere.
+    expect(freezeTipFood("Canadian bacon")).toBe("Canadian bacon");
+    expect(freezeTipFood("BBQ ribs")).toBe("BBQ ribs");
+    expect(freezeTipFood("(leftover)")).toBe("(leftover)");
+  });
+
+  it("says Frozen where the button was once the food is marked, with nothing left to tap", () => {
+    const html = draw(true, true);
+    expect(text(html)).toBe(`${freezeTipText(NAME, true)} ${DATES_NOTE} Frozen`);
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain("<button");
+    expect(text(draw(true))).not.toContain("Frozen");
   });
 
   it("keeps its one action, can be put away, and is announced", () => {
@@ -258,7 +276,7 @@ describe("the freezer tip", () => {
     for (const some of [true, false]) {
       const paragraph = /<p[^>]*>(.*?)<\/p>/.exec(draw(some))![1];
       // One run of words in one paragraph: no element of its own that could carry a lighter weight, size or colour.
-      expect(paragraph.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'")).toBe(`${freezeTipText(some)} ${DATES_NOTE}`);
+      expect(paragraph.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'")).toBe(`${freezeTipText(NAME, some)} ${DATES_NOTE}`);
     }
   });
 
@@ -276,7 +294,7 @@ describe("the freezer tip", () => {
   it("is drawn between the rows, in that place, and first when it has no row above it", () => {
     const state = freshPlan();
     const [a, b, c] = buildGroceryList(state.plan, 0, {}, () => state.targets!);
-    const tip = createElement(FreezeTip, { key: "tip", tip: { key: "x", some: false, until: 0, row: b.key }, onFroze: () => {}, onDismiss: () => {} });
+    const tip = createElement(FreezeTip, { key: "tip", tip: { key: "x", name: b.name, some: false, raised: 0, until: 0, row: b.key }, onFroze: () => {}, onDismiss: () => {} });
     const order = (after: string | null) => {
       const html = renderToStaticMarkup(createElement(GroceryRows, { items: [a, c], onToggle: () => {}, note: { after, node: tip } }));
       return [...html.matchAll(/<li/g)].map((m) => (html.slice(m.index).startsWith("<li") && /^<li[^>]*>\s*<div role="status"/.test(html.slice(m.index)) ? "tip" : "row"));
@@ -289,8 +307,16 @@ describe("the freezer tip", () => {
 
   it("stays as long as it always did when nobody touches it, and closes at once when its time has passed", () => {
     expect(FREEZE_TIP_MS).toBe(14_000);
-    expect(freezeTipLeft({ until: 10_000 }, 4_000)).toBe(6_000);
-    expect(freezeTipLeft({ until: 10_000 }, 25_000)).toBe(0);
+    expect(freezeTipLeft({ until: 10_000 }, 0, 4_000)).toBe(6_000);
+    expect(freezeTipLeft({ until: 10_000 }, 0, 25_000)).toBe(0);
+  });
+
+  it("does not close in the middle of a tap or a scroll: the list has to have been still for a moment", () => {
+    // Its time is up, but the list was touched 400 ms ago.
+    expect(freezeTipLeft({ until: 10_000 }, 9_700, 10_100)).toBe(FREEZE_TIP_REST_MS - 400);
+    expect(freezeTipLeft({ until: 10_000 }, 8_000, 10_000)).toBe(0);
+    // A touch early on takes nothing off its time.
+    expect(freezeTipLeft({ until: 10_000 }, 1_000, 2_000)).toBe(8_000);
   });
 });
 
@@ -576,11 +602,13 @@ describe("the 30-day grid", () => {
     expect(text(/<ul[^>]*aria-label="What the marks mean"[^>]*>(.*?)<\/ul>/.exec(html)![1])).toBe("Today Coming up");
   });
 
-  it("draws Partial in the key as a half-filled disc, not a second ring beside Fresh start", () => {
-    expect(DAY_MARKS.partial.swatch).toBeDefined();
-    expect(DAY_MARKS.partial.swatch).not.toMatch(/before:|border-/);
+  it("draws Partial as the same half-filled disc in the grid and in the key, not a second ring beside Fresh start", () => {
+    // Half amber (pale in the grid, where a number sits on it), half white, inside one dark amber ring.
+    const shape = (cls: string) => /conic-gradient\(rgb\(var\(--streak\)[^)]*\)_0_50%,rgb\(var\(--surface\)\)_50%_100%\)\] shadow-\[inset_0_0_0_[\d.]+px_rgb\(var\(--streak-dark\)\)\]/.test(cls);
+    expect(shape(DAY_MARKS.partial.className)).toBe(true);
+    expect(shape(DAY_MARKS.partial.swatch!)).toBe(true);
     expect(DAY_MARKS.forgiven.swatch).toBeUndefined();
-    expect(DAY_MARKS.forgiven.className).toContain("border-2");
+    expect(DAY_MARKS.forgiven.className).toContain("border-2 border-streak-dark");
   });
 
   it("keeps the dashed missed ring and the day numbers readable", () => {
@@ -604,6 +632,18 @@ describe("the 30-day grid", () => {
     expect(contrast("muted", "inset")).toBeGreaterThanOrEqual(4.5);
     expect(DAY_MARKS.forgiven.className).toContain("text-streak-dark");
     expect(contrast("streak-dark", "surface")).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("the trend line of the top card", () => {
+  it("is left out while it would repeat Since start, and comes back once it says something else", () => {
+    const week1 = { deltaKg: lbToKg(-0.5), fullWeek: false };
+    expect(trendLine(week1, "imperial", "\u22120.5 lb")).toBeNull();
+    expect(trendLine(week1, "imperial", "\u22121.2 lb")).toBe("Trend \u22120.5 lb");
+    expect(trendLine(week1, "imperial")).toBe("Trend \u22120.5 lb");
+    // A full week compares other days than Since start does, also when the number happens to be the same.
+    expect(trendLine({ ...week1, fullWeek: true }, "imperial", "\u22120.5 lb")).toBe("7-day trend \u22120.5 lb");
+    expect(trendLine(null, "imperial", "\u22120.5 lb")).toBeNull();
   });
 });
 

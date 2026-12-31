@@ -11,22 +11,23 @@ import type { DayStatus } from "@/lib/progress";
 import type { DailyLog, DailyPlan, Targets, UnitSystem } from "@/lib/types";
 
 /**
- * Partly done, drawn small: a disc that is half filled. At the size of the key a half-drawn ring and the whole ring of
- * a fresh start are hard to tell apart, and a half-filled disc is not.
+ * Partly done: a ring around a disc that is half filled. The same shape in the grid, in the key and in a day's sheet.
+ * In the grid the fill is pale, because the day's number sits on it. The ring is the dark amber, which stands out on white.
  */
-const HALF_DISC = "bg-[conic-gradient(rgb(var(--streak))_0_50%,rgb(var(--surface))_50%_100%)] shadow-[inset_0_0_0_1.5px_rgb(var(--streak))]";
+const HALF_DISC = "bg-[conic-gradient(rgb(var(--streak))_0_50%,rgb(var(--surface))_50%_100%)] shadow-[inset_0_0_0_1.5px_rgb(var(--streak-dark))]";
+const HALF_DAY = "bg-[conic-gradient(rgb(var(--streak)/0.35)_0_50%,rgb(var(--surface))_50%_100%)] shadow-[inset_0_0_0_2px_rgb(var(--streak-dark))]";
 
 /**
  * Each kind of day has its own shape as well as its own colour, so the grid reads without colour: a filled dot with a
- * check, a ring that is half drawn, a dashed ring, a plain ring, a double ring, and a soft dot for days still to come.
+ * check, a ring that is half filled, a dashed ring, a plain ring, a double ring, and a soft dot for days still to come.
  */
 export const DAY_MARKS: Record<DayStatus, { className: string; ring?: string; label: string; check?: boolean; swatch?: string }> = {
   complete: { className: "bg-action text-white", label: "Complete", check: true },
-  partial: { className: "bg-[conic-gradient(rgb(var(--streak))_0_50%,rgb(var(--line))_50%_100%)] text-ink before:absolute before:inset-[3px] before:rounded-full before:bg-surface", label: "Partial", swatch: HALF_DISC },
+  partial: { className: `${HALF_DAY} text-ink`, label: "Partial", swatch: HALF_DISC },
   missed: { className: "border-2 border-dashed border-muted bg-surface text-ink", label: "Missed" },
-  forgiven: { className: "border-2 border-streak bg-surface text-streak-dark", label: "Fresh start" },
+  forgiven: { className: "border-2 border-streak-dark bg-surface text-streak-dark", label: "Fresh start" },
   today: { className: "border-2 border-ink bg-surface text-ink", ring: "outline outline-ink", label: "Today" },
-  future: { className: "bg-inset text-muted", label: "Coming up" },
+  future: { className: "bg-inset text-muted", label: "Coming up", swatch: "bg-inset shadow-[inset_0_0_0_1px_rgb(var(--disabled))]" },
 };
 
 
@@ -34,7 +35,7 @@ export interface DaySheetRow {
   id: string;
   label: string;
   detail: string;
-  /** Done, partly done (the half-drawn ring the grid uses), or not started. */
+  /** Done, partly done (the half-filled disc the grid uses), or not started. */
   mark: "done" | "part" | "open";
 }
 

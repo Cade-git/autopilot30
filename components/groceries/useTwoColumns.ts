@@ -2,8 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 
-/** The width from which the list is drawn in two columns (Tailwind's lg). */
-const QUERY = "(min-width: 1024px)";
+/** The width from which the list is drawn in two columns (Tailwind's md). */
+const QUERY = "(min-width: 768px)";
 
 const subscribe = (onChange: () => void) => {
   const query = window.matchMedia(QUERY);

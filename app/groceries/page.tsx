@@ -5,7 +5,7 @@ import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
-import { FREEZE_TIP_MS, FreezeTip, freezeTipLeft, type FreezeTipState } from "@/components/groceries/FreezeTip";
+import { FREEZE_TIP_MS, FROZEN_MS, FreezeTip, freezeTipLeft, type FreezeTipState } from "@/components/groceries/FreezeTip";
 import { readSessionListMemory, rememberScroll, rememberWeek, saveSessionListMemory, scrollToRestore, weekToOpen, type ListMemory } from "@/components/groceries/listMemory";
 import type { RowNote } from "@/components/groceries/GroceryRow";
 import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, noteAfter, showsHideChecked, weekInProgress, type LastTick } from "@/components/groceries/listView";
@@ -129,9 +129,23 @@ function Groceries({ state }: { state: ReadyState }) {
 
   useEffect(() => {
     if (!tip) return;
-    // Counted from when it was raised, so a tip that outlived its time closes at once.
-    const timer = window.setTimeout(() => setTip(null), freezeTipLeft(tip, Date.now()));
-    return () => window.clearTimeout(timer);
+    let timer = 0;
+    let lastTouch = 0;
+    const touched = () => { lastTouch = Date.now(); };
+    // Counted from when it was raised. Closing moves the rows below, so it waits while somebody is using the list.
+    const wait = () => {
+      timer = window.setTimeout(() => {
+        if (freezeTipLeft(tip, lastTouch, Date.now()) > 0) wait();
+        else setTip(null);
+      }, freezeTipLeft(tip, lastTouch, Date.now()));
+    };
+    wait();
+    const events = ["pointerdown", "pointerup", "touchmove", "scroll"] as const;
+    for (const event of events) window.addEventListener(event, touched, { passive: true, capture: true });
+    return () => {
+      window.clearTimeout(timer);
+      for (const event of events) window.removeEventListener(event, touched, { capture: true });
+    };
   }, [tip]);
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLButtonElement>(null);
@@ -169,7 +183,10 @@ function Groceries({ state }: { state: ReadyState }) {
     app.toggleGrocery(week, key);
     const freeze = ticking ? freezeTip(state, item, app.today) : null;
     // A tip for the food just ticked replaces the one before it. A tick that needs no tip leaves it alone.
-    if (freeze) setTip({ ...freeze, until: Date.now() + FREEZE_TIP_MS, row: key });
+    if (item && freeze) {
+      const raised = Date.now();
+      setTip({ ...freeze, name: item.name, raised, until: raised + FREEZE_TIP_MS, row: key });
+    }
     // Back on the list, the food has not been bought: there is nothing to freeze.
     else if (!ticking && tip?.row === key) setTip(null);
   }
@@ -191,12 +208,12 @@ function Groceries({ state }: { state: ReadyState }) {
   // filter still determines whether the shared list includes collected items.
   const tipLine = tip && (
     <FreezeTip
-      key={`tip:${tip.row}:${tip.until}`}
+      key={`tip:${tip.row}:${tip.raised}`}
       tip={tip}
       onDismiss={() => setTip(null)}
       onFroze={() => {
         app.freezeFood(tip.key);
-        setTip(null);
+        setTip({ ...tip, frozen: true, until: Date.now() + FROZEN_MS });
       }}
     />
   );
@@ -218,7 +235,10 @@ function Groceries({ state }: { state: ReadyState }) {
   const staplesNote = tipIn(staples);
 
   async function copyList() {
-    const text = groceryShareText([...groups, { label: "Pantry staples", items: visibleStaples }]);
+    // With everything checked and hidden there is no shorter list to send: the whole one goes, as the card says.
+    const text = groceryShareText(view === "all-hidden"
+      ? [...AISLES.map(({ id, label }) => ({ label, items: mains.filter((item) => item.aisle === id) })), { label: "Pantry staples", items: staples }]
+      : [...groups, { label: "Pantry staples", items: visibleStaples }]);
     const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);
     if (result === "copied" || result === "shared") {
       toast(result === "copied" ? "Copied!" : "List shared.");
@@ -232,8 +252,7 @@ function Groceries({ state }: { state: ReadyState }) {
       variant="outline"
       size="md"
       aria-label="Copy / Share list"
-      disabled={hideChecked && checked === items.length}
-      className="shrink-0 disabled:opacity-50 max-[359px]:!px-3.5"
+      className="shrink-0 max-[359px]:!px-3.5"
       onClick={() => void copyList()}
     >
       <Share size={16} strokeWidth={1.75} aria-hidden /> <span className="max-[359px]:sr-only">Share</span>
@@ -325,7 +344,7 @@ function Groceries({ state }: { state: ReadyState }) {
         ariaLabel="Grocery week"
         role="group"
         scroll
-        className="w-full max-[359px]:!mt-2"
+        className="w-full max-[359px]:!mt-2 max-[359px]:!p-0.5"
         itemClassName="min-w-11 flex-1 px-1 text-caption sm:text-sm"
       />
 
@@ -334,27 +353,14 @@ function Groceries({ state }: { state: ReadyState }) {
           {/* On the narrowest phones the count sits closer under the week pills, so one more row is in view. */}
           <div className="!mt-2 max-[359px]:!mt-0">
             {/* Pinned under the top bar (56px and its hairline), so the count stays in view down a long list. */}
-            <div className="sticky top-[calc(57px+env(safe-area-inset-top))] z-10 -mx-4 bg-page px-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-page after:to-transparent lg:-mx-10 lg:px-10">
+            <div className="sticky top-[calc(57px+env(safe-area-inset-top))] z-10 -mx-4 bg-page px-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-page after:to-transparent md:-mx-8 md:px-8 lg:-mx-10 lg:px-10">
               <div className="flex min-h-11 items-center">
                 <p className="mr-auto shrink-0 text-caption font-semibold tabular-nums" role="status">{checked} of {items.length} items</p>
-                {showsHideChecked(view, checked, hideChecked) && (
-                  <button
-                    ref={filterRef}
-                    type="button"
-                    aria-pressed={hideChecked}
-                    onClick={() => setHideChecked((value) => !value)}
-                    className="group flex min-h-11 shrink-0 items-center px-1 text-sm font-semibold transition-transform duration-press active:scale-[0.978]"
-                  >
-                    <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${hideChecked ? "bg-pale text-link" : "text-muted"}`}>
-                      {hideChecked && <Check size={16} strokeWidth={2.75} aria-hidden />}
-                      Hide checked
-                    </span>
-                  </button>
-                )}
+                {/* Undo comes and goes on the left of Hide checked, so Hide checked never moves under a thumb. */}
                 {(undoTick || moreUndo) && (
                   <button
                     type="button"
-                    className={`${quiet} -mr-3 shrink-0 text-link`}
+                    className={`${quiet} shrink-0 text-link ${showsHideChecked(view, checked, hideChecked) ? "" : "-mr-3"}`}
                     onClick={() => {
                       if (moreUndo) app.restoreGroceryChecks(moreUndo);
                       else if (lastTick) app.toggleGrocery(week, lastTick.key);
@@ -367,6 +373,20 @@ function Groceries({ state }: { state: ReadyState }) {
                     Undo
                   </button>
                 )}
+                {showsHideChecked(view, checked, hideChecked) && (
+                  <button
+                    ref={filterRef}
+                    type="button"
+                    aria-pressed={hideChecked}
+                    onClick={() => setHideChecked((value) => !value)}
+                    className={`flex min-h-11 shrink-0 items-center px-1 text-sm font-semibold transition-transform duration-press active:scale-[0.978] ${hideChecked ? "-mr-1" : "-mr-3.5"}`}
+                  >
+                    <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${hideChecked ? "bg-pale text-link" : "text-muted"}`}>
+                      {hideChecked && <Check size={16} strokeWidth={2.75} aria-hidden />}
+                      Hide checked
+                    </span>
+                  </button>
+                )}
               </div>
               {/* The whole width of the bar is the progress: nothing beside the count has to make room for it. */}
               <div
@@ -376,7 +396,7 @@ function Groceries({ state }: { state: ReadyState }) {
                 aria-valuemax={items.length}
                 aria-valuenow={checked}
                 aria-valuetext={`${checked} of ${items.length} items`}
-                className="absolute inset-x-4 bottom-0 h-1 overflow-hidden rounded-full bg-line lg:inset-x-10"
+                className="absolute inset-x-4 bottom-0 h-1 overflow-hidden rounded-full bg-line md:inset-x-8 lg:inset-x-10"
               >
                 <motion.div
                   className="h-full origin-left rounded-full bg-accent"
@@ -390,10 +410,10 @@ function Groceries({ state }: { state: ReadyState }) {
               <LayoutGroup key={week}>
                 {view === "list" ? (
                   <>
-                    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 md:grid-cols-2">
                       {/*
-                        Keep the long Pantry & Frozen aisle in its own column instead of rebalancing on each tap. On a
-                        wide screen what is done and what comes after follow the left column, so it has no hole.
+                        Keep the long Pantry & Frozen aisle in its own column instead of rebalancing on each tap. From
+                        tablet width what is done and what comes after follow the left column, so it has no hole.
                       */}
                       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 [&:not(:has(>:not(:empty)))]:hidden">
                         {aisles.slice(0, -1)}
@@ -412,7 +432,7 @@ function Groceries({ state }: { state: ReadyState }) {
                   </>
                 ) : (
                   // Nothing left to buy: one column, the width of a card, also on a wide screen.
-                  <div className="mx-auto w-full space-y-4 lg:max-w-xl">
+                  <div className="mx-auto w-full space-y-4 md:max-w-xl">
                     {view === "all-hidden" ? (
                       <ListEmpty
                         icon={Check}
@@ -472,7 +492,7 @@ function ListEmpty({ icon: Icon, title, body, children }: {
 }) {
   const reduce = useReducedMotion();
   return (
-    <motion.div initial={reduce ? false : { opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={softSpring}>
+    <motion.div className="mx-auto w-full md:max-w-xl" initial={reduce ? false : { opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={softSpring}>
       {/* On the shortest phones the round mark steps aside, so the card's button opens above the tab bar. */}
       <Card className="flex flex-col items-center !px-5 !py-8 text-center [@media(max-height:600px)]:!py-5">
         <span className="grid size-11 place-items-center rounded-full bg-pale text-action [@media(max-height:600px)]:hidden">

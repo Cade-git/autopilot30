@@ -90,7 +90,7 @@ function Progress({ state }: { state: ReadyState }) {
   return (
     <>
       <h1 className="screen-title">Progress</h1>
-      <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} />
+      <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} sinceStart={tiles.find((t) => t.label === "Since start")?.value} />
       <ProgressTiles tiles={tiles} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
       <div className="space-y-4">
@@ -123,9 +123,9 @@ function Progress({ state }: { state: ReadyState }) {
         />
       ) : resetNote && (
         // The same height as the button it replaces, and plain words with a check: a grey pill read as a button switched off.
-        <div role="status" className="flex min-h-[52px] items-center justify-center gap-x-2 text-center text-sm font-semibold text-ink">
-          <span className="text-balance">
-            <Check size={18} strokeWidth={2.75} className="-mt-0.5 mr-1.5 inline text-streak-dark" aria-hidden />
+        <div role="status" className="flex min-h-[52px] items-center gap-x-2 text-sm font-semibold text-ink">
+          <Check size={18} strokeWidth={2.75} className="shrink-0 text-streak-dark" aria-hidden />
+          <span className="flex-1 text-balance">
             Fresh start. Today&apos;s the only day that matters.
           </span>
           {resetNote.undo && (
