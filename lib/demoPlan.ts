@@ -147,14 +147,6 @@ export function enterDemoApp(state: AppState): AppState {
   return { ...state, access: "paid" };
 }
 
-export function restartDemoPlan(state: AppState, today: string): AppState | null {
-  if (!state.profile || !state.targets) return null;
-  const profile = { ...state.profile, startDate: today };
-  const { targets, plan } = buildPersonalizedPlan(profile, prefsOf(state));
-  if (!plan.length) return null;
-  return { ...state, planId: newPlanId(), profile, targets, plan, groceryChecks: {}, adjustments: [], cycleNumber: 1, cycleStartDate: today };
-}
-
 /** Recalculate targets and rebuild today + upcoming days, keeping meals already lived. */
 export function rebuildUpcomingPlan(state: AppState, today: string, profile: UserProfile, prefs?: PlanBuildPrefs): AppState | PlanProblem {
   if (!isHealthyPlan(profile)) return "unhealthy";

@@ -238,7 +238,7 @@ describe("reminders that know the day", () => {
   const setUp = async (state: AppState | null, prefs: object = { mealReminders: true, tonightDinner: false }) => {
     const { user } = await join();
     if (state) await save(user, toEntries(state));
-    expect((await subscribe(post("/x", { endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } }))).status).toBe(200);
+    expect((await subscribe(post("/x", { endpoint: `https://fcm.googleapis.com/${n}`, keys: { p256dh: "k", auth: "a" } }))).status).toBe(200);
     expect((await savePrefs(post("/x", { enabled: true, timezone: "UTC", useSoon: false, weekReady: false, ...prefs }))).status).toBe(200);
   };
   const said = () => push.send.mock.calls.map(([, body]) => JSON.parse(body) as { title: string; body: string; url: string });
@@ -311,7 +311,7 @@ describe("the food reminder", () => {
   const setUp = async (state: AppState, prefs: object = {}) => {
     const { user } = await join();
     await save(user, toEntries(state));
-    expect((await subscribe(post("/x", { endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } }))).status).toBe(200);
+    expect((await subscribe(post("/x", { endpoint: `https://fcm.googleapis.com/${n}`, keys: { p256dh: "k", auth: "a" } }))).status).toBe(200);
     expect((await savePrefs(post("/x", { enabled: true, timezone: "America/New_York", mealReminders: false, morningSummary: false, afternoonCheckin: false, eveningNudge: false, weekReady: false, tonightDinner: false, ...prefs }))).status).toBe(200);
     return user;
   };

@@ -44,12 +44,15 @@ export async function POST(req: Request) {
   // Signed-in people are counted by user ID, everyone else by device.
   if (flooded(req, "recipe-parse", 20)) return fail(429, "slow_down");
   if (signedIn ? tooFast("recipe-parse", access.account!.user_id, 20) : tooFastDevice(req, "recipe-parse", 20)) return fail(429, "slow_down");
+  // A photo: whether they may import one is settled before it is read into memory. Asked once, because asking counts.
+  const early = signedIn && Number(req.headers.get("content-length") ?? 0) > 200_000 ? await importGate(access, "photo") : null;
+  if (early instanceof Response) return early;
   // Strangers may only paste text, so they can't make us hold large bodies.
   const body = await readFields(req, signedIn ? 45_000_000 : 200_000);
   if (body instanceof Response) return body.status === 413 && access !== "unreachable" && !signedIn ? fail(401, "signed_out") : body;
 
   if (body.images !== undefined || body.imageBase64) {
-    const gate = await importGate(access, "photo");
+    const gate = early ?? (await importGate(access, "photo"));
     if (gate instanceof Response) return gate;
     const images = readImages(body);
     if (images === "too_large") return refuse(413, "too_large", "That photo is too large. Try a smaller one.");

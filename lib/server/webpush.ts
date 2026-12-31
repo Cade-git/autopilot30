@@ -30,11 +30,28 @@ export function pushTestAllowed(): boolean {
   return where ? where !== "production" : process.env.NODE_ENV !== "production";
 }
 
+/**
+ * Who runs the push services of Chrome, Safari, Firefox and Edge, and of the browsers built on them. By owner, because
+ * the exact host differs and changes. Without this anybody could have our server post to an address of their choice.
+ */
+const PUSH_HOSTS = ["googleapis.com", "google.com", "push.apple.com", "mozilla.com", "windows.com"];
+
+export function isPushService(endpoint: string): boolean {
+  try {
+    const { protocol, hostname, port, username } = new URL(endpoint);
+    return protocol === "https:" && !port && !username && PUSH_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+  } catch {
+    return false;
+  }
+}
+
 export async function sendWebPush(
   sub: StoredPush,
   payload: PushMessage,
 ): Promise<"sent" | "gone" | "skipped" | "error"> {
   if (!configureVapid()) return "skipped";
+  // Kept, not pruned: a browser we don't know yet is ours to add, and nothing is sent until then.
+  if (!isPushService(sub.endpoint)) return "skipped";
   try {
     await sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },

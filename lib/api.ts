@@ -40,7 +40,8 @@ export interface AccessAnswer {
 export async function fetchAccess(device?: string | null): Promise<AccessAnswer | null> {
   try {
     const res = await fetch("/api/access", { cache: "no-store", ...(device ? { headers: { "X-Device-User": device } } : {}) });
-    return res.ok ? ((await res.json()) as AccessAnswer) : null;
+    const answer = res.ok ? ((await res.json()) as AccessAnswer | null) : null;
+    return typeof answer?.paid === "boolean" ? answer : null;
   } catch {
     return null;
   }
@@ -126,7 +127,8 @@ export async function fetchPlan(
     if (res.status === 403) return "limit";
     if (res.status === 422) return ((await res.json().catch(() => null)) as { error?: string } | null)?.error === "needs_likes" ? "needs_likes" : "unhealthy";
     if (res.status === 400) return "invalid";
-    return res.ok ? await res.json() : "offline";
+    const made = res.ok ? ((await res.json()) as { targets?: Targets; plan?: DailyPlan[] } | null) : null;
+    return made?.targets && Array.isArray(made.plan) ? { targets: made.targets, plan: made.plan } : "offline";
   } catch {
     return "offline";
   }

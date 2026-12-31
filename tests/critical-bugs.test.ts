@@ -29,7 +29,7 @@ import { cookiesToForward, forgetRenewals, isPublicFile, renewOnce, signInIsOver
 import { SESSION_COOKIE } from "@/lib/server/supabase";
 import { emptyState } from "@/lib/state";
 import { hydrateState } from "@/lib/stateHydrate";
-import { readSaved } from "@/lib/storage/localStorageAdapter";
+import { readSaved, UNREADABLE_KEY } from "@/lib/storage/localStorageAdapter";
 import { isAppState } from "@/lib/storage/validate";
 import { fromEntries, toEntries } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
@@ -146,7 +146,7 @@ describe("a shared phone never hands one person's data to the next", () => {
   });
 
   it("clears every small per-person choice the other modules keep on the phone", () => {
-    expect([...PERSONAL_KEYS].sort()).toEqual([FOOD_PREF_PLAN_PENDING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY].sort());
+    expect([...PERSONAL_KEYS].sort()).toEqual([FOOD_PREF_PLAN_PENDING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY, UNREADABLE_KEY].sort());
   });
 });
 
@@ -257,13 +257,13 @@ describe("signing out stops reminders on this phone only", () => {
   };
 
   it("has the account forget exactly this device, drops the subscription and clears shown reminders", async () => {
-    const { log, deps } = phone("https://push.test/this-phone");
+    const { log, deps } = phone("https://fcm.googleapis.com/this-phone");
     await stopRemindersHere(true, deps);
-    expect(log).toEqual(["forget https://push.test/this-phone", "unsubscribed", "closed"]);
+    expect(log).toEqual(["forget https://fcm.googleapis.com/this-phone", "unsubscribed", "closed"]);
   });
 
   it("drops a subscription left behind by somebody else without speaking for them", async () => {
-    const { log, deps } = phone("https://push.test/their-phone");
+    const { log, deps } = phone("https://fcm.googleapis.com/their-phone");
     await stopRemindersHere(false, deps);
     expect(log).toEqual(["unsubscribed", "closed"]);
   });
@@ -272,7 +272,7 @@ describe("signing out stops reminders on this phone only", () => {
     const { log, deps } = phone(null);
     await stopRemindersHere(true, deps);
     expect(log).toEqual(["closed"]);
-    expect(await thisDeviceEndpoint(phone("https://push.test/this-phone").deps)).toBe("https://push.test/this-phone");
+    expect(await thisDeviceEndpoint(phone("https://fcm.googleapis.com/this-phone").deps)).toBe("https://fcm.googleapis.com/this-phone");
     expect(await thisDeviceEndpoint(deps)).toBeNull();
     expect(await thisDeviceEndpoint({ registration: () => new Promise(() => {}), timeoutMs: 30 })).toBeNull();
     const started = Date.now();
@@ -472,21 +472,21 @@ describe("with the real routes", () => {
 
   it("forgets one named device on sign-out and refuses to forget them all at once", async () => {
     await join("phones@example.com");
-    const device = (n: number) => ({ endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } });
+    const device = (n: number) => ({ endpoint: `https://fcm.googleapis.com/${n}`, keys: { p256dh: "k", auth: "a" } });
     for (const n of [1, 2]) expect((await subscribe(send("POST", "/api/push/subscribe", device(n)))).status).toBe(200);
     const left = async () => (await supabase.pg.query<{ endpoint: string }>("select endpoint from public.push_subscriptions order by endpoint")).rows.map((r) => r.endpoint);
     expect((await forgetDevice(send("DELETE", "/api/push/subscribe", {}))).status).toBe(400);
-    expect(await left()).toEqual(["https://push.test/1", "https://push.test/2"]);
-    expect((await forgetDevice(send("DELETE", "/api/push/subscribe", { endpoint: "https://push.test/1" }))).status).toBe(200);
-    expect(await left()).toEqual(["https://push.test/2"]); // the other phone keeps its reminders
+    expect(await left()).toEqual(["https://fcm.googleapis.com/1", "https://fcm.googleapis.com/2"]);
+    expect((await forgetDevice(send("DELETE", "/api/push/subscribe", { endpoint: "https://fcm.googleapis.com/1" }))).status).toBe(200);
+    expect(await left()).toEqual(["https://fcm.googleapis.com/2"]); // the other phone keeps its reminders
   });
 
   it("has the account forget this device in the very request that signs out", async () => {
     await join("leaving@example.com");
-    const device = (n: number) => ({ endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } });
+    const device = (n: number) => ({ endpoint: `https://fcm.googleapis.com/${n}`, keys: { p256dh: "k", auth: "a" } });
     for (const n of [1, 2]) await subscribe(send("POST", "/api/push/subscribe", device(n)));
-    expect((await signout(send("POST", "/api/auth/signout", { endpoint: "https://push.test/1" }))).status).toBe(200);
-    expect((await supabase.pg.query<{ endpoint: string }>("select endpoint from public.push_subscriptions")).rows.map((r) => r.endpoint)).toEqual(["https://push.test/2"]);
+    expect((await signout(send("POST", "/api/auth/signout", { endpoint: "https://fcm.googleapis.com/1" }))).status).toBe(200);
+    expect((await supabase.pg.query<{ endpoint: string }>("select endpoint from public.push_subscriptions")).rows.map((r) => r.endpoint)).toEqual(["https://fcm.googleapis.com/2"]);
     expect([...jar.keys()].filter((k) => k.startsWith(SESSION_COOKIE))).toEqual([]); // and signed out
   });
 

@@ -116,7 +116,8 @@ export function fromEntries(received: Entries, device: AppState): AppState {
     const [kind, a, b, c] = key.split(":");
     if (kind === "stock") stock[key.slice("stock:".length)] = value as StockItem;
     if (kind === "log") logs[a] = { ...(logs[a] ?? { date: a, stepsDone: false }), [b]: value };
-    if (!core || a !== core.planId) continue;
+    // A plan without the answers it was made from has no first day.
+    if (!core?.profile || a !== core.planId) continue;
     if (kind === "meal") days.set(Number(b), [...(days.get(Number(b)) ?? []), {
       slot: c as MealSlot,
       ...(value as Omit<PlannedMeal, "slot">),

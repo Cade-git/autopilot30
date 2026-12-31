@@ -1,5 +1,5 @@
-import { effectivePace, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
-import type { AppState, UserProfile } from "@/lib/types";
+import { calcTargets, effectivePace, STEP_TARGET_MAX, STEP_TARGET_MIN } from "@/lib/calc";
+import type { AppState, Targets, UserProfile } from "@/lib/types";
 
 /** What "Save plan" in Settings can send. */
 export type PlanSettingsPatch = Partial<
@@ -30,6 +30,16 @@ export function planSettingsChange(profile: UserProfile, shownStepTarget: number
   if (planMoved) return "plan";
   if (patch.dailyStepTarget === undefined) return "none";
   return clampSteps(patch.dailyStepTarget) === (profile.dailyStepTarget ?? shownStepTarget) ? "none" : "steps";
+}
+
+/**
+ * The targets after a plan was rebuilt. A check-in or a new month may have moved them from what the formula says. That
+ * stays, unless the change itself gives the formula another answer. The step goal is always the new one.
+ */
+export function targetsAfter(before: UserProfile, after: UserProfile, current: Targets | null, made: Targets): Targets {
+  if (!current) return made;
+  const formula = (profile: UserProfile) => JSON.stringify({ ...calcTargets(profile), stepTarget: 0 });
+  return formula(before) === formula(after) ? { ...current, stepTarget: made.stepTarget } : made;
 }
 
 /** A new step goal and nothing else: the meals, the grocery ticks and everything logged stay exactly as they are. */

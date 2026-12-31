@@ -15,6 +15,7 @@ import {
   heldBack,
   isClockTime,
   mergePushPreferences,
+  mustResend,
   normalizePushPreferences,
   pushSummary,
   readHeldPreferences,
@@ -103,10 +104,11 @@ export function usePush({ daily = false }: { daily?: boolean } = {}) {
         // What they picked in onboarding, before there was an account. The app on their Home Screen starts without it.
         if (json.saved === false && readRemindersWanted(window.localStorage)) {
           void persist({ ...next, enabled: true }).then((saved) => saved && setChosen(true));
+          return;
         }
         // After a trip, the server must learn the new time zone or every reminder comes at the old one's time.
         const moved = next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone;
-        if (json.saved && (moved || waiting.some((key) => !json.held?.includes(key)))) void persist(next);
+        if (mustResend({ saved: json.saved === true, moved, waiting, held: json.held ?? [] })) void persist(next);
       })
       .catch(() => {});
   }, [daily, localOnly, today, user]);

@@ -14,7 +14,7 @@ import { clearOnboardingDraft, reconcileOnboardingDraftOwner } from "./onboardin
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
 import { removeRecipe } from "./composePlan";
-import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildUpcomingPlan, recipePlanOf, restartDemoPlan } from "./demoPlan";
+import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildUpcomingPlan, recipePlanOf } from "./demoPlan";
 import { fitRecipes, type RecipePlanMode } from "./logic/recipePlan";
 import { createQuickDemoState } from "./demoSeed";
 import type { PlanBuildPrefs } from "./demoPlan";
@@ -59,7 +59,7 @@ import { isTransientSyncFailure, rateLimitRetryMs, SYNC_RETRY_MS } from "./syncR
 import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
-import { planSettingsChange, withStepGoal } from "./logic/planSettings";
+import { planSettingsChange, targetsAfter, withStepGoal } from "./logic/planSettings";
 import {
   clearFoodPrefPlanPending,
   createFoodPrefPlanRegen,
@@ -545,9 +545,16 @@ function useAppStore(unused: boolean) {
           if (pulled && typeof pulled !== "string" && "entries" in pulled) {
             const remote = fromEntries(pulled.entries, { ...emptyState(), settings: local.settings });
             const merged = mergeQuizOnSignIn(local, remote);
-            mark.current = { user, rev: pulled.rev, saved: pulled.entries };
-            readFrom.current = user;
-            ref.current = merged;
+            if (isAppState(merged)) {
+              mark.current = { user, rev: pulled.rev, saved: pulled.entries };
+              readFrom.current = user;
+              ref.current = merged;
+            } else {
+              // Never on a screen, and never in place of the good copy here. The next start asks again.
+              console.error("The account's saved plan could not be read");
+              mark.current = previousMark;
+              ref.current = local;
+            }
           } else {
             ref.current = local;
           }
@@ -898,36 +905,6 @@ function useAppStore(unused: boolean) {
         return null;
       },
 
-      startNewThirtyDays: async (): Promise<Failure | null> => {
-        const s = ref.current;
-        if (!s.profile || !s.targets) return "offline";
-        if (demoSession.current) {
-          const next = restartDemoPlan(s, todayKey());
-          if (!next) return "offline";
-          offered.current.clear();
-          update(() => next);
-          return null;
-        }
-        const profile = { ...s.profile, startDate: todayKey() };
-        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s));
-        if (typeof made === "string") return made;
-        offered.current.clear();
-        // Whatever was working at the end of the last 30 days is the new starting point.
-        const targets = targetsOn({ targets: s.targets, adjustments: s.adjustments }, todayKey());
-        update((cur) => ({
-          ...cur,
-          planId: newPlanId(),
-          profile,
-          targets,
-          plan: made.plan,
-          groceryChecks: {},
-          adjustments: [],
-          cycleNumber: (cur.cycleNumber ?? 1) + 1,
-          cycleStartDate: profile.startDate,
-        }));
-        return null;
-      },
-
       toggleEaten: (date: string, slot: MealSlot) =>
         update((s) => {
           const meal = s.plan.find((d) => d.date === date)?.meals.find((m) => m.slot === slot);
@@ -1252,13 +1229,14 @@ function useAppStore(unused: boolean) {
         offered.current.clear();
         const now = todayKey();
         update((cur) => {
+          const targets = targetsAfter(s.profile!, profile, cur.targets, made.targets);
           const next = {
             ...cur,
             profile,
-            targets: made.targets,
+            targets,
             plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference }, cur.cooked),
             groceryChecks: {},
-            adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
+            adjustments: cur.targets?.calorieTarget === targets.calorieTarget ? cur.adjustments : [],
           };
           return quickTurnedOn ? swapOutSlow(next, now) : settlePlan(next, now);
         });
@@ -1464,7 +1442,6 @@ function useAppStore(unused: boolean) {
       ...ref.current,
       foodDislikes: pending.foodDislikes,
       foodLikes: pending.foodLikes,
-      targets: made.targets,
       plan: keepLivedDays(ref.current.plan, made.plan, now, { diet: s.profile!.dietPreference, foodDislikes: pending.foodDislikes }, ref.current.cooked),
       groceryChecks: {},
     }, now));

@@ -28,6 +28,9 @@ export function readSaved(raw: string): Saved | null {
   }
 }
 
+/** Holds a saved copy that could not be read, so a fault in the app never destroys somebody's only copy. */
+export const UNREADABLE_KEY = "easylean:unreadable";
+
 export const localStorageAdapter: StorageAdapter = {
   load() {
     if (typeof window === "undefined") return null;
@@ -36,6 +39,9 @@ export const localStorageAdapter: StorageAdapter = {
       if (!raw) return null;
       const saved = readSaved(raw);
       if (saved) return saved;
+      console.error("The saved plan on this device could not be read. A copy was kept.");
+      window.localStorage.removeItem(STORAGE_KEY); // room for the copy
+      window.localStorage.setItem(UNREADABLE_KEY, raw);
     } catch {
       // Blocked storage: fall through and start fresh.
     }
