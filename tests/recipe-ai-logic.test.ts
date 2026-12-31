@@ -28,7 +28,7 @@ const ANSWER = {
 };
 const NAMES = [
   "RECIPE_PHOTO_ENABLED", "RECIPE_VIDEO_ENABLED", "RECIPE_AI_KILL_SWITCH", "RECIPE_AI_ALLOWLIST", "RECIPE_PHOTO_PROVIDER", "RECIPE_VIDEO_PROVIDER",
-  "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "CLAUDE_RECIPE_MODEL", "GEMINI_RECIPE_MODEL", "RECIPE_PHOTO_DAILY_LIMIT_PER_USER",
+  "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "CLAUDE_RECIPE_MODEL", "RECIPE_PHOTO_DAILY_LIMIT_PER_USER",
   "RECIPE_VIDEO_DAILY_LIMIT_PER_USER", "RECIPE_PHOTO_GLOBAL_DAILY_LIMIT", "RECIPE_VIDEO_GLOBAL_DAILY_LIMIT", "RECIPE_VIDEO_MAX_SECONDS", "RECIPE_VIDEO_MAX_MB",
 ];
 const env = (values: Record<string, string> = {}) => { for (const name of NAMES) vi.stubEnv(name, values[name] ?? ""); };
@@ -120,7 +120,7 @@ describe("recipe import settings", () => {
 
   it("lists every setting in .env.example", () => {
     const example = read(".env.example");
-    for (const name of [...NAMES, "NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "CRON_SECRET"]) expect(example).toMatch(new RegExp(`^#.*\\n${name}=`, "m"));
+    for (const name of [...NAMES.filter((n) => !["GEMINI_API_KEY", "RECIPE_PHOTO_PROVIDER", "RECIPE_VIDEO_PROVIDER"].includes(n)), "NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "CRON_SECRET"]) expect(example).toMatch(new RegExp(`^#.*\\n${name}=`, "m"));
   });
 });
 

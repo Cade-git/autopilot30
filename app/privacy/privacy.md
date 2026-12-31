@@ -1,7 +1,7 @@
 # Privacy Policy
 
 Effective Date: December 30, 2026
-Last Updated: December 29, 2026
+Last Updated: December 30, 2026
 
 This Privacy Policy explains how EasyLean, the operator of the EasyLean website and app available at https://easylean.app (together, the "Service"), collects, uses, shares, and protects information. It also explains the choices you have. Questions about this Privacy Policy can be sent to support@easylean.app.
 

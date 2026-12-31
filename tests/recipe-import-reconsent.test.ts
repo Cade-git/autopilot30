@@ -149,8 +149,7 @@ describe("recipe import re-consent", () => {
   it("shows the Legal re-consent prompt with an unchecked box, and keeps the pasted-text notice", () => {
     const prompt = read("components/meals/ImportConsentPrompt.tsx");
     expect(prompt).toContain("Updated Terms and Privacy Policy");
-    expect(prompt).toContain("Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. Videos, including their sound, YouTube links, and TikTok captions go only to Google. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.");
-    expect(prompt).toContain("Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it.");
+    expect(prompt).toContain("Recipe import can send photos, any caption you add to them, pasted text, and the text of recipe websites without readable recipe details to Anthropic (Claude).");
     expect(prompt).toContain("I agree to the updated");
     expect(prompt).toContain("including the recipe import processing described above.");
     expect(prompt).toContain("Agree and continue");

@@ -75,7 +75,7 @@ describe("legal launch pages", () => {
     expect(terms).not.toMatch(/arbitration/i);
     expect(terms).toContain("we may ask you to agree to the updated Terms before you continue using the Service.");
     expect(terms).toContain("Questions about these Terms can be sent to EasyLean at");
-    expect(terms).toContain("Last Updated: December 28, 2026");
+    expect(terms).toContain("Last Updated: December 30, 2026");
     expect(TERMS_MARKDOWN.trim()).toBe(read("app/terms/terms.md").trim());
     expect(TERMS_VERSION).toBe("2026-12-30.1");
     expect(terms).toContain("Effective Date: December 30, 2026");
@@ -102,7 +102,7 @@ describe("legal launch pages", () => {
     expect(CONSUMER_HEALTH_DATA_MARKDOWN).toContain("purchase dates, and freeze dates");
     expect(CONSUMER_HEALTH_DATA_MARKDOWN).toContain("adjust targets and explain each change, which you can review and change in Settings");
     expect(CONSUMER_HEALTH_DATA_MARKDOWN).not.toContain("accept or decline");
-    expect(read("app/privacy/privacy.md")).toContain("Last Updated: December 29, 2026");
+    expect(read("app/privacy/privacy.md")).toContain("Last Updated: December 30, 2026");
     expect(sitemap().some((entry) => entry.url.endsWith("/consumer-health-data"))).toBe(true);
   });
 

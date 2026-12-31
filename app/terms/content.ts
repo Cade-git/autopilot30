@@ -2,7 +2,7 @@
 export const TERMS_MARKDOWN = `# Terms of Service
 
 Effective Date: December 30, 2026
-Last Updated: December 28, 2026
+Last Updated: December 30, 2026
 
 These Terms of Service (the "Terms") are a binding agreement between you and EasyLean, the operator of the EasyLean website and app available at https://easylean.app (together, the "Service"). By creating an account and checking the agreement box, you agree to these Terms and acknowledge the Privacy Policy at https://easylean.app/privacy. If you do not agree, do not create an account and do not use the Service. Questions about these Terms can be sent to support@easylean.app.
 

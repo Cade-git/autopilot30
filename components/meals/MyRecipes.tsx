@@ -137,7 +137,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
               <ClipboardPaste size={18} aria-hidden />
               Read recipe text
             </Button>
-            <p className="text-[13px] leading-5 text-muted">If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude) to read it, or to Google (Gemini) if Anthropic is not set up or Gemini is selected instead. If your text goes to Google, Google currently receives it through its unpaid Gemini API service and may use it to improve its products, and human reviewers may read it. <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-link underline underline-offset-2">Privacy Policy</a></p>
+            <p className="text-[13px] leading-5 text-muted">If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude) to read it. <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-link underline underline-offset-2">Privacy Policy</a></p>
           </div>
         )}
 
