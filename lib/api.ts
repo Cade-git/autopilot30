@@ -1,3 +1,4 @@
+import { takeEarly } from "./ui/early";
 import { libraryVersion } from "./data/library";
 import type { CustomRecipe } from "./logic/customRecipes";
 import { recipesForPlan, type RecipePlan, type RecipePlanMode } from "./logic/recipePlan";
@@ -39,7 +40,7 @@ export interface AccessAnswer {
  */
 export async function fetchAccess(device?: string | null): Promise<AccessAnswer | null> {
   try {
-    const res = await fetch("/api/access", { cache: "no-store", ...(device ? { headers: { "X-Device-User": device } } : {}) });
+    const res = (device ? null : await takeEarly("access")) ?? await fetch("/api/access", { cache: "no-store", ...(device ? { headers: { "X-Device-User": device } } : {}) });
     return res.ok ? ((await res.json()) as AccessAnswer) : null;
   } catch {
     return null;

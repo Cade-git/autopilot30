@@ -10,6 +10,8 @@ import { APP_NAME, APP_TAGLINE, SITE_DESCRIPTION, SITE_URL } from "@/lib/config"
 import { SPLASH_SCREENS } from "@/lib/data/splash";
 import { REF_HEAD_CAPTURE_SCRIPT } from "@/lib/refHeadCapture";
 import { hasSessionCookie } from "@/lib/server/supabase";
+import { EARLY_SCRIPT } from "@/lib/ui/early";
+import { OPENING_SCRIPT } from "@/lib/ui/openingScript";
 import "./globals.css";
 import "@/components/ui/glass.css";
 
@@ -51,6 +53,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" className={`${dmSans.variable} ${fraunces.variable}`}>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: REF_HEAD_CAPTURE_SCRIPT }} />
+        {signedIn && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: OPENING_SCRIPT + EARLY_SCRIPT }} />}
       </head>
       <body>
         <SignedInProvider value={signedIn}>

@@ -52,7 +52,8 @@ export const Dish = memo(function Dish({
           alt={decorative ? "" : meal.name}
           width={px}
           height={px}
-          decoding="async"
+          // The photo a screen opens on takes the place of the same photo in the outline: not even one empty frame.
+          decoding={priority ? "sync" : "async"}
           loading={priority || eager ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : "auto"}
           className="size-full object-cover"

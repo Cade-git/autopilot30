@@ -1,13 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createSameSpotGuard } from "@/lib/ui/sameSpotGuard";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { ClipboardOffer } from "@/components/meals/ClipboardOffer";
+import { MealsViewLink } from "@/components/meals/MealsViewLink";
 import { checklistRows, DailyChecklist, paceLine } from "@/components/today/DailyChecklist";
 import { DayDoneBanner } from "@/components/today/DayDoneBanner";
 import { DinnerPreview, UndoLine } from "@/components/today/DinnerPreview";
@@ -255,10 +255,10 @@ function Today({ state }: { state: ReadyState }) {
                 ))}
               </ul>
               {!past && (
-                <Link href="/meals?eatingOut=1" className="flex min-h-11 items-center justify-between gap-2 border-t border-line text-sm font-semibold text-link">
+                <MealsViewLink view="out" className="flex min-h-11 items-center justify-between gap-2 border-t border-line text-sm font-semibold text-link">
                   Eating out?
                   <ChevronRight size={16} strokeWidth={1.75} className="shrink-0 text-muted" aria-hidden />
-                </Link>
+                </MealsViewLink>
               )}
             </div>
             {/* Below the meals, so a note or an Undo row never moves the card above. */}

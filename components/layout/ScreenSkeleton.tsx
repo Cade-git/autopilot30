@@ -1,5 +1,9 @@
 import { CalendarCheck, Settings, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
 import type { ReactNode } from "react";
+import { AllergenNote } from "@/components/legal/AllergenNote";
+import { PaceNote } from "@/components/progress/PaceNote";
+import { WaterWeightCard } from "@/components/progress/WaterWeightCard";
+import { DAY_PILLS_FIT_CLASS } from "@/components/today/todayLayout";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { APP_NAME } from "@/lib/config";
 
@@ -20,6 +24,15 @@ const Line = ({ box, className }: { box: string; className: string }) => (
 /** The size of a row of sliding pills. */
 const Pills = ({ className = "" }: { className?: string }) => <Bone className={`h-14 !rounded-full ${className}`} />;
 const Title = ({ children, className = "" }: { children: string; className?: string }) => <p className={`screen-title ${className}`}>{children}</p>;
+/** Progress's first card: its last line is the same for everybody, so it is there from the first paint. */
+const PaceCard = ({ className }: { className: string }) => (
+  <div className={`surface-card flex flex-col rounded-card p-4 ${className}`}>
+    <Line box="h-5" className="h-3 w-32" />
+    <Line box="mt-1 h-[35px]" className="h-6 w-40" />
+    <Bone className="mt-3 h-1.5 !rounded-full" />
+    <PaceNote className="mt-auto" />
+  </div>
+);
 /** A titled card of rows, as in Settings. */
 const Group = ({ className }: { className: string }) => (
   <div>
@@ -36,14 +49,24 @@ const SHAPES: Record<string, ReactNode> = {
   "/today": (
     <>
       {/* Narrow phones have a line for the dinner to come under the date. */}
-      <div className="h-[104px] max-[359px]:-mb-[9px] max-[359px]:-mt-3 min-[360px]:h-[112px] min-[390px]:h-[60px] lg:h-16">
+      <div className="h-[108px] max-[359px]:-mb-[9px] max-[359px]:-mt-3 min-[360px]:h-[112px] min-[390px]:h-[60px] lg:h-16">
         <Line box="h-11" className="h-6 w-44" />
         <Line box="-mt-1 h-5 lg:mt-0" className="h-3 w-40" />
         <Line box="h-11 min-[360px]:mt-2 min-[390px]:hidden" className="h-4 w-56 max-w-full" />
       </div>
+      {/* The row of day pills, from day 2 on: the same script knows whether it is there. */}
+      <div data-opening-pills="" className="!mt-2 hidden"><Pills className={`lg:max-w-md ${DAY_PILLS_FIT_CLASS}`} /></div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-3">
-          <Bone className="h-[323px] min-[360px]:h-[355px] sm:h-[387px] lg:h-[403px]" />
+          {/* The meal card. Its photo is on the phone already: a script in <head> puts it here (lib/ui/openingPhoto.ts). */}
+          <div className="surface-card h-[291px] overflow-hidden rounded-card p-4 min-[360px]:h-[355px] min-[360px]:p-5 sm:h-[387px] lg:h-[403px]">
+            <Line box="-mt-4 h-11 min-[360px]:-mt-1.5" className="h-3 w-32" />
+            <div className="flex h-24 items-center gap-3 max-[359px]:-mt-1 min-[360px]:h-32 min-[360px]:gap-4 sm:h-40 sm:gap-5 lg:h-44">
+              <div data-opening-photo="" className="photo-well size-24 shrink-0 rounded-control shadow-control ring-1 ring-black/[0.06] min-[360px]:size-32 sm:size-40 lg:size-44" />
+              <div className="min-w-0 flex-1 space-y-2.5"><Bone className="h-5 w-full max-w-44 !rounded-full" /><Bone className="h-5 w-2/3 max-w-32 !rounded-full" /><Bone className="h-3 w-24 !rounded-full" /></div>
+            </div>
+            <Bone className="mt-2.5 h-12 !rounded-full min-[360px]:mt-3 min-[360px]:h-[52px]" />
+          </div>
           <Bone className="h-[371px] min-[360px]:h-[384px] min-[430px]:h-[327px] sm:h-[307px]" />
         </div>
         <div className="space-y-4"><Bone className="h-[225px]" /><Bone className="h-[205px]" /></div>
@@ -54,7 +77,8 @@ const SHAPES: Record<string, ReactNode> = {
     <>
       {/* Narrow and short phones pull the title, the note and the pills closer, as the screen does. */}
       <Title className="max-[359px]:-mt-2 [@media(max-height:700px)]:-mt-2">Meals</Title>
-      <Bone className="h-[60px] !rounded-control max-[359px]:!mt-1.5 min-[360px]:h-10 md:h-5 lg:max-w-xl [@media(max-height:700px)]:!mt-1.5" />
+      {/* The same for everybody, so it is here from the first paint. */}
+      <AllergenNote className="max-[359px]:!mt-1.5 [@media(max-height:700px)]:!mt-1.5" />
       <Pills className="max-[359px]:!mt-2.5 sm:max-w-[539px] lg:max-w-[611px] [@media(max-height:700px)]:!mt-2.5" />
       <div className="space-y-3 max-[359px]:!mt-2 max-[359px]:space-y-2 [@media(max-height:700px)]:!mt-2 [@media(max-height:700px)]:space-y-2">
         {/* From a tablet up the week and its days share a row, and so do the day's name and its numbers. */}
@@ -98,10 +122,21 @@ const SHAPES: Record<string, ReactNode> = {
   "/progress": (
     <>
       <Title>Progress</Title>
-      <Bone className="h-[185px] sm:h-[169px]" />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
-        <div className="space-y-4"><Bone className="h-[287px] min-[360px]:h-[243px] [@media(max-height:600px)]:!h-[166px]" /><Bone className="h-[122px] min-[360px]:h-[100px] min-[430px]:h-[78px]" /></div>
-        <div className="space-y-4"><Bone className="h-[331px]" /><Bone className="h-36 min-[430px]:h-[124px]" /></div>
+      {/* Before the first weigh-in. The script in <head> puts the second shape here instead once there is one. */}
+      <div data-outline-new="" className="space-y-4">
+        <PaceCard className="h-[185px] sm:h-[169px]" />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
+          <div className="space-y-4"><Bone className="h-[287px] min-[360px]:h-[243px] [@media(max-height:600px)]:!h-[166px]" /><WaterWeightCard /></div>
+          <div className="space-y-4"><Bone className="h-[331px]" /><Bone className="h-36 min-[430px]:h-[124px]" /></div>
+        </div>
+      </div>
+      <div data-outline-logged="" className="hidden space-y-4">
+        <PaceCard className="h-[209px] sm:h-[193px]" />
+        <Bone className="h-[154px] sm:h-[90px]" />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
+          <div className="space-y-4"><Bone className="h-[339px] min-[375px]:h-[319px]" /><WaterWeightCard /></div>
+          <div className="space-y-4"><Bone className="h-[355px]" /><Bone className="h-36 min-[430px]:h-[124px]" /></div>
+        </div>
       </div>
     </>
   ),
