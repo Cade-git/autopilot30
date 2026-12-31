@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
+import { askForView } from "@/components/meals/mealsView";
 import { Activity, Component, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ComponentType, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -115,6 +116,11 @@ export function TabPager({ children }: { children: ReactNode }) {
     if (!ready || alive || !shown) return;
     return afterIdle(() => startTransition(() => setAlive(true)), 2500);
   }, [ready, alive, shown]);
+
+  // Somebody who asked for a view of Meals and then went elsewhere gets Meals as they left it next time.
+  useEffect(() => {
+    if (pathname !== "/meals") askForView(null);
+  }, [pathname]);
 
   // The address caught up, left the tabs, or never followed.
   useEffect(() => {
