@@ -1,63 +1,122 @@
+import { CalendarCheck, Settings, ShoppingCart, TrendingDown, Utensils } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { APP_NAME } from "@/lib/config";
 
 export const MAIN_CLASS = "mx-auto max-w-xl space-y-4 px-4 tab-screen-end pt-4 lg:max-w-6xl lg:px-10";
 
-const Bone = ({ className }: { className: string }) => <div className={`animate-pulse rounded-card bg-line/70 ${className}`} />;
-/** The size of a row of sliding pills. */
-const Pills = () => <Bone className="h-14 !rounded-full" />;
-const Title = ({ children }: { children: string }) => <p className="screen-title">{children}</p>;
+/** The four tabs as the tab bar and the desktop rail draw them, so neither arrives empty and fills in later. */
+const TABS = [["Today", CalendarCheck], ["Meals", Utensils], ["Groceries", ShoppingCart], ["Progress", TrendingDown]] as const;
 
-/** Same order and rough sizes as the real screens, so nothing jumps when the content arrives. */
+/** A quiet shape where something will be. It holds still for people who asked for less motion. */
+const Bone = ({ className }: { className: string }) => <div className={`animate-pulse rounded-card bg-line/70 motion-reduce:animate-none ${className}`} />;
+/** A line of text: the bone is the size of the words, the box the size of the line. */
+const Line = ({ box, className }: { box: string; className: string }) => (
+  <div className={`flex items-center ${box}`}><Bone className={`!rounded-full ${className}`} /></div>
+);
+/** The size of a row of sliding pills. */
+const Pills = ({ className = "" }: { className?: string }) => <Bone className={`h-14 !rounded-full ${className}`} />;
+const Title = ({ children, className = "" }: { children: string; className?: string }) => <p className={`screen-title ${className}`}>{children}</p>;
+/** A titled card of rows, as in Settings. */
+const Group = ({ className }: { className: string }) => (
+  <div>
+    <Line box="mb-2 h-[18px] px-1" className="h-3 w-20" />
+    <Bone className={className} />
+  </div>
+);
+
+/**
+ * The same blocks, in the same places and sizes, as each screen has when it opens, measured on the real screens at
+ * 320, 375, 390, 430, 768 and 1280 wide. Change a screen's first view and its shape here changes with it.
+ */
 const SHAPES: Record<string, ReactNode> = {
   "/today": (
     <>
-      <div className="space-y-3">
-        <Bone className="h-9 w-48 !rounded-control" />
-        <Bone className="h-4 w-36 !rounded-control" />
-        <Pills />
-        <Bone className="h-2" />
+      {/* Narrow phones have a line for the dinner to come under the date. */}
+      <div className="h-[104px] min-[360px]:h-[112px] min-[390px]:h-[60px] lg:h-16">
+        <Line box="h-11" className="h-6 w-44" />
+        <Line box="-mt-1 h-5 lg:mt-0" className="h-3 w-40" />
+        <Line box="mt-1 h-11 min-[360px]:mt-2 min-[390px]:hidden" className="h-4 w-56 max-w-full" />
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
-        <div className="space-y-4"><Bone className="h-44" /><Bone className="h-80" /></div>
-        <div className="space-y-4"><Bone className="h-56" /><Bone className="h-52" /></div>
+        <div className="space-y-3">
+          <Bone className="h-[323px] min-[360px]:h-[355px] sm:h-[387px] lg:h-[403px]" />
+          <Bone className="h-[371px] min-[360px]:h-[384px] min-[430px]:h-[327px] sm:h-[307px]" />
+        </div>
+        <div className="space-y-4"><Bone className="h-[225px]" /><Bone className="h-[205px]" /></div>
       </div>
     </>
   ),
   "/meals": (
     <>
-      <Title>Meals</Title>
-      <Bone className="h-10 !rounded-control" />
-      <Pills />
-      <div className="space-y-3"><Pills /><Pills /><Bone className="h-[102px]" /><Bone className="h-64" /><Bone className="h-64" /></div>
+      {/* The narrowest phones pull the title, the note and the pills closer, as the screen does. */}
+      <Title className="max-[359px]:-mt-2">Meals</Title>
+      <Bone className="h-8 !rounded-control max-[359px]:!mt-1.5 min-[360px]:h-10 lg:h-5 lg:max-w-xl" />
+      <Pills className="max-[359px]:!mt-2.5 lg:max-w-[611px]" />
+      <div className="space-y-3 max-[359px]:!mt-2 max-[359px]:space-y-2">
+        <Pills className="lg:max-w-[399px]" />
+        <Bone className="h-[54px] !rounded-full min-[360px]:h-[60px] lg:max-w-[358px]" />
+        <div className="h-[62px] px-1 min-[360px]:h-[66px] min-[360px]:pt-1">
+          <Line box="h-7" className="h-5 w-40" />
+          <Line box="h-5" className="h-3 w-56 max-w-full" />
+        </div>
+        <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
+          {[1, 2, 3, 4].map((card) => <Bone key={card} className={`${card === 1 ? "h-[246px]" : "h-[222px]"} min-[360px]:h-[226px] min-[390px]:h-[178px] sm:h-[194px]`} />)}
+        </div>
+      </div>
     </>
   ),
   "/groceries": (
     <>
-      <div className="space-y-2"><Bone className="h-8 w-56 !rounded-control" /><Bone className="h-4 w-20 !rounded-control" /></div>
+      <div className="flex h-[50px] items-start justify-between gap-3 lg:h-[62px]">
+        <div>
+          <Line box="h-[30px] lg:h-[42px]" className="h-6 w-48 lg:h-8 lg:w-72" />
+          <Line box="mt-0.5 h-[18px]" className="h-3 w-20" />
+        </div>
+        <Bone className="h-11 w-[46px] shrink-0 !rounded-full min-[360px]:w-[97px]" />
+      </div>
       <Pills />
-      <div className="flex items-center justify-between"><Bone className="h-5 w-28 !rounded-control" /><Bone className="h-11 w-24 !rounded-full" /></div>
-      <Bone className="h-1.5" />
-      <div className="grid items-start gap-4 lg:grid-cols-2"><Bone className="h-96" /><Bone className="h-80" /></div>
+      <div className="!mt-2">
+        {/* The count and its bar, then the aisles: one column on a phone, two on a desktop, as the list has them. */}
+        <div className="relative flex h-11 items-center justify-between gap-3">
+          <Bone className="h-3 w-20 !rounded-full" /><Bone className="h-7 w-28 !rounded-full" />
+          <Bone className="absolute inset-x-0 bottom-0 h-1 !rounded-full" />
+        </div>
+        <div className="mt-2 grid gap-4 lg:grid-cols-2">
+          <div className="space-y-4"><Bone className="h-[172px] min-[360px]:h-[160px]" /><Bone className="h-[676px] min-[360px]:h-[616px]" /></div>
+          <div className="hidden space-y-4 lg:block"><Bone className="h-[673px]" /><Bone className="h-[118px]" /></div>
+        </div>
+      </div>
     </>
   ),
   "/progress": (
     <>
       <Title>Progress</Title>
-      <Bone className="h-48" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        {[1, 2, 3, 4].map((tile) => <Bone key={tile} className="h-[86px] lg:h-24" />)}
+      <Bone className="h-[185px] sm:h-[169px]" />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
+        <div className="space-y-4"><Bone className="h-[287px] min-[360px]:h-[243px]" /><Bone className="h-[122px] min-[360px]:h-[100px] min-[430px]:h-[78px]" /></div>
+        <div className="space-y-4"><Bone className="h-[379px] min-[360px]:h-[355px]" /><Bone className="h-36" /></div>
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6"><Bone className="h-72" /><Bone className="h-80" /></div>
     </>
   ),
   "/settings": (
     <>
       <Title>Settings</Title>
-      <Bone className="h-[82px]" />
-      <div className="space-y-2"><Bone className="h-4 w-20 !rounded-control" /><Bone className="h-72" /></div>
-      <div className="space-y-2"><Bone className="h-4 w-20 !rounded-control" /><Bone className="h-64" /></div>
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+        {/* Account card, Your plan, Reminders, Account. Then Subscription and Legal & Support. */}
+        <div className="space-y-4">
+          <Bone className="h-[118px] min-[360px]:h-[98px] min-[390px]:h-[82px]" />
+          <Group className="h-[208px]" />
+          <Group className="h-[90px] min-[430px]:h-[70px]" />
+          <Group className="h-[264px]" />
+        </div>
+        <div className="space-y-4">
+          <Group className="h-[184px] min-[390px]:h-[164px] min-[430px]:h-[144px]" />
+          <Group className="h-[610px] min-[360px]:h-[565px] min-[390px]:h-[544px] min-[430px]:h-[521px] sm:h-[476px] lg:h-[498px]" />
+          <Group className="h-[54px]" />
+          <Line box="h-5 justify-center" className="h-3 w-28" />
+        </div>
+      </div>
     </>
   ),
 };
@@ -69,18 +128,33 @@ export function ScreenSkeleton({ pathname }: { pathname: string }) {
       <p role="status" className="sr-only">Loading</p>
       <div aria-hidden>
         <div className="app-topbar sticky top-0 z-20 border-b border-line pt-[env(safe-area-inset-top)]">
-          <div className="mx-auto flex min-h-14 max-w-xl items-center gap-2 px-4 font-serif text-[17px] font-medium tracking-[-0.04em] sm:text-lg lg:hidden">
-            <BrandMark className="size-7" />
-            {APP_NAME}
+          {/* The real bar's own row: the name, the day count's place on every tab but Today, and the Settings gear. */}
+          <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4 lg:max-w-6xl lg:px-10">
+            <div className="flex min-w-0 items-center gap-2 font-serif text-callout font-medium tracking-[-0.04em] sm:text-lg">
+              <BrandMark className="size-7 lg:hidden" />
+              <span className="lg:hidden">{APP_NAME}</span>
+              {pathname !== "/today" && <Bone className="h-3 w-16 !rounded-full" />}
+            </div>
+            <span className="grid size-11 place-items-center text-ink/40"><Settings size={20} /></span>
           </div>
-          <div className="hidden min-h-14 lg:block" />
         </div>
         <div className={MAIN_CLASS}>
           {SHAPES[pathname] ?? <><Bone className="h-8 w-40 !rounded-control" /><Bone className="h-40" /><Bone className="h-28" /></>}
         </div>
-        {/* Where the tab bar and, on desktop, the side rail appear. */}
-        <div className="glass-nav fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 mx-auto h-16 max-w-[448px] rounded-full lg:hidden" />
-        <div className="fixed inset-y-0 left-0 hidden w-60 border-r border-line bg-surface lg:block" />
+        {/* Where the tab bar and, on desktop, the side rail appear: the same place and height as the real ones. */}
+        <div className="glass-nav fixed inset-x-3 bottom-[calc(var(--tabbar-gap)+var(--safe-bottom))] z-30 mx-auto flex h-[var(--tabbar-h)] max-w-[448px] rounded-full p-[5px] shadow-float lg:hidden">
+          {TABS.map(([label, Icon]) => (
+            <span key={label} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-micro font-semibold text-ink/40"><Icon size={22} strokeWidth={2} />{label}</span>
+          ))}
+        </div>
+        <div className="fixed inset-y-0 left-0 hidden w-60 border-r border-line bg-surface p-4 lg:block">
+          <div className="mb-6 mt-2 flex min-h-11 items-center gap-2 px-3 font-serif text-xl font-medium tracking-[-0.05em]"><BrandMark className="size-8" />{APP_NAME}</div>
+          <div className="flex flex-col gap-1 border border-transparent">
+            {TABS.map(([label, Icon]) => (
+              <span key={label} className="flex min-h-12 items-center gap-3 px-4 text-body-sm font-semibold text-ink/40"><Icon size={22} strokeWidth={2} />{label}</span>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

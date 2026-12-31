@@ -16,3 +16,11 @@ export const PAYWALL_ENABLED = isPaywallEnabled();
 export function isShowReviewsEnabled(): boolean {
   return process.env.NEXT_PUBLIC_SHOW_REVIEWS === "true";
 }
+
+/**
+ * Keeps the four tab screens alive and lets a sideways swipe move between them.
+ * On unless NEXT_PUBLIC_TAB_PAGER is exactly "false": the switch-off if it misbehaves on a real phone.
+ */
+export function isTabPagerEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_TAB_PAGER !== "false";
+}

@@ -14,6 +14,7 @@ import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
 import { MAIN_CLASS, ScreenSkeleton } from "./ScreenSkeleton";
 import { TopBar } from "./TopBar";
+import { useTabPane } from "./tabPane";
 
 export type ReadyState = AppState & { profile: UserProfile; targets: Targets };
 
@@ -23,7 +24,10 @@ export const isReady = (s: AppState): s is ReadyState => !!s.profile && !!s.targ
 export function AppScreen({ children }: { children: (state: ReadyState) => ReactNode }) {
   const { state, today, checked, sessionKnown, accountEmail, accountUser, commitOnboarding } = useApp();
   const router = useRouter();
-  const pathname = usePathname();
+  const address = usePathname();
+  // Kept alive by the tab pager, a screen is drawn for its own tab while the address may name another.
+  const pane = useTabPane();
+  const pathname = pane ?? address;
 
   const demo = typeof window !== "undefined" && demoSessionActive();
   const filming = typeof window !== "undefined" && (filmingSessionActive() || isFilming(state));
@@ -78,7 +82,8 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />
-      <main className={`app-main ${MAIN_CLASS} animate-fade`}>
+      {/* A kept screen is shown and hidden many times: fading in each time would make every switch feel late. */}
+      <main className={`app-main ${MAIN_CLASS} ${pane ? "" : "animate-fade"}`}>
         {children(state)}
       </main>
     </div>

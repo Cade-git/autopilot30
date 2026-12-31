@@ -11,6 +11,7 @@ import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import { useWarmTabs } from "@/lib/ui/warmTabs";
 import { WarmLink } from "./WarmLink";
+import { useTabPane } from "./tabPane";
 
 /** Only Today has it, so the other tabs don't load it. */
 const ShareTodayButton = dynamic(() => import("@/components/share/ShareTodayButton").then((mod) => mod.ShareTodayButton), {
@@ -20,7 +21,7 @@ const ShareTodayButton = dynamic(() => import("@/components/share/ShareTodayButt
 export function TopBar() {
   const { state, today, updateSettings } = useApp();
   const pathname = usePathname();
-  const onToday = pathname === "/today";
+  const onToday = (useTabPane() ?? pathname) === "/today";
   const warm = useWarmTabs(pathname);
   if (!state?.profile) return null;
   return (
