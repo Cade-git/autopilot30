@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { movePull, pullCloses, startPull } from "@/lib/ui/sheetDrag";
 import type { Pull } from "@/lib/ui/sheetDrag";
@@ -22,6 +22,8 @@ const canPull = () =>
 export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useModalDialog();
   const pull = useRef<Pull | null>(null);
+  /** Once the body has moved under the title, a line shows where it goes. */
+  const [scrolled, setScrolled] = useState(false);
 
   const place = (offset: number, animate: boolean) => {
     const dialog = ref.current;
@@ -65,6 +67,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
       className="sheet-dialog mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none scroll-pt-20 overflow-y-auto overscroll-contain rounded-t-sheet bg-surface p-0 text-ink shadow-sheet backdrop:bg-ink/40 sm:max-w-md md:!mb-auto md:rounded-sheet md:shadow-card"
     >
       <div
@@ -73,7 +76,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
-        className="sticky top-0 z-10 touch-none bg-surface px-4 pb-2 pt-2 md:touch-auto"
+        className={`sticky top-0 z-10 touch-none border-b bg-surface px-4 pb-2 pt-2 md:touch-auto ${scrolled ? "border-line" : "border-transparent"}`}
       >
         <div className="mx-auto h-1 w-10 rounded-full bg-line md:hidden" aria-hidden />
         <div className="flex items-center justify-between gap-2">
