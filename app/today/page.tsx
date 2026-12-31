@@ -20,6 +20,7 @@ import { OptionalExtras } from "@/components/today/OptionalExtras";
 import { TodayMacros } from "@/components/today/TodayMacros";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
+import { useMealHour } from "@/components/today/useMealHour";
 import { CARD_INSET, CARD_PAD, cardIsAbove, dinnerLine, topBarBottom } from "@/components/today/todayLayout";
 import { WeighInCard } from "@/components/today/WeighInCard";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +39,7 @@ import { dislikesOnPlate } from "@/lib/dislikedPlan";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { DATES_NOTE } from "@/lib/freshness";
 import { toThaw, bestSoon } from "@/lib/kitchen";
+import { mealNow } from "@/lib/mealNow";
 import { offPlanNote } from "@/lib/rebalance";
 import { offPlanSlots } from "@/lib/undoOffPlan";
 import { currentDayNumber, isPlanFinished, SLOT_LABEL } from "@/lib/plan";
@@ -69,7 +71,7 @@ function Today({ state }: { state: ReadyState }) {
   const [viewed, setViewed] = useState<number | null>(null);
   const [pickingFor, setPickingFor] = useState<MealSlot | null>(null);
   const [swapping, setSwapping] = useState<MealSlot | null>(null);
-  /** A meal the user opened; otherwise the next uneaten one is in focus. */
+  /** A meal the user opened; otherwise the one for this time of day is in focus. */
   const [opened, setOpened] = useState<MealSlot | null>(null);
   const [weekOpen, setWeekOpen] = useState(false);
   /** The meal they just said was something else, until the next thing they do: a short phone offers Undo for it under the date. */
@@ -89,7 +91,10 @@ function Today({ state }: { state: ReadyState }) {
   const resizedNote = offPlanNote(day, targets.calorieTarget, extraKcal);
   const dayNote = resizedNote ?? swapDayNote(day, targets.calorieTarget, targets.proteinFloorG);
   const offPlan = offPlanSlots(state, day);
-  const focus = day.meals.find((m) => (opened ? m.slot === opened : !m.eaten));
+  const hour = useMealHour(app.today);
+  /** The meal the card shows by itself. */
+  const next = mealNow(day, past || viewed !== null ? null : hour);
+  const focus = opened ? day.meals.find((m) => m.slot === opened) : next;
   const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const checklist = dayChecklist(day, log);
   const hasCompletedDay = plan.some((d) => d.date <= app.today && dayChecklist(d, logs[d.date]).complete);
@@ -188,8 +193,6 @@ function Today({ state }: { state: ReadyState }) {
   }
 
   const dinner = past ? null : dinnerLine(day, focus?.slot);
-  /** The meal the card goes back to when a meal they opened is put away. */
-  const next = day.meals.find((m) => !m.eaten);
 
   return (
     <>

@@ -6,10 +6,11 @@ import { ScreenSkeleton } from "@/components/layout/ScreenSkeleton";
 import { ALLERGEN_REMINDER } from "@/components/legal/AllergenNote";
 import { mealPhotoSrc } from "@/lib/data/meals";
 import { addDays, toDateKey } from "@/lib/dates";
+import { MEAL_HOURS, mealNow } from "@/lib/mealNow";
 import { LIBRARY_KEY, STORAGE_KEY } from "@/lib/config";
 import { EARLY_SCRIPT, takeEarly } from "@/lib/ui/early";
 import { OPENING_KEY, OPENING_SCRIPT } from "@/lib/ui/openingScript";
-import { openingMeal, openingPhotos, saveOpening } from "@/lib/ui/openingPhoto";
+import { openingPhotos, saveOpening } from "@/lib/ui/openingPhoto";
 import type { AppState } from "@/lib/types";
 import { person } from "./foodState";
 
@@ -34,7 +35,7 @@ function open({ saved, at, path = "/today", search = "", session = {} }: { saved
   });
   return added;
 }
-const noon = (key: string) => new Date(`${key}T12:00:00`);
+const at8 = (key: string) => new Date(`${key}T08:00:00`);
 const photoIn = (added: Added[]) => added.find((el) => el.tag === "style")?.textContent?.match(/url\(([^)]+)\)/)?.[1];
 
 function savedBy(state: AppState, today: string): string {
@@ -52,31 +53,49 @@ describe("the photo Today opens on", () => {
   it("is the first meal that is not eaten yet, on the phone's own date", () => {
     const photo = mealPhotoSrc(dayOf(state, start).meals[0].mealId);
     expect(photo).toBeTruthy();
-    expect(photoIn(open({ saved: savedBy(state, start), at: noon(start) }))).toBe(photo);
+    expect(photoIn(open({ saved: savedBy(state, start), at: at8(start) }))).toBe(photo);
     const first = { ...state, plan: state.plan.map((d) => (d.date === start ? { ...d, meals: d.meals.map((m, i) => ({ ...m, eaten: i === 0 })) } : d)) };
-    expect(openingMeal(dayOf(first, start))?.slot).toBe(dayOf(state, start).meals[1].slot);
-    expect(photoIn(open({ saved: savedBy(first, start), at: noon(start) }))).toBe(mealPhotoSrc(dayOf(state, start).meals[1].mealId));
+    expect(mealNow(dayOf(first, start), 8)?.slot).toBe(dayOf(state, start).meals[1].slot);
+    expect(photoIn(open({ saved: savedBy(first, start), at: at8(start) }))).toBe(mealPhotoSrc(dayOf(state, start).meals[1].mealId));
+  });
+
+  it("is the one the app itself will show at every hour of the day, whatever has been eaten", () => {
+    for (const eaten of [[], ["breakfast"], ["breakfast", "lunch"], ["dinner"], ["lunch", "snack", "dinner"]]) {
+      const now = { ...state, plan: state.plan.map((d) => (d.date === start ? { ...d, meals: d.meals.map((m) => ({ ...m, eaten: eaten.includes(m.slot) })) } : d)) };
+      for (let hour = 0; hour < 24; hour++) {
+        const at = new Date(`${start}T${String(hour).padStart(2, "0")}:30:00`);
+        expect(photoIn(open({ saved: savedBy(now, start), at })), `${eaten} at ${hour}`).toBe(mealPhotoSrc(mealNow(dayOf(now, start), hour)!.mealId));
+      }
+    }
+    expect(OPENING_SCRIPT).toContain(`h>=${MEAL_HOURS.dinner}?m.e`);
+    expect(OPENING_SCRIPT).toContain(`h>=${MEAL_HOURS.lunch}?m.l`);
+  });
+
+  it("shows no other meal's photo at an hour whose own meal is eaten out", () => {
+    const out = { ...state, plan: state.plan.map((d) => (d.date === start ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, fastFoodOrderId: "estimate-medium" } : m)) } : d)) } as AppState;
+    expect(photoIn(open({ saved: savedBy(out, start), at: at8(start) }))).toBeTruthy();
+    expect(open({ saved: savedBy(out, start), at: new Date(`${start}T18:00:00`) })).toEqual([]);
   });
 
   it("is never yesterday's: after midnight it is the new day's, and after a week away nothing", () => {
     const saved = savedBy(state, start);
     const next = addDays(start, 1);
-    expect(photoIn(open({ saved, at: noon(next) }))).toBe(mealPhotoSrc(dayOf(state, next).meals[0].mealId));
-    expect(open({ saved, at: noon(addDays(start, 7)) })).toEqual([]);
-    expect(open({ saved, at: noon(addDays(start, -1)) })).toEqual([]);
+    expect(photoIn(open({ saved, at: at8(next) }))).toBe(mealPhotoSrc(dayOf(state, next).meals[0].mealId));
+    expect(open({ saved, at: at8(addDays(start, 7)) })).toEqual([]);
+    expect(open({ saved, at: at8(addDays(start, -1)) })).toEqual([]);
   });
 
   it("is left out when the day is done, when the meal was eaten out, and before there is a plan", () => {
     const all = { ...state, plan: state.plan.map((d) => (d.date === start ? { ...d, meals: d.meals.map((m) => ({ ...m, eaten: true })) } : d)) };
     expect(openingPhotos(all, start)[start]).toBeUndefined();
     const out = { ...state, plan: state.plan.map((d) => (d.date === start ? { ...d, meals: d.meals.map((m, i) => (i === 0 ? { ...m, fastFoodOrderId: "estimate-medium" } : m)) } : d)) } as AppState;
-    expect(openingPhotos(out, start)[start]).toBeUndefined();
+    expect(open({ saved: savedBy(out, start), at: at8(start) })).toEqual([]);
     expect(openingPhotos({ plan: [], profile: null, cycleStartDate: start }, today)).toEqual({});
   });
 
   it("asks for nothing on other pages, in the demo, or in a filming session", () => {
     const saved = savedBy(state, start);
-    const at = noon(start);
+    const at = at8(start);
     for (const path of ["/", "/progress", "/meals", "/privacy", "/signin"]) expect(open({ saved, at, path })).toEqual([]);
     expect(open({ saved, at, search: "?demo=1" })).toEqual([]);
     expect(open({ saved, at, search: "?film=1" })).toEqual([]);
@@ -86,9 +105,9 @@ describe("the photo Today opens on", () => {
 
   it("only ever loads one of our own pictures, and damaged data changes nothing", () => {
     for (const p of ["https://example.com/a.webp", "//example.com/a.webp", "/meals/a.webp);}body{display:none", "/meals/../api/x.webp", "javascript:1", 5, null]) {
-      expect(open({ saved: JSON.stringify({ days: { [start]: { p } } }), at: noon(start) })).toEqual([]);
+      expect(open({ saved: JSON.stringify({ days: { [start]: { p } } }), at: at8(start) })).toEqual([]);
     }
-    for (const saved of [null, "", "{", "[]", "null", '"x"']) expect(open({ saved, at: noon(start) })).toEqual([]);
+    for (const saved of [null, "", "{", "[]", "null", '"x"']) expect(open({ saved, at: at8(start) })).toEqual([]);
   });
 
   it("keeps the room for the day pills from day 2 only", () => {
@@ -102,7 +121,7 @@ describe("the shape Progress opens in", () => {
   const state = person() as AppState;
   const start = state.plan[0].date;
   const weighed = { ...state, logs: { [start]: { date: start, stepsDone: false, weightKg: 83.25 } } } as AppState;
-  const css = (s: AppState, extra = {}) => open({ saved: savedBy(s, start), at: noon(start), path: "/progress", ...extra }).map((el) => el.textContent).join("");
+  const css = (s: AppState, extra = {}) => open({ saved: savedBy(s, start), at: at8(start), path: "/progress", ...extra }).map((el) => el.textContent).join("");
 
   it("is the one with a chart once there is a weigh-in, and never asks for a photo", () => {
     expect(css(state)).toBe("");
