@@ -1,11 +1,14 @@
 "use client";
 
-import { Utensils } from "lucide-react";
+import { Apple, Coffee, Sandwich, Soup, Utensils } from "lucide-react";
 import { memo, useState } from "react";
 import { mealPhotoSrc, type MealPhotoSize } from "@/lib/data/meals";
-import type { Meal } from "@/lib/types";
+import type { Meal, MealSlot } from "@/lib/types";
 
 const PHOTO_PX: Record<MealPhotoSize, number> = { thumb: 384, full: 800 };
+
+/** A small picture for food that has no photo: which meal of the day it is. The words beside it say the same. */
+export const SLOT_ICON: Record<MealSlot, typeof Coffee> = { breakfast: Coffee, lunch: Sandwich, dinner: Soup, snack: Apple };
 
 /**
  * Overhead meal photo for a library meal. Photos live under /public/meals so they
@@ -57,9 +60,15 @@ export const Dish = memo(function Dish({
         />
       ) : (
         <span className="grid size-full place-items-center text-link/40" aria-hidden>
-          <Utensils className="size-[36%] min-h-4 min-w-4" strokeWidth={1.75} />
+          <SlotIcon slot={meal.slot} className="size-[36%] min-h-4 min-w-4" />
         </span>
       )}
     </span>
   );
 });
+
+/** The icon for a meal of the day, and a fork and knife for anything else. */
+export function SlotIcon({ slot, className, size }: { slot: MealSlot; className?: string; size?: number }) {
+  const Icon = SLOT_ICON[slot] ?? Utensils;
+  return <Icon className={className} size={size} strokeWidth={1.75} data-slot-icon={slot in SLOT_ICON ? slot : "meal"} />;
+}

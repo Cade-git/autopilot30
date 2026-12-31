@@ -6,8 +6,9 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
-import { DISABLED_QUIET } from "./buttonLooks";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import {
+  emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
   guessAisle,
   MAX_CUSTOM_RECIPES,
@@ -61,6 +62,24 @@ function toForm(draft: ParsedRecipeDraft) {
 }
 type Form = ReturnType<typeof toForm>;
 
+/** What an empty field offers as an example. Steps left empty are saved as these two. */
+const EXAMPLE = toForm(emptyRecipeDraft());
+
+/**
+ * The form a recipe opens with. A blank recipe starts with nothing written in its title, its first ingredient or its
+ * steps: the examples show as placeholders, so nothing can be saved until a title and an ingredient are typed.
+ * The numbers keep their starting values, because an empty number is not asked for again before saving.
+ */
+export function openingForm(draft: ParsedRecipeDraft, blank: boolean): Form {
+  const form = toForm(draft);
+  return blank ? { ...form, title: "", steps: "", rows: form.rows.slice(0, 1).map((row) => ({ ...row, name: "" })) } : form;
+}
+
+/** Whether a form has enough to save: a title and at least one ingredient with a name. */
+export function hasEnoughToSave(form: Pick<Form, "title" | "rows">): boolean {
+  return !!form.title.trim() && form.rows.some((row) => row.name.trim());
+}
+
 /** "1/2", "1 1/2" and "0,5" as numbers. Undefined for anything else. */
 function amount(raw: string): number | undefined {
   const text = raw.trim();
@@ -84,9 +103,10 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   onClose: () => void;
   onSave: (recipe: CustomRecipe, addToWeek: boolean) => Promise<void>;
 }) {
-  const [form, setForm] = useState(() => toForm(draft));
   const [busy, setBusy] = useState(false);
   const saved = "id" in draft && draft.id.startsWith("cr-") ? draft : null;
+  // Typed in from nothing: "Start a blank recipe" is the only way to a new recipe that nobody read from anywhere.
+  const [form, setForm] = useState(() => openingForm(draft, source === "manual" && !saved));
   const imported = "missingInfo" in draft ? draft : null;
   const credit: { sourceUrl?: string; creatorHandle?: string; siteName?: string } = "slot" in draft && ("sourceUrl" in draft || "creatorHandle" in draft || "siteName" in draft)
     ? { sourceUrl: draft.sourceUrl, creatorHandle: draft.creatorHandle, siteName: draft.siteName }
@@ -98,8 +118,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   const warnings = recipeWarnings(recipe, state.foodDislikes, state.profile.dietPreference);
   const recipes = state.customRecipes ?? [];
   const full = recipes.length >= MAX_CUSTOM_RECIPES && !recipes.some((r) => r.id === saved?.id);
-  const hasFood = form.rows.some((row) => row.name.trim());
-  const canSave = !busy && !full && !!form.title.trim() && hasFood;
+  const canSave = !busy && !full && hasEnoughToSave(form);
 
   const [noServings] = useState(() => !saved && source !== "manual" && servingsUnclear(draft));
   const [answered, setAnswered] = useState(false);
@@ -159,9 +178,9 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
             </p>
           )}
           {saved ? (
-            <Button data-keyboard-action="" className={DISABLED_QUIET} disabled={!canSave} onClick={() => void save(false)}>Save recipe</Button>
+            <Button data-keyboard-action="" disabled={!canSave} onClick={() => void save(false)}>Save recipe</Button>
           ) : (
-            <Button data-keyboard-action="" className={DISABLED_QUIET} disabled={!canSave} onClick={() => void save(true)}>Save and add to this week</Button>
+            <Button data-keyboard-action="" disabled={!canSave} onClick={() => void save(true)}>Save and add to this week</Button>
           )}
         </>
       }
@@ -182,13 +201,22 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
         )}
 
         <label className="block text-sm font-medium">Title
-          <input className={`${field} mt-1`} maxLength={80} value={form.title} onChange={(e) => set("title", e.target.value)} />
+          <input className={`${field} mt-1 placeholder:text-muted`} maxLength={80} placeholder={EXAMPLE.title} value={form.title} onChange={(e) => set("title", e.target.value)} />
         </label>
-        <label className="block text-sm font-medium">Meal slot
-          <select className={`${field} mt-1`} value={form.slot} onChange={(e) => set("slot", e.target.value as MealSlot)}>
-            {RECIPE_SLOTS.map((slot) => <option key={slot} value={slot}>{SLOT_LABEL[slot]}</option>)}
-          </select>
-        </label>
+        {/* The same four-way switch as Eating-Out Rescue, with the same names. */}
+        <div className="text-sm font-medium">
+          <span aria-hidden>Meal slot</span>
+          <SlidingPills
+            items={RECIPE_SLOTS.map((slot) => ({ id: slot, label: SLOT_LABEL[slot] }))}
+            value={form.slot}
+            onChange={(slot: MealSlot) => set("slot", slot)}
+            layoutId="recipe-review-slot"
+            ariaLabel="Meal slot"
+            role="radiogroup"
+            className="mt-1 w-full"
+            itemClassName="min-w-0 px-1 text-caption sm:text-sm"
+          />
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm font-medium">Servings it makes
             <input className={`${field} mt-1`} inputMode="decimal" value={form.servings} aria-describedby={noServings && !answered ? "servings-nudge" : undefined} onChange={(e) => setServings(e.target.value)} onBlur={() => setServings(form.servings)} />
@@ -212,7 +240,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
                 <div className="flex flex-wrap gap-1.5">
                   <input aria-label={`Amount of ingredient ${i + 1}`} className={`${field} !w-14 shrink-0 !px-2 text-center ${unclear.has(row.key) ? "!border-streak !bg-streak-tint" : ""}`} inputMode="decimal" value={row.qty} onChange={(e) => setRow(row.key, { qty: e.target.value })} />
                   <input aria-label={`Unit of ingredient ${i + 1}`} className={`${field} !w-[68px] shrink-0 !px-2`} maxLength={12} autoCapitalize="none" value={row.unit} onChange={(e) => setRow(row.key, { unit: e.target.value })} />
-                  <input aria-label={`Ingredient ${i + 1}`} className={`${field} min-w-0 flex-1 max-[359px]:order-last max-[359px]:basis-full`} maxLength={60} value={row.name} onChange={(e) => setRow(row.key, { name: e.target.value, aisle: guessAisle(e.target.value) })} />
+                  <input aria-label={`Ingredient ${i + 1}`} className={`${field} min-w-0 flex-1 placeholder:text-muted max-[359px]:order-last max-[359px]:basis-full`} maxLength={60} placeholder={i === 0 ? EXAMPLE.rows[0]?.name : undefined} value={row.name} onChange={(e) => setRow(row.key, { name: e.target.value, aisle: guessAisle(e.target.value) })} />
                   <button type="button" aria-label={`Remove ${row.name || "ingredient"}`} onClick={() => set("rows", form.rows.filter((r) => r.key !== row.key))} className="grid size-11 shrink-0 place-items-center rounded-full text-muted max-[359px]:ml-auto">
                     <Trash2 size={18} aria-hidden />
                   </button>
@@ -231,7 +259,8 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
 
         <label className="block text-sm font-medium">Steps, one per line
           <textarea
-            className="mt-1 block min-h-[150px] w-full rounded-inner border border-line bg-surface px-3 py-3 text-base"
+            className="mt-1 block min-h-[150px] w-full rounded-inner border border-line bg-surface px-3 py-3 text-base placeholder:text-muted"
+            placeholder={EXAMPLE.steps}
             value={form.steps}
             onChange={(e) => set("steps", e.target.value)}
           />

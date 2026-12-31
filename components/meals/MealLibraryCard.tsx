@@ -7,12 +7,13 @@ import { shortTime } from "@/lib/mealTime";
 import { SLOT_LABEL } from "@/lib/plan";
 import type { Meal } from "@/lib/types";
 import { Dish } from "./Dish";
+import { DotLine } from "./DotLine";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 
-/** One meal of the library: the photo first, and a tap opens the whole recipe in a sheet. */
+/** One meal of the library: the photo first, and a tap opens the whole recipe in a sheet. The heart sits over the top corner, beside the meal's slot. */
 export const MealLibraryCard = memo(function MealLibraryCard({ meal, fitsDiet, onOpen, priority = false }: { meal: Meal; fitsDiet: boolean; onOpen: (mealId: string) => void; priority?: boolean }) {
   return (
-    <Card className="library-card flex h-full flex-col p-3">
+    <Card className="library-card relative h-full p-3">
       <button
         type="button"
         aria-haspopup="dialog"
@@ -21,21 +22,19 @@ export const MealLibraryCard = memo(function MealLibraryCard({ meal, fitsDiet, o
       >
         <Dish meal={meal} className="size-20 !rounded-inner min-[360px]:size-24" priority={priority} decorative />
         <span className="min-w-0 flex-1 pt-0.5">
-          <span className="block text-micro text-muted">{SLOT_LABEL[meal.slot]}</span>
+          {/* Room on the first line for the heart, which is drawn over this corner. */}
+          <span className="block pr-9 text-micro text-muted">{SLOT_LABEL[meal.slot]}</span>
           <span className="card-title mt-0.5 block break-words font-serif">{meal.name}</span>
-          <span className="mt-1 block text-caption tabular-nums text-muted">
-            {shortTime(meal)} · {meal.calories} kcal
-            <span className="block">{meal.proteinG} g protein</span>
-          </span>
+          <DotLine className="mt-1 text-caption tabular-nums text-muted" items={[shortTime(meal), `${meal.calories} kcal`, `${meal.proteinG} g protein`]} />
+          {(meal.tags.length > 0 || !fitsDiet) && (
+            <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+              <MealTags tags={meal.tags} />
+              {!fitsDiet && <Pill tone="amber">Outside your food preference</Pill>}
+            </span>
+          )}
         </span>
       </button>
-      <div className="mt-auto flex min-h-11 items-center justify-between gap-2 pt-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <MealTags tags={meal.tags} />
-          {!fitsDiet && <Pill tone="amber">Outside your food preference</Pill>}
-        </div>
-        <FavoriteMealButton mealId={meal.id} name={meal.name} />
-      </div>
+      <span className="absolute right-0 top-0"><FavoriteMealButton mealId={meal.id} name={meal.name} /></span>
     </Card>
   );
 });

@@ -1,6 +1,3 @@
-/** A main button that cannot be pressed yet: grey, with words that can still be read, and no glow. */
-export const DISABLED_QUIET = "disabled:!bg-inset disabled:!bg-none disabled:!text-muted disabled:!shadow-none";
-
 /**
  * The button to press on a card that is one of many: filled with the pale brand tint, without the glow of a screen's
  * one main button, so a list of them stays calm.

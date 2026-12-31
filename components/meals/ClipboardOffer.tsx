@@ -54,7 +54,7 @@ export function ClipboardOffer() {
         <Link2 size={20} className="shrink-0 text-link" aria-hidden />
         <span className="min-w-0">
           <span className="block text-body-sm font-semibold">Add recipe from link?</span>
-          <span className="block text-caption text-muted">Copy a link anywhere, then tap here</span>
+          <span className="block text-balance text-caption leading-snug text-muted">Copy a link anywhere, then tap here</span>
         </span>
       </button>
       <button

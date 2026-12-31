@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { rankEatingOutOrders, searchOrders, type EatingOutBudget, type RankedEatingOutOrder } from "@/lib/eatingOut";
 import type { DietPreference, FastFoodOrder, MealSlot } from "@/lib/types";
@@ -42,18 +42,32 @@ export function OrderFinder({ diet, foodDislikes, slot, room, action, onPick, se
 
   return (
     <div className="space-y-3">
-      <label className="flex min-h-12 items-center gap-2 rounded-full border border-line bg-surface px-4 text-muted focus-within:border-accent lg:max-w-md">
-        <Search size={18} aria-hidden />
+      {/* The same field as Food Search: the app's own clear button at full size, and the shared focus ring on the field. */}
+      <div className="relative lg:max-w-md">
+        <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-muted" aria-hidden><Search size={18} strokeWidth={1.75} /></span>
         <input
-          type="search"
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
           value={query}
           onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }}
           placeholder="Search a restaurant"
           aria-label="Search a restaurant"
           autoComplete="off"
-          className="min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-muted"
+          // In a sheet the field is the first thing under the title, where a ring drawn outside it would be cut off, so there it is drawn inside the edge.
+          className="min-h-12 w-full rounded-full border border-line bg-surface py-3 pl-11 pr-12 text-base text-ink placeholder:text-muted [dialog_&]:focus-visible:outline-offset-[-3px]"
         />
-      </label>
+        {query && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => { setQuery(""); setShown(PAGE); }}
+            className="absolute right-1 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted"
+          >
+            <X size={18} aria-hidden />
+          </button>
+        )}
+      </div>
       {found.length === 0 && (
         <p role="status" className="py-4 text-center text-sm text-muted">We don&apos;t have that place yet. Look for grilled meat, double protein, and sauce on the side.</p>
       )}

@@ -247,7 +247,7 @@
   /* The Meal Library is long: cards that are off screen are not drawn. */
   .library-card {
     content-visibility: auto;
-    contain-intrinsic-size: auto 172px;
+    contain-intrinsic-size: auto 124px;
   }
   .btn-action {
     background-color: rgb(var(--action));

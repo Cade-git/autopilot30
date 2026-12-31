@@ -1,16 +1,23 @@
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { Dish } from "@/components/meals/Dish";
+import { DotLine } from "@/components/meals/DotLine";
 import { FastFoodCard } from "@/components/meals/FastFoodCard";
 import { FilterPills } from "@/components/meals/FilterPills";
+import { servingFacts, shownFoodName } from "@/components/meals/foodNames";
 import { MealDetails } from "@/components/meals/MealDetails";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { MealSheet } from "@/components/meals/MealSheet";
 import { dayPillText, hrefForView, MEALS_VIEWS, mootTags, scrollEdges, tabAfterKey, viewFromSearch, viewNamedBy, viewOnArrival } from "@/components/meals/mealsView";
 import { addCardMode } from "@/components/meals/MyRecipes";
+import { OrderFinder } from "@/components/meals/OrderFinder";
 import { PillFade } from "@/components/meals/PillFade";
 import { firstStep, onlyLinks, rememberedStatus } from "@/components/meals/RecipeImport";
+import { hasEnoughToSave, openingForm, RecipeReview } from "@/components/meals/RecipeImportReview";
 import { recipeRebuildPending } from "@/components/meals/RecipePlanControl";
+import { mealColumns } from "@/components/meals/ThirtyDayPlan";
+import { emptyRecipeDraft, parseRecipeText } from "@/lib/logic/customRecipes";
 import { libraryMeal } from "@/lib/data/library";
 import { MEAL_PHOTO_WANTED } from "@/lib/data/mealPhotoIds";
 import { MEALS } from "@/lib/data/meals";
@@ -134,6 +141,9 @@ describe("the meal library", () => {
     expect(said).toContain(`${meal.proteinG} g protein`);
     // The button already says the name, so its photo is not read out as well.
     expect(opener![1]).toContain('alt=""');
+    // Its tags are part of the same button, under the numbers.
+    for (const tag of meal.tags.includes("vegetarian") ? ["Vegetarian"] : []) expect(said).toContain(tag);
+    expect(said).toMatch(new RegExp(`${meal.calories} kcal · ${meal.proteinG} g protein`));
     // The heart is its own button, outside the first, and says what it will do.
     const rest = html.replace(opener![0], "");
     expect(rest).toContain(`aria-label="Remove ${meal.name} from favorites"`);
@@ -220,6 +230,65 @@ describe("the meal library", () => {
     const tags = html.slice(html.indexOf('aria-label="Meal tags"'));
     expect(tags.slice(0, tags.indexOf("Show all meals"))).toContain("</div>");
     expect(draw(createElement(FilterPills, { value: { slot: null, tags: [], favorites: false }, onChange: () => {} }))).not.toContain('role="switch"');
+  });
+});
+
+describe("the day's meals on a wide screen", () => {
+  it("are two stacks in the order of the day, so an open recipe only makes its own stack longer", () => {
+    expect(mealColumns(["breakfast", "lunch", "dinner", "snack"])).toEqual([["breakfast", "lunch"], ["dinner", "snack"]]);
+    expect(mealColumns(["breakfast", "lunch", "dinner"])).toEqual([["breakfast", "lunch"], ["dinner"]]);
+    expect(mealColumns(["dinner"])).toEqual([["dinner"], []]);
+    expect(mealColumns([])).toEqual([[], []]);
+    // Read one stack after the other, it is still the day from first meal to last.
+    const day = ["breakfast", "lunch", "dinner", "snack", "late snack"];
+    expect(mealColumns(day).flat()).toEqual(day);
+  });
+});
+
+describe("a meal without a photo", () => {
+  it("gets a picture for its meal of the day, so a list of them is not one tile repeated", () => {
+    const noPhoto = MEALS.filter((m) => MEAL_PHOTO_WANTED.has(m.id));
+    const tile = (slot: string) => {
+      const found = noPhoto.find((m) => m.slot === slot) ?? { ...noPhoto[0], slot };
+      return /data-slot-icon="([^"]+)"/.exec(draw(createElement(Dish, { meal: found as never })))?.[1];
+    };
+    expect(["breakfast", "lunch", "dinner", "snack"].map(tile)).toEqual(["breakfast", "lunch", "dinner", "snack"]);
+    // It is a picture only: nothing in it is read out, and it never says what the meal is in words.
+    const html = draw(createElement(Dish, { meal: noPhoto[0] }));
+    expect(html).toContain('aria-hidden="true"');
+    expect(words(html)).toBe("");
+    expect(html).not.toContain("<img");
+  });
+});
+
+describe("facts on one line", () => {
+  it("puts a dot between facts, never before the first, and keeps each fact whole", () => {
+    const html = draw(createElement(DotLine, { items: ["35 min", "442 kcal", "24 g protein"] }));
+    expect(words(html)).toBe("35 min · 442 kcal · 24 g protein");
+    const facts = html.match(/<span class="[^"]*whitespace-nowrap[^"]*">.*?<\/span>(?=<span class="[^"]*whitespace-nowrap|<\/span>)/g) ?? [];
+    expect(facts.map(words)).toEqual(["35 min", "· 442 kcal", "· 24 g protein"]);
+    // The dots are drawn, not read out one by one.
+    expect(html.match(/aria-hidden="true"/g)).toHaveLength(2);
+  });
+});
+
+describe("food search results", () => {
+  it("writes a name or a brand that shouts as a title, and leaves any other as its maker wrote it", () => {
+    expect(shownFoodName("GREEK YOGURT")).toBe("Greek Yogurt");
+    expect(shownFoodName("TRADER JOE'S")).toBe("Trader Joe's");
+    expect(shownFoodName("FRESH & EASY")).toBe("Fresh & Easy");
+    expect(shownFoodName("GREEN MOUNTAIN CREAMERY")).toBe("Green Mountain Creamery");
+    expect(shownFoodName("GREEK YOGURT, PLAIN (2% MILKFAT)")).toBe("Greek Yogurt, Plain (2% Milkfat)");
+    expect(shownFoodName("PROTEIN BAR 20G")).toBe("Protein Bar 20g");
+    expect(shownFoodName("CAFÉ ÉCLAIR")).toBe("Café Éclair");
+    for (const kept of ["Greek Yogurt Mango on the Bottom", "chobani", "Chobani", "siggi's", "iPhone", "A", "", "2%"]) expect(shownFoodName(kept)).toBe(kept);
+  });
+
+  it("says what a serving holds in words, for the serving size that is picked", () => {
+    const food = { calories: 133.2, proteinG: 22.6, carbs: 9.4, fat: 0.9 };
+    expect(servingFacts(food)).toEqual(["133 kcal", "23 g protein", "9 g carbs", "1 g fat"]);
+    expect(servingFacts(food, 2)).toEqual(["266 kcal", "45 g protein", "19 g carbs", "2 g fat"]);
+    expect(servingFacts(food, 0.5).join(" · ")).toBe("67 kcal · 11 g protein · 5 g carbs · 0 g fat");
   });
 });
 
@@ -328,24 +397,75 @@ describe("an eating-out order", () => {
     expect(one.match(/<button/g)).toHaveLength(1);
   });
 
-  it("keeps the protein-per-100-kcal figure in one piece when the line wraps", () => {
+  it("keeps each figure whole when the line wraps, with its dot travelling in front of it", () => {
     const order = FAST_FOOD[0];
     const html = draw(createElement(FastFoodCard, { order, action: "Use this", onAction: () => {} }));
-    const whole = html.match(/<span class="whitespace-nowrap">([^<]*(?:<!-- -->)?[^<]*)<\/span>/g) ?? [];
-    expect(whole.map(words).some((piece) => /^[\d.]+ g per 100 kcal$/.test(piece))).toBe(true);
     expect(words(html)).toMatch(new RegExp(`approx\\. ${order.calories} kcal · ${order.proteinG} g protein · [\\d.]+ g per 100 kcal`));
+    // The figure and the dot before it are one piece that does not break.
+    const pieces = html.match(/<span class="[^"]*whitespace-nowrap[^"]*">.*?<\/span>(?=<span class="[^"]*whitespace-nowrap|<\/span>)/g) ?? [];
+    expect(pieces.map(words)).toContain(`· ${words(html).match(/[\d.]+ g per 100 kcal/)![0]}`);
+    expect(pieces.map(words)[0]).toBe(`approx. ${order.calories} kcal`);
+  });
+
+  it("searches restaurants in a plain text field, so the app's own clear button is the only one", () => {
+    const html = draw(createElement(OrderFinder, { diet: "everything", slot: "dinner", room: { remainingCalories: 700, remainingProteinG: 40 }, action: "Use this", onPick: () => {} }));
+    const field = /<input[^>]*>/.exec(html)![0];
+    expect(field).toContain('aria-label="Search a restaurant"');
+    expect(field).toContain('type="text"');
+    expect(field).toMatch(/inputmode="search"/i);
+    expect(field).not.toContain("outline-none");
+    // Nothing typed yet, so there is nothing to clear.
+    expect(html).not.toContain('aria-label="Clear search"');
   });
 });
 
 describe("My Recipes", () => {
-  it("opens the add card in full for a first recipe, and as its buttons once recipes are saved", () => {
-    expect(addCardMode(null, 0)).toBe("paste");
-    expect(addCardMode(null, 1)).toBeNull();
-    expect(addCardMode(null, 12)).toBeNull();
-    // What was picked stays picked, with or without recipes.
-    expect(addCardMode("manual", 0)).toBe("manual");
-    expect(addCardMode("paste", 3)).toBe("paste");
-    expect(addCardMode("manual", 3)).toBe("manual");
+  it("opens the add card as its buttons, and in full only once one of them is picked", () => {
+    expect(addCardMode(null)).toBeNull();
+    expect(addCardMode("paste")).toBe("paste");
+    expect(addCardMode("manual")).toBe("manual");
+  });
+
+  it("starts a blank recipe with nothing written, and keeps what a pasted or saved recipe already says", () => {
+    const blank = openingForm(emptyRecipeDraft(), true);
+    expect(blank.title).toBe("");
+    expect(blank.steps).toBe("");
+    expect(blank.rows).toHaveLength(1);
+    expect(blank.rows[0].name).toBe("");
+    // The numbers keep their starting values: an empty number is not asked for again before saving.
+    expect(blank.calories).toBe(String(emptyRecipeDraft().calories));
+    expect(blank.servings).toBe("1");
+    const pasted = openingForm(parseRecipeText("Bean Chili\n1 can black beans\n1 cup salsa\nSimmer for ten minutes."), false);
+    expect(pasted.title).toBe("Bean Chili");
+    expect(pasted.rows.some((row) => /black beans/i.test(row.name))).toBe(true);
+  });
+
+  it("cannot save a recipe until it has a title and one ingredient", () => {
+    const blank = openingForm(emptyRecipeDraft(), true);
+    expect(hasEnoughToSave(blank)).toBe(false);
+    expect(hasEnoughToSave({ ...blank, title: "Bean Chili" })).toBe(false);
+    expect(hasEnoughToSave({ ...blank, rows: [{ ...blank.rows[0], name: "Black beans" }] })).toBe(false);
+    expect(hasEnoughToSave({ ...blank, title: "   ", rows: [{ ...blank.rows[0], name: "Black beans" }] })).toBe(false);
+    expect(hasEnoughToSave({ ...blank, title: "Bean Chili", rows: [{ ...blank.rows[0], name: "Black beans" }] })).toBe(true);
+  });
+
+  it("draws a blank recipe with examples as placeholders, both save buttons off, and the meal as a four-way switch", () => {
+    const state = { targets: { calorieTarget: 1800, proteinFloorG: 120 }, foodDislikes: [], profile: { dietPreference: "everything" }, customRecipes: [] } as never;
+    const html = draw(createElement(RecipeReview, { state, draft: emptyRecipeDraft(), note: "", source: "manual", onClose: () => {}, onSave: async () => {} }));
+    const title = /<input[^>]*maxLength="80"[^>]*>/i.exec(html)![0];
+    expect(title).toContain('placeholder="Custom recipe"');
+    expect(title).toContain('value=""');
+    expect(html).toContain('placeholder="Main ingredient"');
+    expect(html).not.toContain('value="Main ingredient"');
+    const saves = (html.match(/<button[^>]*>(?:(?!<\/button>)[^])*<\/button>/g) ?? []).filter((button) => /Save/.test(words(button)));
+    expect(saves.map(words)).toEqual(expect.arrayContaining(["Save and add to this week", "Save recipe"]));
+    for (const button of saves) expect(button).toMatch(/<button[^>]*\sdisabled/);
+    // The meal of the day is picked with the same four names as Eating-Out Rescue, not from a browser menu.
+    expect(html).not.toContain("<select");
+    const group = /<div[^>]*role="radiogroup"[^>]*aria-label="Meal slot"[^>]*>([^]*?)<\/div>/.exec(html);
+    expect(group).not.toBeNull();
+    expect((group![1].match(/<button[^>]*role="radio"[^>]*>.*?<\/button>/g) ?? []).map(words)).toEqual(["Breakfast", "Lunch", "Dinner", "Snack"]);
+    expect(group![1].match(/aria-checked="true"/g)).toHaveLength(1);
   });
 
   it("puts the plan control first only when there is a week to rebuild", () => {

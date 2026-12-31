@@ -8,7 +8,6 @@ import { MAX_CUSTOM_RECIPES, type RecipeDraft, type RecipeSource } from "@/lib/l
 import { fetchImportStatus, ImportError, importLink, importPage, importPhotos, importVideo, minutesText, type ImportStatus, type SharedRecipe } from "@/lib/recipeImport";
 import { isVideoSite, linkInText, readPageLink, readRecipeLink } from "@/lib/recipeLink";
 import { useApp } from "@/lib/store";
-import { DISABLED_QUIET } from "./buttonLooks";
 
 const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-base text-ink placeholder:text-muted";
 const MAX_PHOTOS = 4;
@@ -222,7 +221,7 @@ export function RecipeImportPanel({
       {(step === "choose" || (step === "video" && !videoOn)) && (
         <div className="space-y-2">
           {photos.length > 0 && status.photo.enabled && (
-            <Button className={DISABLED_QUIET} disabled={full || !photoLeft} onClick={() => readPhotos(photos)}>
+            <Button disabled={full || !photoLeft} onClick={() => readPhotos(photos)}>
               Read the {photos.length === 1 ? "photo" : `${photos.length} photos`} you shared
             </Button>
           )}
@@ -280,7 +279,7 @@ export function RecipeImportPanel({
             />
           </Choice>
           {captionField}
-          <Button data-keyboard-action="" className={DISABLED_QUIET} disabled={!video || full || !videoLeft} onClick={() => video && void readVideo(video)}>Get the recipe</Button>
+          <Button data-keyboard-action="" disabled={!video || full || !videoLeft} onClick={() => video && void readVideo(video)}>Get the recipe</Button>
           <p className="text-caption text-muted">{left("video", status.video)}</p>
         </div>
       )}
@@ -308,7 +307,7 @@ export function RecipeImportPanel({
           {isVideo && videoOn && captionField}
           {isVideo && !videoOn && <p className="text-sm text-muted">Paste a link from a recipe site or food blog.</p>}
           {!!link.trim() && !isVideo && !status.link.enabled && <p className="text-sm text-muted">{videoOn ? "Website links are off right now. A YouTube, TikTok, or Instagram link still works." : "Website links are off right now. You can still paste or type a recipe."}</p>}
-          <Button type="submit" data-keyboard-action="" className={DISABLED_QUIET} disabled={!linkReady}>{offered ? "Import this recipe" : "Get the recipe"}</Button>
+          <Button type="submit" data-keyboard-action="" disabled={!linkReady}>{offered ? "Import this recipe" : "Get the recipe"}</Button>
           <p className="text-caption text-muted">{isVideo && videoOn ? left("video", status.video) : "Works with most recipe sites and food blogs."}</p>
         </form>
       )}

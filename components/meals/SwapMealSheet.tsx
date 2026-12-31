@@ -72,7 +72,7 @@ export function SwapMealSheet({
                     <button
                       type="button"
                       onClick={() => pick(choice)}
-                      className="btn-sheen flex min-h-11 w-full items-start gap-3 rounded-inner border border-line p-2.5 text-left transition-[transform,background-color] duration-press active:scale-[0.978] active:bg-pale"
+                      className="btn-sheen flex min-h-11 w-full items-start gap-3 rounded-inner border border-line p-2.5 text-left transition-[transform,background-color] duration-press active:scale-[0.978] active:bg-pale [@media(hover:hover)]:hover:bg-pale/60"
                     >
                       <Dish meal={meal} className="size-16" eager={early.has(meal.id)} decorative />
                       <span className="min-w-0 flex-1 self-center">

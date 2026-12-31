@@ -3,6 +3,7 @@ import { Pill } from "@/components/ui/Pill";
 import { proteinPer100 } from "@/lib/eatingOut";
 import type { FastFoodOrder } from "@/lib/types";
 import { TEXT_BUTTON, TINT_BUTTON } from "./buttonLooks";
+import { DotLine } from "./DotLine";
 
 export const FAST_FOOD_NOTE = "Nutrition is approximate and may vary by location and customization. The chains aren't affiliated with this app.";
 export const NO_ORDERS = "The foods you avoid rule out every order we know. A meal swap is the better bet.";
@@ -26,7 +27,7 @@ export function FastFoodCard({
   fits?: boolean;
 }) {
   return (
-    <Card className="flex h-full flex-col">
+    <Card className="flex h-full flex-col [container-type:inline-size]">
       <div className="flex items-start justify-between gap-2">
         <p className="card-title">{order.chain}</p>
         {badge && <span className="shrink-0 pt-0.5 tabular-nums"><Pill tone={fits ? "brand" : "slate"}>{badge}</Pill></span>}
@@ -37,16 +38,19 @@ export function FastFoodCard({
           <span className="font-semibold">Order it like this: </span>{order.tip}
         </p>
       )}
+      {/* Each figure stays whole and each dot travels with the figure it introduces, so a line never ends on one. */}
       <p className="mb-3 mt-2 text-sm tabular-nums text-muted">
-        approx. {order.calories} kcal · {order.proteinG} g protein ·{" "}
-        <span className="whitespace-nowrap">{proteinPer100(order)} g per 100 kcal</span>
-        {order.breakfastOnly && <>{" · "}<span className="whitespace-nowrap">breakfast only</span></>}
+        <DotLine items={[`approx. ${order.calories} kcal`, `${order.proteinG} g protein`, `${proteinPer100(order)} g per 100 kcal`, ...(order.breakfastOnly ? ["breakfast only"] : [])]} />
       </p>
-      {/* One button to press and one quieter choice, so a list of orders does not read as a table of equal buttons. */}
-      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1">
-        <button type="button" className={`${TINT_BUTTON} grow`} onClick={onAction}>{action}</button>
+      {/*
+        One button to press and one quieter choice, so a list of orders does not read as a table of equal buttons.
+        The card's own width decides the layout, never the length of the words: one under the other on a narrow card,
+        side by side once the card has 360px inside it, as on a large phone. Every card on a screen is drawn the same way.
+      */}
+      <div className="mt-auto flex flex-col gap-1 [@container(min-width:360px)]:flex-row [@container(min-width:360px)]:items-center [@container(min-width:360px)]:gap-2">
+        <button type="button" className={`${TINT_BUTTON} [@container(min-width:360px)]:grow`} onClick={onAction}>{action}</button>
         {secondaryAction && onSecondary && (
-          <button type="button" className={`${TEXT_BUTTON} grow`} onClick={onSecondary}>{secondaryAction}</button>
+          <button type="button" className={`${TEXT_BUTTON} [@container(min-width:360px)]:grow`} onClick={onSecondary}>{secondaryAction}</button>
         )}
       </div>
     </Card>

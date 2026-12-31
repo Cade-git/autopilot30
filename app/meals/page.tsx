@@ -71,10 +71,10 @@ function Meals({ state }: { state: ReadyState }) {
   }
   return (
     <>
-      {/* On the narrowest phones the stack is drawn closer together, so the first meal is on the first screen. */}
-      <h1 className="screen-title max-[359px]:-mt-2">Meals</h1>
-      <AllergenNote className="max-[359px]:!mt-1.5 max-[359px]:text-micro max-[359px]:[&>svg]:hidden" />
-      <PillFade tabs className="max-[359px]:!mt-2.5">
+      {/* On a narrow or a short phone the stack is drawn closer together, so the first meal is on the first screen. The note keeps its size. */}
+      <h1 className="screen-title max-[359px]:-mt-2 [@media(max-height:700px)]:-mt-2">Meals</h1>
+      <AllergenNote className="max-[359px]:!mt-1.5 [@media(max-height:700px)]:!mt-1.5" />
+      <PillFade tabs className="max-[359px]:!mt-2.5 [@media(max-height:700px)]:!mt-2.5">
         <SlidingPills
           items={MEALS_VIEWS.map((item) => ({ id: item.id, label: item.label }))}
           value={view}
@@ -88,7 +88,7 @@ function Meals({ state }: { state: ReadyState }) {
           itemClassName="min-w-11 px-3.5 text-caption max-[339px]:px-3 min-[340px]:max-[389px]:px-2.5 sm:px-2.5 lg:px-3.5 lg:text-sm"
         />
       </PillFade>
-      <div role="tabpanel" aria-label={MEALS_VIEWS.find((item) => item.id === view)?.label} className="space-y-4 max-[359px]:!mt-2 max-[359px]:space-y-2">
+      <div role="tabpanel" aria-label={MEALS_VIEWS.find((item) => item.id === view)?.label} className="space-y-4 max-[359px]:!mt-2 max-[359px]:space-y-2 [@media(max-height:700px)]:!mt-2 [@media(max-height:700px)]:space-y-2">
         {view === "out" ? <EatingOutRescue state={state} /> : view === "plan" ? <ThirtyDayPlan state={state} /> : view === "search" ? <Search state={state} /> : view === "recipes" ? <MyRecipes state={state} /> : <Library state={state} />}
       </div>
     </>
@@ -204,7 +204,7 @@ function LibraryCards({ meals, eater, onUse }: { meals: Meal[]; eater: Eater; on
 
   return (
     <div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2 lg:gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 lg:gap-4 xl:grid-cols-3">
         {meals.slice(0, count).map((m, i) => <MealLibraryCard key={m.id} meal={m} fitsDiet={passesDietFilter(m, eater.diet)} onOpen={setOpenId} priority={i < 4} />)}
       </div>
       {more && <div ref={end} aria-hidden />}

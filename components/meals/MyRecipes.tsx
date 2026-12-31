@@ -1,6 +1,6 @@
 "use client";
 
-import { Apple, ClipboardPaste, Coffee, Pencil, Sandwich, Soup, Sparkles, Trash2 } from "lucide-react";
+import { ClipboardPaste, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
@@ -8,13 +8,13 @@ import { Card } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
+import { SlotIcon } from "./Dish";
 import { RecipeDislikeNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { ImportConsentPrompt } from "./ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
 import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
 import { RecipePlanControl, useRebuildOnTop } from "./RecipePlanControl";
-import { DISABLED_QUIET } from "./buttonLooks";
 import { dayName, useAddToWeek } from "./useAddToWeek";
 import {
   emptyRecipeDraft,
@@ -33,16 +33,15 @@ import { VISIT_HEADER, visitId } from "@/lib/visitId";
 import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
 import { splitSummary } from "@/lib/portionCues";
 import { useApp } from "@/lib/store";
-import type { MealSlot } from "@/lib/types";
 
 const QUIET = "inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full px-2 text-sm font-semibold text-muted transition-transform duration-press active:scale-[0.978]";
 
-/** A small picture for a recipe that has no photo: which meal of the day it is. The words beside it say the same. */
-const SLOT_ICON: Record<MealSlot, typeof Coffee> = { breakfast: Coffee, lunch: Sandwich, dinner: Soup, snack: Apple };
-
-/** How the add card is drawn: both ways of typing a recipe in, or only the buttons that lead to them. */
-export function addCardMode(chosen: "paste" | "manual" | null, savedCount: number): "paste" | "manual" | null {
-  return chosen ?? (savedCount > 0 ? null : "paste");
+/**
+ * How the add card is drawn: one of the two ways of typing a recipe in, once it is picked, and until then only the
+ * buttons that lead to them. The same with no recipes saved as with twenty, so the card's buttons are never under the tab bar.
+ */
+export function addCardMode(chosen: "paste" | "manual" | null): "paste" | "manual" | null {
+  return chosen;
 }
 
 export function MyRecipes({ state }: { state: ReadyState }) {
@@ -54,7 +53,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   /** Where the saved recipe landed. Said in the import sheet, which would cover a toast. */
   const [landed, setLanded] = useState("");
   const [importing, setImporting] = useState(false);
-  /** Null until one is picked. With recipes saved, the card then shows only its buttons, so the recipes come next. */
+  /** Null until one is picked. Until then the card shows only its buttons, so the recipes come next. */
   const [chosen, setChosen] = useState<"paste" | "manual" | null>(null);
   const pasteField = useRef<HTMLTextAreaElement>(null);
   const blankWrap = useRef<HTMLDivElement>(null);
@@ -71,7 +70,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   // Disliked foods have their own note, so this is only about the eating style.
   const fitsStyle = new Set(recipesForPlan(recipes, state.profile.dietPreference, []).map((r) => r.id));
   const day = state.plan[currentDayNumber(state.profile.startDate, app.today) - 1];
-  const mode = addCardMode(chosen, recipes.length);
+  const mode = addCardMode(chosen);
   const controlOnTop = useRebuildOnTop(state);
 
   useEffect(() => {
@@ -174,7 +173,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
             />
             {/* Right under the field it is about and above the button that sends it, so it is read before the press. */}
             <p className="text-caption text-muted">If you&apos;re signed in, we send the recipe text you paste to Anthropic (Claude) to read it. <a href="/privacy" target="_blank" rel="noopener" className="relative z-10 -my-3 inline-flex min-h-11 items-center align-middle font-semibold text-link underline underline-offset-2">Privacy Policy</a></p>
-            <Button variant={canImport ? "outline" : "primary"} className={DISABLED_QUIET} data-keyboard-action="" disabled={busy || paste.trim().length < 3} onClick={() => void parsePaste(paste)}>
+            <Button variant={canImport ? "outline" : "primary"} data-keyboard-action="" disabled={busy || paste.trim().length < 3} onClick={() => void parsePaste(paste)}>
               <ClipboardPaste size={18} aria-hidden />
               Read recipe text
             </Button>
@@ -200,7 +199,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
             <Card className="space-y-2">
               <div className="flex items-start gap-3">
                 <span className="photo-well grid size-12 shrink-0 place-items-center rounded-control text-link/60 ring-1 ring-black/[0.06]" aria-hidden>
-                  <SlotIcon slot={recipe.slot} />
+                  <SlotIcon slot={recipe.slot} size={22} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-micro text-muted">{SLOT_LABEL[recipe.slot]}, {splitSummary(recipe, state.targets.calorieTarget * SLOT_SHARE[recipe.slot]).short}</p>
@@ -311,9 +310,4 @@ export function MyRecipes({ state }: { state: ReadyState }) {
       )}
     </div>
   );
-}
-
-function SlotIcon({ slot }: { slot: MealSlot }) {
-  const Icon = SLOT_ICON[slot] ?? Soup;
-  return <Icon size={22} strokeWidth={1.75} />;
 }

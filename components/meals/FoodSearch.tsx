@@ -9,8 +9,8 @@ import type { FoodHit } from "@/lib/data/foods";
 import { SERVING_MULTIPLIERS, type ServingMultiplier } from "@/lib/logic/loggedFood";
 import { useApp } from "@/lib/store";
 import { TINT_BUTTON } from "./buttonLooks";
-
-const round = (n: number) => Math.round(n);
+import { DotLine } from "./DotLine";
+import { servingFacts, shownFoodName } from "./foodNames";
 
 const EXAMPLE_SEARCHES = ["Rotisserie chicken", "Greek yogurt", "Eggs", "Chipotle bowl", "Avocado"] as const;
 
@@ -65,7 +65,7 @@ export function FoodSearch({ date }: { date: string }) {
       fiber: hit.fiber * multiplier,
       source: hit.source,
     });
-    toast(`Logged ${hit.name} to Today.`, { actionLabel: "Undo", onAction: () => app.removeLoggedFood(date, id) });
+    toast(`Logged ${shownFoodName(hit.name)} to Today.`, { actionLabel: "Undo", onAction: () => app.removeLoggedFood(date, id) });
   }
 
   return (
@@ -80,7 +80,8 @@ export function FoodSearch({ date }: { date: string }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search foods, brands, ingredients"
-          className="glass min-h-12 w-full rounded-full py-3 pl-11 pr-12 text-base text-ink placeholder:text-muted"
+          // On the narrowest phones the empty field gives the clear button's room to its words, a size smaller, so they are not cut mid-word.
+          className="glass min-h-12 w-full text-ellipsis rounded-full py-3 pl-11 pr-12 text-base text-ink placeholder:text-muted max-[359px]:placeholder:text-sm max-[359px]:placeholder-shown:pr-4"
         />
         {query && (
           <button
@@ -93,26 +94,25 @@ export function FoodSearch({ date }: { date: string }) {
           </button>
         )}
       </label>
-      {query.trim().length >= 2 && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Serving size">
-          {SERVING_MULTIPLIERS.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={multiplier === value}
-              onClick={() => setMultiplier(value)}
-              className={`relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3.5 text-sm font-semibold ${
-                multiplier === value ? "text-link" : "btn-sheen border border-line text-ink"
-              }`}
-            >
-              {/* The chosen size is filled and ticked, so it is not told by color alone. */}
-              {multiplier === value && <span className="nav-sled-pill absolute inset-0" aria-hidden />}
-              {multiplier === value && <Check size={16} strokeWidth={2.75} className="relative" aria-hidden />}
-              <span className="relative">{value}×</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Always here, so the space under the field keeps its shape from the first letter typed. */}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Serving size">
+        {SERVING_MULTIPLIERS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={multiplier === value}
+            onClick={() => setMultiplier(value)}
+            className={`relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3.5 text-sm font-semibold ${
+              multiplier === value ? "text-link" : "btn-sheen border border-line text-ink"
+            }`}
+          >
+            {/* The chosen size is filled and ticked, so it is not told by color alone. */}
+            {multiplier === value && <span className="nav-sled-pill absolute inset-0" aria-hidden />}
+            {multiplier === value && <Check size={16} strokeWidth={2.75} className="relative" aria-hidden />}
+            <span className="relative">{value}×</span>
+          </button>
+        ))}
+      </div>
       {query.trim() === "" && (
         <div className="space-y-2.5">
           <p className="px-1 text-caption text-muted">Search USDA foods and brands, then tap + Log. Your planned meals stay the default. This is only for extras.</p>
@@ -144,18 +144,28 @@ export function FoodSearch({ date }: { date: string }) {
           <p className="mt-1 text-sm text-muted">Try a simpler name, like “chicken” or “yogurt”.</p>
         </Card>
       )}
+      {/* Above the results it is about. The link's tap area is tall, its line is not. */}
+      {hits.some((hit) => hit.source === "off") && (
+        <p className="px-1 text-micro text-muted">
+          Some results from{" "}
+          <a href="https://world.openfoodfacts.org" className="relative -my-3 inline-flex min-h-11 items-center align-middle font-semibold text-link underline underline-offset-2" target="_blank" rel="noreferrer">
+            Open Food Facts
+          </a>
+          {" "}(ODbL).
+        </p>
+      )}
       <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 transition-opacity duration-fast lg:grid-cols-2 lg:gap-3 ${status === "loading" ? "opacity-60" : ""}`}>
         {hits.map((hit) => (
           <li key={hit.id}>
             <Card className="flex h-full items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 break-words font-semibold leading-snug">{hit.name}</p>
-                <p className="line-clamp-2 break-words text-sm text-muted min-[360px]:line-clamp-1">
-                  {[hit.brand, hit.servingSize].filter(Boolean).join(" · ")}
+                <p className="line-clamp-3 break-words font-semibold leading-snug min-[360px]:line-clamp-2">{shownFoodName(hit.name)}</p>
+                {/* A long brand is cut short. The serving size is the fact a portion is chosen by, so it is not. */}
+                <p className="flex min-w-0 text-sm text-muted">
+                  {hit.brand && <span className="min-w-0 truncate">{shownFoodName(hit.brand)}</span>}
+                  {hit.servingSize && <span className="max-w-full shrink-0 truncate">{hit.brand ? "\u00a0· " : ""}{hit.servingSize}</span>}
                 </p>
-                <p className="mt-0.5 text-caption tabular-nums text-muted">
-                  {round(hit.calories * multiplier)} kcal · {round(hit.proteinG * multiplier)}P · {round(hit.carbs * multiplier)}C · {round(hit.fat * multiplier)}F
-                </p>
+                <p className="mt-0.5 text-caption tabular-nums text-muted"><DotLine items={servingFacts(hit, multiplier)} /></p>
               </div>
               <button
                 type="button"
@@ -168,16 +178,6 @@ export function FoodSearch({ date }: { date: string }) {
           </li>
         ))}
       </ul>
-      {/* Under the results it is about. The link's tap area is tall, its line is not. */}
-      {hits.some((hit) => hit.source === "off") && (
-        <p className="px-1 text-micro text-muted">
-          Some results from{" "}
-          <a href="https://world.openfoodfacts.org" className="relative -my-3 inline-flex min-h-11 items-center align-middle font-semibold text-link underline underline-offset-2" target="_blank" rel="noreferrer">
-            Open Food Facts
-          </a>
-          {" "}(ODbL).
-        </p>
-      )}
     </div>
   );
 }

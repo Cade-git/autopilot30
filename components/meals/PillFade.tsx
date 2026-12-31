@@ -34,13 +34,6 @@ export function PillFade({ children, tabs = false, className = "" }: { children:
     };
   }, []);
 
-  // One stop for the Tab key: the chosen tab. The arrows move between the others, and Tab goes on into the panel.
-  // The bar itself does not set this, so it is set here after each draw.
-  useEffect(() => {
-    if (!tabs) return;
-    for (const tab of wrap.current?.querySelectorAll<HTMLElement>("[role='tab']") ?? []) tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
-  });
-
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!tabs || !(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "tab") return;
     const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role='tab']:not([disabled])")];
