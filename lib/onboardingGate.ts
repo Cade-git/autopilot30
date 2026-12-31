@@ -33,7 +33,9 @@ export function readPendingQuiz(storage: Pick<Storage, "getItem"> | null = typeo
   try {
     const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const { sync: _sync, ...state } = JSON.parse(raw) as { sync?: unknown };
+    const { sync, ...state } = JSON.parse(raw) as { sync?: { user?: unknown } | null };
+    // A copy that is already tied to an account is that account's, not a quiz waiting for whoever signs in next.
+    if (typeof sync?.user === "string" && sync.user) return null;
     if (!isAppState(state)) return null;
     const hydrated = hydrateState({ ...emptyState(), ...state });
     return hasCompletedQuiz(hydrated) ? hydrated : null;

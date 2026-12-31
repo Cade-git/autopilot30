@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isRecipePlanMode } from "@/lib/logic/recipePlan";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
+import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
-  if (tooFast("recipe-plan-mode", access.account.user_id, 30)) return fail(429, "slow_down");
+  if (tooFast("recipe-plan-mode", access.account.user_id, 30) || (await tooManyShared("recipe-plan-mode", access.account.user_id, 30))) return fail(429, "slow_down");
   const denied = await consentDenied(access.account.user_id);
   if (denied) return denied;
   if (!access.paid) return fail(402, "not_paid");

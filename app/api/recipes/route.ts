@@ -3,6 +3,7 @@ import { isCustomRecipe, isCustomRecipeId, normalizeCustomRecipes } from "@/lib/
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
+import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
@@ -41,7 +42,9 @@ export async function POST(req: Request) {
   if (flooded(req, "recipes", 40)) return fail(429, "slow_down");
   const access = await person();
   if (access instanceof Response) return access;
-  if (tooFast("recipes", access.account!.user_id, 40)) return fail(429, "slow_down");
+  if (tooFast("recipes", access.account!.user_id, 40) || (await tooManyShared("recipes", access.account!.user_id, 40))) return fail(429, "slow_down");
+  // Every save, edit and pin counts. Far above what cooking takes, and the only cap on rows per account.
+  if (await tooManyShared("recipes-day", access.account!.user_id, 400, 86_400)) return fail(429, "slow_down");
   if (!access.paid) return fail(402, "not_paid");
   const body = await readFields(req, 40_000);
   if (body instanceof Response) return body;
@@ -58,8 +61,10 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
+  if (flooded(req, "recipes-delete", 40)) return fail(429, "slow_down");
   const access = await person();
   if (access instanceof Response) return access;
+  if (tooFast("recipes-delete", access.account!.user_id, 40) || (await tooManyShared("recipes-delete", access.account!.user_id, 40))) return fail(429, "slow_down");
   const body = await readFields(req, 400);
   if (body instanceof Response) return body;
   if (!isCustomRecipeId(body.id)) return fail(400, "bad_request");

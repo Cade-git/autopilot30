@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { recordSignupAttribution } from "./attribution";
 import { recordConsentEventRequired, type ConsentProof } from "./consent";
+import { cookiesToForward } from "./renewOnce";
 import { network, visitorIp } from "./request";
 import { asServer, cookieOptions, db, SESSION_COOKIE, visitorAuth } from "./supabase";
 import type { CookieStore } from "./supabase";
@@ -31,6 +32,9 @@ async function store(): Promise<CookieStore> {
     getAll: () => jar.getAll(),
     setAll: (all) => {
       try {
+        // Only proxy.ts and endSession() may sign somebody out. A renewal that failed here, because the service
+        // was busy or a sibling request used the token first, must not take the cookie with it.
+        if (!cookiesToForward({ set: all, gone: false }).length) return;
         for (const { name, value, options } of all) jar.set(name, value, options);
       } catch {
         // Pages can't set cookies. proxy.ts has already renewed the sign-in by then.
@@ -210,6 +214,20 @@ export async function deleteUser(id: string): Promise<boolean> {
 export async function tooMany(name: string, who: string, max: number, seconds: number): Promise<boolean> {
   const key = createHash("sha256").update(`${name}|${who}`).digest("hex");
   return !(await db<boolean>("take_attempt", { p_key: key, p_max: max, p_seconds: seconds }));
+}
+/**
+ * The per-person limit of a signed-in route, counted in the database so every server instance shares it. The count
+ * in memory (`tooFast`) runs first and costs nothing; this one is what holds when requests land on many instances.
+ * A database that can't answer never turns into an error page here: the count in memory still stands.
+ */
+export async function tooManyShared(name: string, userId: string | null | undefined, max: number, seconds = 60): Promise<boolean> {
+  if (!userId) return false;
+  try {
+    return await tooMany(`shared-${name}`, userId, max, seconds);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "A shared limit could not be counted");
+    return false;
+  }
 }
 export async function tooManyFromVisitor(req: Request, name: string, max: number, seconds: number): Promise<boolean> {
   const ip = visitorIp(req);

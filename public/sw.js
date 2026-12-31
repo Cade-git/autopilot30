@@ -25,7 +25,31 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING" || event.data?.type === "SKIP_WAITING") self.skipWaiting();
+  if (event.data?.type === "KEEP_FILES") event.waitUntil(keepFiles(event.data.files).catch(() => {}));
 });
+
+const BUILD_FILE = /^\/_next\/static\/[\w./~()%@-]+\.(?:js|css|woff2)(?:\?[\w=.-]+)?$/;
+/**
+ * Saves build files a page loaded before this worker was in charge of it. On a first visit the worker starts after
+ * the page, so the parts a page only loads when it needs them, which no page names, went by unseen. Without them the
+ * page does not open offline. The page lists what it loaded once the worker takes over (lib/loadedFiles.ts).
+ */
+async function keepFiles(files) {
+  const wanted = [...new Set((Array.isArray(files) ? files : []).filter((file) => typeof file === "string" && BUILD_FILE.test(file) && !file.includes("..")))].slice(0, 150);
+  const cache = await caches.open(CACHE);
+  await Promise.all(
+    wanted.map(async (file) => {
+      if (await cache.match(file)) return;
+      try {
+        const answer = await fetch(file);
+        if (answer.ok && !answer.redirected) await cache.put(file, answer);
+        else await answer.body?.cancel();
+      } catch {
+        // No connection. The file is saved the next time the page asks for it.
+      }
+    }),
+  );
+}
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(

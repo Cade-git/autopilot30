@@ -12,7 +12,8 @@ const isMark = (v: unknown): v is SyncMark => {
   return typeof m?.user === "string" && Number.isSafeInteger(m.rev) && typeof m.saved === "object" && m.saved !== null;
 };
 
-function read(raw: string): Saved | null {
+/** A saved copy as `save` wrote it. Null when it is corrupt or no longer valid. */
+export function readSaved(raw: string): Saved | null {
   try {
     const { sync, ...stored } = JSON.parse(raw) as { sync?: unknown };
     const state = upgradeSavedState(stored);
@@ -31,7 +32,7 @@ export const localStorageAdapter: StorageAdapter = {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
-      const saved = read(raw);
+      const saved = readSaved(raw);
       if (saved) return saved;
     } catch {
       // Blocked storage: fall through and start fresh.
@@ -59,7 +60,7 @@ export const localStorageAdapter: StorageAdapter = {
   },
   watch(changed) {
     const listen = (e: StorageEvent) => {
-      if (e.key === null || e.key === STORAGE_KEY) changed(e.key && e.newValue ? read(e.newValue) : null);
+      if (e.key === null || e.key === STORAGE_KEY) changed(e.key && e.newValue ? readSaved(e.newValue) : null);
     };
     window.addEventListener("storage", listen);
     return () => window.removeEventListener("storage", listen);

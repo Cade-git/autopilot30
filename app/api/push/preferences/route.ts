@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { DEFAULT_PUSH_PREFERENCES, LATER_PUSH_COLUMNS, missingPreferences, normalizePushPreferences, preferenceOf, pushPreferencesRow } from "@/lib/logic/pushSchedule";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
+import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 import { pushTestAllowed } from "@/lib/server/webpush";
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
-  if (tooFast("push-prefs", access.account.user_id, 40)) return fail(429, "slow_down");
+  if (tooFast("push-prefs", access.account.user_id, 40) || (await tooManyShared("push-prefs", access.account.user_id, 40))) return fail(429, "slow_down");
   const denied = await consentDenied(access.account.user_id);
   if (denied) return denied;
   const body = await readFields(req, 4_000);

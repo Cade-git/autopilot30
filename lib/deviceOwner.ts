@@ -1,0 +1,165 @@
+import { STORAGE_KEY } from "./config";
+import { hasPendingQuiz } from "./onboardingGate";
+import { readSaved } from "./storage/localStorageAdapter";
+import { changesSince, toEntries } from "./sync";
+
+/** Where a person's unsaved copy waits while somebody else uses this phone. Their account id follows. */
+export const KEPT_PREFIX = `${STORAGE_KEY}:kept:`;
+const KEPT_MAX = 3;
+const KEPT_DAYS = 30;
+
+/**
+ * Small choices one person made on this device. The next person must not inherit them: a saved "yes" to
+ * reminders, for one, would switch reminders on for whoever signs in next. tests/critical-bugs.test.ts keeps
+ * these in step with the modules that own them.
+ */
+export const PERSONAL_KEYS = [
+  "autopilot30:notification_preferences",
+  "easylean:push-held",
+  "easylean:push-asked",
+  "easyLean.remindersAsked",
+  "easyLean.remindersWanted",
+  "easylean:food-pref-plan-pending",
+] as const;
+
+type Box = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+
+const browserBox = (): Box | null => {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null; // blocked
+  }
+};
+
+/** The account the copy on this device belongs to. Null for a quiz nobody has signed in with yet. */
+export function deviceOwner(box: Box | null = browserBox()): string | null {
+  try {
+    const raw = box?.getItem(STORAGE_KEY);
+    const user = raw ? (JSON.parse(raw) as { sync?: { user?: unknown } | null }).sync?.user : null;
+    return typeof user === "string" && user ? user : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a saved copy holds anything its account doesn't have yet. A copy that can't be read counts, to be safe. */
+function hasUnsaved(raw: string): boolean {
+  const saved = readSaved(raw);
+  if (!saved?.sync) return true;
+  const { state, sync } = saved;
+  if (state.recipePlanUnsent || state.recipesUnsent?.length || state.recipeDeletesUnsent?.length) return true;
+  return Object.keys(changesSince(sync.saved, toEntries(state))).length > 0;
+}
+
+function keptCopies(box: Box): { key: string; at: number }[] {
+  const found: { key: string; at: number }[] = [];
+  for (let i = 0; i < box.length; i++) {
+    const key = box.key(i);
+    if (!key?.startsWith(KEPT_PREFIX)) continue;
+    let at = 0;
+    try {
+      at = Number((JSON.parse(box.getItem(key) ?? "{}") as { at?: unknown }).at) || 0;
+    } catch {
+      // Unreadable: it sorts as the oldest and goes first.
+    }
+    found.push({ key, at });
+  }
+  return found.sort((a, b) => b.at - a.at);
+}
+
+export function clearPersonalKeys(box: Box | null = browserBox()): void {
+  for (const key of PERSONAL_KEYS) {
+    try {
+      box?.removeItem(key);
+    } catch {
+      // Blocked storage holds nothing of ours.
+    }
+  }
+}
+
+/**
+ * Makes the copy on this device belong to the person who just signed in.
+ *
+ * - "same": it is theirs already, or it is a quiz nobody has signed in with yet. Nothing changes.
+ * - "fresh": it was somebody else's. It is gone from view and this person starts from their own account.
+ * - "restored": as "fresh", and what this person had left unsaved here earlier is back.
+ *
+ * The other person's copy is only kept (out of sight, under their own id) when it holds something their account
+ * doesn't have yet, so they lose nothing by signing in again later. Nothing of it is ever shown or uploaded for
+ * anybody else.
+ */
+export function claimDevice(user: string, box: Box | null = browserBox(), now = Date.now()): "same" | "fresh" | "restored" {
+  if (!box || !user) return "same";
+  const owner = deviceOwner(box);
+  if (owner === user) return "same";
+  // Nobody's: a quiz that is waiting for whoever signs in stays. Otherwise this person's own kept copy may return.
+  if (!owner && (hasPendingQuiz(box) || !box.getItem(KEPT_PREFIX + user))) return "same";
+  let outcome: "fresh" | "restored" = "fresh";
+  try {
+    if (owner) park(box, owner, now);
+    const mine = box.getItem(KEPT_PREFIX + user);
+    if (mine) {
+      box.removeItem(KEPT_PREFIX + user);
+      const saved = (JSON.parse(mine) as { saved?: unknown }).saved;
+      if (typeof saved === "string" && deviceOwnerOf(saved) === user) {
+        box.setItem(STORAGE_KEY, saved);
+        outcome = "restored";
+      }
+    }
+    const kept = keptCopies(box);
+    kept.forEach(({ key, at }, i) => {
+      if (i >= KEPT_MAX || now - at > KEPT_DAYS * 86_400_000) box.removeItem(key);
+    });
+  } catch {
+    // Blocked or corrupt storage: whatever is left, the other person's copy is no longer the one in use.
+  }
+  return outcome;
+}
+
+/** Takes the copy in use out of view. It is kept for its owner only when it holds something their account lacks. */
+function park(box: Box, owner: string, now: number) {
+  const raw = box.getItem(STORAGE_KEY);
+  // First out of view, so a full disk can never leave the other person's copy on screen.
+  box.removeItem(STORAGE_KEY);
+  clearPersonalKeys(box);
+  if (!raw || !hasUnsaved(raw)) return;
+  try {
+    box.setItem(KEPT_PREFIX + owner, JSON.stringify({ at: now, saved: raw }));
+  } catch {
+    // No room: being private comes before being complete.
+  }
+}
+
+/**
+ * For a visitor who is not signed in, on a phone that still holds the copy of an account whose sign-in has ended.
+ * What they do next, such as taking the quiz, must be nobody's yet, never filed under that account.
+ */
+export function releaseDevice(box: Box | null = browserBox(), now = Date.now()): boolean {
+  const owner = box ? deviceOwner(box) : null;
+  if (!box || !owner) return false;
+  try {
+    park(box, owner, now);
+  } catch {
+    // Blocked storage: the caller still starts from nothing.
+  }
+  return true;
+}
+
+/** Whether anybody's unsaved copy is waiting on this phone. */
+export function hasKeptCopies(box: Box | null = browserBox()): boolean {
+  try {
+    return !!box && keptCopies(box).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function deviceOwnerOf(raw: string): string | null {
+  try {
+    const user = (JSON.parse(raw) as { sync?: { user?: unknown } | null }).sync?.user;
+    return typeof user === "string" ? user : null;
+  } catch {
+    return null;
+  }
+}

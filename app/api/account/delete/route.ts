@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentSession, deleteUser, endOtherSessions, endSession } from "@/lib/server/account";
+import { currentSession, deleteUser, endOtherSessions, endSession, tooManyShared } from "@/lib/server/account";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { billingProvider } from "@/lib/server/billingProvider";
 import { isRunning } from "@/lib/server/subscription";
@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   if (session === "unreachable") return fail(503, "try_again");
   if (!session) return fail(401, "signed_out");
   const { account, token } = session;
-  if (tooFast("delete", account.user_id, 5)) return fail(429, "slow_down");
+  if (tooFast("delete", account.user_id, 5) || (await tooManyShared("delete", account.user_id, 5))) return fail(429, "slow_down");
   try {
     // First, so that nobody is ever charged for an account that is gone.
     const provider = billingProvider(account);

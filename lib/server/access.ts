@@ -1,4 +1,4 @@
-import { isPaywallEnabled } from "@/lib/flags";
+import { paywallEnforced as isPaywallEnabled } from "@/lib/server/paywall";
 import { currentSession, updateAccount } from "./account";
 import type { Account } from "./account";
 import { testCheckout } from "./env";

@@ -1,3 +1,5 @@
+import { KEPT_PREFIX } from "./deviceOwner";
+
 /** Set for this tab only after a wipe, so the landing page can say what happened. */
 export const DELETED_NOTICE_KEY = "easylean:account-deleted";
 
@@ -18,9 +20,27 @@ export const mustWipe = (access: { user?: string | null; deleted?: boolean } | n
 
 /** Removes everything the app keeps on this device: local and session storage, databases, cached pages, reminders. */
 export async function wipeDevice(): Promise<void> {
+  // Somebody else's unsaved copy that waits on this phone is not this account's to delete.
+  const kept: [string, string][] = [];
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      const value = key?.startsWith(KEPT_PREFIX) ? window.localStorage.getItem(key) : null;
+      if (key && value) kept.push([key, value]);
+    }
+  } catch {
+    // Storage is blocked.
+  }
   for (const name of ["localStorage", "sessionStorage"] as const) {
     try {
       window[name].clear();
+    } catch {
+      // Storage is blocked.
+    }
+  }
+  for (const [key, value] of kept) {
+    try {
+      window.localStorage.setItem(key, value);
     } catch {
       // Storage is blocked.
     }
