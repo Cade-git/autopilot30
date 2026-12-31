@@ -10,7 +10,9 @@ import { APP_NAME } from "@/lib/config";
 import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import { useWarmTabs } from "@/lib/ui/warmTabs";
+import { pageWidth } from "./ScreenSkeleton";
 import { WarmLink } from "./WarmLink";
+import { useTabPane } from "./tabPane";
 
 /** Only Today has it, so the other tabs don't load it. */
 const ShareTodayButton = dynamic(() => import("@/components/share/ShareTodayButton").then((mod) => mod.ShareTodayButton), {
@@ -20,12 +22,13 @@ const ShareTodayButton = dynamic(() => import("@/components/share/ShareTodayButt
 export function TopBar() {
   const { state, today, updateSettings } = useApp();
   const pathname = usePathname();
-  const onToday = pathname === "/today";
+  const screen = useTabPane() ?? pathname;
+  const onToday = screen === "/today";
   const warm = useWarmTabs(pathname);
   if (!state?.profile) return null;
   return (
     <header className="app-topbar sticky top-0 z-20 border-b border-line pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4 lg:max-w-6xl lg:px-10">
+      <div className={`${pageWidth(screen)} flex min-h-14 items-center justify-between gap-2`}>
         <p className="flex min-w-0 items-center gap-2 font-serif text-[17px] font-medium tracking-[-0.04em] sm:text-lg">
           <BrandMark className="size-7 lg:hidden" />
           <span className="shrink-0 lg:hidden">{APP_NAME}</span>

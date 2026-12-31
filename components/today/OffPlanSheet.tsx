@@ -15,7 +15,7 @@ import { useApp } from "@/lib/store";
 import type { MealSlot } from "@/lib/types";
 
 /** One tap for a meal that wasn't the planned one. Nothing is logged food by food. */
-export function OffPlanSheet({ state, date, slot, onClose }: { state: ReadyState; date: string; slot: MealSlot; onClose: () => void }) {
+export function OffPlanSheet({ state, date, slot, onClose, onAte }: { state: ReadyState; date: string; slot: MealSlot; onClose: () => void; /** After a pick, before the sheet closes. */ onAte?: () => void }) {
   const app = useApp();
   const toast = useToast();
   const [view, setView] = useState<"start" | "orders" | "recipes">("start");
@@ -25,32 +25,39 @@ export function OffPlanSheet({ state, date, slot, onClose }: { state: ReadyState
 
   function done(what: { orderId: string } | { mealId: string }) {
     app.ateSomethingElse(date, slot, what);
+    onAte?.();
     onClose();
-    toast(past ? `Got it. ${weekdayOf(date)} is updated.` : "Got it. The rest of today is adjusted to fit.", { actionLabel: "Undo", onAction: () => app.undoOffPlan(date, slot) });
+    // No Undo here: Undo is on the meal's row and under the meals for as long as the choice stays, and a toast with a button is taller and slower to leave.
+    toast(past ? `Got it. ${weekdayOf(date)} is updated.` : "Got it. The rest of today is adjusted to fit.");
   }
 
-  const row = "btn-sheen flex min-h-[60px] w-full items-center justify-between gap-3 rounded-[18px] border border-line px-4 py-2 text-left";
+  const row = "btn-sheen flex min-h-[60px] w-full items-center justify-between gap-3 rounded-inner border border-line px-4 py-2 text-left transition-transform duration-press active:scale-[0.978]";
   return (
-    <Sheet title={view === "orders" ? "What did you order?" : view === "recipes" ? "Which recipe?" : "I ate something else"} onClose={onClose}>
+    <Sheet
+      title={view === "orders" ? "What did you order?" : view === "recipes" ? "Which recipe?" : "I ate something else"}
+      onClose={onClose}
+      // The lists are long: the way back stays in view under them.
+      footer={view !== "start" ? <Button variant="neutral" size="md" className="w-full" onClick={() => setView("start")}>Back</Button> : undefined}
+    >
       {view === "start" && (
-        <div className="space-y-2">
-          <p className="mb-3 text-sm text-muted">Pick what comes closest for {name}.{!past && <> We&apos;ll resize the rest of today.</>}</p>
+        <div className="space-y-2 max-[359px]:space-y-1">
+          <p className="mb-3 text-balance text-sm text-muted max-[359px]:mb-2">Pick what comes closest for {name}.{!past && <> We&apos;ll resize the rest of today.</>}</p>
           {ESTIMATES.map((e) => (
-            <button key={e.id} type="button" className={row} onClick={() => done({ orderId: e.id })}>
+            <button key={e.id} type="button" className={`${row} max-[359px]:flex-col max-[359px]:items-start max-[359px]:justify-center max-[359px]:gap-0`} onClick={() => done({ orderId: e.id })}>
               <span className="min-w-0">
                 <span className="block font-semibold">{e.order}</span>
-                <span className="block text-[13px] text-muted">{e.tip}</span>
+                <span className="block text-balance text-caption text-muted">{e.tip}</span>
               </span>
-              <span className="shrink-0 text-[13px] tabular-nums text-muted">about {e.calories} kcal</span>
+              <span className="shrink-0 text-caption tabular-nums text-muted">about {e.calories} kcal</span>
             </button>
           ))}
           <button type="button" className={row} onClick={() => setView("orders")}>
-            <span className="flex items-center gap-3 font-semibold"><Store size={20} className="text-link" aria-hidden /> Fast food</span>
+            <span className="flex items-center gap-3 font-semibold"><Store size={20} strokeWidth={1.75} className="text-link" aria-hidden /> Fast food</span>
             <ChevronRight size={18} className="text-muted" aria-hidden />
           </button>
           {recipes.length > 0 && (
             <button type="button" className={row} onClick={() => setView("recipes")}>
-              <span className="flex items-center gap-3 font-semibold"><CookingPot size={20} className="text-link" aria-hidden /> One of my recipes</span>
+              <span className="flex items-center gap-3 font-semibold"><CookingPot size={20} strokeWidth={1.75} className="text-link" aria-hidden /> One of my recipes</span>
               <ChevronRight size={18} className="text-muted" aria-hidden />
             </button>
           )}
@@ -65,13 +72,12 @@ export function OffPlanSheet({ state, date, slot, onClose }: { state: ReadyState
             <li key={recipe.id}>
               <button type="button" className={row} onClick={() => done({ mealId: recipe.id })}>
                 <span className="min-w-0 truncate font-semibold">{recipe.title}</span>
-                <span className="shrink-0 text-[13px] tabular-nums text-muted">{Math.round(recipe.calories * recipe.portionMultiplier)} kcal</span>
+                <span className="shrink-0 text-caption tabular-nums text-muted">{Math.round(recipe.calories * recipe.portionMultiplier)} kcal</span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      {view !== "start" && <Button variant="neutral" size="md" className="mt-3 w-full" onClick={() => setView("start")}>Back</Button>}
     </Sheet>
   );
 }

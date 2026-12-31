@@ -59,6 +59,7 @@ import { isTransientSyncFailure, rateLimitRetryMs, SYNC_RETRY_MS } from "./syncR
 import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
+import { planSettingsChange, withStepGoal } from "./logic/planSettings";
 import {
   clearFoodPrefPlanPending,
   createFoodPrefPlanRegen,
@@ -1210,6 +1211,14 @@ function useAppStore(unused: boolean) {
       updatePlanSettings: async (patch: Partial<Pick<UserProfile, "startWeightKg" | "goalWeightKg" | "pace" | "mealsPerDay" | "dietPreference" | "quickMeals" | "dailyStepTarget" | "activityLevel">>): Promise<Failure | null> => {
         const s = ref.current;
         if (!s.profile) return "offline";
+        // Meals are rebuilt, and grocery ticks cleared, only when something they depend on changed.
+        const change = planSettingsChange(s.profile, s.targets?.stepTarget ?? 0, patch);
+        if (change === "none") return null;
+        if (change === "steps") {
+          update((cur) => withStepGoal(cur, patch.dailyStepTarget!));
+          await syncNow(true);
+          return null;
+        }
         const profile = { ...s.profile, ...patch };
         const quickTurnedOn = !!patch.quickMeals && !s.profile.quickMeals;
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {

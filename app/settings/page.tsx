@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronDown, ChevronRight, User } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, User } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccountActions } from "@/components/account/AccountActions";
 import { ChangePassword } from "@/components/account/ChangePassword";
 import { DownloadData } from "@/components/account/DownloadData";
@@ -34,27 +34,48 @@ import { formatSyncAge } from "@/lib/syncLabel";
 import { EATING_STYLES } from "@/lib/eatingStyle";
 import type { DietPreference, Pace } from "@/lib/types";
 import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
+import { accountBadge, emailParts, foldScroll, lastGoodWeights, planWeightBlock, weightToSave, wholeRowShift, type PlanField } from "@/components/settings/settingsView";
 import { formatWeight, fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
 
 const row = "flex min-h-[52px] items-center justify-between gap-3 px-4 py-3";
-const actionRow = `${row} w-full text-left font-semibold text-action`;
+/** The keyboard ring is drawn inside the row, with the card's own corners, so the card never clips it. */
+const ringInside = "focus-visible:rounded-card focus-visible:outline-offset-[-3px]";
+/** Every row that does something answers a touch the same way. */
+const press = `transition-colors duration-press active:bg-inset lg:hover:bg-inset ${ringInside}`;
+const actionRow = `${row} ${press} w-full text-left font-semibold text-action`;
+const tapRow = `${row} ${press} w-full text-left`;
 const divided = "divide-y divide-line";
 
 /** A titled card of rows. Every part of Settings is one of these. */
-function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+function SettingsGroup({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
   return (
     <section>
-      <h2 className="mb-2 px-1 font-sans text-[13px] font-semibold tracking-normal text-muted">{title}</h2>
-      <div className={`surface-card overflow-hidden rounded-[22px] ${divided}`}>{children}</div>
+      <h2 className="mb-2 px-1 font-sans text-caption font-semibold tracking-normal text-muted">{title}</h2>
+      <div className={`surface-card overflow-hidden rounded-card supports-[overflow:clip]:overflow-clip ${divided} ${className}`}>{children}</div>
     </section>
   );
 }
 
+/** Holds a row's place while the account loads, so nothing below it moves. */
+const RowHold = () => (
+  <div className={row} aria-hidden>
+    <span className="h-4 w-36 animate-pulse rounded-full bg-line/70 motion-reduce:animate-none" />
+  </div>
+);
+
+/** The same touch answer for the rows that account components draw themselves. */
+const pressInside = "[&>button]:transition-colors [&>button]:duration-press [&>button:active]:bg-inset lg:[&>button:hover]:bg-inset [&>button:focus-visible]:rounded-card [&>button:focus-visible]:outline-offset-[-3px]";
+/** The support address stays with its full stop when the line wraps, and keeps a tall touch area. */
+const subscriptionFit = "[&_p>a]:inline [&_p>a]:py-3.5 [&>a:active]:bg-inset [&>button:active]:bg-inset [&>div>button:active]:bg-inset [&>a:focus-visible]:rounded-card [&>a:focus-visible]:outline-offset-[-3px] [&>button:focus-visible]:rounded-card [&>button:focus-visible]:outline-offset-[-3px] [&>div>button:focus-visible]:rounded-card [&>div>button:focus-visible]:outline-offset-[-3px]";
+
+/** An open fold keeps its heading in reach under the top bar, however long it is. The line under it is drawn as a shadow so it travels along. */
+const heldHeading = "sticky top-[calc(57px+env(safe-area-inset-top))] z-10 bg-surface shadow-[0_1px_0_rgb(var(--line))]";
+
 function LinkRow({ href, children }: { href: string; children: ReactNode }) {
   const inner = <>{children}<ChevronRight size={18} className="shrink-0 text-muted" aria-hidden /></>;
   return href.startsWith("mailto:")
-    ? <a href={href} className={`${row} font-semibold`}>{inner}</a>
-    : <Link href={href} className={`${row} font-semibold`}>{inner}</Link>;
+    ? <a href={href} className={`${row} ${press} font-semibold`}>{inner}</a>
+    : <Link href={href} className={`${row} ${press} font-semibold`}>{inner}</Link>;
 }
 
 function SettingsFold({
@@ -72,18 +93,41 @@ function SettingsFold({
   onToggle: () => void;
   children: ReactNode;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(open);
+  // Once it has opened, bring it clear of the top bar and the tab bar.
+  useEffect(() => {
+    const opened = open && !wasOpen.current;
+    const closed = !open && wasOpen.current;
+    wasOpen.current = open;
+    // Closed from far down a long fold: its heading was held under the top bar, so keep it there.
+    if (closed && box.current && box.current.getBoundingClientRect().top < 57) box.current.scrollIntoView({ block: "start" });
+    if (!opened) return;
+    const timer = window.setTimeout(() => {
+      const el = box.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const bottom = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
+      const block = foldScroll(rect.top, rect.bottom, 76, bottom);
+      if (block) el.scrollIntoView({ block, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }, 340);
+    return () => window.clearTimeout(timer);
+  }, [open]);
   return (
-    <div id={id} className="scroll-mt-20">
-      <h3 className="font-sans text-base tracking-normal">
-        <button type="button" aria-expanded={open} onClick={onToggle} className={`${row} w-full text-left active:bg-inset`}>
+    <div ref={box} id={id} className="scroll-mt-2">
+      <h3 className={`font-sans text-base tracking-normal ${open ? heldHeading : ""}`}>
+        <button type="button" aria-expanded={open} onClick={onToggle} className={tapRow}>
           <span className="min-w-0">
             <span className="block font-semibold">{title}</span>
-            <span className="block text-sm font-normal text-muted">{summary}</span>
+            {/* Each fact stays whole when the line wraps, so a number never parts from its unit. */}
+            <span className="block text-pretty text-sm font-normal text-muted">
+              {summary.split(" · ").map((fact, i, all) => <span key={i}><span className={fact.length < 24 ? "whitespace-nowrap" : undefined}>{fact}{i < all.length - 1 && " ·"}</span>{" "}</span>)}
+            </span>
           </span>
-          <ChevronDown size={18} className={`shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
+          <ChevronDown size={18} className={`shrink-0 text-muted transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
         </button>
       </h3>
-      <Collapse open={open}><div className="border-t border-line">{children}</div></Collapse>
+      <Collapse open={open}>{children}</Collapse>
     </div>
   );
 }
@@ -102,8 +146,10 @@ function Settings({ state }: { state: ReadyState }) {
   const localOnly = demo || filming || quizDemo;
   const units = profile.units;
 
-  const [weight, setWeight] = useState(String(Number(toDisplayWeight(profile.startWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
-  const [goal, setGoal] = useState(String(Number(toDisplayWeight(profile.goalWeightKg, units).toFixed(units === "metric" ? 2 : 1))));
+  const shownWeight = String(Number(toDisplayWeight(profile.startWeightKg, units).toFixed(units === "metric" ? 2 : 1)));
+  const shownGoal = String(Number(toDisplayWeight(profile.goalWeightKg, units).toFixed(units === "metric" ? 2 : 1)));
+  const [weight, setWeight] = useState(shownWeight);
+  const [goal, setGoal] = useState(shownGoal);
   const [weightFocused, setWeightFocused] = useState(false);
   const [goalFocused, setGoalFocused] = useState(false);
   const [weightTouched, setWeightTouched] = useState(false);
@@ -118,9 +164,21 @@ function Settings({ state }: { state: ReadyState }) {
   const [dislikes, setDislikes] = useState(state.foodDislikes);
   const [likes, setLikes] = useState(state.foodLikes);
   const [busy, setBusy] = useState(false);
-  const [planOpen, setPlanOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState<PlanField | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [openFold, setOpenFold] = useState<"plan" | "food" | "water" | "notes" | null>(null);
+  // Said next to the water buttons, where it covers nothing, instead of in a toast over the controls below.
+  const [waterNote, setWaterNote] = useState<string | null>(null);
+  const waterNoteTimer = useRef<number | undefined>(undefined);
+  const waterNoteBox = useRef<HTMLDivElement>(null);
+  useEffect(() => () => window.clearTimeout(waterNoteTimer.current), []);
+  function sayWater(text: string) {
+    setWaterNote(text);
+    window.clearTimeout(waterNoteTimer.current);
+    waterNoteTimer.current = window.setTimeout(() => setWaterNote(null), 2600);
+    // On a short phone the line can sit under the tab bar: bring it just into view, and move nothing otherwise.
+    requestAnimationFrame(() => waterNoteBox.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  }
   // "Choose which and when" on Today comes straight here.
   useEffect(() => {
     if (window.location.hash !== "#reminders") return;
@@ -128,9 +186,20 @@ function Settings({ state }: { state: ReadyState }) {
     document.getElementById("reminders")?.scrollIntoView({ block: "start" });
   }, []);
 
+  const weightLiveError =
+    quizWeightTooLowError(weight, units, profile.heightCm, true, "current") ?? quizWeightError(weight, units, true);
+  const goalLiveError =
+    quizWeightTooLowError(goal, units, profile.heightCm, true, "goal") ?? quizWeightError(goal, units, true);
+  const weightBlock = planWeightBlock({ text: weight, error: weightLiveError }, { text: goal, error: goalLiveError }, parseNumber);
+  // While a weight is wrong or half typed, the preview and the paces stay on the last good pair.
+  const [heldWeights, setHeldWeights] = useState({ weight: shownWeight, goal: shownGoal });
+  const goodWeights = lastGoodWeights(heldWeights, { weight, goal }, weightBlock !== null);
+  if (goodWeights !== heldWeights) setHeldWeights(goodWeights);
+  const toKg = (shown: number) => fromDisplayWeight(shown, units);
+  const startWeightKg = weightToSave(goodWeights.weight, shownWeight, profile.startWeightKg, toKg, parseNumber) ?? profile.startWeightKg;
+  const goalWeightKg = weightToSave(goodWeights.goal, shownGoal, profile.goalWeightKg, toKg, parseNumber) ?? profile.goalWeightKg;
+
   const preview = useMemo(() => {
-    const startWeightKg = parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units);
-    const goalWeightKg = parseNumber(goal) === null ? profile.goalWeightKg : fromDisplayWeight(parseNumber(goal)!, units);
     const dailyStepTarget = parseNumber(steps) ?? state.targets.stepTarget;
     return calcTargets({
       sex: profile.sex,
@@ -142,29 +211,53 @@ function Settings({ state }: { state: ReadyState }) {
       pace,
       dailyStepTarget,
     });
-  }, [diet, goal, meals, pace, profile, state.targets.stepTarget, steps, units, weight]);
+  }, [goalWeightKg, pace, profile, startWeightKg, state.targets.stepTarget, steps]);
 
-  const weightLiveError =
-    quizWeightTooLowError(weight, units, profile.heightCm, true, "current") ?? quizWeightError(weight, units, true);
-  const goalLiveError =
-    quizWeightTooLowError(goal, units, profile.heightCm, true, "goal") ?? quizWeightError(goal, units, true);
   const weightError = !weightFocused && weightTouched ? weightLiveError : null;
   const goalError = !goalFocused && goalTouched ? goalLiveError : null;
-  const planWeightsOk = !weightLiveError && !goalLiveError && parseNumber(weight) !== null && parseNumber(goal) !== null;
+
+  /** Bring one part of the sheet to the top of the view, starting on a whole row. */
+  function showPlanField(field: PlanField, focus = true) {
+    const part = document.querySelector<HTMLElement>(`[data-plan-field="${field}"]`);
+    const sheet = part?.closest("dialog");
+    if (!part || !sheet) return;
+    part.scrollIntoView({ block: "start" });
+    // Near the end the sheet cannot scroll that far, so the top of the view would cut through a row.
+    const edge = (sheet.querySelector("[data-sheet-head]")?.getBoundingClientRect().bottom ?? 0) + 16;
+    const rows = [...sheet.querySelectorAll<HTMLElement>("[data-plan-row]")].map((el) => el.getBoundingClientRect());
+    sheet.scrollTop -= wholeRowShift(rows, edge);
+    if (focus) part.querySelector<HTMLElement>("input, [aria-checked=true]")?.focus({ preventScroll: true });
+  }
+  // The sheet opens at the row that was tapped.
+  useEffect(() => {
+    if (!planOpen) return;
+    const frame = requestAnimationFrame(() => showPlanField(planOpen));
+    return () => cancelAnimationFrame(frame);
+  }, [planOpen]);
 
   async function savePlan() {
-    const start = parseNumber(weight);
-    const nextGoal = parseNumber(goal);
+    const start = weightToSave(weight, shownWeight, profile.startWeightKg, (n) => fromDisplayWeight(n, units), parseNumber);
+    const nextGoal = weightToSave(goal, shownGoal, profile.goalWeightKg, (n) => fromDisplayWeight(n, units), parseNumber);
     const stepTarget = parseNumber(steps);
     setWeightTouched(true);
     setGoalTouched(true);
-    if (!planWeightsOk) return;
+    // The button stays live, so a tap always answers: the reason shows next to it, and the field that needs fixing comes into view.
+    if (weightBlock) {
+      // One message for one mistake: the field says what is wrong, and the line by the button is only for a field with nothing to say.
+      setPlanError(weightBlock.needsMessage ? "Check the numbers and try again." : null);
+      // A field keeps its own message back while it is being typed in. On a phone the tap leaves the cursor there.
+      if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input")) document.activeElement.blur();
+      const field = weightBlock.field;
+      // Two frames: the message has to be on the page before the sheet scrolls to it.
+      requestAnimationFrame(() => requestAnimationFrame(() => showPlanField(field, false)));
+      return;
+    }
     if (start === null || nextGoal === null || stepTarget === null) return setPlanError("Check the numbers and try again.");
     setBusy(true);
     setPlanError(null);
     const failure = await app.updatePlanSettings({
-      startWeightKg: fromDisplayWeight(start, units),
-      goalWeightKg: fromDisplayWeight(nextGoal, units),
+      startWeightKg: start,
+      goalWeightKg: nextGoal,
       pace,
       mealsPerDay: meals === "2" ? 2 : 3,
       dietPreference: diet,
@@ -173,13 +266,26 @@ function Settings({ state }: { state: ReadyState }) {
     });
     setBusy(false);
     if (failure) return setPlanError(failureText(failure));
-    setPlanOpen(false);
+    setPlanOpen(null);
     toast("Saved · Plan updated");
   }
 
-  function openPlan() {
+  /** Opens on what is saved, so anything typed and then abandoned is gone. */
+  function openPlan(field: PlanField) {
+    setWeight(shownWeight);
+    setGoal(shownGoal);
+    setHeldWeights({ weight: shownWeight, goal: shownGoal });
+    setWeightFocused(false);
+    setGoalFocused(false);
+    setWeightTouched(false);
+    setGoalTouched(false);
+    setPace(effectivePace(profile));
+    setMeals(profile.mealsPerDay === 2 ? "2" : "3");
+    setDiet(profile.dietPreference);
+    setQuick(!!profile.quickMeals);
+    setSteps(String(profile.dailyStepTarget ?? state.targets.stepTarget));
     setPlanError(null);
-    setPlanOpen(true);
+    setPlanOpen(field);
   }
 
   const savePrefs = useCallback(async (next: { dislikes: string[]; likes: string[] }) => {
@@ -191,26 +297,38 @@ function Settings({ state }: { state: ReadyState }) {
     toast("Saved · Plan updated");
   }, [app, toast]);
 
-  const initial = (app.accountEmail?.[0] ?? "E").toUpperCase();
+  // Until the session is known, the account card and its rows hold their places instead of guessing.
+  const accountPending = !localOnly && !app.sessionKnown;
+  const badge = accountBadge(app.accountEmail, localOnly, accountPending);
   const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
+  const [emailName, emailHost] = emailParts(app.accountEmail ?? "");
   const prefSummary = `${dislikes.length} to avoid · ${likes.length} liked`;
 
   return (
     <>
       <h1 className="screen-title">Settings</h1>
 
-      <Card className="flex items-center gap-3 rounded-[22px]">
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+      <Card className="flex items-center gap-3 lg:col-span-2">
         <span className="grid size-12 shrink-0 place-items-center rounded-full bg-pale text-lg font-semibold text-link" aria-hidden>
-          {localOnly ? <User size={22} /> : initial}
+          {badge === "person" ? <User size={22} strokeWidth={1.75} /> : badge}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{app.accountEmail && !localOnly ? app.accountEmail : status}</p>
+          {accountPending
+            ? <p className="py-1" aria-hidden><span className="block h-4 w-40 max-w-full animate-pulse rounded-full bg-line/70 motion-reduce:animate-none" /></p>
+            : app.accountEmail && !localOnly
+              ? <p className="line-clamp-2 font-semibold leading-snug [overflow-wrap:anywhere]">{emailName}<wbr />{emailHost}</p>
+              : <p className="truncate font-semibold">{status}</p>}
+          {/* On the narrowest phones the two facts take a line each, so no separator is left hanging. */}
           <p className="text-sm text-muted">
-            {!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"} · <span className="tabular-nums">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
+            <span className="block min-[360px]:inline">{!isPaywallEnabled() && state.access === "paid" ? "Free access" : state.access === "paid" ? "Plan active" : "EasyLean"}</span>
+            <span className="hidden min-[360px]:inline"> · </span>
+            <span className="block whitespace-nowrap tabular-nums min-[360px]:inline">{formatWeight(profile.startWeightKg, units)} → {formatWeight(profile.goalWeightKg, units)}</span>
           </p>
         </div>
       </Card>
 
+      <div className="space-y-4">
       <SettingsGroup title="Your plan">
         <SettingsFold
           title="Plan & Targets"
@@ -219,38 +337,41 @@ function Settings({ state }: { state: ReadyState }) {
           onToggle={() => setOpenFold((cur) => (cur === "plan" ? null : "plan"))}
         >
           <div className={divided}>
-            <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={openPlan}>
+            <button type="button" className={tapRow} onClick={() => openPlan("weight")}>
               <span>Current weight</span>
               <span className="flex items-center gap-1 tabular-nums text-muted">
                 {formatWeight(profile.startWeightKg, units)}
                 <ChevronRight size={18} aria-hidden />
               </span>
             </button>
-            <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={openPlan}>
+            <button type="button" className={tapRow} onClick={() => openPlan("goal")}>
               <span>Goal weight</span>
               <span className="flex items-center gap-1 tabular-nums text-muted">
                 {formatWeight(profile.goalWeightKg, units)}
                 <ChevronRight size={18} aria-hidden />
               </span>
             </button>
-            <button type="button" className={`${row} w-full text-left active:bg-inset`} onClick={openPlan}>
+            <button type="button" className={tapRow} onClick={() => openPlan("steps")}>
               <span>Step goal</span>
               <span className="flex items-center gap-1 tabular-nums text-muted">
                 {(profile.dailyStepTarget ?? state.targets.stepTarget).toLocaleString("en-US")}
                 <ChevronRight size={18} aria-hidden />
               </span>
             </button>
+            <button type="button" className={tapRow} onClick={() => openPlan("meals")}>
+              <span>Meals per day</span>
+              <span className="flex items-center gap-1 text-muted">
+                {profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack"}
+                <ChevronRight size={18} aria-hidden />
+              </span>
+            </button>
             <div className={row}>
-              <span>Calories</span>
+              <span className="text-muted">Calories</span>
               <span className="tabular-nums text-muted">{state.targets.calorieTarget.toLocaleString("en-US")} kcal</span>
             </div>
             <div className={row}>
-              <span>Protein floor</span>
+              <span className="text-muted">Protein floor</span>
               <span className="tabular-nums text-muted">{state.targets.proteinFloorG} g</span>
-            </div>
-            <div className={row}>
-              <span>Meals per day</span>
-              <span className="text-muted">{profile.mealsPerDay === 2 ? "2 + snack" : "3 + snack"}</span>
             </div>
           </div>
         </SettingsFold>
@@ -287,35 +408,44 @@ function Settings({ state }: { state: ReadyState }) {
                 setWaterTarget(String(state.waterUnit === "cups" ? Math.round(n * 8) : Math.round(n)));
               }}
             />
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex items-center gap-1">
               <Button
                 data-keyboard-action=""
                 variant="outline"
                 size="md"
+                className="min-w-0 flex-1 whitespace-nowrap !px-2"
                 onClick={() => {
                   const next = roundWaterTargetOz(Number(waterTarget) || suggestedWater);
                   setWaterTarget(String(next));
                   app.setWaterPrefs({ waterTargetOz: next });
-                  toast("Water target saved.");
+                  sayWater("Water target saved.");
                 }}
               >
                 Save target
               </Button>
-              <Button
-                variant="neutral"
-                size="md"
+              <button
+                type="button"
+                className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-semibold text-action transition-colors duration-press active:bg-inset lg:hover:bg-inset"
                 onClick={() => {
                   setWaterTarget(String(suggestedWater));
                   app.setWaterPrefs({ waterTargetOz: null });
-                  toast("Using the suggested target from your weight.");
+                  sayWater("Using the suggested target from your weight.");
                 }}
               >
                 Use suggested
-              </Button>
+              </button>
             </div>
-            <p className="text-xs text-muted">
-              Targets stay between <span className="tabular-nums">{state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}</span>.
-            </p>
+            <div ref={waterNoteBox} className="min-h-8 min-[360px]:min-h-4">
+              <p role="status" className={waterNote ? "flex items-start gap-1 text-xs font-medium text-ink" : "sr-only"}>
+                {waterNote && <Check size={16} strokeWidth={2.75} className="shrink-0 text-action" aria-hidden />}
+                {waterNote}
+              </p>
+              {!waterNote && (
+                <p className="text-xs text-muted">
+                  Targets stay between <span className="tabular-nums">{state.waterUnit === "cups" ? `${WATER_TARGET_MIN_OZ / 8} and ${WATER_TARGET_MAX_OZ / 8} cups` : `${WATER_TARGET_MIN_OZ} and ${WATER_TARGET_MAX_OZ} oz`}</span>.
+                </p>
+              )}
+            </div>
             <div>
               <p className="mb-1.5 text-sm font-medium">Default workout style</p>
               <div className="grid grid-cols-2 gap-2">
@@ -325,9 +455,10 @@ function Settings({ state }: { state: ReadyState }) {
                     type="button"
                     aria-pressed={state.workoutMode === id}
                     onClick={() => app.setWorkoutMode(id)}
-                    className={`min-h-11 min-w-11 rounded-full px-3 text-[13px] font-semibold ${state.workoutMode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+                    className={`min-h-12 min-w-11 text-balance rounded-inner px-2 py-1.5 text-caption font-semibold leading-tight transition-transform duration-press active:scale-[0.978] ${state.workoutMode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
                   >
-                    {WORKOUT_MODE_LABELS[id]}
+                    {/* Each word stays whole, and so does what is in brackets: "10-Min" never breaks at its hyphen. */}
+                    {WORKOUT_MODE_LABELS[id].split(/ (?![^(]*\))/).flatMap((word, i) => [i ? " " : "", <span key={word} className="whitespace-nowrap">{word}</span>])}
                   </button>
                 ))}
               </div>
@@ -366,6 +497,9 @@ function Settings({ state }: { state: ReadyState }) {
           </div>
         </SettingsFold>
 
+      </SettingsGroup>
+
+      <SettingsGroup title="Reminders">
         <SettingsFold
           id="reminders"
           title="Notifications"
@@ -384,17 +518,22 @@ function Settings({ state }: { state: ReadyState }) {
             {app.syncPending ? "Not yet" : app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
           </span>
         </div>
+        {accountPending && <RowHold />}
+        {accountPending && <RowHold />}
         {!localOnly && app.accountEmail && (
           <>
             <DownloadData className={actionRow} />
             <ChangePassword email={app.accountEmail} className={actionRow} />
           </>
         )}
-        {!localOnly && <LinkRow href="/account">Account details</LinkRow>}
-        {!localOnly && <div><AccountActions showDelete={false} /></div>}
+        {!localOnly && <LinkRow href="/account?from=settings">Account details</LinkRow>}
+        {!localOnly && <div className={pressInside}><AccountActions showDelete={false} /></div>}
       </SettingsGroup>
+      </div>
 
-      <SettingsGroup title="Subscription">
+      <div className="space-y-4 lg:sticky lg:top-[72px] lg:self-start">
+
+      <SettingsGroup title="Subscription" className={subscriptionFit}>
         <SubscriptionCard offline={localOnly} />
       </SettingsGroup>
 
@@ -410,19 +549,32 @@ function Settings({ state }: { state: ReadyState }) {
         </div>
       </SettingsGroup>
 
-      {!localOnly && app.accountEmail && (
+      {!localOnly && (app.accountEmail || accountPending) && (
         <SettingsGroup title="Delete account">
-          <div><AccountActions showSignOut={false} /></div>
+          {accountPending ? <RowHold /> : <div className={pressInside}><AccountActions showSignOut={false} /></div>}
         </SettingsGroup>
       )}
 
-      <p className="px-1 pb-1 text-center text-[11px] text-muted">Build {shortBuildId()}</p>
+      <p className="px-1 pb-1 text-center text-micro text-muted">Build {shortBuildId()}</p>
+      </div>
+      </div>
 
       {planOpen && (
-        <Sheet title="Edit your plan" onClose={() => setPlanOpen(false)}>
+        <Sheet
+          title="Edit your plan"
+          onClose={() => setPlanOpen(null)}
+          footer={
+            <>
+              <SheetError>{planError}</SheetError>
+              <Button data-keyboard-action="" disabled={busy} onClick={savePlan}>Save plan</Button>
+            </>
+          }
+        >
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+            {/* A field that is wrong is marked on its own edge, and says why on one full line under the pair. */}
+            <div data-plan-row="" className="grid grid-cols-2 gap-x-3 [&_input[aria-invalid=true]]:border-streak-dark [&_p[id$=error]]:sr-only">
               <div
+                data-plan-field="weight"
                 onFocus={() => setWeightFocused(true)}
                 onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -431,9 +583,10 @@ function Settings({ state }: { state: ReadyState }) {
                   }
                 }}
               >
-                <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={setWeight} error={weightError} />
+                <NumberField label="Current weight" unit={weightUnit(units)} value={weight} onChange={(text) => { setWeight(text); setPlanError(null); }} error={weightError} />
               </div>
               <div
+                data-plan-field="goal"
                 onFocus={() => setGoalFocused(true)}
                 onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -442,23 +595,30 @@ function Settings({ state }: { state: ReadyState }) {
                   }
                 }}
               >
-                <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={setGoal} error={goalError} />
+                <NumberField label="Goal weight" unit={weightUnit(units)} value={goal} onChange={(text) => { setGoal(text); setPlanError(null); }} error={goalError} />
               </div>
+              {[...new Set([weightError, goalError])].map((text) => text && <p key={text} aria-hidden className="col-span-2 mt-1.5 text-pretty text-sm text-streak-dark">{text}</p>)}
             </div>
-            <PacePicker
+            <div data-plan-row="">
+              <p className="mb-1.5 text-sm font-medium" aria-hidden>Pace</p>
+              <PacePicker
               value={pace}
               onChange={setPace}
               body={{
                 sex: profile.sex,
                 age: profile.age,
                 heightCm: profile.heightCm,
-                startWeightKg: parseNumber(weight) === null ? profile.startWeightKg : fromDisplayWeight(parseNumber(weight)!, units),
-                goalWeightKg: parseNumber(goal) === null ? profile.goalWeightKg : fromDisplayWeight(parseNumber(goal)!, units),
+                startWeightKg,
+                goalWeightKg,
                 activityLevel: profile.activityLevel,
               }}
-            />
-            <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
-            <div>
+              />
+            </div>
+            <div data-plan-row="" data-plan-field="meals">
+              <p className="mb-1.5 text-sm font-medium" aria-hidden>Meals per day</p>
+              <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
+            </div>
+            <div data-plan-row="">
               <p className="mb-1.5 text-sm font-medium">Eating style</p>
               <div className="grid grid-cols-2 gap-2">
                 {EATING_STYLES.map((option) => (
@@ -467,27 +627,30 @@ function Settings({ state }: { state: ReadyState }) {
                     type="button"
                     aria-pressed={diet === option.id}
                     onClick={() => setDiet(option.id)}
-                    className={`min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold ${diet === option.id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+                    className={`min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold transition-transform duration-press active:scale-[0.978] ${diet === option.id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
                   >
                     {option.label}
                   </button>
                 ))}
               </div>
             </div>
-            <div>
+            <div data-plan-row="">
               <SwitchRow label="Quick meals only" checked={quick} onChange={setQuick} />
               <p className="text-xs text-muted">Microwave, no-cook, or about 20 minutes</p>
             </div>
-            <NumberField label="Daily step target" unit="steps" value={steps} onChange={setSteps} />
-            <div className="rounded-[18px] bg-pale px-4 py-3">
-              <p className="text-sm font-semibold text-link">Live preview</p>
-              <p className="mt-1 text-[15px] tabular-nums">
-                {preview.calorieTarget.toLocaleString("en-US")} kcal · {preview.proteinFloorG} g protein · {preview.stepTarget.toLocaleString("en-US")} steps
-              </p>
-              <p className="mt-1 text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of your start and goal weight. It is never under 90 g or over 210 g.</p>
+            <div data-plan-row="" data-plan-field="steps">
+              <NumberField label="Step goal" unit="steps" value={steps} onChange={setSteps} />
             </div>
-            <SheetError>{planError}</SheetError>
-            <Button data-keyboard-action="" disabled={busy || !planWeightsOk} onClick={savePlan}>Save plan</Button>
+            <div data-plan-row="" className="rounded-inner bg-pale px-4 py-3">
+              <p className="text-sm font-semibold text-link">Live preview</p>
+              <p className="mt-1 text-body-sm tabular-nums">
+                {/* Each number stays with its unit when the line wraps. */}
+                <span className="whitespace-nowrap">{preview.calorieTarget.toLocaleString("en-US")} kcal ·</span>{" "}
+                <span className="whitespace-nowrap">{preview.proteinFloorG} g protein ·</span>{" "}
+                <span className="whitespace-nowrap">{preview.stepTarget.toLocaleString("en-US")} steps</span>
+              </p>
+              <p className="mt-1 text-pretty text-xs text-muted">Protein floor uses 0.85 g per lb of the lower of your start and goal weight. It is never under 90&nbsp;g or over 210&nbsp;g.</p>
+            </div>
           </div>
         </Sheet>
       )}

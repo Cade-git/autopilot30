@@ -30,12 +30,24 @@ const config: Config = {
         sans: ["var(--font-dm)", "Arial", "sans-serif"],
         serif: ["var(--font-fraunces)", "Georgia", "serif"],
       },
-      borderRadius: { card: "24px", control: "14px", sheet: "28px" },
+      // Named sizes carry their own line height. An arbitrary size such as text-[13px] inherits the body's 24px.
+      fontSize: {
+        micro: ["12px", "16px"],
+        caption: ["13px", "18px"],
+        "body-sm": ["15px", "22px"],
+        callout: ["17px", "24px"],
+      },
+      borderRadius: { xs: "var(--radius-xs)", control: "var(--radius-control)", inner: "var(--radius-inner)", card: "var(--radius-card)", sheet: "var(--radius-sheet)" },
+      transitionDuration: { press: "120ms", fast: "180ms", base: "240ms", sheet: "320ms" },
+      zIndex: { topbar: "20", nav: "30", toast: "40", banner: "45" },
       boxShadow: {
         card: "var(--card-shadow)",
         phone: "0 40px 80px -24px rgb(var(--ink) / 0.28)",
         soft: "inset 0 1px 1px #ffffffae, inset 0 -1px 2px #1d1d1f0a, 0 3px 10px #1d1d1f08",
         nav: "0 5px 20px #1d1d1f1c",
+        control: "var(--elev-control)",
+        float: "var(--elev-float)",
+        sheet: "var(--elev-sheet)",
       },
       keyframes: {
         fade: { from: { opacity: "0" }, to: { opacity: "1" } },

@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { CircleAlert } from "lucide-react";
+import { useId, type ReactNode } from "react";
 
 interface Props {
   label: string;
@@ -10,13 +11,27 @@ interface Props {
   onBlur?: () => void;
   error?: string | null;
   placeholder?: string;
+  /** Reads the unit with the label ("Height ft", "Inches in"), for a pair of boxes that share one measurement. */
+  unitInName?: boolean;
+  /** From a tablet up this box shares a row, and the row shows the message on one full line of its own. The line here is the phone's. */
+  rowError?: boolean;
 }
 
-export function NumberField({ label, unit, whole = false, value, onChange, onBlur, error, placeholder }: Props) {
+/** What is wrong with an answer. The mark says it is a problem, so colour is not the only sign. */
+export function FieldError({ id, className = "mt-1.5 flex", children }: { id?: string; className?: string; children: ReactNode }) {
+  return (
+    <p id={id} className={`items-start gap-1.5 text-sm leading-5 text-streak-dark ${className}`}>
+      <CircleAlert size={18} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden />
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+export function NumberField({ label, unit, whole = false, value, onChange, onBlur, error, placeholder, unitInName = false, rowError = false }: Props) {
   const id = useId();
   return (
     <div className="min-w-0 flex-1">
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
+      <label id={`${id}-label`} htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
       <div className="relative">
         <input
           id={id}
@@ -29,13 +44,14 @@ export function NumberField({ label, unit, whole = false, value, onChange, onBlu
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ""))}
           onBlur={onBlur}
+          aria-labelledby={unitInName && unit ? `${id}-label ${id}-unit` : undefined}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
-          className="h-[52px] w-full rounded-control border border-line bg-surface pl-4 pr-16 text-base tabular-nums placeholder:text-dot"
+          className="h-[52px] w-full rounded-control border border-line bg-surface pl-4 pr-16 text-base tabular-nums placeholder:text-muted"
         />
-        {unit && <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm text-muted">{unit}</span>}
+        {unit && <span id={`${id}-unit`} className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm text-muted">{unit}</span>}
       </div>
-      {error && <p id={`${id}-error`} className="mt-1.5 text-sm text-streak-dark">{error}</p>}
+      {error && <FieldError id={`${id}-error`} className={rowError ? "mt-1.5 flex md:hidden" : undefined}>{error}</FieldError>}
     </div>
   );
 }

@@ -3,6 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { failureText, INVALID_WEIGHT, NO_CONNECTION } from "@/components/ui/Toast";
 import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
+import { planWeightBlock } from "@/components/settings/settingsView";
+import { parseNumber } from "@/lib/units";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -29,8 +31,15 @@ describe("signed-in weight blur validation", () => {
     const settings = read("app/settings/page.tsx");
     expect(settings).toContain("quizWeightError");
     expect(settings).toContain("quizWeightTooLowError");
-    expect(settings).toContain("disabled={busy || !planWeightsOk}");
-    expect(settings).toContain("if (!planWeightsOk) return;");
+    // Save plan stays live so a tap always answers, and a bad weight still never saves: it shows the field instead.
+    const good = { text: "180", error: null };
+    expect(planWeightBlock(good, { text: "160", error: null }, parseNumber)).toBeNull();
+    expect(planWeightBlock({ text: "40", error: "That doesn't look right." }, good, parseNumber)).toEqual({ field: "weight", needsMessage: false });
+    expect(planWeightBlock(good, { text: "9", error: "Too low." }, parseNumber)).toEqual({ field: "goal", needsMessage: false });
+    expect(planWeightBlock({ text: "", error: null }, good, parseNumber)).toEqual({ field: "weight", needsMessage: true });
+    expect(planWeightBlock(good, { text: "", error: null }, parseNumber)).toEqual({ field: "goal", needsMessage: true });
+    // The stop for a bad weight comes before anything is sent.
+    expect(settings).toMatch(/if \(weightBlock\) \{[\s\S]*?return;\s*\}[\s\S]*?app\.updatePlanSettings/);
   });
 
   it("maps a 400 plan response to a validation message, not the connection copy", () => {

@@ -8,7 +8,9 @@ import { ReviewPromptHost } from "@/components/review/ReviewPromptHost";
 import { RefCapture } from "@/components/share/RefCapture";
 import { ToastProvider } from "@/components/ui/Toast";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { isTabPagerEnabled } from "@/lib/flags";
 import { AppProvider } from "@/lib/store";
+import { TabPager } from "./TabPager";
 
 /** Full product chrome: store, install prompt, tabs, update banner, review card. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -17,7 +19,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <InstallProvider>
         <ToastProvider>
           <RefCapture />
-          <ConsentGate>{children}</ConsentGate>
+          <ConsentGate>{isTabPagerEnabled() ? <TabPager>{children}</TabPager> : children}</ConsentGate>
           <BottomNav />
           <UpdateBanner />
           <ReviewPromptHost />

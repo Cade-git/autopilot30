@@ -38,17 +38,19 @@ function FaqItem({ q, a }: { q: string; a: string }) {
   const reduce = useReducedMotion();
   return (
     <div className="border-b border-line">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex min-h-16 w-full items-center justify-between gap-4 text-left text-lg font-semibold tracking-[-0.02em]"
-      >
-        {q}
-        <motion.span animate={{ rotate: open ? 45 : 0 }} transition={reduce ? { duration: 0 } : spring} className="shrink-0 text-muted">
-          <Plus size={22} aria-hidden />
-        </motion.span>
-      </button>
+      <h3 className="font-sans tracking-normal">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-h-16 w-full items-center justify-between gap-4 text-left text-lg font-semibold tracking-[-0.02em] transition-opacity duration-press active:opacity-70"
+        >
+          {q}
+          <motion.span animate={{ rotate: open ? 45 : 0 }} transition={reduce ? { duration: 0 } : spring} className="shrink-0 text-muted">
+            <Plus size={22} strokeWidth={1.75} aria-hidden />
+          </motion.span>
+        </button>
+      </h3>
       <Collapse open={open}>
         <p className="pb-5 text-muted">{a}</p>
       </Collapse>
@@ -62,7 +64,7 @@ export function Close({ legal }: { legal: boolean }) {
   const faq = isPaywallEnabled() ? FAQ : FREE_FAQ;
   return (
     <>
-      <section id="price" className="mx-auto grid max-w-[1200px] scroll-mt-0 gap-16 bg-[rgb(var(--page))] px-5 pb-20 pt-[calc(5rem+env(safe-area-inset-top))] lg:grid-cols-[1.1fr_1fr] lg:gap-24 lg:px-10 lg:pb-32 lg:pt-32">
+      <section id="price" className="mx-auto grid max-w-[1200px] scroll-mt-0 gap-16 bg-[rgb(var(--page))] px-5 pb-16 pt-[calc(4rem+env(safe-area-inset-top))] lg:grid-cols-[1.1fr_1fr] lg:gap-24 lg:px-10 lg:pb-32 lg:pt-32">
         <Pricing />
         <Reveal delay={0.08}>
           <h2 className="mb-2 font-serif text-2xl font-medium tracking-[-0.035em]">Questions</h2>
@@ -74,7 +76,7 @@ export function Close({ legal }: { legal: boolean }) {
         </Reveal>
       </section>
 
-      <section className="bg-pine px-5 py-20 text-center text-white lg:py-28">
+      <section className="bg-pine px-5 py-16 text-center text-white lg:py-28">
         <Reveal>
           <h2 className="mx-auto landing-h2 max-w-[15ch]">Put the food diary down. Dinner's planned.</h2>
           <CloseCtas className="mx-auto mt-8 flex w-full max-w-lg flex-col items-center" />

@@ -6,6 +6,8 @@ import { isPaywallEnabled } from "@/lib/flags";
 export const metadata = { title: `Support: ${APP_NAME}`, alternates: { canonical: "/support" } };
 
 const tapLink = "legal-document-tap";
+/** Inside a sentence: stays in the line, with a tall touch area. */
+const inlineLink = "legal-document-tap legal-document-tap-inline";
 
 /** Always available so anyone can reach support signed out, the same way /refunds stays up. */
 export default function SupportPage() {
@@ -16,7 +18,7 @@ export default function SupportPage() {
       intro={
         <>
           <p>
-            <a href={`mailto:${SUPPORT_EMAIL}`} className={tapLink}>
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={`${tapLink} legal-document-button`}>
               Email {SUPPORT_EMAIL}
             </a>
           </p>
@@ -62,7 +64,7 @@ export default function SupportPage() {
           ) : (
             <p>
               {APP_NAME} is free to use, and paid subscriptions aren&apos;t on sale, so there is no subscription to cancel. If paid subscriptions are offered later, this page will explain how to cancel. A subscription bought on the website would be canceled in {APP_NAME} Settings or Account, through Stripe&apos;s billing page. A subscription bought in an app store would be canceled in that store&apos;s subscription settings. You can write to{" "}
-              <a href={`mailto:${SUPPORT_EMAIL}`} className={tapLink}>
+              <a href={`mailto:${SUPPORT_EMAIL}`} className={inlineLink}>
                 {SUPPORT_EMAIL}
               </a>{" "}
               with a billing question.
@@ -74,33 +76,23 @@ export default function SupportPage() {
           heading: "3. FAQ",
           body: (
             <>
-              <p>
-                <strong>How do I delete my account?</strong>
-              </p>
+              <h3>How do I delete my account?</h3>
               <p>
                 You can delete your account at any time from Settings or from your Account page. In Settings, open Delete account, then tap Delete my account. Deletion takes effect immediately and cannot be undone.
               </p>
+              <h3>How do I reset my password?</h3>
               <p>
-                <strong>How do I reset my password?</strong>
+                On the sign-in page, tap Forgot password? and enter your email. If that email has an account, a link is on its way. Check your spam folder too. The link opens <Link href="/reset" className={inlineLink}>/reset</Link>, where you choose a new password. In Settings, Set or change password emails the same link.
               </p>
-              <p>
-                On the sign-in page, tap Forgot password? and enter your email. If that email has an account, a link is on its way. Check your spam folder too. The link opens <Link href="/reset" className={tapLink}>/reset</Link>, where you choose a new password. In Settings, Set or change password emails the same link.
-              </p>
-              <p>
-                <strong>How do I change food preferences or targets?</strong>
-              </p>
+              <h3>How do I change food preferences or targets?</h3>
               <p>
                 In Settings, open Food Preferences to change foods to avoid and liked foods. Open Plan & Targets to change your plan and targets.
               </p>
-              <p>
-                <strong>Is {APP_NAME} medical advice?</strong>
-              </p>
+              <h3>Is {APP_NAME} medical advice?</h3>
               <p>
                 {APP_NAME} provides general wellness information and estimates only. It is not medical advice, and results are not guaranteed. Talk to a doctor before starting a new diet or exercise routine, especially if you are pregnant or breastfeeding, have a medical condition, take medicine, or have had an eating disorder.
               </p>
-              <p>
-                <strong>Who can use {APP_NAME}?</strong>
-              </p>
+              <h3>Who can use {APP_NAME}?</h3>
               <p>
                 {ELIGIBILITY_NOTE}. The Service is intended only for adults aged 18 or older. The Service will not create a plan for anyone younger than 18, and permission from a parent or guardian does not change this requirement.
               </p>

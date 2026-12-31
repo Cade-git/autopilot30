@@ -39,5 +39,12 @@ export function CountUp({
     };
   }, [delay, reduce, suffix, value]);
 
-  return <span ref={ref}>{format(reduce ? value : 0)}</span>;
+  return (
+    // The finished number holds the width from the first frame (and is what a screen reader reads, once),
+    // so the digits counting up on top of it never move the icon or anything beside them.
+    <span className="relative inline-block whitespace-nowrap tabular-nums">
+      <span className="opacity-0">{format(value)}</span>
+      <span ref={ref} aria-hidden className="absolute inset-y-0 right-0">{format(reduce ? value : 0)}</span>
+    </span>
+  );
 }

@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ProjectedCurve } from "@/components/onboarding/ProjectedCurve";
 import { displayedWeeklyPace } from "@/lib/calorieWhy";
 import {
   CURVE_CAPTION,
@@ -61,7 +64,11 @@ describe("projected curve geometry", () => {
     const curve = read("components/onboarding/ProjectedCurve.tsx");
     expect(CURVE_CAPTION).toBe("Estimate based on your plan's pace, not a promise. Results vary.");
     expect(curve).toContain("CURVE_CAPTION");
-    expect(curve).toContain("text-[12px]");
+    // The caption is on the card in full, once, as words on the page.
+    const card = renderToStaticMarkup(createElement(ProjectedCurve, { startKg: lbToKg(180), goalKg: lbToKg(160), units: "imperial", targets: { tdee: 2200, calorieTarget: 1800 } }));
+    const text = card.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'");
+    expect(text.split(CURVE_CAPTION).length - 1).toBe(1);
+    expect(text).toMatch(/180 lb → ~\d+ lb \(estimate\)/);
     expect(curve).not.toContain("Illustration of your goal, not a prediction.");
     expect(curve).not.toMatch(/Day 30|by [A-Z][a-z]+ \d|\bToday\b|January|February|March|April|May|June|July|August|September|October|November|December/);
   });

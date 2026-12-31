@@ -1,7 +1,9 @@
-import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Pill } from "@/components/ui/Pill";
 import { proteinPer100 } from "@/lib/eatingOut";
 import type { FastFoodOrder } from "@/lib/types";
+import { TEXT_BUTTON, TINT_BUTTON } from "./buttonLooks";
+import { DotLine } from "./DotLine";
 
 export const FAST_FOOD_NOTE = "Nutrition is approximate and may vary by location and customization. The chains aren't affiliated with this app.";
 export const NO_ORDERS = "The foods you avoid rule out every order we know. A meal swap is the better bet.";
@@ -13,6 +15,7 @@ export function FastFoodCard({
   secondaryAction,
   onSecondary,
   badge,
+  fits = true,
 }: {
   order: FastFoodOrder;
   action: string;
@@ -20,27 +23,34 @@ export function FastFoodCard({
   secondaryAction?: string;
   onSecondary?: () => void;
   badge?: string;
+  /** The badge says the order fits. One that does not is told in plain grey: it is information, not a warning. */
+  fits?: boolean;
 }) {
   return (
-    <Card className="flex h-full flex-col">
+    <Card className="flex h-full flex-col [container-type:inline-size]">
       <div className="flex items-start justify-between gap-2">
         <p className="card-title">{order.chain}</p>
-        {badge && <span className="shrink-0 rounded-full bg-pale px-2 py-0.5 text-[11px] font-semibold text-action">{badge}</span>}
+        {badge && <span className="shrink-0 pt-0.5 tabular-nums"><Pill tone={fits ? "brand" : "slate"}>{badge}</Pill></span>}
       </div>
-      <p className="mt-1 text-[15px] leading-snug">{order.order}</p>
+      <p className="mt-1 text-body-sm">{order.order}</p>
       {order.tip && (
         <p className="mt-2 rounded-control bg-inset px-3 py-2 text-sm">
           <span className="font-semibold">Order it like this: </span>{order.tip}
         </p>
       )}
-      <p className="mb-3 mt-2 text-sm tabular-nums text-muted">
-        approx. {order.calories} kcal · {order.proteinG} g protein · {proteinPer100(order)} g per 100 kcal
-        {order.breakfastOnly && " · breakfast only"}
+      {/* Each figure stays whole and each dot travels with the figure it introduces, so a line never ends on one. */}
+      <p className="mb-3 mt-auto pt-2 text-sm tabular-nums text-muted">
+        <DotLine pairs items={[`approx. ${order.calories} kcal`, `${order.proteinG} g protein`, `${proteinPer100(order)} g per 100 kcal`, ...(order.breakfastOnly ? ["breakfast only"] : [])]} />
       </p>
-      <div className="mt-auto space-y-2">
-        <Button variant="outline" size="md" className="w-full" onClick={onAction}>{action}</Button>
+      {/*
+        One button to press and one quieter choice, so a list of orders does not read as a table of equal buttons.
+        The card's own width decides the layout, never the length of the words: one under the other on a narrow card,
+        side by side once the card has 360px inside it, as on a large phone. Every card on a screen is drawn the same way.
+      */}
+      <div className="flex flex-col gap-1 [@container(min-width:360px)]:flex-row [@container(min-width:360px)]:items-center [@container(min-width:360px)]:gap-2">
+        <button type="button" className={`${TINT_BUTTON} [@container(min-width:360px)]:grow`} onClick={onAction}>{action}</button>
         {secondaryAction && onSecondary && (
-          <Button variant="neutral" size="md" className="w-full" onClick={onSecondary}>{secondaryAction}</Button>
+          <button type="button" className={`${TEXT_BUTTON} -mb-2 [@container(min-width:360px)]:mb-0 [@container(min-width:360px)]:grow`} onClick={onSecondary}>{secondaryAction}</button>
         )}
       </div>
     </Card>

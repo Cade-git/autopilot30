@@ -1,15 +1,10 @@
 import { Button } from "@/components/ui/Button";
 
 export function ResetButton({ hasMissedDays, onReset }: { hasMissedDays: boolean; onReset: () => void }) {
-  if (!hasMissedDays) {
-    return (
-      <p className="flex min-h-11 items-center justify-center rounded-full bg-inset px-4 text-center text-sm font-semibold text-muted">
-        You're all caught up
-      </p>
-    );
-  }
+  // Nothing to reset is nothing to show. A grey pill here read as a button that was switched off.
+  if (!hasMissedDays) return null;
   return (
-    <Button variant="amber" className="!px-2 !text-[15px]" onClick={onReset}>
+    <Button variant="amber" className="text-balance !px-3 !text-body-sm" onClick={onReset}>
       Missed a Day? Tap to Reset Without Guilt
     </Button>
   );

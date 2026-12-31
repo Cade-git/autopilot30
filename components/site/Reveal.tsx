@@ -19,7 +19,9 @@ export function Reveal({
   return (
     <motion.div
       className={`min-w-0 ${className}`}
-      initial={reduce ? false : { opacity: 1, y: Math.min(y, 12) }}
+      // The same start on the server and in the browser. With less motion asked for, it is put in place at once after loading, not on scroll.
+      initial={{ opacity: 1, y: Math.min(y, 12) }}
+      animate={reduce ? { opacity: 1, y: 0 } : undefined}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.18 }}
       transition={reduce ? { duration: 0 } : { ...gentle, delay }}

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -7,7 +8,6 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { ImportConsentPrompt } from "@/components/meals/ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "@/components/meals/RecipeImport";
 import { RecipeReview } from "@/components/meals/RecipeImportReview";
-import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { ESTIMATED_MACROS_NOTE, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
@@ -56,11 +56,15 @@ function Import({ state }: { state: ReadyState }) {
   const [saves, setSaves] = useState(0);
   return (
     <>
+      <Link href="/meals?tab=recipes" className="-mb-3 -ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-sm font-semibold text-link">
+        <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
+        My Recipes
+      </Link>
       <h1 className="screen-title">Import recipe</h1>
-      <Card className="min-h-[340px] rounded-[22px]">
+      <Card className="min-h-[340px] lg:max-w-xl">
         {!ready ? (
           <div role="status" aria-label="Loading" className="animate-pulse space-y-2">
-            {[0, 1, 2].map((i) => <div key={i} className="h-16 rounded-[22px] bg-line" />)}
+            {[0, 1, 2].map((i) => <div key={i} className="h-16 rounded-inner bg-line" />)}
           </div>
         ) : needsConsent ? (
           <p className="text-sm text-muted">You can still paste or type a recipe in My Recipes.</p>
@@ -88,7 +92,6 @@ function Import({ state }: { state: ReadyState }) {
           onAgreed={() => setConsentDismissed(true)}
         />
       )}
-      <Link href="/meals?tab=recipes" className={buttonClass("neutral")}>Go to My Recipes</Link>
       {found && (
         <RecipeReview
           state={state}

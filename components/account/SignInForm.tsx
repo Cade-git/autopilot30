@@ -1,22 +1,24 @@
 "use client";
 
+import { CircleCheck } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
-import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { fetchAccess, postJson } from "@/lib/api";
 import { claimDevice, deviceOwner, hasKeptCopies } from "@/lib/deviceOwner";
 import { stopRemindersHere } from "@/lib/pushDevice";
 import { clickwrapReady } from "@/lib/clickwrap";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
-import { APP_NAME, ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
+import { ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
 import { readStoredUtmSource } from "@/lib/refHeadCapture";
 import { resetProblem } from "@/lib/resetProblem";
 import { readStoredRef } from "@/lib/sharePlan";
+import { AUTH_TITLE, AuthBrand, CLICKWRAP_FLOW, Problem } from "./authFrame";
+import { useHydrated } from "./useHydrated";
 import { TextField } from "./TextField";
 
 const PROBLEMS: Record<string, string> = {
@@ -49,7 +51,18 @@ const signupCopy = (quizDone: boolean) =>
   isPaywallEnabled()
     ? TEXT.signup
     : { title: quizDone ? "Create your free account to unlock your plan" : "Create your free account", button: "Create Free Account" };
-const link = "min-h-11 px-2 font-semibold text-action";
+/** Under 360px wide the two links under Sign in are a touch smaller, so they share one row and stay on the first screen. */
+const link = "min-h-11 px-2 font-semibold text-link max-[359px]:px-1.5 max-[359px]:text-body-sm";
+/** A new password has to be this long. The server checks it too. */
+export const MIN_PASSWORD = 8;
+/**
+ * What the form itself can see is wrong before anything is sent, so the answer comes in the app's own words and style
+ * instead of the browser's bubble. "password" means the hint under the box turns into the message.
+ */
+export function signUpProblem(emailOk: boolean, password: string): "email" | "password" | null {
+  if (!emailOk) return "email";
+  return password.length < MIN_PASSWORD ? "password" : null;
+}
 /** 44px hit area without stretching wrapped legal lines. Matches Clickwrap. */
 const legalLink =
   "relative z-10 -my-3 inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-0.5 align-middle underline underline-offset-2";
@@ -70,7 +83,13 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const sentBox = useRef<HTMLParagraphElement>(null);
+  // The form is gone once the link is sent: a keyboard or screen reader lands on what took its place.
+  useEffect(() => { if (sent) sentBox.current?.focus({ preventScroll: true }); }, [sent]);
   const [agreed, setAgreed] = useState(false);
+  /** Sign-up was tried with a password under 8 characters. The hint says so until the password is long enough. */
+  const [shortPassword, setShortPassword] = useState(false);
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(() => (googleFailed && google ? null : linkProblemText(problem)));
   const [googleError, setGoogleError] = useState(() => (googleFailed && google ? linkProblemText("google") : null));
   /** True until the device is read, because most people sign up right after the quiz. */
@@ -94,10 +113,18 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   if (storedAttr.utm) googleParams.set("utm_source", storedAttr.utm);
   const googleHref = googleParams.size ? `/api/auth/google?${googleParams}` : "/api/auth/google";
 
-  const change = (m: Mode) => { setMode(m); setError(null); setGoogleError(null); setSent(false); };
+  const change = (m: Mode) => { setMode(m); setError(null); setGoogleError(null); setSent(false); setShortPassword(false); };
 
-  async function submit() {
+  async function submit(form: HTMLFormElement) {
     if (!ready) return;
+    if (mode === "signup") {
+      // The browser's own check is off on this form (noValidate), so the same two rules are read here.
+      const emailBox = form.elements.namedItem("email") as HTMLInputElement | null;
+      const wrong = signUpProblem(!emailBox || emailBox.checkValidity(), password);
+      setShortPassword(wrong === "password");
+      setError(wrong === "email" ? problemText("bad_email") : null);
+      if (wrong) return (form.elements.namedItem(wrong) as HTMLInputElement | null)?.focus();
+    }
     setBusy(true);
     setError(null);
     setGoogleError(null);
@@ -126,21 +153,22 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   }
 
   return (
-    <div className="w-full">
-      <div className="mb-3 flex items-center gap-2.5">
-        <BrandMark className="size-10 rounded-lg" />
-        <span className="font-serif text-[22px] font-medium tracking-[-0.04em] text-ink">{APP_NAME}</span>
-      </div>
-      <h1 className="font-serif text-[32px] font-medium leading-[1.12] tracking-[-0.04em]">{mode === "signup" ? signupCopy(quizDone).title : TEXT[mode].title}</h1>
-      <p className="mb-4 mt-1.5 text-[15px] leading-6 text-muted">
+    // Sign-up on a wide screen: what it is on the left, the agreement and the form on the right, so it all fits one screen.
+    <div className={`w-full ${mode === "signup" ? "lg:grid lg:grid-cols-2 lg:items-center lg:gap-x-12" : ""}`} data-auth={mode}>
+      <div>
+      <AuthBrand />
+      <h1 className={AUTH_TITLE}>{mode === "signup" ? signupCopy(quizDone).title : TEXT[mode].title}</h1>
+      <p className="mb-4 mt-1.5 text-body-sm text-muted [@media(max-height:600px)]:mb-3">
         {mode === "forgot"
           ? "We'll email you a link to choose a new one."
           : mode === "signup" && !isPaywallEnabled()
             ? "Free account · No credit card. Your plan stays with you on every device you sign in on."
             : "Your plan and progress are saved to your account, on every device you sign in on."}
       </p>
+      </div>
+      <div>
       {needsAgreement && (
-        <div className="mb-3">
+        <div className={`mb-3 ${CLICKWRAP_FLOW}`}>
           <p className="mb-2 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
           <Clickwrap checked={agreed} onChange={setAgreed} />
         </div>
@@ -154,18 +182,14 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           ) : (
             <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
-          {googleError && <p role="alert" className="mt-2 text-sm leading-5 text-streak-dark">{googleError}</p>}
+          {googleError && <Problem className="mt-2">{googleError}</Problem>}
+          {/* The line keeps its room once the box is ticked, so nothing below it moves. */}
           {needsAgreement && (
-            <div
-              className={`grid overflow-hidden transition-[grid-template-rows,margin] duration-150 ${ready ? "my-0 grid-rows-[0fr]" : "mt-1.5 mb-1.5 grid-rows-[1fr]"}`}
-              aria-hidden={ready}
-            >
-              <p className="overflow-hidden text-center text-sm leading-5 text-muted">
-                Check the box above to continue.
-              </p>
-            </div>
+            <p className={`mb-3.5 mt-1.5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`} aria-hidden={ready}>
+              Check the box above to continue.
+            </p>
           )}
-          <div className={`${needsAgreement && !ready ? "mb-3" : "my-3"} flex items-center gap-3`} role="separator" aria-label="or">
+          <div className={`${needsAgreement ? "mb-3" : "my-3"} flex items-center gap-3`} role="separator" aria-label="or">
             <span className="h-px flex-1 bg-line" aria-hidden />
             <span className="text-sm text-muted">or</span>
             <span className="h-px flex-1 bg-line" aria-hidden />
@@ -173,36 +197,37 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
         </>
       )}
       {needsAgreement && !google && (
-        <div
-          className={`grid transition-[grid-template-rows,margin] duration-150 ${ready ? "mb-0 grid-rows-[0fr]" : "mb-3 grid-rows-[1fr]"}`}
-          aria-hidden={ready}
-        >
-          <p className="overflow-hidden text-center text-sm leading-5 text-muted">
-            Check the box above to continue.
-          </p>
-        </div>
+        <p className={`mb-3 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`} aria-hidden={ready}>
+          Check the box above to continue.
+        </p>
       )}
       {sent ? (
-        <p role="status" className="rounded-control bg-brand-tint p-3 text-sm">If {email} has an account, a link is on its way. Check your spam folder too.</p>
+        <p ref={sentBox} tabIndex={-1} role="status" className="flex items-start gap-2.5 rounded-control bg-brand-tint p-3 text-sm outline-none">
+          <CircleCheck size={20} strokeWidth={1.75} className="shrink-0 text-link" aria-hidden />
+          <span className="min-w-0 [overflow-wrap:anywhere]">If {email} has an account, a link is on its way. Check your spam folder too.</span>
+        </p>
       ) : (
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <form method="post" noValidate={mode === "signup"} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
           <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
           {mode !== "forgot" && (
             <TextField
-              label="Password" type="password" name="password" value={password} onChange={(e) => setPassword(e.target.value)}
+              label="Password" type="password" name="password" value={password}
+              onChange={(e) => { setPassword(e.target.value); if (e.target.value.length >= MIN_PASSWORD) setShortPassword(false); }}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
-              minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
+              minLength={mode === "signup" ? MIN_PASSWORD : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
+              hintIsProblem={mode === "signup" && shortPassword}
             />
           )}
-          <div className="min-h-10">
-            {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
+          {/* Room for the message, so the button does not move when one shows: two lines, and one on sign-up, the long screen. The forgot form is short, so on a narrow phone it keeps a third. */}
+          <div className={`${mode === "signup" ? "!mt-1 min-h-5" : mode === "forgot" ? "!mt-1.5 min-h-10 max-[359px]:min-h-[60px]" : "!mt-1.5 min-h-10"}`}>
+            {error && <Problem>{error}</Problem>}
           </div>
-          <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
+          <Button type={hydrated ? "submit" : "button"} disabled={busy || !ready} aria-disabled={busy || !ready} className={mode === "signup" ? "!mt-1" : "!mt-1.5"}>
             {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy(quizDone).button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>
       )}
-      <div className="mt-2 flex flex-wrap justify-center">
+      <div className="mt-2 flex flex-wrap justify-center [@media(max-height:600px)]:mt-0">
         {mode !== "signin" && <button type="button" className={link} onClick={() => change("signin")}>I have an account</button>}
         {mode !== "signup" && <button type="button" className={link} onClick={() => change("signup")}>Create an account</button>}
         {mode === "signin" && <button type="button" className={link} onClick={() => change("forgot")}>Forgot password?</button>}
@@ -220,6 +245,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           before you continue.
         </p>
       )}
+      </div>
     </div>
   );
 }

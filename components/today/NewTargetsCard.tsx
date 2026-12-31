@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { whyNewTargets } from "@/lib/recheck";
 import type { NewTargets, UserProfile } from "@/lib/types";
+import { CARD_PAD } from "./todayLayout";
 
 const num = (n: number) => n.toLocaleString("en-US");
 
@@ -16,13 +17,13 @@ export function NewTargetsCard({ targets, units, onDone }: { targets: NewTargets
     ["Steps", before.stepTarget, after.stepTarget, ""],
   ] as const;
   return (
-    <Card className="space-y-3">
+    <Card className={`space-y-3 ${CARD_PAD}`}>
       <section aria-label="Your new targets">
         <h2 className="card-title">{month ? `Month ${month} starts today` : "Your new targets"}</h2>
-        <p className="mt-1 text-[15px] leading-relaxed text-muted">{whyNewTargets(targets, units)}</p>
+        <p className="mt-1 text-body-sm text-muted">{whyNewTargets(targets, units)}</p>
         <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
           {rows.map(([label, was, now, unit]) => (
-            <div key={label} className="rounded-[16px] bg-pale px-1 py-2">
+            <div key={label} className="rounded-control bg-pale px-1 py-2">
               <dt className="text-xs text-muted">{label}</dt>
               <dd className="font-semibold tabular-nums">{num(now)}{unit}</dd>
               <dd className="text-xs tabular-nums text-muted">{was === now ? "same" : `was ${num(was)}`}</dd>

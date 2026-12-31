@@ -48,6 +48,48 @@
   --glass-lift: 0 8px 24px rgb(15 23 42 / 0.10);
   --buy-clearance: 0px;
   --bottom-nav-height: 74px;
+
+  /*
+    Layout of the floating chrome, measured once. Everything fixed to the bottom of a tab screen takes its place
+    from these, so content can reserve exactly the room it needs and nothing covers a button.
+  */
+  --tabbar-h: 66px; /* 54px tab + 5px padding twice + 1px border twice */
+  --tabbar-gap: 10px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --chrome-bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + var(--safe-bottom)); /* top edge of the tab bar */
+  --content-bottom: calc(var(--chrome-bottom) + 28px); /* what a tab screen leaves free under its last card */
+  --toast-lane: calc(var(--chrome-bottom) + 12px); /* where a toast sits: above the bar, never on it */
+  --banner-h: 60px; /* the update banner and its gap */
+
+  /* One scale each. */
+  --radius-xs: 10px;
+  --radius-control: 14px;
+  --radius-inner: 18px;
+  --radius-card: 24px;
+  --radius-sheet: 28px;
+  --elev-card: var(--card-shadow);
+  --elev-control: inset 0 1px 1px #ffffffae, inset 0 -1px 2px #1d1d1f0a, 0 3px 10px #1d1d1f08;
+  --elev-action: inset 0 1px 1px #ffffffae, 0 8px 18px rgb(var(--action) / 0.28);
+  --elev-float: 0 9px 30px rgb(29 29 31 / 0.11), 0 2px 6px rgb(0 0 0 / 0.07), var(--glass-rim-top), var(--glass-rim-bottom);
+  --elev-sheet: 0 -12px 40px -8px rgb(29 29 31 / 0.18), 0 -1px 0 rgb(29 29 31 / 0.04);
+  --dur-press: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 240ms;
+  --dur-sheet: 320ms;
+  --dur-slow: 480ms;
+  --ease-out: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --z-topbar: 20;
+  --z-nav: 30;
+  --z-toast: 40;
+  --z-banner: 45;
+}
+@media (min-width: 1024px) {
+  :root {
+    /* The tab bar is a side rail. */
+    --chrome-bottom: var(--safe-bottom);
+    --content-bottom: 64px;
+    --toast-lane: calc(24px + var(--safe-bottom));
+  }
 }
 
 @layer base {
@@ -56,7 +98,7 @@
     overflow-x: clip;
     overscroll-behavior-y: none;
     scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
-    scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--content-bottom);
   }
   body {
     @apply font-sans text-base text-ink antialiased;
@@ -77,9 +119,66 @@
 }
 
 @layer components {
-  .screen-title { @apply text-2xl font-medium tracking-[-0.04em]; }
+  /* The one title of a tab screen. */
+  .screen-title { @apply text-2xl font-medium leading-[30px] tracking-[-0.04em]; }
   .card-title { @apply text-[18px] font-semibold leading-snug tracking-[-0.02em]; }
-  .screen-title { @apply lg:text-[34px] lg:leading-tight; }
+  .screen-title { @apply lg:text-[34px] lg:leading-[42px]; }
+  /* The title of a screen that stands alone: sign-in, the plan reveal. */
+  .title-large { @apply font-serif text-[32px] font-medium leading-9 tracking-[-0.04em]; }
+  /* What a tab screen leaves free at its end, so its last control clears the tab bar. */
+  .tab-screen-end { padding-bottom: var(--content-bottom); }
+  /* A toast or other notice above the tab bar. It moves up while the update banner is showing. */
+  .toast-lane {
+    position: fixed;
+    inset-inline: 0;
+    bottom: var(--toast-lane);
+    z-index: var(--z-toast);
+    pointer-events: none;
+  }
+  body:has(.update-banner) .toast-lane { bottom: calc(var(--toast-lane) + var(--banner-h)); }
+  /* Beside the desktop rail a notice centres on the content, not on the window. */
+  @media (min-width: 1024px) {
+    body:has([data-bottom-nav]) .toast-lane { padding-left: 15rem; }
+  }
+  /*
+   * The floor under the floating tab bar. Content fades out as it reaches the bar and nothing shows beside or below it.
+   * Full width, so on a tablet the fade has no edges.
+   */
+  .tabbar-floor {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: calc(var(--z-nav) - 1);
+    height: calc(var(--chrome-bottom) + 2rem);
+    pointer-events: none;
+    background: linear-gradient(to top, rgb(var(--page)) calc(var(--chrome-bottom) - 1.25rem), rgb(var(--page) / 0));
+  }
+  @media (min-width: 1024px) {
+    .tabbar-floor { display: none; }
+  }
+  /* Floating chrome that sits over content: solid enough that nothing behind it can be read through it. */
+  .float-surface {
+    background: rgb(var(--surface) / 0.94);
+    border: 1px solid rgb(var(--line));
+    box-shadow: var(--elev-float);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  }
+  /* The fade under a sticky button, so the content behind it never shows through the gap. */
+  .sticky-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    pointer-events: none;
+    background: linear-gradient(to top, rgb(var(--page)) 72%, rgb(var(--page) / 0));
+    padding-top: 24px;
+    padding-bottom: calc(16px + var(--safe-bottom));
+  }
+  .sticky-foot > * { pointer-events: auto; }
+  /* A photo that has not arrived yet, or a meal with none. */
+  .photo-well {
+    background: linear-gradient(145deg, rgb(var(--inset)), rgb(var(--pale)));
+  }
 
   .surface-card {
     background: rgb(var(--surface));
@@ -134,12 +233,12 @@
   /* The backdrop needs its own rule for reduced motion: "*" does not reach it. */
   @media (prefers-reduced-motion: no-preference) {
     .sheet-dialog {
-      animation: sheet-up 320ms cubic-bezier(0.2, 0.9, 0.25, 1);
+      animation: sheet-up var(--dur-sheet) var(--ease-out);
     }
     .sheet-dialog::backdrop {
       animation: sheet-dim 240ms ease-out;
     }
-    @media (min-width: 1024px) {
+    @media (min-width: 768px) {
       .sheet-dialog {
         animation-name: sheet-in;
       }
@@ -148,7 +247,7 @@
   /* The Meal Library is long: cards that are off screen are not drawn. */
   .library-card {
     content-visibility: auto;
-    contain-intrinsic-size: auto 172px;
+    contain-intrinsic-size: auto 124px;
   }
   .btn-action {
     background-color: rgb(var(--action));
@@ -186,8 +285,8 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .glass, .glass-nav, .glass-strong, .landing-nav, .app-topbar {
-    background: rgb(255 255 255 / 0.96);
+  .glass, .glass-nav, .glass-strong, .float-surface, .landing-nav, .app-topbar {
+    background: rgb(255 255 255 / 0.98);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -201,18 +300,20 @@
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
+  /* No blur means no glass: without it a see-through bar shows the text behind it. Solid, with the rims kept. */
   .glass,
   .glass-nav,
-  .glass-strong {
-    background: rgb(255 255 255 / 0.92);
+  .glass-strong,
+  .float-surface {
+    background: rgb(255 255 255);
   }
   .app-topbar {
-    background: rgb(var(--surface) / 0.96);
+    background: rgb(var(--surface));
   }
 }
 
 @media (prefers-contrast: more) {
-  .glass, .glass-nav, .glass-strong {
+  .glass, .glass-nav, .glass-strong, .float-surface {
     background: #fff;
     border-color: #1d1d1f;
   }
@@ -225,7 +326,7 @@
   }
   html[data-keyboard-open="true"] .app-main {
     /* Keep the tab-bar reserve so focusing a field does not shrink the page and clamp scroll. */
-    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px)) !important;
+    padding-bottom: calc(var(--content-bottom) + var(--keyboard-inset, 0px)) !important;
   }
   html[data-keyboard-open="true"] input,
   html[data-keyboard-open="true"] textarea,
@@ -253,4 +354,25 @@
     max-height: calc(var(--vv-height, 100dvh) - 24px);
     overflow-y: auto;
   }
+}
+
+/* --- The four tab screens, kept alive side by side (components/layout/TabPager.tsx) --- */
+@media (max-width: 1023px) {
+  /* Up and down belongs to the page. Sideways comes to the pager, which moves between tabs. */
+  .tab-pager {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+/* A sideways drag that starts on a photo is a move between tabs, not the browser picking the photo up. */
+.tab-pager img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+/* The neighbouring tab while a finger drags: a still copy of how it will look, beside the one in use. */
+.tab-pane-beside {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: rgb(var(--page));
 }

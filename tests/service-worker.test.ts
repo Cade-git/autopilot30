@@ -378,3 +378,77 @@ describe("a first visit", () => {
     expect(sw.stored.has("/_next/static/chunks/lazy-share.js")).toBe(false);
   });
 });
+
+describe("a page with no saved copy, without a connection", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** A device that opened Today, so every app page is saved, and then lost its connection. */
+  const cutOff = async () => {
+    let online = true;
+    const sw = worker((path) => (online ? page(`${path} saved`) : offline));
+    await sw.visit("/today").settled();
+    online = false;
+    sw.asked.length = 0;
+    return sw;
+  };
+
+  it("gets a short offline page of its own, never Today under another address", async () => {
+    const sw = await cutOff();
+    for (const path of ["/support", "/privacy", "/terms", "/refunds", "/account", "/signin", "/meals/import", "/no-such-page"]) {
+      const answer = await sw.visit(path).answer!;
+      const text = await answer.text();
+      expect(answer.status, path).toBe(503);
+      expect(answer.headers.get("Content-Type"), path).toContain("text/html");
+      expect(text, path).toContain("You&#39;re offline");
+      expect(text, path).not.toContain("/today saved");
+    }
+  });
+
+  it("still opens Today and the other saved app pages", async () => {
+    const sw = await cutOff();
+    for (const path of APP_PAGES) {
+      const answer = await sw.visit(path).answer!;
+      expect(answer.status, path).toBe(200);
+      expect(await answer.text(), path).toBe(`${path} saved`);
+    }
+  });
+
+  it("gives the offline page for an app page that was never saved, instead of Today", async () => {
+    let online = true;
+    // Only Today could be saved: the others answered with an error.
+    const sw = worker((path) => (!online ? offline : path === "/today" ? page("/today saved") : () => new Response("no", { status: 500 })));
+    await sw.visit("/today").settled();
+    online = false;
+    expect(await sw.read("/today")).toBe("/today saved");
+    const answer = await sw.visit("/meals").answer!;
+    expect(answer.status).toBe(503);
+    expect(await answer.text()).not.toContain("/today saved");
+  });
+
+  it("is there before anything was ever saved, and needs no other file", async () => {
+    const sw = worker(() => offline);
+    await sw.send("install").settled();
+    const text = await sw.read("/today");
+    expect(text).toContain("You&#39;re offline");
+    // One link, to Today. No script, style, font or picture that would have to load.
+    expect([...text.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((to) => !to.startsWith("data:"))).toEqual(["/today"]);
+    expect(text).toContain(">Back to Today</a>");
+    expect(text).not.toMatch(/url\(|@import|<link/);
+  });
+
+  it("offers trying again first, for a visitor who has no Today, and Today second", async () => {
+    const sw = worker(() => offline);
+    const text = await sw.read("/refunds");
+    const again = text.indexOf('<button type="button" onclick="location.reload()">Try again</button>');
+    expect(again).toBeGreaterThan(-1);
+    expect(text.indexOf(">Back to Today</a>")).toBeGreaterThan(again);
+    expect(text.match(/<button/g)).toHaveLength(1);
+  });
+
+  it("says nothing it cannot know: no promise about saved data, no claims", async () => {
+    const sw = worker(() => offline);
+    const words = (await sw.read("/support")).replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    expect(words).toBe("You&#39;re offline: EasyLean EasyLean You&#39;re offline This page needs a connection. Try again Back to Today");
+  });
+});

@@ -28,7 +28,14 @@ export function LegalHeader() {
             <span>{APP_NAME}</span>
           </Link>
         </div>
-        {!signedIn && (
+        {signedIn ? (
+          // Somebody who is signed in gets the way to their plan here, the same link as on the home page.
+          <nav aria-label="Site" className="legal-site-header-end">
+            <Link href="/today" className="legal-site-cta">
+              Open my plan
+            </Link>
+          </nav>
+        ) : (
           <nav aria-label="Site" className="legal-site-header-end">
             <Link href={SIGN_IN_PATH} className="legal-site-login">
               Log in

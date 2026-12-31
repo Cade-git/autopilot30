@@ -2,15 +2,18 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
-import { NumberField } from "@/components/onboarding/NumberField";
+import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
+import { FillList } from "@/components/onboarding/FillList";
+import { FieldError, NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PacePicker } from "@/components/plan/PacePicker";
-import { QuizStep } from "@/components/onboarding/QuizStep";
+import { bringIntoView, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
+import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
-import { failureText, useToast } from "@/components/ui/Toast";
+import { failureText } from "@/components/ui/Toast";
+import { useReducedMotion } from "motion/react";
 import {
   quizAgeAllowed,
   quizAgeError,
@@ -99,6 +102,9 @@ function stepsFor(missing: readonly RequiredQuizField[]): QuizTopic[] {
   return steps;
 }
 
+/** The units switch changes how height and weight are typed. With neither asked for it would do nothing, so it is left out. */
+export const asksInUnits = (missing: readonly RequiredQuizField[]) => missing.includes("heightCm") || missing.includes("startWeightKg");
+
 const STEP_TITLE: Record<QuizTopic, string> = {
   stats: "Finish setting up your plan",
   goal: "What's your goal weight?",
@@ -110,18 +116,23 @@ const STEP_TITLE: Record<QuizTopic, string> = {
 export function FinishSetup() {
   const app = useApp();
   const router = useRouter();
-  const toast = useToast();
+  const reduce = useReducedMotion();
   const { state, checked, accountUser, accountEmail } = app;
   const [busy, setBusy] = useState(false);
+  /** A save that did not go through. It shows above the button and stays until the next tap. */
+  const [problem, setProblem] = useState<string | null>(null);
+  const mealsBlock = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(1);
   const [touched, setTouched] = useState({ age: false, height: false, weight: false, goal: false });
   const [weightFocused, setWeightFocused] = useState(false);
   const [goalFocused, setGoalFocused] = useState(false);
+  const [foodsOpen] = useState(() => foodsStartOpen(typeof window === "undefined" ? null : { width: window.innerWidth, height: window.innerHeight }));
   const missing = useMemo(() => missingRequiredQuizFields(state?.profile), [state?.profile]);
   const steps = useMemo(() => stepsFor(missing), [missing]);
   const seeded = useRef(false);
   const [d, setDraft] = useState<Draft>(() => draftFrom(state?.profile ?? null, state?.foodDislikes ?? [], state?.foodLikes ?? []));
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  useToastAboveFoot();
 
   const demo = typeof window !== "undefined" && demoSessionActive();
   const filming = typeof window !== "undefined" && filmingSessionActive();
@@ -157,7 +168,7 @@ export function FinishSetup() {
     setDraft(draftFrom(state.profile, state.foodDislikes, state.foodLikes));
   }, [state]);
 
-  if (!state || !checked || !show) return <Skeleton />;
+  if (!state || !checked || !show) return <QuizSkeleton />;
 
   const current = steps[step - 1] ?? "food";
   const age = parseNumber(d.age);
@@ -204,6 +215,7 @@ export function FinishSetup() {
     const nextMeals = d.meals ?? profile.mealsPerDay;
     if (!nextSex || !nextActivity || !nextDiet || !nextMeals) return;
     setBusy(true);
+    setProblem(null);
     const failure = await app.finishSetup(
       {
         units: d.units,
@@ -221,7 +233,7 @@ export function FinishSetup() {
       { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes },
     );
     setBusy(false);
-    if (failure) return toast(failureText(failure));
+    if (failure) return setProblem(failureText(failure));
     router.replace("/today");
   }
 
@@ -240,14 +252,17 @@ export function FinishSetup() {
       title={STEP_TITLE[current]}
       valid={valid && !busy}
       hint={valid ? null : missingAnswer(current, d, missing)}
+      problem={problem}
+      onProblemSeen={() => setProblem(null)}
+      fill={current === "food"}
       continueLabel={step === steps.length ? "Save and rebuild my plan" : "Continue"}
-      onBack={() => (step === 1 ? undefined : setStep(step - 1))}
+      onBack={step === 1 ? undefined : () => setStep(step - 1)}
       onContinue={next}
     >
       {current === "stats" && (
         <div className="space-y-5">
           <p className="text-sm text-muted">A few answers never made it onto your saved plan. Fill in only what is missing.</p>
-          {missing.includes("sex") || missing.includes("age") || missing.includes("heightCm") || missing.includes("startWeightKg") ? (
+          {asksInUnits(missing) ? (
             <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(units) => set({ units })} />
           ) : null}
           {missing.includes("sex") && (
@@ -260,14 +275,14 @@ export function FinishSetup() {
           {missing.includes("heightCm") && (
             d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
-                <NumberField label="Inches" unit="in" whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Height" unit="ft" unitInName whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Inches" unit="in" unitInName whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
               </div>
             ) : (
               <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
             )
           )}
-          {missing.includes("heightCm") && heightError && <p className="mt-1.5 text-sm text-streak-dark">{heightError}</p>}
+          {missing.includes("heightCm") && heightError && <FieldError>{heightError}</FieldError>}
           {missing.includes("startWeightKg") && (
             <div
               onFocus={() => setWeightFocused(true)}
@@ -309,24 +324,24 @@ export function FinishSetup() {
         </div>
       )}
       {current === "activity" && (
-        <div role="radiogroup" aria-label={STEP_TITLE.activity} className="space-y-3">
+        <div role="radiogroup" aria-label={STEP_TITLE.activity} className="grid gap-3 md:grid-cols-2">
           {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
         </div>
       )}
       {current === "eating" && missing.includes("dietPreference") && (
-        <div role="radiogroup" aria-label={STEP_TITLE.eating} className="space-y-3">
-          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={`${o.emoji} ${o.label}`} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+        <div role="radiogroup" aria-label={STEP_TITLE.eating} className="grid gap-3 md:grid-cols-2">
+          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => { set({ diet: o.id }); if (!d.meals) requestAnimationFrame(() => bringIntoView(mealsBlock.current, !!reduce)); }} />)}
         </div>
       )}
-      {current === "eating" && missing.includes("mealsPerDay") && (<>
-        <h2 className="card-title mb-3 mt-8">How many meals a day?</h2>
-        <div role="radiogroup" aria-label="How many meals a day?" className="space-y-3">
+      {current === "eating" && missing.includes("mealsPerDay") && (<div ref={mealsBlock}>
+        <h2 className="card-title mb-3 mt-8 md:mt-6">How many meals a day?</h2>
+        <div role="radiogroup" aria-label="How many meals a day?" className="grid gap-3 md:grid-cols-2">
           <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
           <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
-      </>)}
+      </div>)}
       {current === "food" && (
-        <div className="space-y-3">
+        <div className={FILL_STEP}>
           {(() => {
             const profile = state.profile;
             const sex = d.sex ?? profile?.sex;
@@ -350,13 +365,16 @@ export function FinishSetup() {
           })()}
           <p className="text-sm text-muted">Skip anything you want. We never recommend foods you avoid, and we lean toward foods you like.</p>
           <AllergenNote />
+          <FillList>
           <FoodPrefEditor
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
             collapsible
-            defaultOpen
+            quiet
+            defaultOpen={foodsOpen}
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
+          </FillList>
         </div>
       )}
     </QuizStep>

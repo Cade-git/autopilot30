@@ -3,6 +3,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MEALS } from "@/lib/data/meals";
 import { buildGroceryList, isPantryStaple, splitPantryStaples } from "@/lib/groceries";
+import { listState } from "@/components/groceries/listView";
+import { groceryQtyLabel } from "@/components/groceries/qty";
 import { normalizeCustomRecipes, type CustomRecipe } from "@/lib/logic/customRecipes";
 import { foodKey } from "@/lib/logic/groceryMerge";
 import { generatePlan, setCustomMeals } from "@/lib/plan";
@@ -103,7 +105,8 @@ describe("groceries page after the recipe import merge", () => {
     const list = buildGroceryList(mixed, 0, {}, () => ({ calorieTarget: 1700, proteinFloorG: 130 }));
     expect(list.some((item) => item.mealIds.includes(stew.id) && /carrot/i.test(item.name))).toBe(true);
     expect(list.filter((item) => /chicken breast/i.test(item.name))).toHaveLength(1);
-    expect(read("components/groceries/GroceryRow.tsx")).toContain("formatGroceryQty");
+    // The row writes each amount with its unit or count noun, never a bare number.
+    for (const item of list) expect(groceryQtyLabel(item)).toMatch(/^(?:to taste|[\d½¼¾⅓⅔⅛]+ \S.*)$/);
   });
 
   it("renders the empty-week and all-checked empty states", () => {
@@ -114,7 +117,11 @@ describe("groceries page after the recipe import merge", () => {
     expect(page).toContain('title="Everything is checked"');
     expect(page).toContain("Nice work. The full list is still here if you need it.");
     expect(page).toContain("Show checked items");
-    expect(page).toContain("hideChecked && checked === items.length");
+    // Which of them shows is decided in one place: nothing on the list, everything ticked, everything ticked and hidden.
+    expect(listState({ total: 0, checked: 0, hideChecked: false, week: 0, currentDay: 1 })).toBe("empty");
+    expect(listState({ total: 12, checked: 12, hideChecked: false, week: 0, currentDay: 1 })).toBe("all-checked");
+    expect(listState({ total: 12, checked: 12, hideChecked: true, week: 0, currentDay: 1 })).toBe("all-hidden");
+    expect(listState({ total: 12, checked: 11, hideChecked: true, week: 0, currentDay: 1 })).toBe("list");
     expect(page).toContain("Got it");
   });
 

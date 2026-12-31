@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { MEALS_VIEWS, viewFromSearch } from "@/components/meals/mealsView";
 import { calcTargets } from "@/lib/calc";
 import { generatePlan } from "@/lib/plan";
 import { canSwapPlanDay, defaultPlanDay, planWeeks, weekForDay } from "@/lib/planView";
@@ -53,11 +54,11 @@ describe("30-day plan meals UI", () => {
     const page = read("app/meals/page.tsx");
     const view = read("components/meals/ThirtyDayPlan.tsx");
     const nav = read("components/layout/BottomNav.tsx");
-    expect(page).toContain("30-Day Plan");
-    expect(page).toContain("Meal Library");
-    expect(page).toContain("Eating-Out Rescue");
+    expect(MEALS_VIEWS.map((view) => view.label)).toEqual(["30-Day Plan", "Meal Library", "Food Search", "My Recipes", "Eating-Out Rescue"]);
     expect(page).toContain("ThirtyDayPlan");
-    expect(page).toContain('useState<(typeof TABS)[number]["id"]>("plan")');
+    // Meals opens on the plan, and an address that names no view, or one we don't have, still does.
+    expect(viewFromSearch("")).toBe("plan");
+    expect(viewFromSearch("?tab=nonsense")).toBe("plan");
     expect(view).toContain("SwapMealSheet");
     expect(view).toContain("Swap Meal");
     expect(view).toContain("How to make it");

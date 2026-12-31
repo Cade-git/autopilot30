@@ -1,14 +1,15 @@
 "use client";
 
-import { Smartphone } from "lucide-react";
+import { Check } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AdherenceSummary } from "@/components/progress/AdherenceSummary";
 import { HydrationSummary } from "@/components/progress/HydrationSummary";
 import { PaceSummary } from "@/components/progress/PaceSummary";
+import { ProgressTiles } from "@/components/progress/ProgressTiles";
 import { ResetButton } from "@/components/progress/ResetButton";
 import { WaterWeightCard } from "@/components/progress/WaterWeightCard";
 import { WorkoutHistory } from "@/components/progress/WorkoutHistory";
@@ -26,11 +27,13 @@ import { targetsOn } from "@/lib/checkin";
 import { formatShortDate } from "@/lib/dates";
 import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
-import { isFreshStartDay } from "@/components/progress/pace";
+import { isFreshStartDay, progressTiles } from "@/components/progress/pace";
 import { latestWeightKg, resolveWaterTargetOz } from "@/lib/logic/water";
-import { adherence, daysFollowed, missedDays } from "@/lib/progress";
+import { daysFollowed, missedDays } from "@/lib/progress";
 import { useApp } from "@/lib/store";
-import { formatWeight, formatWeightChange } from "@/lib/units";
+
+/** How long a reset can be taken back. After that the days in between may hold new entries. */
+const RESET_UNDO_MS = 6000;
 
 export default function ProgressPage() {
   return <AppScreen>{(state) => <Progress state={state} />}</AppScreen>;
@@ -40,8 +43,18 @@ function Progress({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
   const router = useRouter();
-  const { openGuide } = useInstall();
+  const { installed, openGuide } = useInstall();
   const [confirming, setConfirming] = useState(false);
+  /** A reset just happened. It is said where the button was, so nothing else slides under the thumb. */
+  const [resetNote, setResetNote] = useState<{ previous: ReadyState["logs"]; undo: boolean } | null>(null);
+  useEffect(() => {
+    if (!resetNote?.undo) return;
+    const timer = window.setTimeout(() => setResetNote((note) => note && { ...note, undo: false }), RESET_UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [resetNote]);
+  // This screen is kept while another tab is in front. Days may be logged there in the meantime, and taking the reset
+  // back would wipe them: the note and its Undo go when the screen is put away.
+  useEffect(() => () => setResetNote(null), []);
   const { profile, plan, logs } = state;
   const demo = isDemo(state);
   const filming = isFilming(state);
@@ -54,37 +67,41 @@ function Progress({ state }: { state: ReadyState }) {
   const start = firstWeighIn && firstWeighIn < profile.startDate ? firstWeighIn : profile.startDate;
   const points = weightSeries(logs, start, today);
   const averages = points.flatMap((p) => (p.avgKg === null ? [] : [p.avgKg]));
-  const latest = averages.at(-1);
-  const change = latest === undefined ? null : latest - averages[0];
-
-  const tiles = [
-    { label: "7-day average", value: latest === undefined ? "—" : formatWeight(latest, profile.units) },
-    { label: "Since start", value: change === null ? "—" : formatWeightChange(change, profile.units), good: change !== null && change < 0 },
-    { label: "Days followed", value: String(daysFollowed(state)) },
-    { label: "Adherence", value: isFreshStartDay(plan, logs, today) ? "Day 1" : `${adherence(plan, logs, today)}%` },
-  ];
+  const tiles = progressTiles({
+    averagesKg: averages,
+    weighIns: points.filter((p) => p.weightKg !== null).length,
+    units: profile.units,
+    startKg: profile.startWeightKg,
+    goalKg: profile.goalWeightKg,
+    followed: daysFollowed(state),
+    fresh: isFreshStartDay(plan, logs, today),
+  });
   const footerLink = "flex min-h-11 items-center text-sm font-medium text-muted underline underline-offset-4";
+  const missed = missedDays(plan, logs, today).length > 0;
+  const hydration = (
+    <HydrationSummary
+      logs={logs}
+      today={today}
+      targetOz={resolveWaterTargetOz(state.waterTargetOz, latestWeightKg(logs, profile.startWeightKg, today))}
+      unit={state.waterUnit}
+    />
+  );
 
   return (
     <>
       <h1 className="screen-title">Progress</h1>
-      <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        {tiles.map((t) => (
-          <Card key={t.label} className="p-3 sm:p-4">
-            <p className="text-sm text-muted">{t.label}</p>
-            <p className={`mt-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight tabular-nums sm:text-[28px] ${t.good ? "text-action" : ""}`}>{t.value}</p>
-          </Card>
-        ))}
-      </div>
+      <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} sinceStart={tiles.find((t) => t.label === "Since start")?.value} />
+      <ProgressTiles tiles={tiles} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
       <div className="space-y-4">
       <WeightChart points={points} goalKg={profile.goalWeightKg} units={profile.units} />
       <WaterWeightCard />
+      {/* On a wide screen the two columns stay about the same length. On a phone it keeps its place after the 30 days. */}
+      <div className="hidden lg:block">{hydration}</div>
       {changes.length > 0 && (
         <Card>
           <h2 className="card-title">Changes to your plan</h2>
-          <ul className="mt-2 space-y-1 text-[15px] text-muted">
+          <ul className="mt-2 space-y-1 text-body-sm text-muted">
             {changes.map((c) => (
               <li key={c.startsOn} className="tabular-nums">From {formatShortDate(c.startsOn)}: {c.calorieTarget.toLocaleString("en-US")} kcal, {c.stepTarget.toLocaleString("en-US")} steps</li>
             ))}
@@ -94,25 +111,37 @@ function Progress({ state }: { state: ReadyState }) {
       </div>
       <div className="space-y-4">
       <AdherenceSummary plan={plan} logs={logs} today={today} targetsOn={(date) => targetsOn(state, date)} units={profile.units} />
-      <HydrationSummary
-        logs={logs}
-        today={today}
-        targetOz={resolveWaterTargetOz(state.waterTargetOz, latestWeightKg(logs, profile.startWeightKg, today))}
-        unit={state.waterUnit}
-      />
+      <div className="lg:hidden">{hydration}</div>
       <WorkoutHistory logs={state.workoutLogs} today={today} />
-      <ResetButton
-        hasMissedDays={missedDays(plan, logs, today).length > 0}
-        onReset={() => {
-          const previous = { ...state.logs };
-          app.forgiveMissedDays();
-          toast("Fresh start. Today's the only day that matters.", {
-            actionLabel: "Undo",
-            onAction: () => app.restoreLogs(previous),
-          });
-        }}
-      />
-      <Button variant="outline" onClick={openGuide}><Smartphone size={18} aria-hidden /> Add to Home Screen</Button>
+      {missed ? (
+        <ResetButton
+          hasMissedDays
+          onReset={() => {
+            setResetNote({ previous: { ...state.logs }, undo: true });
+            app.forgiveMissedDays();
+          }}
+        />
+      ) : resetNote && (
+        // The same height as the button it replaces, and plain words with a check: a grey pill read as a button switched off.
+        <div role="status" className="flex min-h-[52px] items-center gap-x-2 text-sm font-semibold text-ink">
+          <Check size={18} strokeWidth={2.75} className="shrink-0 text-streak-dark" aria-hidden />
+          <span className="flex-1 text-balance">
+            Fresh start. Today&apos;s the only day that matters.
+          </span>
+          {resetNote.undo && (
+            <button
+              type="button"
+              className="-mr-2 inline-flex min-h-11 shrink-0 items-center rounded-full px-2 font-semibold text-link transition-transform duration-press active:scale-[0.978]"
+              onClick={() => {
+                app.restoreLogs(resetNote.previous);
+                setResetNote(null);
+              }}
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      )}
       </div>
       </div>
 
@@ -134,6 +163,8 @@ function Progress({ state }: { state: ReadyState }) {
               <Link href="/account" className={footerLink}>Account</Link>
             </>
           )}
+          {/* Only for someone still in a browser tab. Once it is on the Home Screen there is nothing left to add. */}
+          {installed === false && <button type="button" className={footerLink} onClick={openGuide}>Add to Home Screen</button>}
           {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <Link href="/settings" className={footerLink}>Manage or cancel subscription</Link>}
           {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <p className="w-full text-center text-sm text-muted">{REFUND_PROMISE}</p>}
           {demo && <button type="button" className={footerLink} onClick={async () => { if (await app.reloadDemo(16)) router.push("/today"); else toast(NO_CONNECTION); }}>Preview a plan check-in</button>}

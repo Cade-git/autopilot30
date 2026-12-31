@@ -1,9 +1,10 @@
 "use client";
 
 import { Share2 } from "lucide-react";
-import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { ensureShareRef, planShareText, shareOrCopy } from "@/lib/sharePlan";
+import { useToast } from "@/components/ui/Toast";
+import { shareOrCopyText, thisDevice } from "@/components/share/shareText";
+import { ensureShareRef, planShareText } from "@/lib/sharePlan";
 
 export function SharePlanButton({
   calorieTarget,
@@ -12,7 +13,7 @@ export function SharePlanButton({
   calorieTarget: number;
   proteinFloorG: number;
 }) {
-  const [copied, setCopied] = useState(false);
+  const toast = useToast();
 
   async function share() {
     const text = planShareText({
@@ -20,17 +21,15 @@ export function SharePlanButton({
       proteinFloorG,
       refCode: ensureShareRef(),
     });
-    const result = await shareOrCopy(text, "My 2027 EasyLean plan");
-    if (result === "copied") {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    }
+    // Where there is no share sheet the line and its link are copied, and the tap says so.
+    const result = await shareOrCopyText(text, "My 2027 EasyLean plan", thisDevice());
+    if (result === "copied") toast("Copied!");
   }
 
   return (
     <Button variant="outline" size="md" className="w-full" onClick={() => void share()}>
       <Share2 size={16} aria-hidden />
-      {copied ? "Copied!" : "Share My 2027 Plan"}
+      Share My 2027 Plan
     </Button>
   );
 }

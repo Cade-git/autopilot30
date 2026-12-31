@@ -10,17 +10,25 @@ interface Props extends GroceryListProps {
   collapsible?: boolean;
   /** Opened from the start. */
   startOpen?: boolean;
+  /** Set by the screen when it needs to open or close the group itself. Left out, the group keeps its own state. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export function AisleGroup({ label, items, onToggle, collapsible, startOpen = false }: Props) {
-  const [open, setOpen] = useState(startOpen);
+export function AisleGroup({ label, items, onToggle, note, collapsible, startOpen = false, open: openProp, onOpenChange }: Props) {
+  const [ownOpen, setOwnOpen] = useState(startOpen);
+  const open = openProp ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const reduce = useReducedMotion();
   const expanded = !collapsible || open;
   const complete = items.length === 0;
   const heading = (
     <>
       {label}
-      <span className="flex shrink-0 items-center gap-2 text-[13px] font-medium tracking-normal text-muted">
+      <span className="flex shrink-0 items-center gap-2 font-sans text-caption font-medium tracking-normal text-muted">
         {complete ? (
           <>
             <Check size={18} strokeWidth={2.75} className="text-action" aria-hidden />
@@ -30,16 +38,16 @@ export function AisleGroup({ label, items, onToggle, collapsible, startOpen = fa
           <>{items.length} {items.length === 1 ? "item" : "items"}</>
         )}
         {collapsible && !complete && (
-          <ChevronDown size={18} strokeWidth={1.75} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+          <ChevronDown size={18} strokeWidth={1.75} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
         )}
       </span>
     </>
   );
 
   return (
-    <motion.section layout={reduce ? false : "position"} transition={softSpring} aria-label={label}>
+    <motion.section layout={reduce ? false : "position"} transition={softSpring} aria-label={label} className="scroll-mt-12">
       <Card className={collapsible ? "!py-2" : "has-[li]:!pb-1"}>
-        <h2 className={`font-sans text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] ${collapsible ? "grid min-h-11" : ""}`}>
+        <h2 className={`card-title ${collapsible ? "grid min-h-11" : ""}`}>
           {collapsible && !complete ? (
             <button
               type="button"
@@ -53,7 +61,7 @@ export function AisleGroup({ label, items, onToggle, collapsible, startOpen = fa
             <span className="flex items-center justify-between gap-3">{heading}</span>
           )}
         </h2>
-        {expanded && <GroceryRows items={items} onToggle={onToggle} />}
+        {expanded && <GroceryRows items={items} onToggle={onToggle} note={note} />}
       </Card>
     </motion.section>
   );

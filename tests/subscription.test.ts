@@ -273,7 +273,7 @@ describe("the words", () => {
   });
 
   it("put Cancel on Settings itself: one tap there, one to confirm", () => {
-    expect(source("app/settings/page.tsx")).toMatch(/<SettingsGroup title="Subscription">\s*<SubscriptionCard/);
+    expect(source("app/settings/page.tsx")).toMatch(/<SettingsGroup title="Subscription"[^>]*>\s*<SubscriptionCard/);
     const card = source("components/account/SubscriptionCard.tsx");
     expect(card).toContain(`onClick={() => ask("cancel")} className={actionRow}>Cancel subscription</button>`);
     expect(card).toContain("Keep my plan");

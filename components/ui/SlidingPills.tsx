@@ -43,8 +43,13 @@ export function SlidingPills<T extends string>({
     const box = track.current;
     const active = box?.querySelector<HTMLElement>("[data-active='true']");
     if (!box || !active) return;
-    const left = active.offsetLeft - (box.clientWidth - active.offsetWidth) / 2;
-    box.scrollTo({ left: Math.max(0, left) });
+    const centre = () => box.scrollTo({ left: Math.max(0, active.offsetLeft - (box.clientWidth - active.offsetWidth) / 2) });
+    centre();
+    // Turning the phone changes how much of the bar shows: keep the chosen pill in it.
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(centre);
+    watch.observe(box);
+    return () => watch.disconnect();
   }, [scroll, track, value]);
 
   return (
@@ -64,6 +69,7 @@ export function SlidingPills<T extends string>({
             data-active={active ? "true" : undefined}
             role={itemRole}
             aria-selected={role === "tablist" ? active : undefined}
+            tabIndex={role === "tablist" ? (active ? 0 : -1) : undefined}
             aria-checked={role === "radiogroup" ? active : undefined}
             aria-pressed={role === "group" ? active : undefined}
             aria-disabled={item.disabled || undefined}

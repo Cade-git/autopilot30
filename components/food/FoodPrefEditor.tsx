@@ -31,6 +31,11 @@ interface Props {
   collapsible?: boolean;
   /** Start the onboarding accordion expanded so the last step is filled in on first paint. */
   defaultOpen?: boolean;
+  /**
+   * No "Added" notice with Undo. The quiz sets it: its main button rides the bottom of the screen where the notice
+   * would land, the chip already shows it is chosen, and tapping it again takes it back.
+   */
+  quiet?: boolean;
   /** Settings persists after each change. Quiz leaves this off and keeps draft state only. */
   autoSave?: boolean;
   /** Immediate device write on every tap. Server sync stays on the debounced onAutoSave path. */
@@ -74,7 +79,7 @@ function ChipIcon({
         </svg>
       ) : (
         <motion.span
-          className="text-[15px] font-semibold leading-none"
+          className="text-body-sm font-semibold leading-none"
           initial={reduce ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={reduce ? { duration: 0 } : { duration: 0.18 }}
@@ -173,9 +178,10 @@ function FoodSection({
 
   return (
     <section className="food-pref-section grid min-w-0 gap-4" aria-label={title} data-keyboard-scope="">
-      <div>
-        <strong className="block text-[15px] font-semibold tracking-[-0.015em]">{title}</strong>
-        <p className="mt-1 flex h-[18px] items-center gap-1 text-[13px] font-medium text-muted" aria-live="polite">
+      {/* "Saved" shows beside the name, so no empty line is kept for it. */}
+      <div className="flex items-baseline justify-between gap-3">
+        <strong className="block text-body-sm font-semibold tracking-[-0.015em]">{title}</strong>
+        <p className="flex h-[18px] shrink-0 items-center gap-1 text-caption font-medium text-muted" aria-live="polite">
           <motion.span
             className="inline-flex items-center gap-1"
             initial={false}
@@ -214,7 +220,7 @@ function FoodSection({
               flashSaved();
             }
           }}
-          className="min-h-11 w-full rounded-full border border-line bg-surface py-2 pl-10 pr-12 text-[16px] text-ink placeholder:text-detail"
+          className="min-h-11 w-full rounded-full border border-line bg-surface py-2 pl-10 pr-12 text-[16px] text-ink placeholder:text-muted"
         />
         <button
           type="button"
@@ -274,7 +280,7 @@ function FoodSection({
           type="button"
           aria-expanded={showAll}
           onClick={() => setShowAll((now) => !now)}
-          className="min-h-11 justify-self-start px-1 text-[15px] font-semibold text-link"
+          className="min-h-11 justify-self-start px-1 text-body-sm font-semibold text-link"
         >
           {showAll ? "Show fewer" : "Show all"}
         </button>
@@ -290,6 +296,7 @@ export function FoodPrefEditor({
   onChange,
   collapsible = false,
   defaultOpen = false,
+  quiet = false,
   autoSave = false,
   onLocalWrite,
   onAutoSave,
@@ -370,6 +377,8 @@ export function FoodPrefEditor({
       batch.current.lastAt = now;
       if (batch.current.field !== field) batch.current.field = "mixed";
     }
+    navigator.vibrate?.(8);
+    if (quiet) return;
     const current = batch.current;
     const message =
       current.count === 1
@@ -390,7 +399,6 @@ export function FoodPrefEditor({
       },
       { durationMs: TOAST_MS },
     );
-    navigator.vibrate?.(8);
   };
 
   const toggleFood = (field: "likes" | "dislikes", item: FoodPickerFood) => {
@@ -432,17 +440,20 @@ export function FoodPrefEditor({
 
   return (
     <details
-      className="min-w-0 rounded-[17px] border border-line bg-surface open:pb-4"
+      className="min-w-0 rounded-inner border border-line bg-surface open:pb-4"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="flex min-h-[54px] cursor-pointer list-none items-center gap-2.5 px-3.5 text-[15px] font-semibold tracking-[-0.015em]">
-        <Heart size={19} className="text-action" aria-hidden />
-        <span>Foods to avoid and likes</span>
-        <small className="ml-auto whitespace-nowrap text-[13px] font-medium text-muted">
-          {savedCount ? `${savedCount} saved` : "Optional"}
-        </small>
-        <ChevronDown size={18} className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden />
+      <summary className="flex min-h-[54px] cursor-pointer list-none items-center gap-2.5 px-3.5 py-2 text-body-sm font-semibold tracking-[-0.015em]">
+        <Heart size={20} strokeWidth={1.75} className="shrink-0 text-action" aria-hidden />
+        {/* On a narrow phone the count drops under the name instead of breaking it in two. */}
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2">
+          <span className="whitespace-nowrap">Foods to avoid and likes</span>
+          <small className="whitespace-nowrap text-caption font-medium text-muted">
+            {savedCount ? `${savedCount} saved` : "Optional"}
+          </small>
+        </span>
+        <ChevronDown size={18} strokeWidth={1.75} className={`shrink-0 text-muted transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
       </summary>
       <div className="mt-1 px-3.5">{body}</div>
     </details>

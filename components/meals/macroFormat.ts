@@ -18,9 +18,9 @@ export function formatEatenSummary(eaten: MacroTotals): string {
   return `${formatKcal(eaten.calories)} · ${roundMacro(eaten.proteinG)}g protein`;
 }
 
-/** Compact full-macro line for a meal's recipe dropdown. */
+/** Every figure of a plate, in the same words as the rest of the recipe. */
 export function formatMealMacroLine(macros: MacroTotals): string {
-  return `${roundMacro(macros.proteinG)}g P · ${roundMacro(macros.carbs)}g C · ${roundMacro(macros.fat)}g F · ${roundMacro(macros.fiber)}g fiber`;
+  return `${roundMacro(macros.proteinG)} g protein · ${roundMacro(macros.carbs)} g carbs · ${roundMacro(macros.fat)} g fat · ${roundMacro(macros.fiber)} g fiber`;
 }
 
 export function formatMacroPair(eaten: number, planned: number, unit: string): string {

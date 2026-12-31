@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ContinueToCheckout } from "@/components/account/ContinueToCheckout";
+import { AUTH_CARD, AUTH_MAIN, startMode } from "@/components/account/authFrame";
 import { SignInForm } from "@/components/account/SignInForm";
 import { SignedInContinue } from "@/components/account/SignedInContinue";
 import { isPaywallEnabled } from "@/lib/flags";
@@ -35,8 +36,8 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     if (!next) redirect("/#price");
   }
   return (
-    <main className="flex min-h-dvh flex-col justify-center overflow-x-clip px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-      <div className="mx-auto w-full max-w-[400px] md:rounded-card md:border md:border-line md:bg-surface md:p-8 md:shadow-card">
+    <main className={AUTH_MAIN}>
+      <div className={AUTH_CARD}>
         {account && next ? (
           <ContinueToCheckout interval={next} />
         ) : (
@@ -47,7 +48,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             googleFailed={params.problem === "google"}
             problem={typeof params.problem === "string" && params.problem.trim() ? params.problem : null}
             legal={business() !== null}
-            start={params.mode === "signup" || next ? "signup" : "signin"}
+            start={startMode(params.mode, !!next)}
           />
         )}
       </div>

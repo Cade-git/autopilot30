@@ -1,5 +1,5 @@
 // Small app-shell cache. Bump CACHE to drop everything stored by older versions.
-const CACHE = "autopilot30-v10";
+const CACHE = "autopilot30-v11";
 // Meal photos are cached as they are viewed, not precached. Oldest entries drop first.
 const MEALS = "autopilot30-meals-v1";
 const MEAL_LIMIT = 80;
@@ -17,6 +17,50 @@ const RELEASE = "easylean-release";
 /** How long a page may load before the saved copy opens instead. */
 const SLOW_MS = 3000;
 const KEEP = new Set([CACHE, MEALS, SHARED, RELEASE]);
+
+/**
+ * What opens, without a connection, for a page that has no saved copy. It is written out here, mark included, so it
+ * is on the device from the moment the worker is, and needs nothing else to load. Trying again is the first button, for
+ * everybody: a visitor who is signed out has no Today to go back to. It also tries again by itself once the connection is back.
+ */
+const OFFLINE_MARK = "data:image/webp;base64,UklGRngFAABXRUJQVlA4IGwFAABwHgCdASp4AHgAPj0ejUUiIaERjVRIIAPEpu4DBnhm09AGz08FAz7KZD/xG/YDrVOmu3WqA7O/6r9sHaA8wD9KP8Z1APMB+ynUA+yX+q/IB+uHWAegB+zPpMftJ8DX7Dftr8BP7Of+32AP//h4+U6ym3Rf2S6iuQHal3bGBfbM8a1Gx9IHxrf8HlE+lP1y+AT9Wv+P16f3A9hr9cmRUiYFTH8TSsT3M2Lcdz/8uMXbeUViqq53Sgab+KT/oMxMZ7y3IkcCscAQnXC9f1LEpJGXVVQTsyvSzx1XKI/5Yp+Qf/eNTKklsuXv5EaSrz6QZ////Tfx3A49L/9NtgAA/ZP3/oUK5o53Ojjf9y+RAuM2+4RF+2AhJd55Nq5YUiaBl6g+3SHT/VIG8Oy+ZsHzn8w4u6+y6AipXeFEAvLUOWZWa8c1kCLqXxKkMFLNoVxpYB61En/oxdKiEyL3HvoTHvP//KDwxLG4mR9i08mASMHvu425zB/ajMfVytbFDisoAuAHQX04sX9A0kb+WROSYtn38/OpERKXjIU4As7czz/izP+fXq+l/nsjaJL8NSbVEak9qmizj+gRYPexW48VPY3df92f+EjWLN4wvlcdfyi6xt68Y0qZacRteXBsnOPmHVvTKjjZyTE+Mxh7VfSmSxCEf5oFph+xdANbDeprmuppGtk1DVR5Xtm309yQfdSj5SFT3H3PHBKWnU9Z/NaMYOvWpfG+0GoHEo5pnBnU4meB9Z+OpgN5szv4dQqqpK64jdm+2vmb04Y34WYFPvsICox0B6FI7xCdy9Ink3YShZADTkdWoaf0JlTOw18OshTN4xjPumkh1THviFOz6rWj/dFh1xpfEHi94t0yTlFxx40dJCPph/UKkZbHNldAlLfR17jsy5vXNnpxgPYnKLzmwUnCfbI1v870K6+AndvLAjF0cxReyPpYXqhaZQ1qmAyR6zIP9xBJfjWM35sMhc/GchZNP1jv/+wSk+8teGqaisc/wk/OschCEWNScjxIWwnKVW/fghnpQx7fb4vXoWiR8l4LNw0CPXnuMt9pvpV2tIPUZ9wsbt1/GBtwcVUnktnSGOt/LfApM57AQu1S6rkeKpdt34F6EGBqii5JcqeNEhB3N4UjLYQLfcRTCjn0jbZe92MTcXAirerKQxc+7GfO/KE7hRWJ5HwZwaXEmid0oiUV4Mnc3mPlWnuu7eaXIzBawZyT8A/H+PYeiUgj9yTYfz28eE/B+N/hzdGrv9oRvmAaLHELNrvrLWS2m0l5cHgYdruZRbyZLT0yy+Hb4XuMmEPWNhoPLSSFYo77vJ+wHgeoFNWVeByJYzmun0MlWF9a0LCKWUq5v4qoReLB/0l4t/arUhohSpNkCoBSmMdAFrCf7guI/X9/+OiHL/EeKgWhii4dNM3gb1v9VCtrLysXNjQ2qlEz/M5NtMhJoW/wxPaFhzlY+b9uxpwKxt68Pda9VBwrKCAbFfb/B/+qztf+3hj8N5aePOYHuZDv9jdLd+2P8LMw3BmMTtHV/XzKl5Enwl3OUKyoth3UaiPNQQJ5ILhlwbqvsTXvlOZAng2ZPKTe+/yZRrqageyqjBK3zmSmuNz1YeCj2RqRvoXE4ikE7ThIBr/g/n7p3eALOEMZL7Lj8VmKux/H2lX8boRl8l6NHO1bgdb/vWy0sXaIQ7FQQ/tDjdBfF0Xi743HUc5kUc5b3/e9QPsVPwL+v6q94Ovzb6vnuHkkAN/Z3KCwnyadybBiPYvuNx+Uu+2Za7775+Kg7Z9kaSYPeImky8NNmDgMqFPky3/EEgkBX+cHA0SA94EqRUhW37sPohaLwsvHgngZGwVcnqHPIoEB4twIAA==";
+const OFFLINE_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F5F5F7">
+<title>You&#39;re offline: EasyLean</title>
+<style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;background:#F5F5F7;color:#1D1D1F;font:400 16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+main{width:100%;max-width:448px;margin:0 auto}
+.brand{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 20px;font:500 20px/28px ui-serif,"New York",Georgia,serif;letter-spacing:-0.04em}
+.brand img{width:36px;height:36px;border-radius:9px}
+h1{margin:0;font:500 24px/30px ui-serif,"New York",Georgia,serif;letter-spacing:-0.04em}
+p{margin:8px 0 24px;font-size:15px;line-height:22px;color:#606066}
+a,button{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin:0;padding:0 20px;border-radius:9999px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .12s;-webkit-tap-highlight-color:transparent}
+button{border:0;background:#006BE0 linear-gradient(145deg,#ffffff38,transparent 58%);box-shadow:inset 0 1px 1px #ffffffae,0 8px 18px #006be047;color:#fff}
+a{margin-top:8px;border:1px solid #DEDEE3;background:#fff;color:#1D1D1F;font-weight:600}
+a:active,button:active{transform:scale(.978)}
+a:focus-visible,button:focus-visible{outline:3px solid #006BE0;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){a,button{transition:none}a:active,button:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="brand"><img src="${OFFLINE_MARK}" alt="" width="36" height="36">EasyLean</div>
+<h1>You&#39;re offline</h1>
+<p>This page needs a connection.</p>
+<button type="button" onclick="location.reload()">Try again</button>
+<a href="/today">Back to Today</a>
+</main>
+<script>addEventListener("online",function(){location.reload()})</script>
+</body>
+</html>`;
+const offlinePage = () =>
+  new Response(OFFLINE_PAGE, { status: 503, statusText: "Offline", headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
 self.addEventListener("install", (event) => {
   // Stay waiting until the page asks, so the update banner can offer a refresh.
@@ -214,7 +258,8 @@ async function openPage(event, path) {
 function askServer(event, path) {
   const { request } = event;
   const saved = () => caches.match(path);
-  const offline = async () => (await saved()) || (await caches.match("/today")) || Response.error();
+  // Never another page in its place: Today opened at a different address fails there.
+  const offline = async () => (await saved()) || offlinePage();
   if (!SHELL.includes(path)) return fetch(request).catch(offline);
   const network = fetch(request).then((response) => {
     if (response.ok && !response.redirected) {

@@ -127,6 +127,20 @@
   }
 }
 
+/* The colour of the band behind the bar (--cap, set as the page scrolls), from the top edge to the middle of the bar, then gone by its bottom edge. */
+.landing-nav-cap {
+  background-color: var(--cap, rgb(var(--page)));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(40px + env(safe-area-inset-top, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(40px + env(safe-area-inset-top, 0px)), transparent 100%);
+  transition: background-color var(--dur-fast, 180ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-nav-cap {
+    transition: none;
+  }
+}
+
 .landing-nav {
   background: #fff;
   -webkit-backdrop-filter: none;
@@ -153,7 +167,7 @@
 /* The frosted bar only where a live blur is cheap. Touch screens keep the solid bar (iOS repaint fix). */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
   .landing-nav {
-    background: rgb(255 255 255 / 0.78);
+    background: rgb(255 255 255 / 0.86);
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   }

@@ -1,18 +1,21 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { startTransition, useEffect, useState } from "react";
+import { startTransition, useEffect, useId, useState } from "react";
 import { checkSpring } from "@/components/ui/springs";
 import { displayedWeeklyPace } from "@/lib/calorieWhy";
 import { CURVE_CAPTION, curveGoalLabel, curveHeaderRight, curveIsMaintain, dropFraction, thirtyDayEstimate } from "@/lib/ui/planCurve";
 import { fromDisplayWeight, toDisplayWeight } from "@/lib/units";
 import type { Targets, UnitSystem } from "@/lib/types";
 
-const START_Y = 28;
-const GOAL_Y = 112;
-const FLAT_Y = 70;
-const X0 = 16;
-const X1 = 304;
+/** The drawing is 320 by 100 and fills the card's width, so the line, its label and the burst share one set of numbers. */
+const W = 320;
+const H = 100;
+const START_Y = 18;
+const GOAL_Y = 72;
+const FLAT_Y = 46;
+const X0 = 8;
+const X1 = 310;
 
 const CONFETTI = [
   { x: -36, y: -16, r: 24, c: "rgb(var(--accent))" },
@@ -22,6 +25,11 @@ const CONFETTI = [
   { x: -8, y: -30, r: 12, c: "rgb(var(--streak))" },
   { x: 16, y: 36, r: -34, c: "rgb(var(--action))" },
 ];
+
+/** How the drawing is announced: one picture, named by the card's two heading lines, described by the estimate note. */
+export function chartNaming(id: string) {
+  return { role: "img", "aria-labelledby": `${id}-title ${id}-range`, "aria-describedby": `${id}-note` } as const;
+}
 
 export function ProjectedCurve({
   startKg,
@@ -39,6 +47,7 @@ export function ProjectedCurve({
   onLanded?: () => void;
 }) {
   const reduce = useReducedMotion();
+  const id = useId();
   const play = animate && !reduce;
   const [chartReady, setChartReady] = useState(false);
   const [drawn, setDrawn] = useState(!play);
@@ -87,16 +96,17 @@ export function ProjectedCurve({
   }, [chartReady, onLanded, play]);
 
   return (
-    <div className="surface-card mt-4 rounded-card p-4">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <p className="shrink-0 text-[15px] font-semibold">Your first 30 days</p>
-        <p className="text-right text-[13px] tabular-nums text-muted">
+    <div className="surface-card mt-6 rounded-card p-4">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2">
+        <p id={`${id}-title`} className="shrink-0 text-body-sm font-semibold">Your first 30 days</p>
+        <p id={`${id}-range`} className="text-right text-caption tabular-nums text-muted">
           {curveHeaderRight(startKg, estimateKg, units, maintain)}
         </p>
       </div>
-      <div className="relative min-h-[100px] overflow-hidden">
+      <div className="relative aspect-[320/100] overflow-hidden">
         {chartReady && (
-          <svg viewBox="0 0 320 140" className="h-[100px] w-full" role="img" aria-label={CURVE_CAPTION}>
+          // A picture to a screen reader, named by the two lines above it and described by the estimate note under it.
+          <svg viewBox={`0 0 ${W} ${H}`} className="block size-full" {...chartNaming(id)}>
             {!maintain && (
               <line
                 x1={X0}
@@ -133,8 +143,8 @@ export function ProjectedCurve({
         )}
         {chartReady && !maintain && (
           <p
-            className="pointer-events-none absolute left-0 text-[12px] leading-none text-muted"
-            style={{ top: `calc(${(goalY / 140) * 100}% + 4px)` }}
+            className="pointer-events-none absolute text-micro leading-none text-muted"
+            style={{ left: `${(X0 / W) * 100}%`, top: `calc(${(goalY / H) * 100}% + 5px)` }}
           >
             {curveGoalLabel(goalKg, units)}
           </p>
@@ -150,11 +160,11 @@ export function ProjectedCurve({
           />
         )}
         {chartReady && burst && losing && !reduce && (
-          <span className="pointer-events-none absolute right-2" style={{ top: estimateY - 8 }} aria-hidden>
+          <span className="pointer-events-none absolute" style={{ left: `${(X1 / W) * 100}%`, top: `${(estimateY / H) * 100}%` }} aria-hidden>
             {CONFETTI.map((piece, i) => (
               <motion.span
                 key={i}
-                className="absolute h-2.5 w-1.5 rounded-[2px]"
+                className="absolute -left-[3px] -top-[5px] h-2.5 w-1.5 rounded-[2px]"
                 style={{ background: piece.c, willChange: "transform, opacity" }}
                 initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }}
                 animate={{ x: piece.x, y: piece.y, rotate: piece.r, opacity: 0 }}
@@ -167,7 +177,7 @@ export function ProjectedCurve({
           </span>
         )}
       </div>
-      <p className="mt-1 text-[12px] text-muted">{CURVE_CAPTION}</p>
+      <p id={`${id}-note`} className="mt-2 text-micro text-muted">{CURVE_CAPTION}</p>
     </div>
   );
 }

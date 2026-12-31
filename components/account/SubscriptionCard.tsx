@@ -96,7 +96,7 @@ export function SubscriptionCard({ offline = false }: { offline?: boolean }) {
         <Paid s={view} ask={ask} />
       )}
       {done && <p role="status" className={note}>{done}</p>}
-      <Link href="/refunds" className={actionRow}>Request a refund<ChevronRight size={18} aria-hidden /></Link>
+      <Link href="/refunds" className={`${row} font-semibold`}>Request a refund<ChevronRight size={18} className="shrink-0 text-muted" aria-hidden /></Link>
       <p className={note}>
         {isPaywallEnabled() ? REFUND_PROMISE : <>Billing question? Write to <SupportEmailLink />.</>}
       </p>

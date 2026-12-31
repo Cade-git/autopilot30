@@ -68,9 +68,9 @@ describe("contrast of small text", () => {
   };
   it.each([
     ["future days", "muted", "inset", "components/progress/AdherenceSummary.tsx", "bg-inset text-muted"],
-    ["missed days", "ink", "disabled", "components/progress/AdherenceSummary.tsx", "bg-disabled text-ink"],
+    ["missed days", "ink", "surface", "components/progress/AdherenceSummary.tsx", "bg-surface text-ink"],
     ["the cook-twice pill", "link", "pale", "components/meals/BatchPill.tsx", "text-link"],
-    ["delete", "danger", "surface", "components/account/AccountActions.tsx", "text-danger"],
+    ["delete", "streak-dark", "surface", "components/account/AccountActions.tsx", "text-streak-dark"],
   ])("%s reaches 4.5 to 1", (_, text, back, file, classes) => {
     const [dark, light] = [luminance(text), luminance(back)].sort((a, b) => a - b);
     expect((light + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(4.5);

@@ -65,15 +65,15 @@ export function AccountActions({
         ? <button type="button" disabled={busy} onClick={() => signOut()} className={`${row} text-action`}>Sign out</button>
         : <Button variant="neutral" disabled={busy} onClick={() => signOut()}>Sign out</Button>)}
       {showDelete && (asRow
-        ? <button type="button" disabled={busy} onClick={openDelete} className={`${row} text-danger`}>Delete my account</button>
+        ? <button type="button" disabled={busy} onClick={openDelete} className={`${row} text-streak-dark`}>Delete my account</button>
         : <Button variant="amber" disabled={busy} onClick={openDelete}>Delete my account</Button>)}
       {unsaved && (
         <Sheet title="Not everything is saved" onClose={() => setUnsaved(false)}>
           <p className="mb-4 text-muted">Some of what you logged on this device hasn&apos;t reached your account yet. Signing out now would lose it.</p>
           <div className="space-y-2">
             <SheetError>{error}</SheetError>
-            <Button onClick={() => setUnsaved(false)}>Stay signed in</Button>
             <Button variant="amber" disabled={busy} onClick={() => signOut(true)}>Sign out anyway</Button>
+            <Button onClick={() => setUnsaved(false)}>Stay signed in</Button>
           </div>
         </Sheet>
       )}

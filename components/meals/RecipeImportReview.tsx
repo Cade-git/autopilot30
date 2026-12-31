@@ -6,9 +6,12 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
+import { SlidingPills } from "@/components/ui/SlidingPills";
 import {
+  emptyRecipeDraft,
   ESTIMATED_MACROS_NOTE,
   guessAisle,
+  looksLikeRecipeInstruction,
   MAX_CUSTOM_RECIPES,
   MAX_INGREDIENTS,
   newCustomRecipeId,
@@ -30,7 +33,7 @@ import { SLOT_LABEL } from "@/lib/plan";
 import { isRecipeVideoPublicEnabled } from "@/lib/recipePhoto";
 import type { Aisle, MealSlot } from "@/lib/types";
 
-const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-[16px] text-ink";
+const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-base text-ink";
 
 /** Where an imported recipe came from. The link has already been checked: https only, and nothing hidden in it. */
 export function RecipeCredit({ sourceUrl, creatorHandle, siteName }: { sourceUrl?: string; creatorHandle?: string; siteName?: string }) {
@@ -60,6 +63,27 @@ function toForm(draft: ParsedRecipeDraft) {
 }
 type Form = ReturnType<typeof toForm>;
 
+/** What an empty title and an empty first ingredient offer as an example. */
+const EXAMPLE = toForm(emptyRecipeDraft());
+
+/**
+ * The form a recipe opens with. A blank recipe starts with nothing written in its title or its first ingredient: the
+ * examples show as placeholders, so nothing can be saved until both are typed. Its steps start as two real lines to
+ * keep or change, and the numbers with their starting values: whatever is saved has been on the screen.
+ */
+export function openingForm(draft: ParsedRecipeDraft, blank: boolean): Form {
+  const form = toForm(draft);
+  return blank ? { ...form, title: "", rows: form.rows.slice(0, 1).map((row) => ({ ...row, name: "" })) } : form;
+}
+
+/**
+ * Whether a form has enough to save: a title, at least one ingredient, and at least one step. Without one of them the
+ * clean-up before saving would write in an example nobody saw. It also drops an "ingredient" that reads as a step.
+ */
+export function hasEnoughToSave(form: Pick<Form, "title" | "rows" | "steps">): boolean {
+  return !!form.title.trim() && !!form.steps.trim() && form.rows.some((row) => row.name.trim() && !looksLikeRecipeInstruction(row.name.trim()));
+}
+
 /** "1/2", "1 1/2" and "0,5" as numbers. Undefined for anything else. */
 function amount(raw: string): number | undefined {
   const text = raw.trim();
@@ -83,9 +107,10 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   onClose: () => void;
   onSave: (recipe: CustomRecipe, addToWeek: boolean) => Promise<void>;
 }) {
-  const [form, setForm] = useState(() => toForm(draft));
   const [busy, setBusy] = useState(false);
   const saved = "id" in draft && draft.id.startsWith("cr-") ? draft : null;
+  // Typed in from nothing: "Start a blank recipe" is the only way to a new recipe that nobody read from anywhere.
+  const [form, setForm] = useState(() => openingForm(draft, source === "manual" && !saved));
   const imported = "missingInfo" in draft ? draft : null;
   const credit: { sourceUrl?: string; creatorHandle?: string; siteName?: string } = "slot" in draft && ("sourceUrl" in draft || "creatorHandle" in draft || "siteName" in draft)
     ? { sourceUrl: draft.sourceUrl, creatorHandle: draft.creatorHandle, siteName: draft.siteName }
@@ -97,7 +122,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   const warnings = recipeWarnings(recipe, state.foodDislikes, state.profile.dietPreference);
   const recipes = state.customRecipes ?? [];
   const full = recipes.length >= MAX_CUSTOM_RECIPES && !recipes.some((r) => r.id === saved?.id);
-  const hasFood = form.rows.some((row) => row.name.trim());
+  const canSave = !busy && !full && hasEnoughToSave(form);
 
   const [noServings] = useState(() => !saved && source !== "manual" && servingsUnclear(draft));
   const [answered, setAnswered] = useState(false);
@@ -145,14 +170,32 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   }
 
   return (
-    <Sheet title="Review recipe" onClose={onClose}>
+    <Sheet
+      title="Review recipe"
+      onClose={onClose}
+      footer={
+        // The main button stays in reach under a long form. Only one, so a keyboard still leaves room to type.
+        <>
+          {full && (
+            <p role="alert" className="rounded-inner border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+              You have {MAX_CUSTOM_RECIPES} saved recipes, which is the limit. Delete one in My Recipes to save this one.
+            </p>
+          )}
+          {saved ? (
+            <Button data-keyboard-action="" disabled={!canSave} onClick={() => void save(false)}>Save recipe</Button>
+          ) : (
+            <Button data-keyboard-action="" disabled={!canSave} onClick={() => void save(true)}>Save and add to this week</Button>
+          )}
+        </>
+      }
+    >
       <div className="space-y-3">
-        {estimated && <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{ESTIMATED_MACROS_NOTE}</p>}
-        {note && note !== ESTIMATED_MACROS_NOTE && <p className="rounded-[16px] bg-pale px-3 py-2 text-sm text-link">{note}</p>}
+        {estimated && <p className="rounded-control bg-pale px-3 py-2 text-sm text-link">{ESTIMATED_MACROS_NOTE}</p>}
+        {note && note !== ESTIMATED_MACROS_NOTE && <p className="rounded-control bg-pale px-3 py-2 text-sm text-link">{note}</p>}
         <RecipeCredit {...credit} />
 
         {imported && (imported.missingInfo.length > 0 || imported.confidence < 0.5) && (
-          <div className="rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+          <div className="rounded-inner border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
             <p className="flex items-center gap-2 font-semibold"><AlertTriangle size={16} className="shrink-0 text-streak-dark" aria-hidden />Check these before you cook</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
               {imported.confidence < 0.5 && <li>Parts of this were hard to make out</li>}
@@ -162,13 +205,22 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
         )}
 
         <label className="block text-sm font-medium">Title
-          <input className={`${field} mt-1`} maxLength={80} value={form.title} onChange={(e) => set("title", e.target.value)} />
+          <input className={`${field} mt-1 placeholder:text-muted`} maxLength={80} placeholder={EXAMPLE.title} value={form.title} onChange={(e) => set("title", e.target.value)} />
         </label>
-        <label className="block text-sm font-medium">Meal slot
-          <select className={`${field} mt-1`} value={form.slot} onChange={(e) => set("slot", e.target.value as MealSlot)}>
-            {RECIPE_SLOTS.map((slot) => <option key={slot} value={slot}>{SLOT_LABEL[slot]}</option>)}
-          </select>
-        </label>
+        {/* The same four-way switch as Eating-Out Rescue, with the same names. */}
+        <div className="text-sm font-medium">
+          <span aria-hidden>Meal slot</span>
+          <SlidingPills
+            items={RECIPE_SLOTS.map((slot) => ({ id: slot, label: SLOT_LABEL[slot] }))}
+            value={form.slot}
+            onChange={(slot: MealSlot) => set("slot", slot)}
+            layoutId="recipe-review-slot"
+            ariaLabel="Meal slot"
+            role="radiogroup"
+            className="mt-1 w-full"
+            itemClassName="min-w-0 px-1 text-caption sm:text-sm"
+          />
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-sm font-medium">Servings it makes
             <input className={`${field} mt-1`} inputMode="decimal" value={form.servings} aria-describedby={noServings && !answered ? "servings-nudge" : undefined} onChange={(e) => setServings(e.target.value)} onBlur={() => setServings(form.servings)} />
@@ -178,7 +230,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           </label>
         </div>
         {noServings && !answered && (
-          <p id="servings-nudge" className="rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+          <p id="servings-nudge" className="rounded-inner border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
             Servings weren&apos;t listed. Enter how many bowls or plates this recipe makes so we can size your portion.
           </p>
         )}
@@ -188,15 +240,16 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           <ul className="mt-1 space-y-2">
             {form.rows.map((row, i) => (
               <li key={row.key}>
-                <div className="flex gap-1.5">
+                {/* On the narrowest phones the name has the first row to itself: it is the one field that must be filled, and it is not cut to a few letters. */}
+                <div className="flex flex-wrap gap-1.5">
                   <input aria-label={`Amount of ingredient ${i + 1}`} className={`${field} !w-14 shrink-0 !px-2 text-center ${unclear.has(row.key) ? "!border-streak !bg-streak-tint" : ""}`} inputMode="decimal" value={row.qty} onChange={(e) => setRow(row.key, { qty: e.target.value })} />
                   <input aria-label={`Unit of ingredient ${i + 1}`} className={`${field} !w-[68px] shrink-0 !px-2`} maxLength={12} autoCapitalize="none" value={row.unit} onChange={(e) => setRow(row.key, { unit: e.target.value })} />
-                  <input aria-label={`Ingredient ${i + 1}`} className={`${field} min-w-0 flex-1`} maxLength={60} value={row.name} onChange={(e) => setRow(row.key, { name: e.target.value, aisle: guessAisle(e.target.value) })} />
-                  <button type="button" aria-label={`Remove ${row.name || "ingredient"}`} onClick={() => set("rows", form.rows.filter((r) => r.key !== row.key))} className="grid size-11 shrink-0 place-items-center rounded-full text-muted">
+                  <input aria-label={`Ingredient ${i + 1}`} className={`${field} min-w-0 flex-1 placeholder:text-muted max-[359px]:order-first max-[359px]:basis-full`} maxLength={60} placeholder={i === 0 ? EXAMPLE.rows[0]?.name : undefined} value={row.name} onChange={(e) => setRow(row.key, { name: e.target.value, aisle: guessAisle(e.target.value) })} />
+                  <button type="button" aria-label={`Remove ${row.name || "ingredient"}`} onClick={() => set("rows", form.rows.filter((r) => r.key !== row.key))} className="grid size-11 shrink-0 place-items-center rounded-full text-muted max-[359px]:ml-auto">
                     <Trash2 size={18} aria-hidden />
                   </button>
                 </div>
-                {unclear.has(row.key) && <p className="mt-0.5 text-[13px] text-streak-dark">Amount not stated. Check this one.</p>}
+                {unclear.has(row.key) && <p className="mt-0.5 text-caption text-streak-dark">Amount not stated. Check this one.</p>}
               </li>
             ))}
           </ul>
@@ -210,7 +263,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
 
         <label className="block text-sm font-medium">Steps, one per line
           <textarea
-            className="mt-1 min-h-[150px] w-full rounded-[18px] border border-line bg-surface px-3 py-3 text-[16px]"
+            className="mt-1 block min-h-[150px] w-full rounded-inner border border-line bg-surface px-3 py-3 text-base"
             value={form.steps}
             onChange={(e) => set("steps", e.target.value)}
           />
@@ -227,7 +280,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           </div>
         </fieldset>
 
-        <div className="rounded-[18px] bg-pale px-4 py-3">
+        <div className="rounded-inner bg-pale px-4 py-3">
           <p className="text-sm font-semibold text-link">{split.title}</p>
           <p className="mt-1 text-xs text-muted">
             {split.detail}
@@ -235,7 +288,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           {split.addOnHint && <p className="mt-1 text-xs text-muted">{split.addOnHint}</p>}
         </div>
         {warnings.length > 0 && (
-          <ul className="space-y-1.5 rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
+          <ul className="space-y-1.5 rounded-inner border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
             {warnings.map((w) => (
               <li key={w.text}>{w.text}.{w.swap && <span className="text-muted"> {w.swap}</span>}</li>
             ))}
@@ -243,19 +296,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           </ul>
         )}
         <AllergenNote />
-        {full && (
-          <p role="alert" className="rounded-[18px] border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
-            You have {MAX_CUSTOM_RECIPES} saved recipes, which is the limit. Delete one in My Recipes to save this one.
-          </p>
-        )}
-        {!saved && (
-          <Button data-keyboard-action="" disabled={busy || full || !form.title.trim() || !hasFood} onClick={() => void save(true)}>
-            Save and add to this week
-          </Button>
-        )}
-        <Button data-keyboard-action={saved ? "" : undefined} variant={saved ? "primary" : "neutral"} disabled={busy || full || !form.title.trim() || !hasFood} onClick={() => void save(false)}>
-          Save recipe
-        </Button>
+        {!saved && <Button variant="neutral" disabled={!canSave} onClick={() => void save(false)}>Save recipe</Button>}
       </div>
     </Sheet>
   );

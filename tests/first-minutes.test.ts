@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isFreshStartDay, planPaceStatus } from "@/components/progress/pace";
+import { isFreshStartDay, planPaceStatus, progressTiles } from "@/components/progress/pace";
+import { paceDetail } from "@/components/progress/PaceSummary";
 import { applyLocalQuiz } from "@/lib/demoPlan";
 import { buildGroceryList, isPantryStaple, splitPantryStaples } from "@/lib/groceries";
 import { emptyState } from "@/lib/state";
 import { foodAmount, storeAmount } from "@/lib/logic/storeFoods";
 import { formatGroceryQty, formatQty, lbToKg } from "@/lib/units";
+import { accountBadge } from "@/components/settings/settingsView";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -30,21 +32,14 @@ describe("Day 1 progress copy", () => {
     if (typeof built === "string") return;
     expect(isFreshStartDay(built.plan, built.logs, "2027-01-01")).toBe(true);
     expect(planPaceStatus(built.plan, built.logs, "2027-01-01")).toBe("Fresh start");
-    expect(read("components/progress/PaceSummary.tsx")).toContain("Day 1");
-    expect(read("components/progress/PaceSummary.tsx")).toContain("isFreshStartDay");
-    expect(read("app/progress/page.tsx")).toContain('"Day 1"');
-    expect(read("components/progress/pace.ts")).toContain("Fresh start");
+    expect(paceDetail(true, 0, 0)).toBe("Tick off your meals and steps");
+    // Day 1 has no percentage and no zero anywhere: the adherence tile is gone and the rest wait for something to say.
+    expect(progressTiles({ averagesKg: [], weighIns: 0, units: "imperial", startKg: ANSWERS.startWeightKg, goalKg: ANSWERS.goalWeightKg, followed: 0, fresh: true })).toEqual([]);
   });
 });
 
-describe("Day 1 today strip", () => {
-  it("shows the week of days 1–7 with upcoming days muted", () => {
-    const header = read("components/today/StreakHeader.tsx");
-    expect(header).toContain("weekRange");
-    expect(header).toContain("disabled: n > currentDay");
-    expect(read("components/ui/SlidingPills.tsx")).toContain("item.disabled");
-  });
-});
+// The Today day strip (hidden on day 1, days still to come switched off from day 2) is tested by rendering it,
+// in tests/great-today.test.ts ("the day header").
 
 describe("grocery units and pantry staples", () => {
   it("shows amounts the way a store sells them", () => {
@@ -79,9 +74,12 @@ describe("grocery units and pantry staples", () => {
 
 describe("settings avatar and refunds brand", () => {
   it("uses a person icon in demo-like settings and names EasyLean on /refunds", () => {
-    const settings = read("app/settings/page.tsx");
-    expect(settings).toContain("localOnly ? <User");
-    expect(settings).not.toContain("profile.sex?.[0]");
+    // Demo, filming and the quiz preview have no account to name; neither does a session that is still loading.
+    expect(accountBadge(null, true, false)).toBe("person");
+    expect(accountBadge("sam@example.com", true, false)).toBe("person");
+    expect(accountBadge(null, false, true)).toBe("person");
+    expect(accountBadge("sam@example.com", false, false)).toBe("S");
+    expect(read("app/settings/page.tsx")).not.toContain("profile.sex?.[0]");
     const refunds = read("app/refunds/page.tsx");
     expect(refunds).toContain("EasyLean");
     expect(refunds).toContain("APP_NAME");
