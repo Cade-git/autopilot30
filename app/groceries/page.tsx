@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { FREEZE_TIP_MS, FROZEN_MS, FreezeTip, freezeTipLeft, type FreezeTipState } from "@/components/groceries/FreezeTip";
-import { readSessionListMemory, rememberScroll, rememberWeek, saveSessionListMemory, scrollToRestore, weekToOpen, type ListMemory } from "@/components/groceries/listMemory";
+import { readSessionListMemory, rememberHide, rememberScroll, rememberWeek, saveSessionListMemory, scrollToRestore, weekToOpen, type ListMemory } from "@/components/groceries/listMemory";
 import type { RowNote } from "@/components/groceries/GroceryRow";
 import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, noteAfter, showsHideChecked, weekInProgress, type LastTick } from "@/components/groceries/listView";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
@@ -28,6 +28,7 @@ import { groceryWeekToOpen, nextShopWeek, weekFromParam } from "@/lib/planView";
 import { shareOrCopy } from "@/lib/sharePlan";
 import { sundayPrepTips } from "@/lib/sundayPrep";
 import { useApp } from "@/lib/store";
+import { useAwake } from "@/lib/ui/useAwake";
 
 /** How long a tick on a "more to buy" row can be taken back. Every other tick can be taken back until the next one. */
 const UNDO_MS = 6000;
@@ -54,7 +55,10 @@ function Groceries({ state }: { state: ReadyState }) {
     const left = next === null ? 0 : splitPantryStaples(groceryItems(state, next - 1, app.today)).mains.filter((item) => !item.checked).length;
     return weekToOpen(opened.asked, opened.memory, groceryWeekToOpen(currentDay, left));
   });
-  const [hideChecked, setHideChecked] = useState(false);
+  const [hideChecked, setHideCheckedState] = useState(!!opened.memory?.hide);
+  /** Something was ticked on this visit: they are in the store. */
+  const [shopping, setShopping] = useState(false);
+  useAwake(shopping);
   /** The last item ticked: a slip of the thumb is one tap to take back. */
   const [lastTick, setLastTick] = useState<LastTick | null>(null);
   /** A "more to buy" row has no tick of its own to take back, so the kitchen as it was is kept for a few seconds. */
@@ -65,6 +69,12 @@ function Groceries({ state }: { state: ReadyState }) {
   const [tip, setTip] = useState<FreezeTipState | null>(null);
   const reduce = useReducedMotion();
   const wide = useTwoColumns();
+
+  const setHideChecked = (on: boolean) => {
+    setHideCheckedState(on);
+    memory.current = rememberHide(memory.current, app.today, week, on);
+    saveSessionListMemory(memory.current);
+  };
 
   const setWeek = (to: number) => {
     setLastTick(null);
@@ -119,6 +129,7 @@ function Groceries({ state }: { state: ReadyState }) {
     setMoreUndo(null);
     setDone(null);
     setTip(null);
+    setShopping(false);
   }, []);
 
   useEffect(() => {
@@ -180,6 +191,7 @@ function Groceries({ state }: { state: ReadyState }) {
     setLastTick(ticking && !isMoreKey(key) ? { week, key } : null);
     setMoreUndo(ticking && isMoreKey(key) ? { groceryChecks: state.groceryChecks, stock: state.stock } : null);
     setDone(null);
+    if (ticking) setShopping(true);
     app.toggleGrocery(week, key);
     const freeze = ticking ? freezeTip(state, item, app.today) : null;
     // A tip for the food just ticked replaces the one before it. A tick that needs no tip leaves it alone.
@@ -192,6 +204,7 @@ function Groceries({ state }: { state: ReadyState }) {
   }
 
   function finishShopping() {
+    setShopping(false);
     setDone({ week, count: app.doneShopping(week) });
     // The button is gone: a keyboard or screen reader user lands on the sentence that replaced it.
     window.requestAnimationFrame(() => doneRef.current?.focus({ preventScroll: true }));
@@ -378,7 +391,7 @@ function Groceries({ state }: { state: ReadyState }) {
                     ref={filterRef}
                     type="button"
                     aria-pressed={hideChecked}
-                    onClick={() => setHideChecked((value) => !value)}
+                    onClick={() => setHideChecked(!hideChecked)}
                     className={`flex min-h-11 shrink-0 items-center px-1 text-sm font-semibold transition-transform duration-press active:scale-[0.978] ${hideChecked ? "-mr-1" : "-mr-3.5"}`}
                   >
                     <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${hideChecked ? "bg-pale text-link" : "text-muted"}`}>
