@@ -9,14 +9,36 @@ async function continueQuiz(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: /^(Continue|See my plan)$/ }).click();
 }
 
+function statValue(page: import("@playwright/test").Page, label: string) {
+  return page.getByText(label, { exact: true }).locator("xpath=preceding-sibling::p[1]");
+}
+
+/** Count-up tiles keep the landed figure in the accessibility tree and animate a second copy on top. */
+async function readStat(page: import("@playwright/test").Page, label: string) {
+  const tile = statValue(page, label);
+  const counting = tile.locator("span[aria-hidden='true']");
+  const text = (await counting.count()) > 0 ? await counting.innerText() : await tile.innerText();
+  return Number(text.replace(/[^\d.]/g, ""));
+}
+
+async function statHasLanded(page: import("@playwright/test").Page, label: string) {
+  const tile = statValue(page, label);
+  const counting = tile.locator("span[aria-hidden='true']");
+  if ((await counting.count()) === 0) return (await readStat(page, label)) > 0;
+  const shown = (await counting.innerText()).trim();
+  const landed = (await counting.locator("xpath=preceding-sibling::span[1]").innerText()).trim();
+  return shown === landed;
+}
+
 test.describe("quiz", () => {
   test("age 17 shows the 18+ block and cannot continue", async ({ page }) => {
     await page.goto("/onboarding");
     await expect(page.getByRole("heading", { name: "Tell us your stats" })).toBeVisible();
     await page.getByRole("radio", { name: "Female" }).click();
-    await page.getByLabel("Age").fill("17");
-    await page.getByLabel("Age").blur();
-    await expect(page.getByText("Enter an age of 18 or older.")).toBeVisible();
+    const age = page.getByRole("textbox", { name: "Age" });
+    await age.fill("17");
+    await age.blur();
+    await expect(age).toHaveAccessibleDescription("Enter an age of 18 or older.");
     await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
   });
 
@@ -54,13 +76,13 @@ test.describe("quiz", () => {
     await expect(page.getByText("Protein floor")).toBeVisible();
     await expect(page.getByText("Daily steps")).toBeVisible();
 
-    const readStat = async (label: string) =>
-      Number((await page.getByText(label).locator("xpath=preceding-sibling::p[1]").innerText()).replace(/[^\d.]/g, ""));
-    // The reveal counts the tiles up from 0, so wait until the calorie figure has landed.
-    await expect.poll(() => readStat("Daily calories"), { timeout: 10_000 }).toBeGreaterThanOrEqual(1200);
-    const calories = await readStat("Daily calories");
-    const protein = await readStat("Protein floor");
-    const steps = await readStat("Daily steps");
+    // The reveal counts the tiles up from 0, so wait until each figure has landed.
+    await expect.poll(() => statHasLanded(page, "Daily calories"), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => statHasLanded(page, "Protein floor"), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => statHasLanded(page, "Daily steps"), { timeout: 10_000 }).toBe(true);
+    const calories = await readStat(page, "Daily calories");
+    const protein = await readStat(page, "Protein floor");
+    const steps = await readStat(page, "Daily steps");
     expect(calories, "calorie target should be plausible").toBeGreaterThanOrEqual(1200);
     expect(calories, "calorie target should be plausible").toBeLessThanOrEqual(3500);
     expect(protein, "protein floor should be plausible").toBeGreaterThanOrEqual(50);
