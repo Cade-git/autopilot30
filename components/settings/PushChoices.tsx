@@ -17,7 +17,7 @@ export function MainPushChoices({ prefs, onChange }: { prefs: PushPreferences; o
       <PushRow label="Your week is ready" hint="Once a week: the coming dinners and your grocery list" checked={prefs.weekReady} onToggle={(weekReady) => onChange({ weekReady })}>
         <label className="mb-2 flex min-h-11 items-center justify-between gap-3 text-sm">
           Day
-          <select aria-label="Day" value={prefs.weekReadyDay} onChange={(e) => onChange({ weekReadyDay: e.target.value as Weekday })} className="min-h-11 w-[9.75rem] rounded-control border border-line bg-surface px-3 text-[16px]">
+          <select aria-label="Day" value={prefs.weekReadyDay} onChange={(e) => onChange({ weekReadyDay: e.target.value as Weekday })} className="min-h-11 w-[9.75rem] rounded-control border border-line bg-surface px-3 text-base">
             {WEEKDAYS.map((day) => <option key={day} value={day}>{DAY_NAMES[day]}</option>)}
           </select>
         </label>
@@ -87,7 +87,7 @@ export function TimeRow({ label = "Time", value, held = false, onChange }: { lab
           aria-describedby={held ? note : undefined}
           onChange={(e) => onChange(e.target.value)}
           onBlur={(e) => onChange(e.target.value)}
-          className="min-h-11 max-w-[9.75rem] rounded-control border border-line bg-surface px-3 text-[16px]"
+          className="min-h-11 max-w-[9.75rem] rounded-control border border-line bg-surface px-3 text-base"
         />
       </label>
       {held && <p id={note} className="text-xs text-streak-dark">This is in your quiet hours, so it won&apos;t arrive.</p>}

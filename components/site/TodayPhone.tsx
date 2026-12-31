@@ -5,7 +5,7 @@ import { SAMPLE_DAY } from "./sampleDay";
 /** A still picture of one planned day. Nothing in it is interactive, so it adds no script. */
 export function TodayPhone() {
   return (
-    <figure className="mx-auto w-full max-w-[340px]">
+    <figure className="mx-auto w-full max-w-[340px] md:max-lg:max-w-[300px]">
       <div className="rounded-[44px] bg-ink p-2 shadow-phone">
         <div className="rounded-[36px] bg-canvas px-3.5 pb-5 pt-6">
           <p className="px-1 font-serif text-[22px] font-medium tracking-[-0.04em]">Today&apos;s meals</p>

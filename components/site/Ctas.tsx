@@ -83,7 +83,8 @@ export function PriceCtas({ className = "" }: { className?: string }) {
   if (!isPaywallEnabled()) {
     return (
       <div className={`flex flex-col gap-3 ${className}`}>
-        <Link href={GET_STARTED_PATH} className={`${base} btn-action mt-1 w-full`}>
+        {/* On a tablet this block is one wide column: the button keeps a button's width instead of running edge to edge. */}
+        <Link href={GET_STARTED_PATH} className={`${base} btn-action mt-1 w-full md:max-lg:max-w-[20rem]`}>
           Get Started
         </Link>
         <FinePrint />

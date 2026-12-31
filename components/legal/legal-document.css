@@ -22,8 +22,9 @@
   padding-right: 24px;
 }
 
+/* The same column as the text under it, so the header's ends line up with the words. */
 .legal-site-header-inner {
-  max-width: 1080px;
+  max-width: 700px;
 }
 
 .legal-site-footer-inner {
@@ -97,11 +98,11 @@
 .legal-site-login {
   justify-content: center;
   min-width: 44px;
-  padding: 0 10px;
-  border-radius: 10px;
+  padding: 0 12px;
+  border-radius: 999px;
   color: #1d1d1f;
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .legal-site-login:hover,
@@ -113,18 +114,36 @@
   justify-content: center;
   min-width: 44px;
   height: 44px;
-  padding: 0 16px;
-  border-radius: 12px;
-  background: #006be0;
+  padding: 0 20px;
+  border-radius: 999px;
+  /* The same button as on the landing page (.btn-action). */
+  background-color: #006be0;
+  background-image: linear-gradient(145deg, #ffffff38, transparent 58%);
+  box-shadow: inset 0 1px 1px #ffffffae, 0 8px 18px rgb(0 107 224 / 0.28);
   color: #fff;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 120ms;
 }
 
 .legal-site-cta:hover,
 .legal-site-cta:focus-visible {
-  background: #0059bc;
+  background-color: #0059bc;
   color: #fff;
+}
+
+.legal-site-cta:active {
+  transform: scale(0.978);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legal-site-cta {
+    transition: none;
+  }
+  .legal-site-cta:active {
+    transform: none;
+  }
 }
 
 .legal-site-footer {
@@ -272,6 +291,76 @@
   min-width: 44px;
 }
 
+/*
+  A link inside a sentence. It stays in the line, so the lines keep their even spacing, and its touch area
+  reaches 12px above and below the words.
+*/
+.legal-document-tap-inline,
+.legal-document-body p a:not(.legal-document-tap),
+.legal-document-body li a:not(.legal-document-tap) {
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+  padding-block: 12px;
+}
+
+/* With a keyboard the tall touch area is not needed, and the focus ring should hug the words. */
+.legal-document-tap-inline:focus-visible,
+.legal-document-body p a:not(.legal-document-tap):focus-visible,
+.legal-document-body li a:not(.legal-document-tap):focus-visible {
+  padding-block: 0;
+  border-radius: 3px;
+}
+
+/* A link that is the main thing to do on the page, drawn as a full-width button. */
+.legal-document-body a.legal-document-button {
+  display: flex;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 1px solid #dedee3;
+  border-radius: 999px;
+  background: #fff;
+  color: #0059bc;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: transform 120ms, background-color 120ms;
+}
+
+.legal-document-body a.legal-document-button:active {
+  background: #f5f5f7;
+  transform: scale(0.978);
+}
+
+/* On a wide screen it keeps a button's width instead of spanning the column. */
+@media (min-width: 768px) {
+  .legal-document-body a.legal-document-button {
+    max-width: 360px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legal-document-body a.legal-document-button {
+    transition: none;
+  }
+  .legal-document-body a.legal-document-button:active {
+    transform: none;
+  }
+}
+
+/* A question in a list of questions. */
+.legal-document-body h3 {
+  margin: 24px 0 4px;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.legal-document-body h3:first-child {
+  margin-top: 0;
+}
+
 .legal-document-body a:hover,
 .legal-document-body a:focus-visible {
   text-decoration-color: #0059bc;
@@ -383,5 +472,25 @@
   .legal-document h2 {
     margin-top: 40px;
     font-size: 20px;
+  }
+
+  .legal-document-body h3 {
+    font-size: 16px;
+  }
+}
+
+/* On the narrowest phones the mark stands for the name, which stays for screen readers. */
+@media (max-width: 359px) {
+  .legal-site-header .legal-site-brand {
+    min-width: 44px;
+    justify-content: flex-start;
+  }
+
+  .legal-site-header .legal-site-brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
 }

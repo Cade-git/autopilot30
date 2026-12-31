@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { FreezeTip } from "@/components/groceries/FreezeTip";
 import { MEALS } from "@/lib/data/library";
 import { addDays } from "@/lib/dates";
 import { cookWithin, shelfLife } from "@/lib/freshness";
@@ -184,7 +187,11 @@ describe("the one smart reminder", () => {
     expect(note).not.toBeNull();
     expect(note.body).toMatch(/chicken thigh.* you bought Monday may need using soon/i);
     expect(note.body).toContain("Dates are estimates. When in doubt, throw it out.");
-    for (const file of ["app/today/page.tsx", "app/groceries/page.tsx"]) expect(readFileSync(file, "utf8")).toMatch(/\{DATES_NOTE\}/);
+    expect(readFileSync("app/today/page.tsx", "utf8")).toMatch(/\{DATES_NOTE\}/);
+    // On Groceries the note rides with the freezer tip, and the tip as drawn carries it word for word.
+    expect(readFileSync("app/groceries/page.tsx", "utf8")).toContain("<FreezeTip");
+    const tip = renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken thigh", some: true, until: 0, lifted: false }, onFroze: () => {}, onDismiss: () => {} }));
+    expect(tip).toContain("Dates are estimates. When in doubt, throw it out.");
     expect(`${note.title} ${note.body}`).not.toMatch(/expire|unknown|safe|spoil|bad/i);
     const meal = MEALS.find((m) => note.title.endsWith(m.name))!;
     expect(meal.ingredients.some((i) => /chicken thigh/i.test(i.name))).toBe(true);

@@ -68,7 +68,7 @@ describe("contrast of small text", () => {
   };
   it.each([
     ["future days", "muted", "inset", "components/progress/AdherenceSummary.tsx", "bg-inset text-muted"],
-    ["missed days", "ink", "disabled", "components/progress/AdherenceSummary.tsx", "bg-disabled text-ink"],
+    ["missed days", "ink", "surface", "components/progress/AdherenceSummary.tsx", "bg-surface text-ink"],
     ["the cook-twice pill", "link", "pale", "components/meals/BatchPill.tsx", "text-link"],
     ["delete", "danger", "surface", "components/account/AccountActions.tsx", "text-danger"],
   ])("%s reaches 4.5 to 1", (_, text, back, file, classes) => {

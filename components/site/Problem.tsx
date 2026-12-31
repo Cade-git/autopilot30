@@ -18,9 +18,9 @@ const PAINS = [
 
 export function Problem() {
   return (
-    <section id="problem" className="bg-surface px-5 py-16 lg:px-10 lg:py-28">
+    <section id="problem" className="bg-surface px-5 py-12 lg:px-10 lg:py-28">
       <div className="mx-auto max-w-[1120px]">
-        <div className="grid items-start gap-9 lg:grid-cols-2 lg:gap-20">
+        <div className="grid items-start gap-9 md:grid-cols-2 md:gap-10 lg:gap-20">
           <div>
             <h2 className="landing-h2 max-w-[14ch]">Calorie counting works. Until you quit.</h2>
             <p className="mt-4 max-w-[34rem] text-[17px] leading-normal text-muted lg:text-lg">
@@ -38,7 +38,7 @@ export function Problem() {
           </ol>
         </div>
 
-        <dl className="mt-14 grid gap-7 lg:mt-20 lg:grid-cols-3 lg:gap-12">
+        <dl className="mt-10 grid gap-7 md:grid-cols-3 md:gap-8 lg:mt-20 lg:gap-12">
           {PAINS.map(([title, text]) => (
             <div key={title}>
               <dt className="font-serif text-[22px] font-medium tracking-[-0.035em]">{title}</dt>

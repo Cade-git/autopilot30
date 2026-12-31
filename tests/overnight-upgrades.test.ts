@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { MEALS_VIEWS } from "@/components/meals/mealsView";
 import { calcTargets } from "@/lib/calc";
 import { mealProteinFamilies } from "@/lib/coreProteins";
 import { FAST_FOOD } from "@/lib/data/fastFood";
@@ -105,7 +106,7 @@ describe("Eating-Out Rescue filters", () => {
   });
 
   it("keeps Eating-Out Rescue optional on Meals and Today", () => {
-    expect(read("app/meals/page.tsx")).toContain("Eating-Out Rescue");
+    expect(MEALS_VIEWS.at(-1)).toEqual({ id: "out", label: "Eating-Out Rescue" });
     expect(read("components/meals/EatingOutRescue.tsx")).toContain("I ate this");
     expect(read("components/meals/EatingOutRescue.tsx")).toContain("Plan it for");
     expect(read("app/today/page.tsx")).toContain("Eating out?");

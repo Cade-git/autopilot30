@@ -29,6 +29,7 @@ import { isIosDevice, isStandaloneDisplay, readRemindersWanted, writeRemindersWa
 import { APP_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { MainPushChoices, PauseRow, PushRow, QuietHours, TimeRow } from "./PushChoices";
+import { zoneLabel } from "./settingsView";
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -211,6 +212,8 @@ export function PushNotifications() {
           label="Push notifications"
           checked={subscribed && prefs.enabled}
           onChange={(enabled) => {
+            // On an iPhone in Safari the switch cannot work yet, so it shows how to get there.
+            if (enabled && iosHint) return openGuide();
             if (enabled && !subscribed) {
               void enablePush();
               return;
@@ -223,7 +226,7 @@ export function PushNotifications() {
       <MainPushChoices prefs={prefs} onChange={persistTime} />
       <QuietHours prefs={prefs} onChange={persistTime} />
       <PauseRow prefs={prefs} today={today} onChange={persistTime} />
-      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-12 w-full items-center justify-between px-4 text-left font-medium">
+      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-12 w-full items-center justify-between px-4 text-left font-medium transition-colors duration-press active:bg-inset">
         More reminders <ChevronDown size={18} className={`text-muted transition-transform ${more ? "rotate-180" : ""}`} aria-hidden />
       </button>
       <Collapse open={more}>
@@ -246,9 +249,9 @@ export function PushNotifications() {
         </div>
       </Collapse>
       <div className="space-y-3 px-4 py-3">
-        <p className="text-xs text-muted">Times use {prefs.timezone}.</p>
-        {!iosHint && !subscribed && <Button disabled={busy} onClick={() => void enablePush()}>Turn on push notifications</Button>}
-        {canTest && <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send test reminder</Button>}
+        <p className="text-xs text-muted">Times use {zoneLabel(prefs.timezone)}.</p>
+        {/* Turning them on is the switch at the top: one control for one job. A test only makes sense once this device gets them. */}
+        {subscribed && canTest && <Button variant="outline" disabled={busy} onClick={() => void sendTest()}>Send test reminder</Button>}
       </div>
     </div>
   );

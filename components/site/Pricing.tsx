@@ -17,10 +17,10 @@ export function Pricing() {
   return (
     <Reveal>
       <p className="text-sm font-semibold text-action">{paywall ? "Simple pricing" : "Free account · No credit card"}</p>
-      <h2 className="mt-2 font-serif text-[clamp(2.2rem,6vw,3.6rem)] font-medium leading-[0.96] tracking-[-0.045em]">
+      <h2 className="landing-h2 mt-2">
         {paywall ? "Pick a plan. Follow the screen." : "Start free. Follow the screen."}
       </h2>
-      <p className="mt-3 max-w-[28rem] text-lg leading-snug text-muted">
+      <p className="mt-3 max-w-[28rem] text-pretty text-lg leading-snug text-muted">
         {paywall
           ? <>Meals, grocery list, steps, and drive-thru orders are already decided. Subscriptions renew automatically until you cancel. {REFUND_PROMISE}.</>
           : "Creating an account is free, and right now it includes the full app: meals, grocery list, steps, and drive-thru orders. We don't ask for a card, so nothing can charge you or renew. Paid subscriptions aren't on sale right now."}
