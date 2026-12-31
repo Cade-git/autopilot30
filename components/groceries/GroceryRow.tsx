@@ -7,7 +7,7 @@ import { checkSpring, softSpring } from "@/components/ui/springs";
 import { isMoreKey } from "@/lib/groceries";
 import { getMeal } from "@/lib/plan";
 import type { GroceryItem } from "@/lib/types";
-import { groceryQtyLabel } from "./qty";
+import { groceryQtyParts } from "./qty";
 
 /** A note that takes a place in the list: after the row with this key, or first when there is none. */
 export interface RowNote {
@@ -46,7 +46,7 @@ function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: () => voi
   const reduce = useReducedMotion();
   const present = useIsPresent();
   const detailsId = useId();
-  const quantity = groceryQtyLabel(item);
+  const { amount, size } = groceryQtyParts(item);
   // The store updates immediately. Let the departing row show the new check
   // while its neighbours stay in place for the short confirmation.
   const checked = present ? item.checked : !item.checked;
@@ -86,7 +86,8 @@ function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: () => voi
             {isMoreKey(item.key) && <span className="block text-micro font-medium text-muted">More to buy</span>}
           </span>
           <span id={`${detailsId}-qty`} className={`pl-1 text-right text-body-sm font-semibold tabular-nums max-[399px]:pl-0 ${checked ? "text-muted" : "text-ink"}`}>
-            {quantity}
+            <span className="block leading-[18px]">{amount}</span>
+            {size && <span className="block text-micro font-medium leading-[14px] text-muted"> {size}</span>}
           </span>
         </button>
         <button

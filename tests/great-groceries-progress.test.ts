@@ -161,8 +161,9 @@ describe("a grocery row as it is drawn", () => {
     expect(boxes[0]).toContain('aria-checked="false"');
     expect(boxes[0]).toContain(`aria-label="${first.name.replace(/&/g, "&amp;")}"`);
     const describedBy = /aria-describedby="([^"]+)"/.exec(boxes[0])![1];
-    const amount = new RegExp(`<span id="${describedBy}"[^>]*>([^<]+)</span>`).exec(html)![1];
-    expect(amount).toBe(groceryQtyLabel(first));
+    // The size of a package sits on a line of its own, and is read out with the amount.
+    const spoken = new RegExp(`<span id="${describedBy}"[^>]*>(.*?)</span></button>`).exec(html)![1].replace(/<[^>]+>/g, "");
+    expect(spoken).toBe(groceryQtyLabel(first).replace(/[()]/g, ""));
   });
 
   it("says in words which row is the extra to buy, so two rows for one food never look the same", () => {

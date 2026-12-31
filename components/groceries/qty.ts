@@ -13,6 +13,13 @@ export function groceryQtyLabel({ qty, unit, name }: Amount): string {
   return formatGroceryQty(qty, unit, name);
 }
 
+/** The same in two lines for a narrow column: how many packages, and the size printed on one. */
+export function groceryQtyParts(item: Amount): { amount: string; size: string | null } {
+  const label = groceryQtyLabel(item);
+  const parts = /^(.+) \(([^)]+)\)$/.exec(label);
+  return parts ? { amount: parts[1], size: parts[2] } : { amount: label, size: null };
+}
+
 /** The list as plain text, for Share and Copy: one heading per aisle, one line per food. */
 export function groceryShareText(groups: { label: string; items: Amount[] }[]): string {
   return groups

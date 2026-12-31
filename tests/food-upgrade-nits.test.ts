@@ -255,7 +255,7 @@ describe("one line for one food", () => {
   it("adds protein powder up in tubs, whatever it is called", () => {
     for (const name of ["protein powder", "whey protein", "vanilla protein powder", "chocolate whey protein powder", "whey protein isolate"]) {
       const items = listOf([{ name, qty: 1, unit: "scoop" }, { name: "vanilla whey protein powder", qty: 1, unit: "scoop" }]);
-      expect(items.map((i) => [i.name, i.unit]), name).toEqual([["Vanilla whey protein powder", "tub"]]);
+      expect(items.map((i) => [i.name, i.unit]), name).toEqual([["Vanilla whey protein powder", "tub (2 lb)"]]);
     }
   });
   it("adds up the other near doubles", () => {
