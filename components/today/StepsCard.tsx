@@ -5,6 +5,7 @@ import { NumberField } from "@/components/onboarding/NumberField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { CARD_PAD } from "./todayLayout";
 
 interface Props {
   steps: number | undefined;
@@ -24,7 +25,7 @@ const DONE_PLAIN = "flex min-h-11 w-full items-center justify-center gap-2 text-
 export function StepsCard({ steps, target, done, isToday, onChange, onToggleDone }: Props) {
   const reached = (steps ?? 0) >= target;
   return (
-    <Card id="steps" className="space-y-3">
+    <Card id="steps" className={`space-y-3 ${CARD_PAD}`}>
       <h2 className="card-title flex items-center gap-2"><Footprints size={20} strokeWidth={1.75} className="text-brand" aria-hidden /> Steps</h2>
       <NumberField
         label={isToday ? "Steps today" : "Steps that day"}

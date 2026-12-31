@@ -20,7 +20,7 @@ import { OptionalExtras } from "@/components/today/OptionalExtras";
 import { TodayMacros } from "@/components/today/TodayMacros";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
-import { cardIsAbove, dinnerLine, topBarBottom } from "@/components/today/todayLayout";
+import { CARD_INSET, CARD_PAD, cardIsAbove, dinnerLine, topBarBottom } from "@/components/today/todayLayout";
 import { WeighInCard } from "@/components/today/WeighInCard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -86,7 +86,8 @@ function Today({ state }: { state: ReadyState }) {
   const newTargets = viewed === null ? state.settings.newTargets : null;
   const thaw = viewed === null ? toThaw(state, app.today) : null;
   const extraKcal = (log?.extraFoods ?? []).reduce((sum, food) => sum + food.calories, 0);
-  const dayNote = offPlanNote(day, targets.calorieTarget, extraKcal) ?? swapDayNote(day, targets.calorieTarget, targets.proteinFloorG);
+  const resizedNote = offPlanNote(day, targets.calorieTarget, extraKcal);
+  const dayNote = resizedNote ?? swapDayNote(day, targets.calorieTarget, targets.proteinFloorG);
   const offPlan = offPlanSlots(state, day);
   const focus = day.meals.find((m) => (opened ? m.slot === opened : !m.eaten));
   const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
@@ -177,6 +178,8 @@ function Today({ state }: { state: ReadyState }) {
   function saveWeight(weightKg: number | undefined) {
     const saved = log?.weightKg;
     app.setWeight(day.date, weightKg);
+    // The first save needs no Undo: the card itself now offers Remove, right where a taller, slower toast would sit.
+    if (weightKg !== undefined && saved === undefined) return toast("Weigh-in saved.");
     toast(weightKg === undefined ? "Weigh-in removed." : "Weigh-in saved.", { actionLabel: "Undo", onAction: () => app.setWeight(day.date, saved) });
   }
 
@@ -199,11 +202,11 @@ function Today({ state }: { state: ReadyState }) {
       </StreakHeader>
       <p role="status" className="sr-only">{said}</p>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:gap-x-6">
         <div className="space-y-4">
           {done && <DayDoneBanner done={done} />}
           {finished && isDemo(state) && (
-            <Card className="space-y-3 text-center">
+            <Card className={`space-y-3 text-center ${CARD_PAD}`}>
               <p className="card-title">Day 30 of 30 · Plan complete</p>
               <p className="text-sm text-muted">Your weigh-in history carries over.</p>
               <Button onClick={startOver}>Restart the demo</Button>
@@ -221,6 +224,7 @@ function Today({ state }: { state: ReadyState }) {
                 planned={focus}
                 note={day.date >= app.today && dislikesOnPlate(focus, state.foodDislikes).length > 0 ? <DislikedMealNote planned={focus} state={state} /> : <UseSoonNote foods={bestSoon(state, day.date, focus.slot, app.today)} />}
                 size={portions[focus.slot]}
+                dayAdjusted={!!resizedNote}
                 slotBudgetKcal={slotBudget(day, focus.slot, targets.calorieTarget)}
                 pair={pairSplit(plan, day, focus.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[profile.sex])}
                 eater={{ dislikes: state.foodDislikes, diet: profile.dietPreference }}
@@ -237,7 +241,7 @@ function Today({ state }: { state: ReadyState }) {
                 }}
               />
             )}
-            <div className="surface-card rounded-card px-3 min-[360px]:px-5">
+            <div className={`surface-card rounded-card ${CARD_INSET}`}>
               <ul className="divide-y divide-line">
                 {day.meals.filter((m) => m !== focus).map((m) => (
                   <MealRow
@@ -259,27 +263,27 @@ function Today({ state }: { state: ReadyState }) {
             </div>
             {/* Below the meals, so a note or an Undo row never moves the card above. */}
             {offPlan.map((slot) => (
-              <div key={slot} className="flex min-h-11 items-center justify-between gap-3 rounded-inner border border-line bg-surface py-1 pl-4 pr-1">
+              <div key={slot} className="flex min-h-11 items-center justify-between gap-3 rounded-inner border border-line bg-surface py-1 pl-4 pr-1 min-[360px]:pl-5">
                 <p className="text-sm">You ate something else for {SLOT_LABEL[slot].toLowerCase()}.</p>
                 <button type="button" onClick={() => undoOffPlan(slot)} aria-label={`Undo: put your planned ${SLOT_LABEL[slot].toLowerCase()} back`} className="min-h-11 shrink-0 rounded-full px-4 text-body-sm font-semibold text-action">Undo</button>
               </div>
             ))}
-            {dayNote && <p className="px-1 text-sm text-muted">{dayNote}</p>}
-            {thaw && <p className="px-1 text-sm text-muted">Move the {listNames(thaw.foods)} from the freezer to the fridge today, for tomorrow&apos;s {thaw.meal}.</p>}
+            {dayNote && <p className={`${CARD_INSET} text-sm text-muted`}>{dayNote}</p>}
+            {thaw && <p className={`${CARD_INSET} text-sm text-muted`}>Move the {listNames(thaw.foods)} from the freezer to the fridge today, for tomorrow&apos;s {thaw.meal}.</p>}
           </section>
 
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} footer={past ? undefined : paceLine(checklist, logs, app.today, profile.units)} />
           {!past && !isDemo(state) && !isFilming(state) && <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} />}
           <TodayMacros dayName={past ? weekdayOf(day.date) : undefined} day={day} calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} extraFoods={log?.extraFoods} />
           {(log?.extraFoods?.length ?? 0) > 0 && (
-            <Card className="space-y-2">
+            <Card className={`space-y-2 ${CARD_PAD}`}>
               <p className="text-sm font-semibold">Logged foods</p>
               <ul className="divide-y divide-line">
                 {log!.extraFoods!.map((food) => (
                   <li key={food.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{food.name}</span>
-                      <span className="block text-micro tabular-nums text-muted">{Math.round(food.calories)} kcal · {Math.round(food.proteinG)}g protein</span>
+                      <span className="block text-micro tabular-nums text-muted">{Math.round(food.calories)} kcal · {Math.round(food.proteinG)} g protein</span>
                     </span>
                     <button type="button" className="min-h-11 min-w-11 text-sm font-semibold text-muted" onClick={() => app.removeLoggedFood(day.date, food.id)}>
                       Remove

@@ -18,14 +18,18 @@ import { DayDoneBanner } from "@/components/today/DayDoneBanner";
 import { DinnerPreview, UndoLine } from "@/components/today/DinnerPreview";
 import { MealCard, MealRow } from "@/components/today/MealCard";
 import { OffPlanSheet } from "@/components/today/OffPlanSheet";
+import { OptionalExtras } from "@/components/today/OptionalExtras";
 import { StepsCard } from "@/components/today/StepsCard";
 import { StreakHeader } from "@/components/today/StreakHeader";
 import { TodayMacros } from "@/components/today/TodayMacros";
+import { WaterCard } from "@/components/today/WaterCard";
+import { isSameWeight, WeighInCard } from "@/components/today/WeighInCard";
 import { WeekSheet } from "@/components/today/WeekSheet";
-import { cardIsAbove, DAY_PILLS_FIT_CLASS, dayPillsFit, dinnerLine, HERO_NAME_CLASS, heroNameSize, recipeEndScrollTop, showDayPills } from "@/components/today/todayLayout";
+import { CARD_INSET, CARD_PAD, cardIsAbove, DAY_PILLS_FIT_CLASS, dayPillsFit, dinnerLine, HERO_NAME_CLASS, heroNameSize, recipeEndScrollTop, showDayPills } from "@/components/today/todayLayout";
 import { addDays } from "@/lib/dates";
 import { ateSomethingElse } from "@/lib/kitchen";
 import { ESTIMATES } from "@/lib/offPlan";
+import { FAST_FOOD } from "@/lib/data/fastFood";
 import { MEALS } from "@/lib/data/library";
 import { getMeal } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
@@ -103,6 +107,100 @@ describe("the meal to eat now", () => {
   it("gives every control a 44px target", () => {
     const html = card();
     for (const button of html.match(/<button[^>]*>/g)!) expect(button).toMatch(/min-h-11|min-h-\[52px\]|size-11/);
+  });
+});
+
+describe("a meal that was something else, on the card", () => {
+  const words = (html: string) => html.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&amp;/g, "&");
+  const eaten = (id: string, extra: Partial<Parameters<typeof MealCard>[0]> = {}) => card({ ...today.meals[0], eaten: true, fastFoodOrderId: id }, extra);
+  const row = (id: string) => draw(createElement("ul", null, createElement(MealRow, { planned: { ...today.meals[0], eaten: true, fastFoodOrderId: id }, onOpen: () => {}, onToggleEaten: () => {} })));
+  const order = FAST_FOOD.find((o) => o.tip)!;
+  const light = { ...sizeOf("breakfast"), shortfallKcal: 120 };
+
+  it("shows only the meal's name for the three sizes, which may have been eaten at home, and describes the size without calling it a tip", () => {
+    for (const estimate of ESTIMATES) {
+      const text = words(eaten(estimate.id));
+      expect(text).toContain(estimate.tip);
+      expect(text).not.toMatch(/Tip:|eating out/);
+    }
+  });
+  it("keeps 'eating out' and the tip for a fast-food order", () => {
+    expect(words(eaten(order.id))).toContain("· eating out");
+    expect(words(eaten(order.id))).toContain(`Tip: ${order.tip}`);
+  });
+  it("does not set the tip in link blue, because nothing happens when it is tapped", () => {
+    const html = eaten(ESTIMATES[0].id);
+    const line = html.slice(html.lastIndexOf("<p", html.indexOf(ESTIMATES[0].tip!)), html.indexOf(ESTIMATES[0].tip!));
+    expect(line).toContain("text-muted");
+    expect(line).not.toMatch(/text-(action|link)/);
+  });
+  it("draws a shop for a fast-food order and a fork and knife for a size", () => {
+    expect(row(order.id)).toContain("lucide-store");
+    expect(row(ESTIMATES[0].id)).toContain("lucide-utensils");
+    expect(row(ESTIMATES[0].id)).not.toContain("lucide-store");
+  });
+  it("asks for a snack only while the rest of the day has not been resized", () => {
+    expect(words(eaten(ESTIMATES[0].id, { size: light }))).toContain("This is about 120 kcal lighter than your planned breakfast. Add a snack to stay on plan.");
+    expect(words(eaten(ESTIMATES[0].id, { size: light, dayAdjusted: true }))).not.toContain("lighter than your planned");
+  });
+});
+
+describe("the note on a leftover lunch", () => {
+  const leftover = s.plan.flatMap((d) => d.meals).find((m) => m.batchRole === "leftover")!;
+  const cook = s.plan.flatMap((d) => d.meals).find((m) => m.batchRole === "cook")!;
+  const row = (planned: typeof leftover) => draw(createElement("ul", null, createElement(MealRow, { planned, onOpen: () => {}, onToggleEaten: () => {} })));
+  it("keeps Legal's words, and is plain text on a phone, where it needs two lines", () => {
+    for (const html of [row(leftover), card(leftover)]) {
+      expect(html).toContain("Leftover from last night · reheat until steaming hot (165°F)");
+      expect(html).toContain("max-sm:[&amp;&gt;span&gt;span]:bg-transparent");
+    }
+    // The short one fits one line everywhere and stays a label.
+    expect(row(cook)).not.toContain("bg-transparent");
+  });
+});
+
+describe("one left edge down the page", () => {
+  it("gives every card the same inner padding: 20px from 360px wide, 16px under", () => {
+    expect(CARD_PAD.replaceAll("!", "").replaceAll("p-", "px-")).toBe(CARD_INSET);
+    app.state = s;
+    app.today = START;
+    const cards = [
+      draw(createElement(StepsCard, { steps: undefined, target: 8000, done: false, isToday: true, onChange: () => {}, onToggleDone: () => {} })),
+      draw(createElement(WeighInCard, { weightKg: undefined, units: "imperial", onSave: () => {}, onRemove: () => {} })),
+      draw(createElement(WaterCard, { date: START, onSaid: () => {} })),
+    ];
+    for (const html of cards) for (const rule of CARD_PAD.split(" ")) expect(tag(html, "surface-card")).toContain(rule);
+    const extras = draw(createElement(OptionalExtras, { date: START, dayNumber: 1, onSaid: () => {} }));
+    for (const rule of CARD_INSET.split(" ")) expect(tag(extras, ">Optional extras<")).toContain(rule);
+  });
+});
+
+describe("water", () => {
+  const water = (waterOz: number) => {
+    app.state = { ...s, logs: { [START]: { date: START, waterOz, waterAdds: waterOz ? [waterOz] : [] } } };
+    app.today = START;
+    return draw(createElement(WaterCard, { date: START, onSaid: () => {} }));
+  };
+  it("shows Undo only once there is water to take back, and holds its place so nothing moves", () => {
+    expect(tag(water(0), ">Undo<")).toContain('disabled=""');
+    expect(tag(water(0), ">Undo<")).toContain("disabled:invisible");
+    expect(tag(water(16), ">Undo<")).not.toContain('disabled=""');
+    for (const oz of [0, 16]) expect(tag(water(oz), ">Undo<")).toContain("min-h-11");
+  });
+});
+
+describe("the weigh-in card", () => {
+  const button = (html: string) => tag(html, 'type="submit"');
+  it("has nothing to press while the number is the saved one", () => {
+    const saved = draw(createElement(WeighInCard, { weightKg: 81.6, units: "imperial", heightCm: 175, onSave: () => {}, onRemove: () => {} }));
+    expect(saved).toContain(">Update</button>");
+    expect(button(saved)).toContain('disabled=""');
+  });
+  it("compares the numbers, not how they are written", () => {
+    expect(isSameWeight("180", "180.0")).toBe(true);
+    expect(isSameWeight("180.5", "180.0")).toBe(false);
+    expect(isSameWeight("", "")).toBe(false);
+    expect(isSameWeight("180", "")).toBe(false);
   });
 });
 
@@ -235,7 +333,7 @@ describe("the day header", () => {
     expect(pills.filter((pill) => pill.includes('aria-pressed="true"'))).toHaveLength(1);
     for (const pill of pills) expect(pill).toContain("min-h-11");
   });
-  it("keeps the row of day pills for screens at least 360px wide and 600px tall, and says so to the browser in the same numbers", () => {
+  it("keeps the row of day pills for screens at least 360px wide and 740px tall, and says so to the browser in the same numbers", () => {
     expect([dayPillsFit(320, 568), dayPillsFit(359, 800), dayPillsFit(375, 553), dayPillsFit(375, 667), dayPillsFit(390, 739)]).toEqual([false, false, false, false, false]);
     expect([dayPillsFit(360, 740), dayPillsFit(1366, 650), dayPillsFit(390, 844), dayPillsFit(430, 932), dayPillsFit(768, 1024), dayPillsFit(1280, 800)]).toEqual([true, true, true, true, true, true]);
     // The style rules hide the row one pixel under each limit, so the two cannot drift apart.
@@ -356,9 +454,9 @@ describe("contrast on Today", () => {
     expect(ratio("muted", "surface")).toBeGreaterThanOrEqual(4.5);
     const html = draw(createElement(TodayMacros, { day: today, calorieTarget: s.targets!.calorieTarget }));
     // The words are unchanged.
-    expect(html.replace(/<[^>]+>/g, "")).toContain("0 kcal · 0g protein · Auto-calculated");
-    // Each figure keeps its unit and "Auto-calculated" is never split at the hyphen; a line can only break before a dot, never after one.
-    expect(html).toContain('<span class="whitespace-nowrap">0 kcal</span> <span class="whitespace-nowrap">· 0g protein</span> <span class="whitespace-nowrap">· Auto-calculated</span>');
+    expect(html.replace(/<[^>]+>/g, "")).toContain("0 kcal · 0 g protein · Auto-calculated");
+    // Each figure keeps its unit and "Auto-calculated" is never split at the hyphen. Under 360px it has a line of its own, without the dot.
+    expect(html).toContain('<span class="whitespace-nowrap">0 kcal</span> <span class="whitespace-nowrap">· 0 g protein</span> <span class="whitespace-nowrap max-[359px]:block"><span class="max-[359px]:hidden">· </span>Auto-calculated</span>');
     expect(html).not.toMatch(/text-detail|text-dot/);
   });
 });
@@ -453,6 +551,14 @@ describe("the whole Today screen", () => {
     const meals = html.slice(html.indexOf('id="meals"'), html.indexOf("Meals: jump to card"));
     expect(meals.match(/>Undo<\/button>/g)).toHaveLength(2);
     expect(meals.match(/to favorites/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+  it("does not ask for a snack after a lighter meal once it has resized the rest of the day", () => {
+    const state = ateSomethingElse(s, START, "breakfast", { orderId: ESTIMATES[0].id }, { today: START });
+    // Every other meal eaten: breakfast is the only one that can be on the card.
+    const html = screen(withDay(state, 1, (d) => ({ ...d, meals: d.meals.map((m) => ({ ...m, eaten: m.slot !== "breakfast" })) })));
+    expect(html).toContain("We adjusted today to fit what you ate.");
+    expect(html).toContain(ESTIMATES[0].tip);
+    expect(html).not.toContain("lighter than your planned");
   });
   it("has one screen title and one filled button", () => {
     const html = screen(s);

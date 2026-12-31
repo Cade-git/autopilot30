@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { quizWeightError, quizWeightTooLowError } from "@/lib/logic/quizFieldErrors";
 import type { UnitSystem } from "@/lib/types";
 import { fromDisplayWeight, parseNumber, toDisplayWeight, weightUnit } from "@/lib/units";
+import { CARD_PAD } from "./todayLayout";
 
 interface Props {
   weightKg: number | undefined;
@@ -23,6 +24,9 @@ interface Props {
 /** Further than this from the last weight is more often a typo than a change. */
 const FAR_OFF = 0.05;
 export const isFarOff = (kg: number, lastKg: number | undefined): boolean => !!lastKg && Math.abs(kg - lastKg) / lastKg > FAR_OFF;
+
+/** The field still says the saved weight, however it is written ("180" is "180.0"). */
+export const isSameWeight = (text: string, saved: string): boolean => !!saved && parseNumber(text) === parseNumber(saved);
 
 function weighInError(text: string, units: UnitSystem, heightCm: number | undefined, show: boolean): string | null {
   return (
@@ -49,7 +53,8 @@ export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemov
   const [touched, setTouched] = useState(false);
   const liveError = weighInError(text, units, heightCm, true);
   const error = !focused && touched ? liveError : null;
-  const canSave = !!text && !liveError;
+  // A saved number that was not touched leaves nothing to update.
+  const canSave = !!text && !liveError && !isSameWeight(text, saved);
 
   function save(sure: boolean) {
     setTouched(true);
@@ -70,7 +75,7 @@ export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemov
   }
 
   return (
-    <Card id="weigh-in">
+    <Card id="weigh-in" className={CARD_PAD}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(false); }}>
         <h2 className="card-title flex items-center gap-2"><Scale size={20} strokeWidth={1.75} className="text-brand" aria-hidden /> Morning weigh-in</h2>
         <div

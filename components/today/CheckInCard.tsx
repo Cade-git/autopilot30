@@ -53,7 +53,7 @@ export function CheckInCard({ checkIn, onAnswer }: { checkIn: CheckIn; onAnswer:
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={spring}
-      className="rounded-card bg-ink p-5 text-white shadow-card"
+      className="rounded-card bg-ink p-4 text-white shadow-card min-[360px]:p-5"
     >
       <h2 className="font-serif text-xl font-medium leading-tight tracking-[-0.03em]">{title}</h2>
       <p className="mt-2 text-body-sm tabular-nums text-white/80">{body}</p>

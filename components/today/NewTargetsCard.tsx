@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { whyNewTargets } from "@/lib/recheck";
 import type { NewTargets, UserProfile } from "@/lib/types";
+import { CARD_PAD } from "./todayLayout";
 
 const num = (n: number) => n.toLocaleString("en-US");
 
@@ -16,7 +17,7 @@ export function NewTargetsCard({ targets, units, onDone }: { targets: NewTargets
     ["Steps", before.stepTarget, after.stepTarget, ""],
   ] as const;
   return (
-    <Card className="space-y-3">
+    <Card className={`space-y-3 ${CARD_PAD}`}>
       <section aria-label="Your new targets">
         <h2 className="card-title">{month ? `Month ${month} starts today` : "Your new targets"}</h2>
         <p className="mt-1 text-body-sm text-muted">{whyNewTargets(targets, units)}</p>

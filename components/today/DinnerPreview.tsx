@@ -1,14 +1,15 @@
 "use client";
 
-import { Check, ChevronRight, Store, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { Dish } from "@/components/meals/Dish";
 import { getFastFood } from "@/lib/data/fastFood";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import type { MealSlot } from "@/lib/types";
+import { OrderIcon } from "./OrderIcon";
 import type { DinnerLine } from "./todayLayout";
 
 /** One 44px line under the date, on a phone under 740px tall only. */
-const LINE = "hidden h-11 w-full items-center gap-2.5 rounded-full border text-left min-[360px]:mt-2 lg:!hidden [@media(max-height:739px)]:flex";
+const LINE = "hidden h-11 w-full items-center gap-2.5 rounded-full border text-left mt-1 min-[360px]:mt-2 lg:!hidden [@media(max-height:739px)]:flex";
 
 /**
  * Right after "I ate something else" on a short phone, the same line says so and offers Undo: the row that carries
@@ -40,7 +41,7 @@ export function DinnerPreview({ planned, state, onOpen, onBack }: DinnerLine & {
   const body = (
     <>
       {order ? (
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-inset text-muted" aria-hidden><Store size={16} strokeWidth={1.75} /></span>
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-inset text-muted" aria-hidden><OrderIcon orderId={planned.fastFoodOrderId} size={16} /></span>
       ) : (
         <Dish meal={meal} decorative className="size-8 !rounded-full" />
       )}

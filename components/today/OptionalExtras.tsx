@@ -4,6 +4,7 @@ import { Check, Dumbbell } from "lucide-react";
 import { useState } from "react";
 import { useApp } from "@/lib/store";
 import { BonusWorkoutSheet } from "./BonusWorkoutSheet";
+import { CARD_INSET } from "./todayLayout";
 import { WaterCard } from "./WaterCard";
 import { useDayExtras } from "./useDayExtras";
 
@@ -18,7 +19,7 @@ export function OptionalExtras({ date, dayNumber, onSaid }: { date: string; dayN
 
   return (
     <section aria-label="Optional extras" className="space-y-3">
-      <p className="px-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted">Optional extras</p>
+      <p className={`${CARD_INSET} text-xs font-semibold uppercase tracking-[0.08em] text-muted`}>Optional extras</p>
       <WaterCard date={date} onSaid={onSaid} />
       <button
         type="button"
@@ -32,7 +33,7 @@ export function OptionalExtras({ date, dayNumber, onSaid }: { date: string; dayN
         <span className="truncate">Bonus workout</span>
         {extras.workout && <span className="sr-only"> done</span>}
       </button>
-      <p className="text-xs text-muted">Walks count. Gym sessions are optional. Skipping extras is always fine.</p>
+      <p className={`${CARD_INSET} text-xs text-muted`}>Walks count. Gym sessions are optional. Skipping extras is always fine.</p>
       {workoutOpen && (
         <BonusWorkoutSheet
           dayNumber={dayNumber}

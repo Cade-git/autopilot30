@@ -54,7 +54,7 @@ export function StreakHeader({ day, currentDay, finished, followed, onChangeDay,
       <p className="-mt-1 text-sm text-muted lg:mt-0">
         {finished && isCurrent ? "Plan complete" : `${isCurrent ? "Today" : "Looking back"} · ${formatWeekday(day.date)}`}
       </p>
-      {/* Not on day 1: there is no other day to go to. Not on a screen under 360px wide or under 600px tall either: with the
+      {/* Not on day 1: there is no other day to go to. Not on a screen under 360px wide or under 740px tall either: with the
           row there, Mark Eaten sits 50px lower and a toast lands on it (measured at 320x568). The arrows beside the title do
           the same job. */}
       {showDayPills(currentDay) && (

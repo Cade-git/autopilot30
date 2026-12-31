@@ -23,7 +23,8 @@ export function checklistRows(c: DayChecklist, log: DailyLog | undefined, target
   ];
 }
 
-const R = 19;
+/** With its 6px stroke the ring is 48px across, the same as the filled disc of a finished one. */
+const R = 21;
 const AROUND = 2 * Math.PI * R;
 
 /** How today and the week are going, in one line. */

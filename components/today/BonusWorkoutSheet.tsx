@@ -103,7 +103,7 @@ export function BonusWorkoutSheet({
           </p>
           <h3 className="mt-1 font-serif text-lg font-medium tracking-[-0.03em]">{routine.title}</h3>
           <p className="mt-0.5 text-sm text-muted">
-            Warm-up: {routine.warmup} · <span className="tabular-nums">~{routine.estKcal} kcal</span> estimated
+            Warm-up: {routine.warmup} <span className="block tabular-nums">~{routine.estKcal} kcal estimated</span>
           </p>
           <ol className="mt-2 space-y-1">
             {routine.moves.map((move, index) => (

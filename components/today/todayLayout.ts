@@ -30,6 +30,11 @@ export function dinnerLine(day: DailyPlan, focus: MealSlot | undefined): DinnerL
   return { planned, state: focus === "dinner" ? "shown" : planned.eaten ? "eaten" : "next" };
 }
 
+/** The one inner padding of every card on Today, so their contents share a left edge down the page. */
+export const CARD_PAD = "!p-4 min-[360px]:!p-5";
+/** The same distance for words that stand between the cards: they line up with what is in the cards. */
+export const CARD_INSET = "px-4 min-[360px]:px-5";
+
 /** The row of day pills is for going back. On day 1 there is nowhere to go. */
 export const showDayPills = (currentDay: number): boolean => currentDay > 1;
 

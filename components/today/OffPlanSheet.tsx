@@ -41,12 +41,12 @@ export function OffPlanSheet({ state, date, slot, onClose, onAte }: { state: Rea
     >
       {view === "start" && (
         <div className="space-y-2 max-[359px]:space-y-1">
-          <p className="mb-3 text-sm text-muted max-[359px]:mb-2">Pick what comes closest for {name}.{!past && <> We&apos;ll resize the rest of today.</>}</p>
+          <p className="mb-3 text-balance text-sm text-muted max-[359px]:mb-2">Pick what comes closest for {name}.{!past && <> We&apos;ll resize the rest of today.</>}</p>
           {ESTIMATES.map((e) => (
             <button key={e.id} type="button" className={`${row} max-[359px]:flex-col max-[359px]:items-start max-[359px]:justify-center max-[359px]:gap-0`} onClick={() => done({ orderId: e.id })}>
               <span className="min-w-0">
                 <span className="block font-semibold">{e.order}</span>
-                <span className="block text-caption text-muted">{e.tip}</span>
+                <span className="block text-balance text-caption text-muted">{e.tip}</span>
               </span>
               <span className="shrink-0 text-caption tabular-nums text-muted">about {e.calories} kcal</span>
             </button>

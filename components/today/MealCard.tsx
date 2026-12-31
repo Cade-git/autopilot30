@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, RefreshCw, Store } from "lucide-react";
+import { Check, ChevronDown, RefreshCw } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { Dish } from "@/components/meals/Dish";
@@ -16,11 +16,13 @@ import { spring } from "@/components/ui/springs";
 import { getFastFood } from "@/lib/data/fastFood";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { timeToMake } from "@/lib/mealTime";
+import { isEstimateId } from "@/lib/offPlan";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import type { PairSplit } from "@/lib/batch";
 import type { Eater } from "@/lib/portionCues";
 import type { SlotPortion } from "@/lib/portions";
 import type { PlannedMeal } from "@/lib/types";
+import { OrderIcon } from "./OrderIcon";
 import { HERO_NAME_CLASS, heroNameSize, recipeEndScrollTop, topBarBottom } from "./todayLayout";
 
 interface Props {
@@ -38,7 +40,18 @@ interface Props {
   onUsePlanned: () => void;
   /** Shown under the meal, above the buttons. */
   note?: ReactNode;
+  /** The rest of the day was resized to fit what they ate, so a lighter meal leaves nothing to make up for. */
+  dayAdjusted?: boolean;
 }
+
+/**
+ * The note on a leftover lunch is too long for one line on a phone. A small label that wraps turns into a tinted block,
+ * so there it is plain caption text, like the refrigerate line. The words are BatchPill's.
+ */
+const BATCH_PILL_FIT: Record<NonNullable<PlannedMeal["batchRole"]>, string> = {
+  cook: "",
+  leftover: "max-sm:[&>span>span]:text-balance max-sm:[&>span>span]:rounded-none max-sm:[&>span>span]:bg-transparent max-sm:[&>span>span]:p-0 max-sm:[&>span>span]:font-medium max-sm:[&>span>span]:text-ink",
+};
 
 /**
  * On a short phone the note for a meal cooked twice goes to the end of the card, after the quiet actions, so those
@@ -50,11 +63,14 @@ const BATCH_NOTE_PLACE = "mt-3 [@media(max-height:739px)_and_(max-width:1023px)]
 export const MEAL_HEADING_ID = "meal-now";
 
 /** The meal to act on now: one big action, two quiet ones. */
-export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note }: Props) {
+export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note, dayAdjusted = false }: Props) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
+
+  /** One of the three sizes they can pick: a guess at a meal, wherever it was eaten. */
+  const estimate = isEstimateId(planned.fastFoodOrderId);
 
   /** Closes the recipe from its end and brings the top of the card, with Mark Eaten, back under the top bar. */
   function hideFromEnd(event: MouseEvent<HTMLButtonElement>) {
@@ -72,9 +88,9 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
 
   return (
     <Card data-meal-card="" className="flex flex-col !p-4 !pb-1.5 min-[360px]:!p-5 min-[360px]:!pb-1.5">
-      <div className="-mr-2 -mt-3 flex min-h-11 items-center justify-between gap-2 min-[360px]:-mt-1.5">
+      <div className="-mr-2 -mt-4 flex min-h-11 items-center justify-between gap-2 min-[360px]:-mt-1.5">
         <p className="text-sm font-semibold text-muted">
-          <span className="text-ink">{SLOT_LABEL[planned.slot]}</span> · {order ? "eating out" : "1 plate"}
+          <span className="text-ink">{SLOT_LABEL[planned.slot]}</span>{!estimate && <> · {order ? "eating out" : "1 plate"}</>}
         </p>
         <span className="flex items-center gap-1">
           {!order && <YourRecipeBadge mealId={meal.id} />}
@@ -94,8 +110,8 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
             <h3 id={MEAL_HEADING_ID} tabIndex={-1} className="font-serif text-2xl font-medium tracking-[-0.035em] outline-none">{order.chain}</h3>
             <p className="mt-1 text-callout">{order.order}</p>
             <p className="mt-2 text-sm tabular-nums text-muted"><span className="whitespace-nowrap">approx. {order.calories} kcal</span> <span className="whitespace-nowrap">· {order.proteinG} g protein</span></p>
-            {order.tip && <p className="mt-1 text-sm text-action">Tip: {order.tip}</p>}
-            {size.shortfallKcal >= 100 && (
+            {order.tip && <p className="mt-1 text-balance text-caption text-muted">{!estimate && "Tip: "}{order.tip}</p>}
+            {!dayAdjusted && size.shortfallKcal >= 100 && (
               <p className="mt-3 rounded-control bg-inset p-3 text-sm text-muted">
                 This is about {Math.round(size.shortfallKcal / 10) * 10} kcal lighter than your planned {SLOT_LABEL[planned.slot].toLowerCase()}.
                 Add a snack to stay on plan.
@@ -116,7 +132,8 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
               <Dish meal={meal} className="size-24 min-[360px]:size-32 sm:size-40 lg:size-44" priority />
               <div className="min-w-0">
                 <h3 id={MEAL_HEADING_ID} tabIndex={-1} className={`text-balance break-words font-serif font-medium leading-[1.12] tracking-[-0.035em] outline-none min-[360px]:leading-[1.12] sm:leading-[1.12] ${HERO_NAME_CLASS[heroNameSize(meal.name)]}`}>{meal.name}</h3>
-                <p className="mt-1 text-sm text-ink/80 min-[360px]:mt-2">{timeToMake(meal)}</p>
+                {/* A leftover is cooked already: only the reheating line under it applies. */}
+                {planned.batchRole !== "leftover" && <p className="mt-1 text-sm text-ink/80 min-[360px]:mt-2">{timeToMake(meal)}</p>}
                 <p className="text-caption tabular-nums text-muted"><span className="whitespace-nowrap">{Math.round(meal.calories * size.portion)} kcal</span> <span className="whitespace-nowrap">· {Math.round(meal.proteinG * size.portion)} g protein</span></p>
               </div>
             </div>
@@ -127,7 +144,7 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
       <Button className="mt-1.5 shrink-0 max-[359px]:!min-h-12 min-[360px]:mt-3" variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
         <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
       </Button>
-      {!order && planned.batchRole && <p className={BATCH_NOTE_PLACE}><BatchPill role={planned.batchRole} /></p>}
+      {!order && planned.batchRole && <p className={`${BATCH_NOTE_PLACE} ${BATCH_PILL_FIT[planned.batchRole]}`}><BatchPill role={planned.batchRole} /></p>}
       {note && <div className="mt-2 empty:hidden">{note}</div>}
       {!order && (
         <>
@@ -171,7 +188,7 @@ export function MealRow({ planned, onOpen, onToggleEaten, onUndo, note }: { plan
       {/* Beside both lines of a row that has a second line. It is decoration: the name is in the button next to it. */}
       <span data-row-photo="" className="mr-2 flex min-[360px]:mr-3.5">
         {order ? (
-          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted min-[360px]:size-14"><Store size={22} strokeWidth={1.75} aria-hidden /></span>
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-surface text-muted min-[360px]:size-14"><OrderIcon orderId={planned.fastFoodOrderId} size={22} /></span>
         ) : (
           <Dish meal={meal} decorative className="size-10 min-[360px]:size-14" />
         )}
@@ -195,7 +212,7 @@ export function MealRow({ planned, onOpen, onToggleEaten, onUndo, note }: { plan
           A note that has nothing to say draws nothing, and then this line takes no room. */}
       {(batch || note) && (
         <div data-row-notes="" className="col-span-2 col-start-2 pt-0.5 empty:hidden">
-          {batch && <BatchPill role={planned.batchRole} />}
+          {batch && <span className={`block ${BATCH_PILL_FIT[batch]}`}><BatchPill role={batch} /></span>}
           {note}
         </div>
       )}

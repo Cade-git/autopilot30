@@ -84,7 +84,7 @@ const textButton = "inline-flex min-h-11 items-center text-[15px] font-semibold 
 
 function Ask({ icon, title, body, yes, more, busy = false, onYes, onNo }: { icon: ReactNode; title: string; body: string; yes: string; more?: ReactNode; busy?: boolean; onYes: () => void; onNo: () => void }) {
   return (
-    <section aria-label={title} className="surface-card animate-fade flex items-start gap-3 rounded-card py-3 pl-4 pr-1">
+    <section aria-label={title} className="surface-card animate-fade flex items-start gap-3 rounded-card py-3 pl-4 pr-1 min-[360px]:pl-5">
       <span className="mt-0.5 shrink-0 text-action">{icon}</span>
       <div className="min-w-0 flex-1">
         <p className="text-body-sm font-semibold">{title}</p>
