@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { createSameSpotGuard } from "@/lib/ui/sameSpotGuard";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { ClipboardOffer } from "@/components/meals/ClipboardOffer";
@@ -107,6 +108,8 @@ function Today({ state }: { state: ReadyState }) {
 
   // Only for something they just did: not when a finished day opens, or arrives from another device.
   const acted = useRef(false);
+  /** The second tap of a double tap must not mark the next meal, whose button takes the same spot. */
+  const sameSpot = useRef(createSameSpotGuard());
   const before = useRef({ date: day.date, complete: checklist.complete });
   useEffect(() => {
     const was = before.current;
@@ -204,7 +207,7 @@ function Today({ state }: { state: ReadyState }) {
                 pair={pairSplit(plan, day, focus.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[profile.sex])}
                 eater={{ dislikes: state.foodDislikes, diet: profile.dietPreference }}
                 onSwap={past ? undefined : () => { setOpened(focus.slot); setSwapping(focus.slot); }}
-                onToggleEaten={() => toggleEaten(focus.slot)}
+                onToggleEaten={() => { if (sameSpot.current.tap(`${day.date}-${focus.slot}`, !focus.eaten)) toggleEaten(focus.slot); }}
                 onSomethingElse={() => { acted.current = true; setPickingFor(focus.slot); }}
                 onUsePlanned={() => {
                   const undo = app.rememberDay(day.date);
