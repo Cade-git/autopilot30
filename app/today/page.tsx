@@ -280,7 +280,7 @@ function Today({ state }: { state: ReadyState }) {
           </section>
 
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} footer={past ? undefined : paceLine(checklist, logs, app.today, profile.units)} />
-          {!past && !isDemo(state) && !isFilming(state) && <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} />}
+          {!past && !isDemo(state) && !isFilming(state) && <NextStepCard firstDayDone={hasCompletedDay || currentDay > 1} onSeeWeek={currentDay > 1 && plan.some((d) => d.date > app.today) ? () => setWeekOpen(true) : undefined} />}
           <TodayMacros dayName={past ? weekdayOf(day.date) : undefined} day={day} calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} extraFoods={log?.extraFoods} />
           {(log?.extraFoods?.length ?? 0) > 0 && (
             <Card className={`space-y-2 ${CARD_PAD}`}>

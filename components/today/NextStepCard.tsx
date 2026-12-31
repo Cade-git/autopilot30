@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Smartphone, X } from "lucide-react";
+import { Bell, CalendarDays, Smartphone, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useInstall } from "@/components/pwa/InstallProvider";
@@ -10,21 +10,26 @@ import { isIosDevice, readRemindersAsked, readRemindersWanted, sawReminderPicks,
 import { useApp } from "@/lib/store";
 import { claimPrompt } from "@/lib/ui/promptCoordinator";
 import { useInstallDue, useReviewDue } from "@/lib/ui/usePromptsDue";
+import { readWeekCard, weekCardDue, writeWeekCard } from "@/lib/ui/weekCard";
 
 /**
  * One small ask at a time, and at most one a day (lib/ui/promptCoordinator.ts): the Home Screen after the first day, or
  * the reminders they picked, or the offer of some. On an iPhone reminders only work from the Home Screen.
+ * On the day of the week they chose, and with nothing to ask, it offers the week ahead: most people never get the push.
  */
-export function NextStepCard({ firstDayDone }: { firstDayDone: boolean }) {
+export function NextStepCard({ firstDayDone, onSeeWeek }: { firstDayDone: boolean; /** Undefined when there are no days ahead to show. */ onSeeWeek: (() => void) | undefined }) {
   const app = useApp();
   const { localOnly, chosen, prefs, iosHint, busy, subscribed, enablePush } = usePush({ daily: true });
   const { openGuide } = useInstall();
   const install = useInstallDue();
   const { due: review } = useReviewDue();
   const [device, setDevice] = useState<{ ios: boolean; asked: boolean; wanted: boolean; picks: boolean } | null>(null);
-  const [shown, setShown] = useState<"install" | "reminders" | null>(null);
+  const [shown, setShown] = useState<"install" | "reminders" | "week" | null>(null);
+  /** The day this week's card was answered. */
+  const [weekSeen, setWeekSeen] = useState<string | null>(null);
   useEffect(() => {
     const store = window.localStorage;
+    setWeekSeen(readWeekCard());
     setDevice({
       ios: isIosDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints),
       asked: readRemindersAsked(store), wanted: readRemindersWanted(store), picks: sawReminderPicks(store),
@@ -38,11 +43,13 @@ export function NextStepCard({ firstDayDone }: { firstDayDone: boolean }) {
   const turnedOff = chosen === true && !prefs.enabled;
   const reminders = canAsk && chosen !== null && !turnedOff && !(subscribed && prefs.enabled) && (picked || firstDayDone || !device.picks);
 
+  const week = !!onSeeWeek && weekCardDue(app.today, prefs.weekReadyDay, weekSeen);
+
   useEffect(() => {
     if (waiting) return;
-    const due = { install: !!install, reminders, review };
-    setShown(install && claimPrompt("install", app.today, due) ? "install" : reminders && claimPrompt("reminders", app.today, due) ? "reminders" : null);
-  }, [app.today, install, reminders, review, waiting]);
+    const due = { install: !!install, reminders, review, week };
+    setShown(install && claimPrompt("install", app.today, due) ? "install" : reminders && claimPrompt("reminders", app.today, due) ? "reminders" : week && claimPrompt("week", app.today, due) ? "week" : null);
+  }, [app.today, install, reminders, review, waiting, week]);
 
   if (shown === "install" && install) {
     return (
@@ -58,6 +65,14 @@ export function NextStepCard({ firstDayDone }: { firstDayDone: boolean }) {
         }}
       />
     );
+  }
+  if (shown === "week" && week) {
+    const seen = () => {
+      writeWeekCard(app.today);
+      setWeekSeen(app.today);
+    };
+    // The words of the push it stands in for (weekReadyMessage in lib/logic/pushSchedule.ts).
+    return <Ask icon={<CalendarDays size={20} aria-hidden />} title="Your week is ready" body="So is your grocery list." yes="See the week" onYes={() => { seen(); onSeeWeek?.(); }} onNo={seen} />;
   }
   if (shown !== "reminders" || !reminders) return null;
   const answered = () => {

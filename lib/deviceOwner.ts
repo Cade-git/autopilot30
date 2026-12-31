@@ -22,6 +22,7 @@ export const PERSONAL_KEYS = [
   "easylean:food-pref-plan-pending",
   "easylean:opening",
   "easylean:unreadable",
+  "easylean:week-card",
 ] as const;
 
 type Box = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;

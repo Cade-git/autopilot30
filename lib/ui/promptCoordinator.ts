@@ -1,9 +1,9 @@
 /**
- * One question at a time. The Home Screen card, the reminder card, the review question and the first-launch welcome
- * share a single slot: one per session and one per day on the person's own calendar. It is claimed before anything is
+ * One question at a time. The Home Screen card, the reminder card, the review question, the first-launch welcome and
+ * the weekly "Your week is ready" share a single slot: one per session and one per day on the person's own calendar. It is claimed before anything is
  * drawn, and it stays taken after an answer. Whoever doesn't get it hasn't been shown, so it uses up no try.
  */
-export type PromptKind = "install" | "reminders" | "review" | "welcome";
+export type PromptKind = "install" | "reminders" | "review" | "welcome" | "week";
 /** Who would like to ask something now. */
 export type PromptsDue = Partial<Record<Exclude<PromptKind, "welcome">, boolean>>;
 
@@ -54,13 +54,14 @@ function slot(): Slot | null {
 
 /**
  * Whose turn it is among those that are due. The Home Screen card goes first on the first day it can be offered. After
- * that a due review goes first, and the reminders and the Home Screen card take turns.
+ * that a due review goes first, and the reminders and the Home Screen card take turns. The week comes last: it is back
+ * in seven days.
  */
 export function promptTurn(due: PromptsDue, installDay: string | null, today: string, last: PromptKind | null): PromptKind | null {
   if (due.install && (!installDay || installDay === today)) return "install";
   if (due.review) return "review";
   if (due.reminders && !(due.install && last === "reminders")) return "reminders";
-  return due.install ? "install" : null;
+  return due.install ? "install" : due.week ? "week" : null;
 }
 
 /** True when this one may be shown now, and then the slot is taken. Asking again for the same one stays true all session. */

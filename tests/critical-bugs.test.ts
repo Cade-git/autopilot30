@@ -16,6 +16,7 @@ import { POST as signout } from "@/app/api/auth/signout/route";
 import { DELETE as forgetDevice, POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as review } from "@/app/api/reviews/route";
 import { STORAGE_KEY } from "@/lib/config";
+import { WEEK_CARD_KEY } from "@/lib/ui/weekCard";
 import { OPENING_KEY } from "@/lib/ui/openingScript";
 import { hideUntilKnown, ownerKnown, waitingForOwner, claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
 import { loadedBuildFiles } from "@/lib/loadedFiles";
@@ -206,7 +207,7 @@ describe("a shared phone never hands one person's data to the next", () => {
   });
 
   it("clears every small per-person choice the other modules keep on the phone", () => {
-    expect([...PERSONAL_KEYS].sort()).toEqual([FOOD_PREF_PLAN_PENDING_KEY, OPENING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY, UNREADABLE_KEY].sort());
+    expect([...PERSONAL_KEYS].sort()).toEqual([FOOD_PREF_PLAN_PENDING_KEY, OPENING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY, UNREADABLE_KEY, WEEK_CARD_KEY].sort());
   });
 });
 
