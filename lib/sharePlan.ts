@@ -1,5 +1,4 @@
 import { SITE_URL } from "./config";
-import { isPaywallEnabled } from "./flags";
 
 export const REF_STORAGE_KEY = "easylean:ref";
 export const SHARE_REF_STORAGE_KEY = "easylean:share-ref";
@@ -62,27 +61,6 @@ export function ensureShareRef(
     }
   }
   return randomRef();
-}
-
-export interface PlanShareInput {
-  calorieTarget: number;
-  proteinFloorG: number;
-  refCode?: string | null;
-}
-
-/** Public brag line. Calories and protein only — never weight, age, or other private stats. */
-export function planShareText({ calorieTarget, proteinFloorG, refCode }: PlanShareInput): string {
-  const calories = Math.round(calorieTarget).toLocaleString("en-US");
-  const protein = Math.round(proteinFloorG);
-  const ref = sanitizeRefCode(refCode ?? null);
-  const url = ref ? `${SITE_URL}?ref=${encodeURIComponent(ref)}` : SITE_URL;
-  return `Just got my 30-day EasyLean plan: ${calories} cal · ${protein}g protein · no calorie counting. ${isPaywallEnabled() ? "Try it" : "Try it free"}: ${url}`;
-}
-
-export function planShareContainsPrivateWeight(text: string, weights: readonly number[] = []): boolean {
-  if (/\b\d+(\.\d+)?\s?(lb|lbs|kg|pound|pounds)\b/i.test(text)) return true;
-  if (/\b(start|goal|current)\s+weight\b/i.test(text)) return true;
-  return weights.some((weight) => weight > 0 && new RegExp(`\\b${weight}\\b`).test(text));
 }
 
 export async function shareOrCopy(text: string, title = "My EasyLean plan"): Promise<"shared" | "copied" | "failed"> {

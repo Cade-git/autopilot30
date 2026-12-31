@@ -2,18 +2,24 @@ import { showDayPills } from "@/components/today/todayLayout";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { mealPhotoSrc } from "@/lib/data/meals";
 import { addDays } from "@/lib/dates";
+import { MEAL_HOURS, mealNow } from "@/lib/mealNow";
 import { currentDayNumber } from "@/lib/plan";
-import type { AppState, DailyPlan, PlannedMeal } from "@/lib/types";
+import type { AppState, DailyPlan } from "@/lib/types";
 import { OPENING_KEY, OPENING_STYLE_ID } from "./openingScript";
 
 /** Somebody who has not opened the app for longer than this sees the plain outline, as before. */
 const DAYS_AHEAD = 7;
 
-/** For each date, p: the photo's address, and d: 1 when the row of day pills is above the card. */
-type Photos = Record<string, { p: string; d?: 1 }>;
+/**
+ * For each date, p: the photo's address, l and e: the one from lunch time and from dinner time on, when it is another one,
+ * and d: 1 when the row of day pills is above the card. An empty address is a meal without a photo.
+ */
+type Photos = Record<string, { p: string; l?: string; e?: string; d?: 1 }>;
 
-/** The meal Today puts on its card when it opens: the first that is not eaten yet. */
-export const openingMeal = (day: DailyPlan): PlannedMeal | undefined => day.meals.find((m) => !m.eaten);
+const photoAt = (day: DailyPlan, hour: number): string => {
+  const planned = mealNow(day, hour);
+  return (planned && !planned.fastFoodOrderId && mealPhotoSrc(planned.mealId)) || "";
+};
 
 /** By date, so a phone opened after midnight never shows yesterday's meal. */
 export function openingPhotos(state: Pick<AppState, "plan" | "profile" | "cycleStartDate">, today: string): Photos {
@@ -23,10 +29,9 @@ export function openingPhotos(state: Pick<AppState, "plan" | "profile" | "cycleS
   for (let ahead = 0; ahead < DAYS_AHEAD; ahead++) {
     const date = addDays(today, ahead);
     const day = state.plan.find((d) => d.date === date);
-    const planned = day && openingMeal(day);
-    if (!planned || planned.fastFoodOrderId) continue;
-    const photo = mealPhotoSrc(planned.mealId);
-    if (photo) out[date] = { p: photo, ...(showDayPills(currentDayNumber(start, date)) && { d: 1 as const }) };
+    if (!day) continue;
+    const [p, l, e] = [0, MEAL_HOURS.lunch, MEAL_HOURS.dinner].map((hour) => photoAt(day, hour));
+    if (p || l || e) out[date] = { p, ...(l !== p && { l }), ...(e !== l && { e }), ...(showDayPills(currentDayNumber(start, date)) && { d: 1 as const }) };
   }
   return out;
 }

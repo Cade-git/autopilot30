@@ -4,6 +4,9 @@
  * It never leaves the device, holds less than the saved plan itself does, and goes when that plan goes.
  */
 export const OPENING_KEY = "easylean:opening";
+/** The hours of lib/mealNow.ts, written out so this file stays free of the app's code. A test keeps them in step. */
+const LUNCH = 11;
+const DINNER = 16;
 /** The style element the head script adds. Gone as soon as the real screen is drawn. */
 export const OPENING_STYLE_ID = "opening-outline";
 
@@ -19,7 +22,8 @@ export const OPENING_SCRIPT =
   `try{var d=document,q=location.pathname;if((q=="/today"||q=="/progress")&&!/[?&](demo|film)=/.test(location.search)&&!sessionStorage.getItem("autopilot30:demo")&&!sessionStorage.getItem("autopilot30:filming")){` +
   `var o=JSON.parse(localStorage.getItem("${OPENING_KEY}")||"{}"),c="";` +
   `if(q=="/today"){var n=new Date(),z=function(v){return("0"+v).slice(-2)},m=(o.days||{})[n.getFullYear()+"-"+z(n.getMonth()+1)+"-"+z(n.getDate())];` +
-  `if(m&&/^\\/meals\\/[\\w\\/-]+\\.webp$/.test(m.p)){var l=d.createElement("link");l.rel="preload";l.as="image";l.href=m.p;l.fetchPriority="high";d.head.appendChild(l);` +
-  `c="div[data-opening-photo]{background:url("+m.p+") center/cover}"+(m.d?"@media ${PILLS_FIT}{div[data-opening-pills]{display:block}}":"")}}` +
+  `var h=n.getHours(),f=function(a,b){return a===undefined?b:a},u=m&&f(h>=${DINNER}?m.e:undefined,f(h>=${LUNCH}?m.l:undefined,m.p));` +
+  `if(/^\\/meals\\/[\\w\\/-]+\\.webp$/.test(u)){var l=d.createElement("link");l.rel="preload";l.as="image";l.href=u;l.fetchPriority="high";d.head.appendChild(l);` +
+  `c="div[data-opening-photo]{background:url("+u+") center/cover}"+(m.d?"@media ${PILLS_FIT}{div[data-opening-pills]{display:block}}":"")}}` +
   `else if(o.w)c="div[data-outline-new]{display:none}div[data-outline-logged]{display:block}";` +
   `if(c){var s=d.createElement("style");s.id="${OPENING_STYLE_ID}";s.textContent=c;d.head.appendChild(s)}}}catch(e){}`;

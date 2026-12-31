@@ -1,3 +1,4 @@
+import { LIST_MEMORY_KEY } from "@/lib/config";
 import { WEEK_COUNT } from "@/lib/groceries";
 
 /**
@@ -10,9 +11,9 @@ export interface ListMemory {
   week: number;
   /** How far down the page each week was scrolled. */
   scroll: Record<string, number>;
+  /** "Hide checked" was on. */
+  hide?: true;
 }
-
-export const LIST_MEMORY_KEY = "easylean:grocery-list";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
@@ -23,7 +24,7 @@ export function readListMemory(store: Store | null | undefined, today: string): 
   try {
     const saved: unknown = JSON.parse(store?.getItem(LIST_MEMORY_KEY) ?? "null");
     if (!saved || typeof saved !== "object") return null;
-    const { today: day, week, scroll } = saved as Partial<ListMemory>;
+    const { today: day, week, scroll, hide } = saved as Partial<ListMemory>;
     if (day !== today || !isWeek(week)) return null;
     const kept: Record<string, number> = {};
     if (scroll && typeof scroll === "object") {
@@ -31,7 +32,7 @@ export function readListMemory(store: Store | null | undefined, today: string): 
         if (isWeek(Number(key)) && typeof value === "number" && Number.isFinite(value) && value > 0) kept[key] = Math.round(value);
       }
     }
-    return { today, week, scroll: kept };
+    return { today, week, scroll: kept, ...(hide === true && { hide }) };
   } catch {
     return null;
   }
@@ -60,7 +61,13 @@ export const rememberWeek = (memory: ListMemory | null, today: string, week: num
   today,
   week,
   scroll: memory?.today === today ? memory.scroll : {},
+  ...(memory?.today === today && memory.hide && { hide: memory.hide }),
 });
+
+export function rememberHide(memory: ListMemory | null, today: string, week: number, on: boolean): ListMemory {
+  const { hide: _, ...rest } = rememberWeek(memory, today, week);
+  return on ? { ...rest, hide: true } : rest;
+}
 
 export function rememberScroll(memory: ListMemory | null, today: string, week: number, y: number): ListMemory {
   const next = rememberWeek(memory, today, week);

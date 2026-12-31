@@ -11,6 +11,7 @@ import type { PairSplit } from "@/lib/batch";
 import { scaleMealMacros } from "@/lib/logic";
 import { bestSplitCount, formatScaleFreeQty, portionStepText, VISUAL_GUIDE, type Eater, type PortionMode } from "@/lib/portionCues";
 import type { Meal, PlannedMeal } from "@/lib/types";
+import { useAwake } from "@/lib/ui/useAwake";
 
 interface Props {
   meal: Meal;
@@ -48,6 +49,7 @@ export function MealDetails(props: Props) {
 }
 
 function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, pair, eater, hero = false, heading: Heading = "h4" }: Props) {
+  useAwake(true); // Drawn only while the recipe is open.
   const cook = batchRole === "cook";
   const [mode, setMode] = useState<PortionMode>(cook ? "two" : "one");
   const [guide, setGuide] = useState(false);
