@@ -25,7 +25,7 @@ describe("refunds and legal updates", () => {
     expect(read("app/settings/page.tsx")).toContain('href="/refunds"');
     expect(read("components/account/SubscriptionCard.tsx")).toContain('<Link href="/refunds" className={actionRow}>Request a refund');
     const privacy = read("app/privacy/privacy.md");
-    expect(privacy).toContain("Google Gemini");
+    expect(privacy).toContain("Google's Gemini API");
     expect(privacy).toContain("Please do not upload medical records, photos of people, or other private information");
     expect(privacy).toContain("push subscription endpoint");
   });

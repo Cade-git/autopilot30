@@ -10,10 +10,9 @@ import { isRecipePhotoPublicEnabled, isRecipeVideoPublicEnabled } from "@/lib/re
 import { linkInText, readCreatorHandle, readRecipeLink } from "@/lib/recipeLink";
 import { extractRecipe, FIX_PROMPT } from "@/lib/server/recipeAi/extract";
 import { claudeExtractor } from "@/lib/server/recipeAi/claude";
-import { geminiExtractor, youtubeVideoUnreadable } from "@/lib/server/recipeAi/gemini";
 import { ownsUpload } from "@/lib/server/recipeAi/storage";
 import { looksLikeRecipe, tiktokCaption } from "@/lib/server/recipeAi/tiktok";
-import { claudeModel, estimateCostUsd, geminiModel, recipeAiAllowed, recipeAiEnabled, recipeAiLimits, recipeProvider, VIDEO_NOT_AVAILABLE, videoMaxMb, videoMaxSeconds } from "@/lib/server/recipeAiConfig";
+import { claudeModel, estimateCostUsd, recipeAiAllowed, recipeAiEnabled, recipeAiLimits, recipeProvider, VIDEO_NOT_AVAILABLE, videoMaxMb, videoMaxSeconds } from "@/lib/server/recipeAiConfig";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
 
 const read = (file: string) => readFileSync(file, "utf8");
@@ -29,7 +28,7 @@ const ANSWER = {
 };
 const NAMES = [
   "RECIPE_PHOTO_ENABLED", "RECIPE_VIDEO_ENABLED", "RECIPE_AI_KILL_SWITCH", "RECIPE_AI_ALLOWLIST", "RECIPE_PHOTO_PROVIDER", "RECIPE_VIDEO_PROVIDER",
-  "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "CLAUDE_RECIPE_MODEL", "GEMINI_RECIPE_MODEL", "RECIPE_PHOTO_DAILY_LIMIT_PER_USER",
+  "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "CLAUDE_RECIPE_MODEL", "RECIPE_PHOTO_DAILY_LIMIT_PER_USER",
   "RECIPE_VIDEO_DAILY_LIMIT_PER_USER", "RECIPE_PHOTO_GLOBAL_DAILY_LIMIT", "RECIPE_VIDEO_GLOBAL_DAILY_LIMIT", "RECIPE_VIDEO_MAX_SECONDS", "RECIPE_VIDEO_MAX_MB",
 ];
 const env = (values: Record<string, string> = {}) => { for (const name of NAMES) vi.stubEnv(name, values[name] ?? ""); };
@@ -45,7 +44,7 @@ describe("recipe import settings", () => {
     expect([recipeAiEnabled("photo"), recipeAiEnabled("video")]).toEqual([true, false]);
     expect(recipeAiLimits("photo")).toEqual({ perUser: 10, global: 3000 });
     expect(recipeAiLimits("video")).toEqual({ perUser: 3, global: 1000 });
-    expect([videoMaxSeconds(), videoMaxMb(), claudeModel(), geminiModel()]).toEqual([180, 50, "claude-haiku-5-5", "gemini-3.5-flash-lite"]);
+    expect([videoMaxSeconds(), videoMaxMb(), claudeModel()]).toEqual([180, 50, "claude-haiku-5-5"]);
   });
 
   it('turns photo off only for exactly "false", and turns video on only for exactly "true"', () => {
@@ -86,26 +85,42 @@ describe("recipe import settings", () => {
     expect(videoMaxSeconds()).toBe(180);
   });
 
-  it("falls back to the provider that has a key, but never sends video to one that can't hear it", () => {
+  it("uses Claude for photo import when Anthropic has a key, and never routes to Gemini", () => {
     env({ ANTHROPIC_API_KEY: "a", GEMINI_API_KEY: "g" });
-    expect([recipeProvider("photo"), recipeProvider("video")]).toEqual(["claude", "gemini"]);
+    expect([recipeProvider("photo"), recipeProvider("video")]).toEqual(["claude", null]);
     env({ GEMINI_API_KEY: "g" });
-    expect([recipeProvider("photo"), recipeProvider("video")]).toEqual(["gemini", "gemini"]);
+    expect([recipeProvider("photo"), recipeProvider("video")]).toEqual([null, null]);
     env({ ANTHROPIC_API_KEY: "a", RECIPE_PHOTO_PROVIDER: "gemini", RECIPE_VIDEO_PROVIDER: "claude" });
     expect([recipeProvider("photo"), recipeProvider("video")]).toEqual(["claude", null]);
+    env({ GEMINI_API_KEY: "g", RECIPE_PHOTO_PROVIDER: "gemini" });
+    expect(recipeProvider("photo")).toBeNull();
     env();
     expect([recipeProvider("photo"), recipeProvider("video")]).toEqual([null, null]);
   });
 
+  it("keeps photo on Claude or none even when GEMINI_API_KEY and RECIPE_PHOTO_PROVIDER=gemini are set", () => {
+    env({ ANTHROPIC_API_KEY: "a", GEMINI_API_KEY: "g", RECIPE_PHOTO_PROVIDER: "gemini" });
+    expect(["claude", null]).toContain(recipeProvider("photo"));
+    expect(recipeProvider("photo")).toBe("claude");
+    env({ GEMINI_API_KEY: "g", RECIPE_PHOTO_PROVIDER: "gemini" });
+    expect(recipeProvider("photo")).toBeNull();
+    expect(recipeProvider("video")).toBeNull();
+  });
+
+  it("never returns a video provider", () => {
+    env({ ANTHROPIC_API_KEY: "a", GEMINI_API_KEY: "g", RECIPE_VIDEO_ENABLED: "true", RECIPE_VIDEO_PROVIDER: "gemini" });
+    expect(recipeProvider("video")).toBeNull();
+  });
+
   it("estimates cost from the price list and never calls an unknown model free", () => {
     expect(estimateCostUsd("claude-haiku-5-5", 1_000_000, 1_000_000)).toBeCloseTo(0.6);
-    expect(estimateCostUsd("gemini-3.5-flash-lite", 10_000, 1_000)).toBeCloseTo(0.0055);
+    expect(estimateCostUsd("gemini-3.5-flash-lite", 10_000, 1_000)).toBeNull();
     expect(estimateCostUsd("some-new-model", 1, 1)).toBeNull();
   });
 
   it("lists every setting in .env.example", () => {
     const example = read(".env.example");
-    for (const name of [...NAMES, "NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "CRON_SECRET"]) expect(example).toMatch(new RegExp(`^#.*\\n${name}=`, "m"));
+    for (const name of [...NAMES.filter((n) => !["GEMINI_API_KEY", "RECIPE_PHOTO_PROVIDER", "RECIPE_VIDEO_PROVIDER"].includes(n)), "NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "NEXT_PUBLIC_RECIPE_VIDEO_ENABLED", "CRON_SECRET"]) expect(example).toMatch(new RegExp(`^#.*\\n${name}=`, "m"));
   });
 });
 
@@ -203,40 +218,6 @@ describe("reading an answer", () => {
     expect(usage).toMatchObject({ inputTokens: 2000, outputTokens: 400 });
     expect(claudeExtractor.fromVideo).toBeUndefined();
   });
-
-  it("sends mimeType with mediaProcessing on a YouTube link, and keeps mimeType on an uploaded file", async () => {
-    env({ GEMINI_API_KEY: "gemini-key" });
-    const sent: { contents: { parts: { fileData?: { fileUri?: string; mimeType?: string }; mediaProcessing?: string; videoMetadata?: { endOffset: string } }[] }[] }[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
-      if (String(url).includes(":generateContent")) {
-        sent.push(JSON.parse(init.body as string));
-        return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(ANSWER) }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3 } });
-      }
-      if (String(url).endsWith("/upload/v1beta/files")) return new Response(null, { headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/put-here" } });
-      if (String(url).endsWith("/put-here")) return Response.json({ file: { name: "files/abc", uri: "https://generativelanguage.googleapis.com/v1beta/files/abc", state: "ACTIVE" } });
-      return Response.json({});
-    }));
-    const usage = { provider: "gemini" as const, model: "gemini-3.5-flash-lite", inputTokens: 0, outputTokens: 0 };
-    await geminiExtractor.fromVideo!({ video: { kind: "youtube", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, maxSeconds: 180, usage, signal: AbortSignal.timeout(5000) });
-    const youtube = sent[0].contents[0].parts[0];
-    expect(youtube.mediaProcessing).toBe("STATIC");
-    expect(youtube.fileData).toEqual({ fileUri: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", mimeType: "video/*" });
-    expect(youtube.videoMetadata).toEqual({ endOffset: "180s" });
-    await geminiExtractor.fromVideo!({ video: { kind: "file", bytes: new Blob(["video"], { type: "video/mp4" }), mimeType: "video/mp4" }, maxSeconds: 180, usage, signal: AbortSignal.timeout(5000) });
-    const uploaded = sent[1].contents[0].parts[0];
-    expect(uploaded.mediaProcessing).toBe("STATIC");
-    expect(uploaded.fileData?.mimeType).toBe("video/mp4");
-    expect(uploaded.videoMetadata).toEqual({ endOffset: "180s" });
-  });
-
-  it("treats a YouTube 400 as unreadable only when Gemini says the video cannot be opened", () => {
-    expect(youtubeVideoUnreadable(true, 400, "mime_type must be set when media_processing is specified.")).toBe(false);
-    expect(youtubeVideoUnreadable(true, 400, "This video is private.")).toBe(true);
-    expect(youtubeVideoUnreadable(true, 403, "The video is unavailable.")).toBe(true);
-    expect(youtubeVideoUnreadable(true, 404, "Requested entity was not found.")).toBe(true);
-    expect(youtubeVideoUnreadable(false, 400, "This video is private.")).toBe(false);
-    expect(youtubeVideoUnreadable(true, 500, "This video is private.")).toBe(false);
-  });
 });
 
 describe("TikTok oEmbed text", () => {
@@ -332,6 +313,6 @@ describe("browser side", () => {
     expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from a website or a photo, or type it in.");
     expect(read("components/meals/RecipeImport.tsx")).toContain("Any recipe website");
     expect(read("lib/recipeImport.ts")).toContain("Video import is not available right now. You can still import from a website or a photo.");
-    expect(read("app/privacy/privacy.md")).toContain("Google Gemini and Anthropic Claude");
+    expect(read("app/privacy/privacy.md")).toContain("Anthropic Claude");
   });
 });

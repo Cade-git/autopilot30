@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { postJson } from "@/lib/api";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
-import { isRecipeVideoPublicEnabled } from "@/lib/recipePhoto";
 import { useApp } from "@/lib/store";
 
 /** Exact re-consent copy shown before the first AI recipe import after a privacy version bump. */
@@ -34,9 +33,7 @@ export function ImportConsentPrompt({ onAgreed, onNotNow }: { onAgreed: () => vo
     <Sheet title="Updated Terms and Privacy Policy" onClose={onNotNow}>
       <div className="space-y-4">
         <p className="text-sm leading-6 text-ink">
-          {isRecipeVideoPublicEnabled()
-            ? "Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. Videos, including their sound, YouTube links, and TikTok captions go only to Google. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it."
-            : "Recipe import can send photos, pasted text, and website text to Anthropic, or to Google if Anthropic is not set up or Gemini is selected instead. We currently use Google's unpaid Gemini API service, so Google may use the content we send to improve its products, and human reviewers may read it."}
+          Recipe import can send photos, any caption you add to them, pasted text, and the text of recipe websites without readable recipe details to Anthropic (Claude).
         </p>
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-left text-sm leading-5 text-ink">
           <input

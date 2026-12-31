@@ -86,7 +86,7 @@ describe("public disclosures", () => {
 
   it("explains each provider, retention and deletion", () => {
     const privacy = text(PrivacyPage());
-    for (const name of ["Supabase", "Google Gemini", "Stripe", "Vercel", "Open Food Facts", "Data Retention", "Account deletion"]) expect(privacy).toContain(name);
+    for (const name of ["Supabase", "Anthropic Claude", "Stripe", "Vercel", "Open Food Facts", "Data Retention", "Account deletion"]) expect(privacy).toContain(name);
   });
 
   it("makes no absolute logging or one-tap claims on the public pages", () => {
