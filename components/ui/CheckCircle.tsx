@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { checkPop, checkSpring } from "./springs";
 
 export function CheckCircle({ done }: { done: boolean }) {

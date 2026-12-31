@@ -1,7 +1,7 @@
 "use client";
 
 import { Beef, Flame, Footprints } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, motionEngine, usePrefersReducedMotion } from "@/components/ui/motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -48,12 +48,14 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   const router = useRouter();
   const { commitOnboarding } = useApp();
   const toast = useToast();
-  const reduce = useReducedMotion();
+  const reduce = usePrefersReducedMotion();
   const quizId = typeof window === "undefined" ? "session" : currentPlanRevealQuizId();
   const [busy, setBusy] = useState(false);
   const [replay, setReplay] = useState(builtQuizId === quizId);
   // No ring at all when the saving already used up its time: the plan is never held back past 1.4 seconds from the tap.
   const [building, setBuilding] = useState(() => builtQuizId !== quizId && !reduce && buildTimeLeft() > 0);
+  // Decided once, as the plan comes up: numbers already read must not start counting when the engine arrives late.
+  const [still, setStill] = useState(() => !motionEngine());
   const [skip, setSkip] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const arriving = useRef(builtQuizId !== quizId);
@@ -97,6 +99,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
     builtQuizId = id;
     markPlanRevealSeen(id);
     clearBuildTap();
+    setStill(!motionEngine());
     setBuilding(false);
   }, []);
 
@@ -129,7 +132,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
 
   if (building) return <PlanBuilding onDone={finishBuild} />;
 
-  const instant = skip || reduce || replay;
+  const instant = skip || reduce || replay || still;
 
   return (
     <main

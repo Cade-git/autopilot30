@@ -1,7 +1,6 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
@@ -14,7 +13,6 @@ import { CloseCtas } from "./Ctas";
 import { FinePrint } from "./FinePrint";
 import { Pricing } from "./Pricing";
 import { Reveal } from "./Reveal";
-import { spring } from "./springs";
 
 const FAQ: [string, string][] = [
   ["Who is it not for?", "Anyone under 18, or already below a healthy weight for their height (BMI under 18.5): it won't make a plan for them. If you're pregnant or breastfeeding, have a medical condition, or have had an eating disorder, talk to a doctor first."],
@@ -35,7 +33,6 @@ const FREE_FAQ: [string, string][] = [
 
 function FaqItem({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false);
-  const reduce = useReducedMotion();
   return (
     <div className="border-b border-line">
       <h3 className="font-sans tracking-normal">
@@ -46,9 +43,9 @@ function FaqItem({ q, a }: { q: string; a: string }) {
           className="flex min-h-16 w-full items-center justify-between gap-4 text-left text-lg font-semibold tracking-[-0.02em] transition-opacity duration-press active:opacity-70"
         >
           {q}
-          <motion.span animate={{ rotate: open ? 45 : 0 }} transition={reduce ? { duration: 0 } : spring} className="shrink-0 text-muted">
+          <span className={`shrink-0 text-muted transition-transform duration-200 ease-out ${open ? "rotate-45" : ""}`}>
             <Plus size={22} strokeWidth={1.75} aria-hidden />
-          </motion.span>
+          </span>
         </button>
       </h3>
       <Collapse open={open}>

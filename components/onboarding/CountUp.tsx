@@ -1,6 +1,6 @@
 "use client";
 
-import { animate, useReducedMotion } from "motion/react";
+import { motionEngine, useReducedMotionAtStart } from "@/components/ui/motion";
 import { useEffect, useRef } from "react";
 
 export function CountUp({
@@ -13,19 +13,20 @@ export function CountUp({
   delay?: number;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionAtStart();
   const format = (n: number) => `${Math.round(n).toLocaleString("en-US")}${suffix}`;
 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    if (reduce) {
+    const engine = motionEngine();
+    if (reduce || !engine) {
       node.textContent = format(value);
       return;
     }
     node.style.willChange = "opacity";
     node.textContent = format(0);
-    const controls = animate(0, value, {
+    const controls = engine.animate(0, value, {
       duration: 0.9,
       delay: delay / 1000,
       ease: [0.2, 0.9, 0.25, 1],

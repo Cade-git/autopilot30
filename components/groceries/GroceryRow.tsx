@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown } from "lucide-react";
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "@/components/ui/motion";
 import { useId, useState, type ReactElement } from "react";
 import { checkSpring, softSpring } from "@/components/ui/springs";
 import { isMoreKey } from "@/lib/groceries";

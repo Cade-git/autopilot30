@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, X } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { DATES_NOTE } from "@/lib/freshness";
 
 /** How long the tip stays if nobody touches it. */

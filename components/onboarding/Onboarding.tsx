@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useReducedMotion } from "motion/react";
+import { usePrefersReducedMotion } from "@/components/ui/motion";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
@@ -143,7 +143,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
   const [waiting, setWaiting] = useState(false);
   /** The plan is saved and the building screen is next: its ring is already up, so nothing flashes in between. */
   const [ring, setRing] = useState(false);
-  const reduce = useReducedMotion();
+  const reduce = usePrefersReducedMotion();
   const [foodsOpen] = useState(() => foodsStartOpen(typeof window === "undefined" ? null : { width: window.innerWidth, height: window.innerHeight }));
   /** Pace shows up once an activity is picked. Only then does the page move to show it, not when the step opens with it. */
   const paceArrives = useRef(false);

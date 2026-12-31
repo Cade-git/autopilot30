@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 
 const CHECK_LENGTH = 20;
@@ -36,19 +36,14 @@ export function FeatureShareCheckbox({
         transition={reduce ? { duration: 0 } : checkSpring}
       >
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none">
-          <motion.path
+          <path
+            className="transition-[stroke-dashoffset,opacity] duration-200 ease-out"
             d="M6.2 12.4 10.15 16.3 17.9 7.7"
             stroke="#fff"
             strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
-            initial={false}
-            animate={{
-              strokeDashoffset: checked ? 0 : CHECK_LENGTH,
-              opacity: checked ? 1 : 0,
-            }}
-            transition={reduce ? { duration: 0 } : checkSpring}
-            style={{ strokeDasharray: CHECK_LENGTH }}
+            style={{ strokeDasharray: CHECK_LENGTH, strokeDashoffset: checked ? 0 : CHECK_LENGTH, opacity: checked ? 1 : 0 }}
           />
         </svg>
       </motion.span>

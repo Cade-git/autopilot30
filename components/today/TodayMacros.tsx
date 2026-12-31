@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "@/components/ui/motion";
 import { useState } from "react";
 import { formatKcal, formatMacroPair, roundMacro } from "@/components/meals/macroFormat";
 import { spring } from "@/components/ui/springs";

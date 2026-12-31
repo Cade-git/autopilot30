@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/onboarding/plan", useRouter: () => ({ push() {}, replace() {} }), useSearchParams: () => new URLSearchParams() }));
 // With reduced motion the reveal skips its building ring, which is how a server render reaches the plan itself.
-vi.mock("motion/react", async (original) => ({ ...(await original<typeof import("motion/react")>()), useReducedMotion: () => true }));
+vi.mock("@/components/ui/motion", async (original) => ({ ...(await original<typeof import("@/components/ui/motion")>()), useReducedMotion: () => true, usePrefersReducedMotion: () => true }));
 vi.mock("@/lib/store", async (original) => ({ ...(await original<typeof import("@/lib/store")>()), useApp: () => ({ commitOnboarding: async () => "ok" }) }));
 
 import { AgreeForm } from "@/components/account/AgreeForm";

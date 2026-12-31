@@ -1,7 +1,7 @@
 "use client";
 
 import { Heart } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import type { MouseEvent } from "react";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";

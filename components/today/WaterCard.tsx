@@ -1,7 +1,7 @@
 "use client";
 
 import { Droplets } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { Card } from "@/components/ui/Card";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 import {
