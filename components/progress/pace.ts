@@ -2,7 +2,7 @@ import { rollingAverage } from "@/lib/calc";
 import { addDays } from "@/lib/dates";
 import { adherence, dayChecklist } from "@/lib/progress";
 import type { DailyLog, DailyPlan, UnitSystem } from "@/lib/types";
-import { formatWeightChange } from "@/lib/units";
+import { formatWeight, formatWeightChange } from "@/lib/units";
 
 type Logs = Record<string, DailyLog>;
 
@@ -48,8 +48,48 @@ export function planPaceStatus(plan: DailyPlan[], logs: Logs, today: string): st
   const done = completedDays(plan, logs, today);
   const todayDay = elapsed.find((d) => d.date === today);
   const todayOpen = !!todayDay && !dayChecklist(todayDay, logs[today]).complete;
+  // After "Reset Without Guilt" every earlier day is forgiven, and the card has to agree with the reset.
+  const earlier = plan.filter((d) => d.date < today);
+  if (todayOpen && earlier.length > 0 && earlier.every((d) => logs[d.date]?.forgiven)) return "Fresh start";
   const expected = todayOpen ? Math.max(elapsed.length - 1, 0) : elapsed.length;
   if (done >= expected && adherence(plan, logs, today) >= 70) return "On pace";
   if (adherence(plan, logs, today) >= 40) return "Building consistency";
   return "Catching up";
+}
+
+/** A change is only good news when it moves toward the person's own goal. A goal above the start weight is a gain. */
+export function movesTowardGoal(changeKg: number, startKg: number, goalKg: number): boolean {
+  const wanted = goalKg - startKg;
+  return Math.abs(changeKg) >= 0.05 && wanted !== 0 && Math.sign(changeKg) === Math.sign(wanted);
+}
+
+export interface ProgressTile {
+  label: string;
+  value: string;
+  good?: boolean;
+}
+
+/**
+ * The number tiles under the top card. A tile appears when it has something to say: no dashes before the first
+ * weigh-in, no "0.0" from a single weigh-in, and no zero on a brand-new Day 1.
+ */
+export function progressTiles({ averagesKg, weighIns, units, startKg, goalKg, followed, fresh }: {
+  /** The 7-day average on each day that has one, oldest first. */
+  averagesKg: number[];
+  weighIns: number;
+  units: UnitSystem;
+  startKg: number;
+  goalKg: number;
+  followed: number;
+  fresh: boolean;
+}): ProgressTile[] {
+  const tiles: ProgressTile[] = [];
+  const latest = averagesKg.at(-1);
+  if (latest !== undefined) tiles.push({ label: "7-day average", value: formatWeight(latest, units) });
+  if (latest !== undefined && weighIns >= 2) {
+    const change = latest - averagesKg[0];
+    tiles.push({ label: "Since start", value: formatWeightChange(change, units), good: movesTowardGoal(change, startKg, goalKg) });
+  }
+  if (followed > 0 || !fresh) tiles.push({ label: "Days followed", value: String(followed) });
+  return tiles;
 }
