@@ -67,7 +67,7 @@ export function liftSpeed(x: number, prevX: number, at: number, prevAt: number, 
  * What a touch started on that keeps it from becoming a tab swipe: a sideways scroller, a field, a slider,
  * a chart, an open sheet, or anything marked data-no-swipe.
  */
-export const SWIPE_BLOCKERS = "[data-no-swipe], .pill-track, input, textarea, select, [contenteditable], [role=slider], dialog, .recharts-wrapper, [draggable=true]";
+export const SWIPE_BLOCKERS = "[data-no-swipe], .pill-track, input, textarea, select, [contenteditable], [role=slider], dialog, [draggable=true]";
 
 /** Tabs that open where you left them. Today always opens on today, at the top. */
 export const remembersPlace = (tab: TabPath) => tab !== "/today";
