@@ -33,9 +33,9 @@ export interface PushPreferences {
   weekReadyTime: string;
   /** Nothing arrives before this day on their own calendar. Left out when nothing is paused. */
   pausedUntil?: string;
-  /** Nothing arrives in between. Left out when quiet hours are off, as they are for people who chose their times before these could be set. */
-  quietStart?: string;
-  quietEnd?: string;
+  /** Nothing arrives in between. Left out, or null, when quiet hours are off: the default, and for people who chose their times before these could be set. */
+  quietStart?: string | null;
+  quietEnd?: string | null;
   morningSummary: boolean;
   morningTime: string;
   /** What breakfast, lunch and dinner reminders shared before each had its own switch. Only read for people who never set those. */
@@ -72,8 +72,6 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   weekReady: true,
   weekReadyDay: "Sun",
   weekReadyTime: "18:00",
-  quietStart: QUIET_START,
-  quietEnd: QUIET_END,
   morningSummary: false,
   morningTime: "07:30",
   mealReminders: false,
@@ -269,7 +267,7 @@ function chosenPushes(prefs: PushPreferences, weekday: string): { slot: PushSlot
 
 /** Whether a reminder set for this time would be held back by their quiet hours. */
 export function heldBack(prefs: PushPreferences, time: string): boolean {
-  return !!prefs.quietStart && !!prefs.quietEnd && inQuietHours(time, prefs.quietStart, prefs.quietEnd);
+  return isClockTime(prefs.quietStart) && isClockTime(prefs.quietEnd) && inQuietHours(time, prefs.quietStart, prefs.quietEnd);
 }
 
 /** What really goes out on that day of the week, outside their quiet hours: the first daily one they chose, and the weekly one on its day. */
@@ -292,9 +290,11 @@ export function crowdedOut(prefs: PushPreferences): PushSlot[] {
 export function duePushSlots(prefs: PushPreferences, clock: LocalClock, windowMinutes = 15, addMinutes = 0): PushSlot[] {
   if (!prefs.enabled || !isClockTime(clock.time) || isPaused(prefs, clock.date)) return [];
   const now = minutesOf(clock.time) + addMinutes;
-  const quiet = inQuietHours(clock.time, prefs.quietStart, prefs.quietEnd);
+  const quietStart = isClockTime(prefs.quietStart) ? prefs.quietStart : null;
+  const quietEnd = isClockTime(prefs.quietEnd) ? prefs.quietEnd : null;
+  const quiet = !!quietStart && !!quietEnd && inQuietHours(clock.time, quietStart, quietEnd);
   const due = (time: string) =>
-    now >= minutesOf(time) && now < minutesOf(time) + windowMinutes && (!quiet || inQuietHours(time, prefs.quietStart, prefs.quietEnd));
+    now >= minutesOf(time) && now < minutesOf(time) + windowMinutes && (!quiet || (!!quietStart && !!quietEnd && inQuietHours(time, quietStart, quietEnd)));
   return pushesFor(prefs, clock.weekday).filter(({ time }) => due(time)).map(({ slot }) => slot);
 }
 

@@ -117,7 +117,8 @@ describe("reminder times", () => {
   it("holds late reminders in quiet hours, but keeps a time the person picked there", () => {
     const at = (time: string, p: object) => dueSends(prefs({ timezone: "UTC", ...p }), new Date(`2027-01-11T${time}:00Z`), 15).map((d) => d.slot);
     expect(at("20:56", { lunchTime: "20:55" })).toEqual(["lunch"]);
-    expect(at("21:03", { lunchTime: "20:55" })).toEqual([]);
+    expect(at("21:03", { lunchTime: "20:55" })).toEqual(["lunch"]);
+    expect(at("21:03", { lunchTime: "20:55", quietStart: "21:00", quietEnd: "07:00" })).toEqual([]);
     expect(at("06:02", { mealReminders: false, morningSummary: true, morningTime: "06:00" })).toEqual(["morning_summary"]);
     expect(at("06:02", { mealReminders: false, useSoon: false, hydrationNudge: true, hydrationTime: "06:00" })).toEqual([]);
   });

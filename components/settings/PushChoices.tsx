@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { SwitchRow } from "@/components/ui/Switch";
 import { addDays, parseDateKey } from "@/lib/dates";
-import { DAY_NAMES, heldBack, isPaused, QUIET_END, QUIET_START, WEEKDAYS, type PushPreferences, type Weekday } from "@/lib/logic/pushSchedule";
+import { DAY_NAMES, heldBack, isClockTime, isPaused, QUIET_END, QUIET_START, WEEKDAYS, type PushPreferences, type Weekday } from "@/lib/logic/pushSchedule";
 
 type Change = (patch: Partial<PushPreferences>) => void;
 
@@ -33,8 +33,9 @@ export function MainPushChoices({ prefs, onChange }: { prefs: PushPreferences; o
 
 /** Off until they are saved, so what it says is always what happens. */
 export function QuietHours({ prefs, onChange }: { prefs: PushPreferences; onChange: Change }) {
-  const { quietStart = QUIET_START, quietEnd = QUIET_END } = prefs;
-  const on = !!prefs.quietStart && !!prefs.quietEnd;
+  const quietStart = isClockTime(prefs.quietStart) ? prefs.quietStart : QUIET_START;
+  const quietEnd = isClockTime(prefs.quietEnd) ? prefs.quietEnd : QUIET_END;
+  const on = isClockTime(prefs.quietStart) && isClockTime(prefs.quietEnd);
   return (
     <PushRow label="Quiet hours" hint={on ? "Nothing arrives between these times." : "Off. Reminders come at the times you chose."} checked={on} onToggle={(next) => onChange(next ? { quietStart, quietEnd } : { quietStart: undefined, quietEnd: undefined })}>
       <TimeRow label="From" value={quietStart} onChange={(start) => onChange({ quietStart: start, quietEnd })} />

@@ -1,9 +1,13 @@
 import { readFileSync, existsSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { QuietHours } from "@/components/settings/PushChoices";
 import { SPLASH_SCREENS } from "@/lib/data/splash";
 import {
-  crowdedOut, DEFAULT_PUSH_PREFERENCES, dueSends, inQuietHours, MOST_A_DAY, normalizePushPreferences, pushesFor, pushPreferencesRow, pushSummary,
-  mergePushPreferences, missingPreferences, readHeldPreferences, writeHeldPreferences, startEarlyDue, tonightMessage, weekReadyMessage, type PushDay, type PushPreferences,
+  crowdedOut, DEFAULT_PUSH_PREFERENCES, dueSends, heldBack, inQuietHours, MOST_A_DAY, normalizePushPreferences, pushesFor, pushPreferencesRow, pushSummary,
+  mergePushPreferences, missingPreferences, QUIET_END, QUIET_START, readHeldPreferences, readLocalPushPreferences, writeHeldPreferences, writeLocalPushPreferences,
+  startEarlyDue, tonightMessage, weekReadyMessage, type PushDay, type PushPreferences,
 } from "@/lib/logic/pushSchedule";
 import { daysFollowed } from "@/lib/progress";
 import { installPlace } from "@/lib/pwa";
@@ -48,12 +52,52 @@ describe("quiet hours", () => {
   it("hold everything back, and what is held back takes nobody else's place", () => {
     const early = { ...everything, quietStart: "16:00", quietEnd: "07:00" };
     expect(names(early, "Mon")).toEqual(["morning_summary"]);
-    expect(dueSends(prefs({ quietStart: "16:00" }), new Date("2027-01-05T22:01:00Z"), 15)).toEqual([]);
+    expect(dueSends(prefs({ quietStart: "16:00", quietEnd: "07:00" }), new Date("2027-01-05T22:01:00Z"), 15)).toEqual([]);
   });
   it("don't take away a time somebody chose before they could be set", () => {
     const old = normalizePushPreferences({ timezone: "UTC", tonight_dinner: null, meal_reminders: false, morning_summary: true, morning_time: "06:30", weekly_grocery: false, quiet_start: null, quiet_end: null });
     expect(old.quietStart).toBeUndefined();
     expect(dueSends(old, new Date("2027-01-05T06:31:00Z"), 15)).toEqual([{ slot: "morning_summary", date: "2027-01-05" }]);
+  });
+  it("stay off for fresh quiz defaults, and Settings shows the Off copy", () => {
+    expect(DEFAULT_PUSH_PREFERENCES.quietStart ?? null).toBeNull();
+    expect(DEFAULT_PUSH_PREFERENCES.quietEnd ?? null).toBeNull();
+    const storage = { data: {} as Record<string, string>, getItem: (key: string) => storage.data[key] ?? null, setItem: (key: string, value: string) => { storage.data[key] = value; } };
+    const quiz = writeLocalPushPreferences({ ...DEFAULT_PUSH_PREFERENCES }, storage);
+    expect(quiz.quietStart).toBeUndefined();
+    expect(quiz.quietEnd).toBeUndefined();
+    expect(readLocalPushPreferences(storage)?.quietStart).toBeUndefined();
+    expect(pushPreferencesRow(quiz)).toMatchObject({ quiet_start: null, quiet_end: null });
+    expect(heldBack(quiz, "22:00")).toBe(false);
+    const html = renderToStaticMarkup(createElement(QuietHours, { prefs: quiz, onChange: () => {} }));
+    expect(html).toContain("Off. Reminders come at the times you chose.");
+    expect(html).toContain('aria-checked="false"');
+    expect(html).not.toContain("Nothing arrives between these times.");
+    const unsaved = renderToStaticMarkup(createElement(QuietHours, { prefs: { ...DEFAULT_PUSH_PREFERENCES, quietStart: null, quietEnd: null }, onChange: () => {} }));
+    expect(unsaved).toContain("Off. Reminders come at the times you chose.");
+  });
+  it("turn on when they are saved, and suggest 21:00 to 07:00", () => {
+    const storage = { data: {} as Record<string, string>, getItem: (key: string) => storage.data[key] ?? null, setItem: (key: string, value: string) => { storage.data[key] = value; } };
+    const saved = writeLocalPushPreferences({ ...DEFAULT_PUSH_PREFERENCES, quietStart: QUIET_START, quietEnd: QUIET_END }, storage);
+    expect(saved).toMatchObject({ quietStart: "21:00", quietEnd: "07:00" });
+    expect(readLocalPushPreferences(storage)).toMatchObject({ quietStart: "21:00", quietEnd: "07:00" });
+    expect(heldBack(saved, "22:00")).toBe(true);
+    const html = renderToStaticMarkup(createElement(QuietHours, { prefs: saved, onChange: () => {} }));
+    expect(html).toContain("Nothing arrives between these times.");
+    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain('value="21:00"');
+    expect(html).toContain('value="07:00"');
+    const suggested = renderToStaticMarkup(createElement(QuietHours, { prefs: DEFAULT_PUSH_PREFERENCES, onChange: () => {} }));
+    expect(suggested).toContain("Off. Reminders come at the times you chose.");
+    expect(readFileSync(new URL("../components/settings/PushChoices.tsx", import.meta.url), "utf8")).toContain("next ? { quietStart, quietEnd }");
+  });
+  it("are ignored by the schedule when they were never saved", () => {
+    const unsaved = normalizePushPreferences({ timezone: "UTC", tonightDinner: true, tonightTime: "20:55", weekReady: false, useSoon: false });
+    expect(unsaved.quietStart).toBeUndefined();
+    expect(dueSends(unsaved, new Date("2027-01-05T21:03:00Z"), 15)).toEqual([{ slot: "tonight_dinner", date: "2027-01-05" }]);
+    expect(dueSends({ ...unsaved, quietStart: null, quietEnd: null }, new Date("2027-01-05T21:03:00Z"), 15)).toEqual([{ slot: "tonight_dinner", date: "2027-01-05" }]);
+    const saved = { ...unsaved, quietStart: QUIET_START, quietEnd: QUIET_END };
+    expect(dueSends(saved, new Date("2027-01-05T21:03:00Z"), 15)).toEqual([]);
   });
 });
 
@@ -155,7 +199,7 @@ describe("the words", () => {
     expect(startEarlyDue(prefs(), new Date("2027-01-05T14:02:00Z"), 15)).toBe("2027-01-05");
     expect(startEarlyDue(prefs(), new Date("2027-01-05T14:20:00Z"), 15)).toBeNull();
     expect(startEarlyDue(prefs({ tonightDinner: false }), new Date("2027-01-05T14:02:00Z"), 15)).toBeNull();
-    expect(startEarlyDue(prefs({ quietEnd: "10:00" }), new Date("2027-01-05T14:02:00Z"), 15)).toBeNull();
+    expect(startEarlyDue(prefs({ quietStart: "21:00", quietEnd: "10:00" }), new Date("2027-01-05T14:02:00Z"), 15)).toBeNull();
   });
   it("preview the week and link to its grocery list", () => {
     const dinners = ["Chili", "Tacos", "Salmon Bowl", "Soup", "Pasta"].map((name, i) => ({ date: `2027-01-0${4 + i}`, name }));
