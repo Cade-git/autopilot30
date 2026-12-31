@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
-import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, logFailure, readFields, tooFast } from "@/lib/server/request";
 import { asPerson, db } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
@@ -35,7 +35,8 @@ export async function POST(req: Request) {
       p_user: access.account.user_id, p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_agent: sub.userAgent,
     });
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not save a device for reminders", error);
     return fail(503, "try_again");
   }
 }
@@ -56,7 +57,8 @@ export async function DELETE(req: Request) {
     const { error } = await asPerson(access.token).from("push_subscriptions").delete().eq("user_id", access.account.user_id).eq("endpoint", endpoint);
     if (error) throw error;
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not remove a device from reminders", error);
     return fail(503, "try_again");
   }
 }

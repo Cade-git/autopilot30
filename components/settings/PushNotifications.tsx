@@ -102,7 +102,7 @@ export function usePush({ daily = false }: { daily?: boolean } = {}) {
         if (user) writePushAnswer({ user, day: today, chosen: json.saved === true });
         // What they picked in onboarding, before there was an account. The app on their Home Screen starts without it.
         if (json.saved === false && readRemindersWanted(window.localStorage)) {
-          void persist({ ...next, enabled: true }).then(() => setChosen(true));
+          void persist({ ...next, enabled: true }).then((saved) => saved && setChosen(true));
         }
         // After a trip, the server must learn the new time zone or every reminder comes at the old one's time.
         const moved = next.enabled && (json.preferences as { timezone?: string }).timezone !== next.timezone;
@@ -111,10 +111,11 @@ export function usePush({ daily = false }: { daily?: boolean } = {}) {
       .catch(() => {});
   }, [daily, localOnly, today, user]);
 
-  async function persist(next: PushPreferences) {
+  /** Saves the choices on this device and on the account. False when the account did not take them. */
+  async function persist(next: PushPreferences): Promise<boolean> {
     const saved = writeLocalPushPreferences({ ...next, timezone: next.timezone || deviceTimeZone() });
     setPrefs(saved);
-    if (localOnly) return;
+    if (localOnly) return true;
     writePushAnswer(null);
     // Until the account says what it saved, all of it waits here.
     writeHeldPreferences(ALL_PREFERENCES);
@@ -124,6 +125,7 @@ export function usePush({ daily = false }: { daily?: boolean } = {}) {
       body: JSON.stringify(saved),
     }).then((res) => (res.ok ? res.json() : null)).catch(() => null) as { held?: string[] } | null;
     if (answer) writeHeldPreferences(answer.held ?? []);
+    return !!answer;
   }
 
   function persistTime(patch: Partial<PushPreferences>) {
@@ -161,8 +163,15 @@ export function usePush({ daily = false }: { daily?: boolean } = {}) {
         body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, userAgent: navigator.userAgent }),
       });
       if (!kept.ok) throw new Error("The device was not saved");
+      const waiting = readHeldPreferences();
+      if (!(await persist({ ...prefs, ...only, enabled: true, timezone: deviceTimeZone() }))) {
+        // The account still has them off, so nothing would arrive. The switch goes back to what is true.
+        writeLocalPushPreferences(prefs);
+        writeHeldPreferences(waiting);
+        setPrefs(prefs);
+        throw new Error("The choices were not saved");
+      }
       setSubscribed(true);
-      await persist({ ...prefs, ...only, enabled: true, timezone: deviceTimeZone() });
       setChosen(true);
       writeRemindersWanted(false, window.localStorage);
       toast("Push notifications are on.");
@@ -190,6 +199,7 @@ export function PushNotifications() {
     try {
       const res = await fetch("/api/push/test", { method: "POST" });
       const json = await res.json().catch(() => ({})) as { message?: string; sent?: number };
+      if (!res.ok) throw new Error("The test was not sent");
       toast(json.message ?? (json.sent ? "Test notification sent." : "No subscribed device yet. Turn notifications on first."));
     } catch {
       toast("Could not send a test notification.");

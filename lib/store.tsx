@@ -41,7 +41,7 @@ import {
 } from "./filming";
 import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem, undoOffPlan } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
-import { askServerNext } from "./savedPages";
+import { askServerNext, forgetShared } from "./savedPages";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
 import { keepLivedDays } from "./livedPlan";
@@ -457,7 +457,7 @@ function useAppStore(unused: boolean) {
     let first = true;
     let asked = 0;
     /** Asks who is signed in, then brings this device up to date. */
-    const start = async () => {
+    const bringUpToDate = async () => {
       if (filming.current) {
         setChecked(true);
         return;
@@ -603,7 +603,16 @@ function useAppStore(unused: boolean) {
       setChecked(true); // Offline: keep what the last check said.
       void resumeFoodPrefPlanRef.current();
     };
-    startAgain.current = () => start();
+    const start = async () => {
+      try {
+        await bringUpToDate();
+      } catch (error) {
+        // Whatever went wrong, the copy on this device is good, and no screen may wait for an answer that never comes.
+        console.error("The app could not be brought up to date", error);
+        setChecked(true);
+      }
+    };
+    startAgain.current = start;
     // Local copy is already on screen. Access checks and the first sync wait until after paint.
     let cancelled = false;
     let started = false;
@@ -658,7 +667,15 @@ function useAppStore(unused: boolean) {
     });
     // An installed PWA can stay open overnight: re-read the date when it wakes.
     setToday(todayKey());
-    const clock = window.setInterval(() => setToday(todayKey()), 60_000);
+    let day = todayKey();
+    const clock = window.setInterval(() => {
+      const now = todayKey();
+      setToday(now);
+      if (now === day) return;
+      day = now;
+      // Open past midnight: the new day needs the same catching up as opening the app does.
+      if (started && document.visibilityState === "visible") void start();
+    }, 60_000);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("online", refresh);
@@ -1149,6 +1166,7 @@ function useAppStore(unused: boolean) {
         if ((await postJson("/api/auth/signout", endpoint ? { endpoint } : {})).status !== 200) return "offline";
         if (real) await stopRemindersHere(false);
         await askServerNext();
+        await forgetShared();
         left.current = true;
         mark.current = null;
         foodPrefPlanRef.current?.cancel();

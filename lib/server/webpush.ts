@@ -46,6 +46,7 @@ export async function sendWebPush(
   } catch (error) {
     const status = typeof error === "object" && error && "statusCode" in error ? Number((error as { statusCode?: number }).statusCode) : 0;
     if (status === 404 || status === 410) return "gone";
+    console.error(`A reminder was not taken by the push service: ${status || "no answer"}`);
     return "error";
   }
 }
