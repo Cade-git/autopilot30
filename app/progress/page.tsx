@@ -9,6 +9,7 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { AdherenceSummary } from "@/components/progress/AdherenceSummary";
 import { HydrationSummary } from "@/components/progress/HydrationSummary";
 import { PaceSummary } from "@/components/progress/PaceSummary";
+import { ProgressTiles } from "@/components/progress/ProgressTiles";
 import { ResetButton } from "@/components/progress/ResetButton";
 import { WaterWeightCard } from "@/components/progress/WaterWeightCard";
 import { WorkoutHistory } from "@/components/progress/WorkoutHistory";
@@ -51,6 +52,9 @@ function Progress({ state }: { state: ReadyState }) {
     const timer = window.setTimeout(() => setResetNote((note) => note && { ...note, undo: false }), RESET_UNDO_MS);
     return () => window.clearTimeout(timer);
   }, [resetNote]);
+  // This screen is kept while another tab is in front. Days may be logged there in the meantime, and taking the reset
+  // back would wipe them: the note and its Undo go when the screen is put away.
+  useEffect(() => () => setResetNote(null), []);
   const { profile, plan, logs } = state;
   const demo = isDemo(state);
   const filming = isFilming(state);
@@ -87,21 +91,7 @@ function Progress({ state }: { state: ReadyState }) {
     <>
       <h1 className="screen-title">Progress</h1>
       <PaceSummary plan={plan} logs={logs} startDate={profile.startDate} today={today} units={profile.units} />
-      {tiles.length > 0 && (
-        <div className={`grid grid-cols-2 gap-3 lg:gap-4 ${tiles.length === 3 ? "sm:grid-cols-3" : ""}`}>
-          {tiles.map((t, i) => {
-            // On a phone a tile with a row to itself is a row: the label and its number side by side, not a tall card for one digit.
-            const alone = i === tiles.length - 1 && i % 2 === 0;
-            const row = alone ? `col-span-2 flex items-center justify-between gap-3 ${tiles.length === 1 ? "sm:justify-start sm:gap-4" : "sm:col-span-1 sm:block"}` : "";
-            return (
-              <Card key={t.label} className={`p-3 sm:p-4 ${row}`}>
-                <p className="text-sm text-muted">{t.label}</p>
-                <p className={`whitespace-nowrap text-2xl font-bold tracking-tight tabular-nums ${!alone ? "mt-1" : tiles.length === 1 ? "" : "sm:mt-1"} ${t.good ? "text-action" : ""}`}>{t.value}</p>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+      <ProgressTiles tiles={tiles} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
       <div className="space-y-4">
       <WeightChart points={points} goalKg={profile.goalWeightKg} units={profile.units} />
@@ -132,10 +122,12 @@ function Progress({ state }: { state: ReadyState }) {
           }}
         />
       ) : resetNote && (
-        // The same height as the button it replaces.
-        <div role="status" className="flex min-h-[52px] items-center justify-center gap-x-2 rounded-full bg-inset px-4 text-center text-sm font-semibold text-ink">
-          <Check size={18} strokeWidth={2.75} className="shrink-0 text-streak-dark" aria-hidden />
-          <span className="text-balance">Fresh start. Today&apos;s the only day that matters.</span>
+        // The same height as the button it replaces, and plain words with a check: a grey pill read as a button switched off.
+        <div role="status" className="flex min-h-[52px] items-center justify-center gap-x-2 text-center text-sm font-semibold text-ink">
+          <span className="text-balance">
+            <Check size={18} strokeWidth={2.75} className="-mt-0.5 mr-1.5 inline text-streak-dark" aria-hidden />
+            Fresh start. Today&apos;s the only day that matters.
+          </span>
           {resetNote.undo && (
             <button
               type="button"

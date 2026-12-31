@@ -190,7 +190,7 @@ describe("the one smart reminder", () => {
     expect(readFileSync("app/today/page.tsx", "utf8")).toMatch(/\{DATES_NOTE\}/);
     // On Groceries the note rides with the freezer tip, and the tip as drawn carries it word for word.
     expect(readFileSync("app/groceries/page.tsx", "utf8")).toContain("<FreezeTip");
-    const tip = renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken thigh", some: true, until: 0, lifted: false }, onFroze: () => {}, onDismiss: () => {} }));
+    const tip = renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken thigh", some: true, until: 0, row: "chicken thigh" }, onFroze: () => {}, onDismiss: () => {} }));
     expect(tip).toContain("Dates are estimates. When in doubt, throw it out.");
     expect(`${note.title} ${note.body}`).not.toMatch(/expire|unknown|safe|spoil|bad/i);
     const meal = MEALS.find((m) => note.title.endsWith(m.name))!;

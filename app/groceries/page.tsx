@@ -1,16 +1,18 @@
 "use client";
 
 import { Check, ChevronRight, Share, ShoppingCart, type LucideIcon } from "lucide-react";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { FREEZE_TIP_MS, FreezeTip, freezeTipLeft, type FreezeTipState } from "@/components/groceries/FreezeTip";
 import { readSessionListMemory, rememberScroll, rememberWeek, saveSessionListMemory, scrollToRestore, weekToOpen, type ListMemory } from "@/components/groceries/listMemory";
-import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, showsHideChecked, weekInProgress, type LastTick } from "@/components/groceries/listView";
+import type { RowNote } from "@/components/groceries/GroceryRow";
+import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, noteAfter, showsHideChecked, weekInProgress, type LastTick } from "@/components/groceries/listView";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { groceryShareText } from "@/components/groceries/qty";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
+import { useTwoColumns } from "@/components/groceries/useTwoColumns";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -61,16 +63,8 @@ function Groceries({ state }: { state: ReadyState }) {
   const [done, setDone] = useState<{ week: number; count: number } | null>(null);
   const [gotItOpen, setGotItOpen] = useState(false);
   const [tip, setTip] = useState<FreezeTipState | null>(null);
-  /** Until when a toast raised from this screen is in the lane above the tab bar. */
-  const laneBusyUntil = useRef(0);
   const reduce = useReducedMotion();
-
-  /** A toast from this screen. The freezer tip shares its lane, so it steps aside. */
-  const notify: typeof toast = (message, action, options) => {
-    setTip(null);
-    laneBusyUntil.current = Date.now() + (options?.durationMs ?? (action ? 6000 : 4000));
-    toast(message, action, options);
-  };
+  const wide = useTwoColumns();
 
   const setWeek = (to: number) => {
     setLastTick(null);
@@ -118,6 +112,15 @@ function Groceries({ state }: { state: ReadyState }) {
     };
   }, [app.today, week]);
 
+  // This screen is kept while another tab is in front. What it said about the last tap is old news by the time it is
+  // shown again, so it goes when the screen is put away.
+  useEffect(() => () => {
+    setLastTick(null);
+    setMoreUndo(null);
+    setDone(null);
+    setTip(null);
+  }, []);
+
   useEffect(() => {
     if (!moreUndo) return;
     const timer = window.setTimeout(() => setMoreUndo(null), UNDO_MS);
@@ -126,7 +129,7 @@ function Groceries({ state }: { state: ReadyState }) {
 
   useEffect(() => {
     if (!tip) return;
-    // Coming back to this tab after the tip's time is up closes it at once.
+    // Counted from when it was raised, so a tip that outlived its time closes at once.
     const timer = window.setTimeout(() => setTip(null), freezeTipLeft(tip, Date.now()));
     return () => window.clearTimeout(timer);
   }, [tip]);
@@ -166,7 +169,9 @@ function Groceries({ state }: { state: ReadyState }) {
     app.toggleGrocery(week, key);
     const freeze = ticking ? freezeTip(state, item, app.today) : null;
     // A tip for the food just ticked replaces the one before it. A tick that needs no tip leaves it alone.
-    if (freeze) setTip({ ...freeze, until: Date.now() + FREEZE_TIP_MS, lifted: Date.now() < laneBusyUntil.current });
+    if (freeze) setTip({ ...freeze, until: Date.now() + FREEZE_TIP_MS, row: key });
+    // Back on the list, the food has not been bought: there is nothing to freeze.
+    else if (!ticking && tip?.row === key) setTip(null);
   }
 
   function finishShopping() {
@@ -184,22 +189,41 @@ function Groceries({ state }: { state: ReadyState }) {
 
   // Collapsing Got it only changes the presentation. The explicit Hide checked
   // filter still determines whether the shared list includes collected items.
+  const tipLine = tip && (
+    <FreezeTip
+      key={`tip:${tip.row}:${tip.until}`}
+      tip={tip}
+      onDismiss={() => setTip(null)}
+      onFroze={() => {
+        app.freezeFood(tip.key);
+        setTip(null);
+      }}
+    />
+  );
+  /** The tip's place in a group of rows: where the ticked row had been. Null when that row is not in the group. */
+  const tipIn = (rows: typeof items): RowNote | null => {
+    const after = tip && tipLine ? noteAfter(tip.row, rows) : undefined;
+    return tipLine && after !== undefined ? { after, node: tipLine } : null;
+  };
   const groups = AISLES.map(({ id, label }) => ({
     id,
     label,
     items: visibleMains.filter((item) => item.aisle === id),
+    note: tipIn(mains.filter((item) => item.aisle === id)),
   }));
-  const aisles = groups.map((group) => group.items.length > 0 && (
-    <AisleGroup key={group.id} label={group.label} items={group.items.filter((item) => !item.checked)} onToggle={onToggle} />
-  ));
+  // An aisle with nothing left to show is not drawn. A tip for its last row still is, where the aisle was.
+  const aisles = groups.map((group) => group.items.length > 0 ? (
+    <AisleGroup key={group.id} label={group.label} items={group.items.filter((item) => !item.checked)} onToggle={onToggle} note={group.note} />
+  ) : group.note && <ul key={group.id}>{group.note.node}</ul>);
+  const staplesNote = tipIn(staples);
 
   async function copyList() {
     const text = groceryShareText([...groups, { label: "Pantry staples", items: visibleStaples }]);
     const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);
     if (result === "copied" || result === "shared") {
-      notify(result === "copied" ? "Copied!" : "List shared.");
+      toast(result === "copied" ? "Copied!" : "List shared.");
     } else {
-      notify("Couldn't copy on this browser.");
+      toast("Couldn't copy on this browser.");
     }
   }
 
@@ -222,11 +246,49 @@ function Groceries({ state }: { state: ReadyState }) {
       ref={doneRef}
       tabIndex={-1}
       role="status"
-      className="flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-inset px-4 text-center text-body-sm font-semibold text-ink"
+      className="flex min-h-[52px] items-center justify-center rounded-control text-center text-body-sm font-semibold text-ink"
     >
-      <Check size={18} strokeWidth={2.75} className="shrink-0 text-action" aria-hidden />
-      {doneShoppingText(doneHere.count)}
+      {/* Words with a check, not a pill: a grey pill the size of the button read as the button switched off. */}
+      <span className="text-balance">
+        <Check size={18} strokeWidth={2.75} className="-mt-0.5 mr-1.5 inline text-action" aria-hidden />
+        {doneShoppingText(doneHere.count)}
+      </span>
     </p>
+  );
+  const gotIt = !hideChecked && checked > 0 && (
+    <AisleGroup label="Got it" items={collected} onToggle={onToggle} collapsible open={gotItOpen} onOpenChange={setGotItOpen} />
+  );
+  const foot = (
+    <div className="min-w-0 space-y-4 empty:hidden">
+      {toCheck.map((recipe) => (
+        <p key={recipe.id} className="text-sm text-muted">Check recipe: {recipe.title} doesn&apos;t say which {recipe.foods.join(" or ")} to buy.</p>
+      ))}
+      <SundayPrepTips tips={prepTips} />
+      {checked > 0 && (
+        <div className="space-y-1">
+          {doneAt === "foot" && (doneHere ? doneNote : (
+            <Button variant={view === "all-hidden" ? "primary" : "outline"} onClick={finishShopping}>Done shopping</Button>
+          ))}
+          <div className="flex justify-end">
+            <button
+              type="button"
+              className={`${quiet} -mr-3 text-muted`}
+              onClick={() => {
+                const previous = { groceryChecks: state.groceryChecks, stock: state.stock };
+                setLastTick(null);
+                setMoreUndo(null);
+                setDone(null);
+                setTip(null);
+                app.clearGroceryWeek(week);
+                toast("All items unchecked. That food is out of your kitchen too.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });
+              }}
+            >
+              Uncheck all
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 
   return (
@@ -263,13 +325,14 @@ function Groceries({ state }: { state: ReadyState }) {
         ariaLabel="Grocery week"
         role="group"
         scroll
-        className="w-full"
+        className="w-full max-[359px]:!mt-2"
         itemClassName="min-w-11 flex-1 px-1 text-caption sm:text-sm"
       />
 
       {items.length ? (
         <>
-          <div className="!mt-2">
+          {/* On the narrowest phones the count sits closer under the week pills, so one more row is in view. */}
+          <div className="!mt-2 max-[359px]:!-mt-1">
             {/* Pinned under the top bar (56px and its hairline), so the count stays in view down a long list. */}
             <div className="sticky top-[calc(57px+env(safe-area-inset-top))] z-10 -mx-4 bg-page px-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-page after:to-transparent lg:-mx-10 lg:px-10">
               <div className="flex min-h-11 items-center">
@@ -323,70 +386,57 @@ function Groceries({ state }: { state: ReadyState }) {
                 />
               </div>
             </div>
-            <div ref={listRef} className="mt-2 space-y-4">
+            <div ref={listRef} className="mt-4 space-y-4">
               <LayoutGroup key={week}>
-                {view === "all-hidden" ? (
-                  <ListEmpty
-                    icon={Check}
-                    title="Everything is checked"
-                    body="Nice work. The full list is still here if you need it."
-                  >
-                    <Button variant="outline" size="md" className="w-full" onClick={() => setHideChecked(false)}>Show checked items</Button>
-                  </ListEmpty>
-                ) : view === "all-checked" ? (
-                  <ListEmpty
-                    icon={Check}
-                    title="Everything is checked"
-                    body={doneHere ? null : "Nice work. The full list is still here if you need it."}
-                  >
-                    {doneHere ? doneNote : <Button onClick={finishShopping}>Done shopping</Button>}
-                    <button type="button" className={`${quiet} mx-auto mt-1 flex items-center text-link`} onClick={reviewList}>Review list</button>
-                  </ListEmpty>
-                ) : (
-                  <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
-                    {/* Keep the long Pantry & Frozen aisle in its own column instead of rebalancing on each tap. */}
-                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">{aisles.slice(0, -1)}</div>
-                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
-                      {aisles.slice(-1)}
-                      <PantryStaples items={visibleStaples} onToggle={onToggle} />
+                {view === "list" ? (
+                  <>
+                    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
+                      {/*
+                        Keep the long Pantry & Frozen aisle in its own column instead of rebalancing on each tap. On a
+                        wide screen what is done and what comes after follow the left column, so it has no hole.
+                      */}
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 [&:not(:has(>:not(:empty)))]:hidden">
+                        {aisles.slice(0, -1)}
+                        {wide && gotIt}
+                        {wide && foot}
+                      </div>
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
+                        {aisles.slice(-1)}
+                        {visibleStaples.length > 0 ? (
+                          <PantryStaples items={visibleStaples} onToggle={onToggle} note={staplesNote} />
+                        ) : staplesNote && <ul>{staplesNote.node}</ul>}
+                      </div>
                     </div>
+                    {!wide && gotIt}
+                    {!wide && foot}
+                  </>
+                ) : (
+                  // Nothing left to buy: one column, the width of a card, also on a wide screen.
+                  <div className="mx-auto w-full space-y-4 lg:max-w-xl">
+                    {view === "all-hidden" ? (
+                      <ListEmpty
+                        icon={Check}
+                        title="Everything is checked"
+                        body="Nice work. The full list is still here if you need it."
+                      >
+                        <Button variant="outline" size="md" className="w-full" onClick={() => setHideChecked(false)}>Show checked items</Button>
+                      </ListEmpty>
+                    ) : (
+                      <ListEmpty
+                        icon={Check}
+                        title="Everything is checked"
+                        body={doneHere ? null : "Nice work. The full list is still here if you need it."}
+                      >
+                        {doneHere ? doneNote : <Button onClick={finishShopping}>Done shopping</Button>}
+                        {/* The link's own height is its room: pulled in, so the card ends as far under the words as it starts above the icon. */}
+                        <button type="button" className={`${quiet} mx-auto -mb-3 mt-1 flex items-center text-link`} onClick={reviewList}>Review list</button>
+                      </ListEmpty>
+                    )}
+                    {tipLine && <ul>{tipLine}</ul>}
+                    {gotIt}
+                    {foot}
                   </div>
                 )}
-                {/* On a wide screen what is done sits beside what is left to do, each the width of an aisle. */}
-                <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
-                  {!hideChecked && checked > 0 && (
-                    <AisleGroup label="Got it" items={collected} onToggle={onToggle} collapsible open={gotItOpen} onOpenChange={setGotItOpen} />
-                  )}
-                  <div className="min-w-0 space-y-4 empty:hidden">
-                    {toCheck.map((recipe) => (
-                      <p key={recipe.id} className="text-sm text-muted">Check recipe: {recipe.title} doesn&apos;t say which {recipe.foods.join(" or ")} to buy.</p>
-                    ))}
-                    <SundayPrepTips tips={prepTips} />
-                    {checked > 0 && (
-                      <div className="space-y-1">
-                        {doneAt === "foot" && (doneHere ? doneNote : (
-                          <Button variant={view === "all-hidden" ? "primary" : "outline"} onClick={finishShopping}>Done shopping</Button>
-                        ))}
-                        <div className="flex justify-end">
-                          <button
-                            type="button"
-                            className={`${quiet} -mr-3 text-muted`}
-                            onClick={() => {
-                              const previous = { groceryChecks: state.groceryChecks, stock: state.stock };
-                              setLastTick(null);
-                              setMoreUndo(null);
-                              setDone(null);
-                              app.clearGroceryWeek(week);
-                              notify("All items unchecked. That food is out of your kitchen too.", { actionLabel: "Undo", onAction: () => app.restoreGroceryChecks(previous) });
-                            }}
-                          >
-                            Uncheck all
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
               </LayoutGroup>
             </div>
           </div>
@@ -410,23 +460,6 @@ function Groceries({ state }: { state: ReadyState }) {
           <Link href="/meals?tab=plan" className={`${buttonClass("outline", "md")} w-full`}>See this week’s meals</Link>
         </ListEmpty>
       )}
-
-      {/* The lane above the tab bar, where a toast would sit. */}
-      <div className="toast-lane !mt-0">
-        <AnimatePresence>
-          {tip && (
-            <FreezeTip
-              key={`${tip.key}:${tip.until}`}
-              tip={tip}
-              onDismiss={() => setTip(null)}
-              onFroze={() => {
-                app.freezeFood(tip.key);
-                setTip(null);
-              }}
-            />
-          )}
-        </AnimatePresence>
-      </div>
     </>
   );
 }
@@ -440,11 +473,12 @@ function ListEmpty({ icon: Icon, title, body, children }: {
   const reduce = useReducedMotion();
   return (
     <motion.div initial={reduce ? false : { opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={softSpring}>
-      <Card className="flex flex-col items-center !px-5 !py-8 text-center">
-        <span className="grid size-11 place-items-center rounded-full bg-pale text-action">
+      {/* On the shortest phones the round mark steps aside, so the card's button opens above the tab bar. */}
+      <Card className="flex flex-col items-center !px-5 !py-8 text-center [@media(max-height:600px)]:!py-5">
+        <span className="grid size-11 place-items-center rounded-full bg-pale text-action [@media(max-height:600px)]:hidden">
           <Icon size={22} strokeWidth={1.75} aria-hidden />
         </span>
-        <h2 className="card-title mt-2.5">{title}</h2>
+        <h2 className="card-title mt-2.5 [@media(max-height:600px)]:mt-0">{title}</h2>
         {body && <p className="mt-1.5 max-w-[30ch] text-balance text-body-sm text-muted">{body}</p>}
         {children && <div className="mt-4 w-full max-w-xs">{children}</div>}
       </Card>

@@ -1,7 +1,7 @@
 "use client";
 
+import { X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { spring } from "@/components/ui/springs";
 import { DATES_NOTE } from "@/lib/freshness";
 
 /** How long the tip stays if nobody touches it. */
@@ -14,8 +14,8 @@ export interface FreezeTipState {
   some: boolean;
   /** When the tip leaves by itself. */
   until: number;
-  /** Another notice is in the lane right now, so this one sits above it. */
-  lifted: boolean;
+  /** The list row that was ticked. The tip takes its place in the list. */
+  row: string;
 }
 
 export const freezeTipText = (some: boolean): string =>
@@ -25,33 +25,41 @@ export const freezeTipText = (some: boolean): string =>
 export const freezeTipLeft = (tip: Pick<FreezeTipState, "until">, now: number): number => Math.max(0, tip.until - now);
 
 /**
- * The tip after ticking meat that will sit for more than two days. It rides in the lane above the tab bar like a
- * toast, but a tap anywhere on it puts it away, so it never holds the rows under it for long.
+ * The tip after ticking meat that will sit for more than two days. It is a line of the list, where the row that was
+ * ticked had been, so it covers nothing and the next row is still one tap away. It opens as that row leaves.
  */
 export function FreezeTip({ tip, onFroze, onDismiss }: { tip: FreezeTipState; onFroze: () => void; onDismiss: () => void }) {
   const reduce = useReducedMotion();
   return (
-    <motion.div
-      initial={reduce ? false : { opacity: 0, y: 12, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={reduce ? undefined : { opacity: 0, y: 8 }}
-      transition={spring}
-      className={`mx-auto max-w-md px-4 lg:ml-auto lg:mr-10 lg:max-w-sm lg:px-0 ${tip.lifted ? "pb-24" : ""}`}
+    <motion.li
+      initial={reduce ? false : { opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: "auto", transition: reduce ? { duration: 0 } : { delay: 0.24, duration: 0.24, ease: [0.22, 1, 0.36, 1] } }}
+      exit={{ opacity: 0, height: 0, transition: { duration: reduce ? 0 : 0.18 } }}
+      className="overflow-hidden"
     >
-      <div role="status" className="float-surface pointer-events-auto relative flex items-center gap-1 rounded-card py-1.5 pl-4 pr-1.5 text-left">
-        {/* The whole tip is the way to put it away. The words and the freezer button sit on top of this. */}
-        <button type="button" aria-label="Dismiss tip" onClick={onDismiss} className="absolute inset-0 rounded-card" />
-        <p className="pointer-events-none relative min-w-0 flex-1 py-1 text-caption font-medium text-ink">
-          {freezeTipText(tip.some)} <span className="font-normal text-muted">{DATES_NOTE}</span>
+      <div role="status" className="my-2 rounded-inner bg-pale pl-3.5 pr-1 pt-2.5 text-left">
+        {/* The food-date note is part of the tip: the same size, weight and colour as the sentence before it. */}
+        <p className="pr-2.5 text-caption font-medium text-ink">
+          {freezeTipText(tip.some)} {DATES_NOTE}
         </p>
-        <button
-          type="button"
-          className="relative inline-flex min-h-11 shrink-0 items-center rounded-full px-2.5 text-sm font-semibold text-link transition-transform duration-press active:scale-[0.978]"
-          onClick={onFroze}
-        >
-          I froze it
-        </button>
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            className="-ml-2.5 inline-flex min-h-11 items-center rounded-full px-2.5 text-sm font-semibold text-link transition-transform duration-press active:scale-[0.978]"
+            onClick={onFroze}
+          >
+            I froze it
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss tip"
+            onClick={onDismiss}
+            className="grid size-11 place-items-center rounded-full text-muted transition-transform duration-press active:scale-[0.978]"
+          >
+            <X size={18} strokeWidth={1.75} aria-hidden />
+          </button>
+        </div>
       </div>
-    </motion.div>
+    </motion.li>
   );
 }

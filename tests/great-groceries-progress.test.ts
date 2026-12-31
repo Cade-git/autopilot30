@@ -8,15 +8,17 @@ import { GroceryRows, groceryRowLabel } from "@/components/groceries/GroceryRow"
 import {
   LIST_MEMORY_KEY, readListMemory, rememberScroll, rememberWeek, saveListMemory, scrollToRestore, weekToOpen,
 } from "@/components/groceries/listMemory";
-import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, showsHideChecked, weekInProgress } from "@/components/groceries/listView";
+import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, noteAfter, showsHideChecked, weekInProgress } from "@/components/groceries/listView";
 import { groceryQtyLabel, groceryShareText } from "@/components/groceries/qty";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
-import { AdherenceSummary, DAY_MARKS, LEGEND, daySheetRows } from "@/components/progress/AdherenceSummary";
+import { AdherenceSummary, DAY_MARKS, LEGEND, daySheetRows, legendFor } from "@/components/progress/AdherenceSummary";
 import { HydrationSummary, hydrationLine } from "@/components/progress/HydrationSummary";
 import { PaceSummary, paceDetail } from "@/components/progress/PaceSummary";
 import { movesTowardGoal, planPaceStatus, progressTiles } from "@/components/progress/pace";
+import { ProgressTiles } from "@/components/progress/ProgressTiles";
 import { ResetButton } from "@/components/progress/ResetButton";
 import { WeightChart, weightChartSummary } from "@/components/progress/WeightChart";
+import { tooltipLines } from "@/components/progress/WeightChartPlot";
 import { WorkoutHistory } from "@/components/progress/WorkoutHistory";
 import { weightSeries } from "@/lib/calc";
 import { addDays } from "@/lib/dates";
@@ -226,7 +228,7 @@ describe("what the grocery screen shows", () => {
 });
 
 describe("the freezer tip", () => {
-  const draw = (some: boolean) => renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken breast", some, until: 0, lifted: false }, onFroze: () => {}, onDismiss: () => {} }));
+  const draw = (some: boolean) => renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken breast", some, until: 0, row: "chicken breast" }, onFroze: () => {}, onDismiss: () => {} }));
 
   it("says the same words as before, with the food-date note word for word", () => {
     expect(freezeTipText(true)).toBe("Freeze what you won't cook in 2 days, we'll remind you to thaw it the day before.");
@@ -239,11 +241,50 @@ describe("the freezer tip", () => {
     }
   });
 
-  it("can be put away with a tap, keeps its one action, and is announced", () => {
+  it("keeps its one action, can be put away, and is announced", () => {
     const html = draw(true);
     expect(html).toContain('role="status"');
     const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => /aria-label="([^"]+)"/.exec(m[0])?.[1] ?? text(m[1]));
-    expect(buttons).toEqual(["Dismiss tip", "I froze it"]);
+    expect(buttons).toEqual(["I froze it", "Dismiss tip"]);
+  });
+
+  it("is a line of the list, not something floating over it", () => {
+    const html = draw(true);
+    expect(html.startsWith("<li")).toBe(true);
+    expect(html).not.toMatch(/fixed|absolute|toast-lane|float-surface/);
+  });
+
+  it("writes the food-date note as part of the tip: the same paragraph, with nothing making it quieter", () => {
+    for (const some of [true, false]) {
+      const paragraph = /<p[^>]*>(.*?)<\/p>/.exec(draw(some))![1];
+      // One run of words in one paragraph: no element of its own that could carry a lighter weight, size or colour.
+      expect(paragraph.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'")).toBe(`${freezeTipText(some)} ${DATES_NOTE}`);
+    }
+  });
+
+  it("takes the place of the row that was ticked", () => {
+    const rows = [{ key: "bacon", checked: false }, { key: "chicken", checked: true }, { key: "cod", checked: false }, { key: "beef", checked: true }, { key: "shrimp", checked: false }];
+    // After the nearest row above that is still to buy, skipping rows already ticked.
+    expect(noteAfter("chicken", rows)).toBe("bacon");
+    expect(noteAfter("beef", rows)).toBe("cod");
+    // First in its aisle when nothing above it is left.
+    expect(noteAfter("chicken", [{ key: "bacon", checked: true }, { key: "chicken", checked: true }, { key: "cod", checked: false }])).toBeNull();
+    // Another aisle's row is not this aisle's business.
+    expect(noteAfter("milk", rows)).toBeUndefined();
+  });
+
+  it("is drawn between the rows, in that place, and first when it has no row above it", () => {
+    const state = freshPlan();
+    const [a, b, c] = buildGroceryList(state.plan, 0, {}, () => state.targets!);
+    const tip = createElement(FreezeTip, { key: "tip", tip: { key: "x", some: false, until: 0, row: b.key }, onFroze: () => {}, onDismiss: () => {} });
+    const order = (after: string | null) => {
+      const html = renderToStaticMarkup(createElement(GroceryRows, { items: [a, c], onToggle: () => {}, note: { after, node: tip } }));
+      return [...html.matchAll(/<li/g)].map((m) => (html.slice(m.index).startsWith("<li") && /^<li[^>]*>\s*<div role="status"/.test(html.slice(m.index)) ? "tip" : "row"));
+    };
+    expect(order(a.key)).toEqual(["row", "tip", "row"]);
+    expect(order(null)).toEqual(["tip", "row", "row"]);
+    // Without a tip the list is just its rows.
+    expect(renderToStaticMarkup(createElement(GroceryRows, { items: [a, c], onToggle: () => {} })).match(/<li/g)).toHaveLength(2);
   });
 
   it("stays as long as it always did when nobody touches it, and closes at once when its time has passed", () => {
@@ -327,6 +368,19 @@ describe("the number tiles", () => {
     expect(progressTiles({ ...base, averagesKg: [], weighIns: 0, followed: 12, fresh: true })).toEqual([{ label: "Days followed", value: "12" }]);
   });
 
+  it("draws one, two or three numbers the same way on a phone: rows of one card, each a label and its number", () => {
+    const tiles = [{ label: "7-day average", value: "134.5 lb" }, { label: "Since start", value: "−0.5 lb", good: true }, { label: "Days followed", value: "3" }];
+    for (const n of [1, 2, 3]) {
+      const html = renderToStaticMarkup(createElement(ProgressTiles, { tiles: tiles.slice(0, n) }));
+      const list = /<dl[^>]*>(.*?)<\/dl>/.exec(html)![1];
+      const rows = [...list.matchAll(/<dt[^>]*>(.*?)<\/dt><dd[^>]*>(.*?)<\/dd>/g)].map((m) => [m[1], m[2]]);
+      expect(rows).toEqual(tiles.slice(0, n).map((t) => [t.label, t.value]));
+      // Every row is built from the same classes: no row is laid out differently from the one above it.
+      expect(new Set([...list.matchAll(/<div class="([^"]*)"/g)].map((m) => m[1])).size).toBe(1);
+    }
+    expect(renderToStaticMarkup(createElement(ProgressTiles, { tiles: [] }))).toBe("");
+  });
+
   it("colours a change only when it moves toward the person's own goal", () => {
     const losing = { ...base, weighIns: 4, followed: 1, fresh: false };
     expect(progressTiles({ ...losing, averagesKg: [lbToKg(135), lbToKg(134)] })[1].good).toBe(true);
@@ -387,6 +441,15 @@ describe("the weight chart", () => {
     const several = renderToStaticMarkup(createElement(WeightChart, { points: weightSeries(logsWith([135, 134.2]), START, addDays(START, 1)), goalKg: lbToKg(155), units: "imperial" }));
     expect(Number(plot(html).slice(2))).toBeLessThan(Number(plot(several).slice(2)));
     expect(text(several)).toContain("7-day average");
+  });
+});
+
+describe("the chart's tooltip", () => {
+  it("says each number with its unit, and leaves out a number that is not there", () => {
+    expect(tooltipLines({ weight: 134.8, avg: 134.94 }, "lb")).toEqual(["Weigh-in 134.8 lb", "7-day average 134.9 lb"]);
+    expect(tooltipLines({ weight: 61, avg: null }, "kg")).toEqual(["Weigh-in 61.0 kg"]);
+    expect(tooltipLines({ weight: null, avg: 61.25 }, "kg")).toEqual(["7-day average 61.3 kg"]);
+    expect(tooltipLines({ weight: null, avg: null }, "lb")).toEqual([]);
   });
 });
 
@@ -496,9 +559,28 @@ describe("the 30-day grid", () => {
     expect(names.slice(0, 5)).toEqual(["Day 1: Fresh start", "Day 2: Partial", "Day 3: Missed", "Day 4: Today", "Day 5: Coming up"]);
     expect(names.map((n) => n.split(": ")[1])).toEqual(plan.map((d) => DAY_MARKS[dayStatus(d, logs[d.date], today)].label));
     const legend = /<ul[^>]*aria-label="What the marks mean"[^>]*>(.*?)<\/ul>/.exec(html)![1];
-    expect(text(legend)).toBe("Complete Partial Missed Fresh start Today Coming up");
-    // Only the legend's Complete swatch carries a check here: no day in this plan is complete yet.
-    expect(html.match(/<svg/g)).toHaveLength(1);
+    // The key explains the marks on this grid. No day here is complete, so Complete is not in it, and no check is drawn.
+    expect(text(legend)).toBe("Partial Missed Fresh start Today Coming up");
+    expect(html.match(/<svg/g)).toBeNull();
+  });
+
+  it("explains only the marks that are on the grid, and always Today and Coming up", () => {
+    expect(legendFor(["today", "future", "future"])).toEqual(["today", "future"]);
+    expect(legendFor(["missed", "complete", "today", "future"])).toEqual(["complete", "missed", "today", "future"]);
+    // After the 30 days nothing is today or still to come: the two are explained all the same.
+    expect(legendFor(["complete", "partial"])).toEqual(["complete", "partial", "today", "future"]);
+    expect(legendFor(STATUSES)).toEqual([...LEGEND]);
+    // Day 1 as it is drawn: two marks in the key, not six.
+    const state = freshPlan();
+    const html = renderToStaticMarkup(createElement(AdherenceSummary, { plan: state.plan, logs: state.logs, today: START, targetsOn: () => state.targets!, units: "imperial" }));
+    expect(text(/<ul[^>]*aria-label="What the marks mean"[^>]*>(.*?)<\/ul>/.exec(html)![1])).toBe("Today Coming up");
+  });
+
+  it("draws Partial in the key as a half-filled disc, not a second ring beside Fresh start", () => {
+    expect(DAY_MARKS.partial.swatch).toBeDefined();
+    expect(DAY_MARKS.partial.swatch).not.toMatch(/before:|border-/);
+    expect(DAY_MARKS.forgiven.swatch).toBeUndefined();
+    expect(DAY_MARKS.forgiven.className).toContain("border-2");
   });
 
   it("keeps the dashed missed ring and the day numbers readable", () => {

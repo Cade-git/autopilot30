@@ -122,7 +122,7 @@ export function WeightChart({ points, goalKg, units }: Props) {
       </div>
       {/* One sentence for a screen reader. The drawing itself is for the eye and the finger. */}
       <div className={single ? "h-32" : "h-56"} role="img" aria-label={weightChartSummary(points, units)}>
-        <WeightChartPlot data={data} domain={domain} goal={goalNear ? toDisplayWeight(goalKg, units) : null} />
+        <WeightChartPlot data={data} domain={domain} goal={goalNear ? toDisplayWeight(goalKg, units) : null} unit={weightUnit(units)} />
       </div>
     </Card>
   );

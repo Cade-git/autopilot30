@@ -51,3 +51,14 @@ export function canUndoTick(last: LastTick | null, week: number, items: Pick<Gro
 /** "Hide checked" sits beside the count once there is something to hide. The all-hidden card has its own way back. */
 export const showsHideChecked = (state: ListState, checked: number, hideChecked: boolean): boolean =>
   state !== "all-hidden" && state !== "past" && state !== "empty" && (checked > 0 || hideChecked);
+
+/**
+ * Where a note about a ticked row goes in its group: after the nearest row above it that is still to buy, which is
+ * where the ticked row had been. Null puts it first. Undefined means the row is not in this group.
+ */
+export function noteAfter(row: string, group: Pick<GroceryItem, "key" | "checked">[]): string | null | undefined {
+  const at = group.findIndex((item) => item.key === row);
+  if (at < 0) return undefined;
+  for (let i = at - 1; i >= 0; i--) if (!group[i].checked) return group[i].key;
+  return null;
+}

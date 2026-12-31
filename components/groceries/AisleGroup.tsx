@@ -15,7 +15,7 @@ interface Props extends GroceryListProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-export function AisleGroup({ label, items, onToggle, collapsible, startOpen = false, open: openProp, onOpenChange }: Props) {
+export function AisleGroup({ label, items, onToggle, note, collapsible, startOpen = false, open: openProp, onOpenChange }: Props) {
   const [ownOpen, setOwnOpen] = useState(startOpen);
   const open = openProp ?? ownOpen;
   const setOpen = (next: boolean) => {
@@ -61,7 +61,7 @@ export function AisleGroup({ label, items, onToggle, collapsible, startOpen = fa
             <span className="flex items-center justify-between gap-3">{heading}</span>
           )}
         </h2>
-        {expanded && <GroceryRows items={items} onToggle={onToggle} />}
+        {expanded && <GroceryRows items={items} onToggle={onToggle} note={note} />}
       </Card>
     </motion.section>
   );
