@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Clickwrap } from "@/components/legal/Clickwrap";
-import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
 import { clickwrapReady } from "@/lib/clickwrap";
@@ -13,6 +12,7 @@ import { agreeDestination } from "@/lib/consentGate";
 import { hasCompletedQuiz, hasPendingQuiz } from "@/lib/onboardingGate";
 import { askServerNext } from "@/lib/savedPages";
 import { useApp } from "@/lib/store";
+import { AUTH_TITLE, AuthBrand, CLICKWRAP_FLOW, QUIET_DISABLED } from "./authFrame";
 import { problemText } from "./SignInForm";
 
 export function AgreeForm({ next }: { next: string | null }) {
@@ -50,19 +50,19 @@ export function AgreeForm({ next }: { next: string | null }) {
 
   return (
     <>
-      <BrandMark className="mb-4 size-10 rounded-lg" />
-      <h1 className="text-[32px] font-extrabold leading-tight">Agree to continue</h1>
+      <AuthBrand />
+      <h1 className={AUTH_TITLE}>Agree to continue</h1>
       <p className="mb-6 mt-2 text-muted">Please confirm the Terms and Privacy Policy before EasyLean opens.</p>
-      <div className="mb-4">
+      <div className={`mb-4 ${CLICKWRAP_FLOW}`}>
         <p className="mb-3 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
         <Clickwrap checked={agreed} onChange={setAgreed} />
       </div>
       {error && <p role="alert" className="mb-3 text-sm text-streak-dark">{error}</p>}
-      <Button type="button" disabled={busy || !ready} aria-disabled={busy || !ready} onClick={() => void submit()}>
+      <Button type="button" disabled={busy || !ready} aria-disabled={busy || !ready} className={QUIET_DISABLED} onClick={() => void submit()}>
         {busy ? "One moment…" : ready ? "Agree and continue" : "Agree to continue"}
       </Button>
       <div className="mt-3 flex justify-center">
-        <button type="button" className="min-h-11 px-2 font-semibold text-action" onClick={() => void leave()}>
+        <button type="button" className="min-h-11 px-2 font-semibold text-link" onClick={() => void leave()}>
           Sign out
         </button>
       </div>

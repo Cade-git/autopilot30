@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MainPushChoices } from "@/components/settings/PushChoices";
 import { Card } from "@/components/ui/Card";
 import { SwitchRow } from "@/components/ui/Switch";
 import { APP_NAME } from "@/lib/config";
@@ -9,8 +8,9 @@ import { DEFAULT_PUSH_PREFERENCES, isClockTime, readLocalPushPreferences, writeL
 import { isIosDevice, isStandaloneDisplay, readRemindersWanted, writeRemindersWanted } from "@/lib/pwa";
 
 /**
- * Which reminders they'd like, picked at the end of the quiz. Kept on the device until there is an account. The phone's
- * own question comes later, on Today. Off until they say yes.
+ * Whether they'd like reminders, asked once at the end of the quiz: one switch. Saying yes keeps the usual times, which
+ * Settings can change. Kept on the device until there is an account. The phone's own question comes later, on Today.
+ * Off until they say yes.
  */
 export function ReminderPicks() {
   const [wanted, setWanted] = useState(false);
@@ -46,7 +46,6 @@ export function ReminderPicks() {
         <p className="text-sm text-muted">One a day at most, plus your week on Sunday, and nothing to log. Change it anytime in Settings.</p>
         {wanted && iphone && <p className="mt-2 text-sm text-link">On iPhone, reminders start once {APP_NAME} is on your Home Screen. We&apos;ll show you how after your first day.</p>}
       </div>
-      {wanted && <div className="border-t border-line"><MainPushChoices prefs={prefs} onChange={change} /></div>}
     </Card>
   );
 }

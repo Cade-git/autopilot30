@@ -1,21 +1,43 @@
 "use client";
 
 import { Check, Minus } from "lucide-react";
+import { motion } from "motion/react";
 import { useState } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";
 import { SlidingPills } from "@/components/ui/SlidingPills";
+import { softSpring } from "@/components/ui/springs";
 import { weekHits } from "@/lib/logic/firstWeek";
 import { computeDayMacros } from "@/lib/logic/macros";
 import { shortTime } from "@/lib/mealTime";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
-import type { DailyPlan, Targets } from "@/lib/types";
+import type { DailyPlan, PlannedMeal, Targets } from "@/lib/types";
 
 const weekday = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
 
-/** The first seven days, one tap each, with what every day adds up to. */
-export function FirstWeek({ plan, targets }: { plan: DailyPlan[]; targets: Targets }) {
+/** One meal of the plan: the photo first, then when it is and what it is. `rise` is its place in the first play, or null. */
+export function PlanMealRow({ planned, rise = null }: { planned: PlannedMeal; rise?: number | null }) {
+  const meal = getMeal(planned.mealId);
+  return (
+    <motion.div
+      initial={rise === null ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={rise === null ? { duration: 0 } : { ...softSpring, delay: 0.3 + rise * 0.06 }}
+    >
+      <Card className="flex items-center gap-3.5 !p-2.5">
+        <Dish meal={meal} priority className="size-16 !rounded-control min-[360px]:size-20 md:size-24" />
+        <div className="min-w-0">
+          <p className="text-caption text-muted">{SLOT_LABEL[planned.slot]} · {shortTime(meal)} · 1 plate</p>
+          <p className="text-base font-semibold leading-snug min-[360px]:text-callout">{meal.name}</p>
+        </div>
+      </Card>
+    </motion.div>
+  );
+}
+
+/** The first seven days, one tap each: the day's meals first, then what every day adds up to. */
+export function FirstWeek({ plan, targets, animate = false }: { plan: DailyPlan[]; targets: Targets; animate?: boolean }) {
   const week = plan.slice(0, 7);
   const [picked, setPicked] = useState("1");
   const day = week.find((d) => String(d.dayNumber) === picked) ?? week[0];
@@ -27,12 +49,7 @@ export function FirstWeek({ plan, targets }: { plan: DailyPlan[]; targets: Targe
     { met: protein === days, text: protein === days ? `Every day has at least ${targets.proteinFloorG} g protein` : `${protein} of ${days} days have at least ${targets.proteinFloorG} g protein` },
   ];
   return (
-    <section aria-label="Your first week" className="mt-6">
-      <ul className="space-y-1.5">
-        {checks.map(({ met, text }) => (
-          <li key={text} className="flex items-start gap-2 text-[15px]">{met ? <Check size={18} strokeWidth={2.75} className="mt-0.5 shrink-0 text-action" aria-hidden /> : <Minus size={18} className="mt-0.5 shrink-0 text-muted" aria-hidden />}{text}</li>
-        ))}
-      </ul>
+    <section aria-label="Your first week" className="mt-4 min-[380px]:mt-5">
       <SlidingPills
         items={week.map((d) => ({ id: String(d.dayNumber), label: weekday(d.date) }))}
         value={String(day.dayNumber)}
@@ -41,27 +58,22 @@ export function FirstWeek({ plan, targets }: { plan: DailyPlan[]; targets: Targe
         ariaLabel="Day of your first week"
         role="group"
         scroll
-        className="mt-5 w-full"
-        itemClassName="min-w-11 flex-1 px-1 text-[13px]"
+        // Seven 44px days need 308px. On the narrowest phones the bar reaches a little past the column so all seven show.
+        className="w-full max-[359px]:-mx-3 max-[359px]:w-[calc(100%+24px)] max-[359px]:max-w-none max-[359px]:p-0.5"
+        itemClassName="min-w-11 flex-1 px-1 text-caption"
       />
-      <div className="mb-3 mt-4 flex flex-wrap items-baseline justify-between gap-x-3">
+      <div className="mb-2.5 mt-4 flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 className="card-title">Day {day.dayNumber} meals</h2>
-        <p className="text-sm tabular-nums text-muted">{Math.round(macros.calories).toLocaleString("en-US")} kcal, {Math.round(macros.proteinG)} g protein</p>
+        <p className="text-caption tabular-nums text-muted">{Math.round(macros.calories).toLocaleString("en-US")} kcal, {Math.round(macros.proteinG)} g protein</p>
       </div>
       <div className="space-y-2">
-        {day.meals.map((pm) => {
-          const meal = getMeal(pm.mealId);
-          return (
-            <Card key={pm.slot} className="flex items-center gap-3 !p-3">
-              <Dish meal={meal} className="size-14" />
-              <div className="min-w-0">
-                <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {shortTime(meal)} · 1 plate</p>
-                <p className="font-semibold leading-snug">{meal.name}</p>
-              </div>
-            </Card>
-          );
-        })}
+        {day.meals.map((pm, i) => <PlanMealRow key={pm.slot} planned={pm} rise={animate ? i : null} />)}
       </div>
+      <ul className="mt-4 space-y-1.5">
+        {checks.map(({ met, text }) => (
+          <li key={text} className="flex items-start gap-2 text-body-sm">{met ? <Check size={18} strokeWidth={2.75} className="mt-0.5 shrink-0 text-action" aria-hidden /> : <Minus size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-muted" aria-hidden />}{text}</li>
+        ))}
+      </ul>
     </section>
   );
 }

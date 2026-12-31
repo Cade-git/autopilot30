@@ -1,22 +1,24 @@
 "use client";
 
+import { CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
-import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { fetchAccess, postJson } from "@/lib/api";
 import { claimDevice, deviceOwner, hasKeptCopies } from "@/lib/deviceOwner";
 import { stopRemindersHere } from "@/lib/pushDevice";
 import { clickwrapReady } from "@/lib/clickwrap";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
-import { APP_NAME, ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
+import { ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
 import { isPaywallEnabled } from "@/lib/flags";
 import { hasPendingQuiz, signedInDestination } from "@/lib/onboardingGate";
 import { readStoredUtmSource } from "@/lib/refHeadCapture";
 import { resetProblem } from "@/lib/resetProblem";
 import { readStoredRef } from "@/lib/sharePlan";
+import { AUTH_TITLE, AuthBrand, CLICKWRAP_FLOW, QUIET_DISABLED } from "./authFrame";
+import { useHydrated } from "./useHydrated";
 import { TextField } from "./TextField";
 
 const PROBLEMS: Record<string, string> = {
@@ -49,7 +51,7 @@ const signupCopy = (quizDone: boolean) =>
   isPaywallEnabled()
     ? TEXT.signup
     : { title: quizDone ? "Create your free account to unlock your plan" : "Create your free account", button: "Create Free Account" };
-const link = "min-h-11 px-2 font-semibold text-action";
+const link = "min-h-11 px-2 font-semibold text-link";
 /** 44px hit area without stretching wrapped legal lines. Matches Clickwrap. */
 const legalLink =
   "relative z-10 -my-3 inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-0.5 align-middle underline underline-offset-2";
@@ -71,6 +73,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(() => (googleFailed && google ? null : linkProblemText(problem)));
   const [googleError, setGoogleError] = useState(() => (googleFailed && google ? linkProblemText("google") : null));
   /** True until the device is read, because most people sign up right after the quiz. */
@@ -126,21 +129,22 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   }
 
   return (
-    <div className="w-full">
-      <div className="mb-3 flex items-center gap-2.5">
-        <BrandMark className="size-10 rounded-lg" />
-        <span className="font-serif text-[22px] font-medium tracking-[-0.04em] text-ink">{APP_NAME}</span>
-      </div>
-      <h1 className="font-serif text-[32px] font-medium leading-[1.12] tracking-[-0.04em]">{mode === "signup" ? signupCopy(quizDone).title : TEXT[mode].title}</h1>
-      <p className="mb-4 mt-1.5 text-[15px] leading-6 text-muted">
+    // Sign-up on a wide screen: what it is on the left, the agreement and the form on the right, so it all fits one screen.
+    <div className={`w-full ${mode === "signup" ? "lg:grid lg:grid-cols-2 lg:items-center lg:gap-x-12" : ""}`} data-auth={mode}>
+      <div>
+      <AuthBrand />
+      <h1 className={AUTH_TITLE}>{mode === "signup" ? signupCopy(quizDone).title : TEXT[mode].title}</h1>
+      <p className="mb-4 mt-1.5 text-body-sm text-muted">
         {mode === "forgot"
           ? "We'll email you a link to choose a new one."
           : mode === "signup" && !isPaywallEnabled()
             ? "Free account · No credit card. Your plan stays with you on every device you sign in on."
             : "Your plan and progress are saved to your account, on every device you sign in on."}
       </p>
+      </div>
+      <div>
       {needsAgreement && (
-        <div className="mb-3">
+        <div className={`mb-3 ${CLICKWRAP_FLOW}`}>
           <p className="mb-2 text-sm font-semibold">{ELIGIBILITY_NOTE}.</p>
           <Clickwrap checked={agreed} onChange={setAgreed} />
         </div>
@@ -155,17 +159,13 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
             <GoogleButton disabled>Continue with Google</GoogleButton>
           )}
           {googleError && <p role="alert" className="mt-2 text-sm leading-5 text-streak-dark">{googleError}</p>}
+          {/* The line keeps its room once the box is ticked, so nothing below it moves. */}
           {needsAgreement && (
-            <div
-              className={`grid overflow-hidden transition-[grid-template-rows,margin] duration-150 ${ready ? "my-0 grid-rows-[0fr]" : "mt-1.5 mb-1.5 grid-rows-[1fr]"}`}
-              aria-hidden={ready}
-            >
-              <p className="overflow-hidden text-center text-sm leading-5 text-muted">
-                Check the box above to continue.
-              </p>
-            </div>
+            <p className={`my-1.5 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`} aria-hidden={ready}>
+              Check the box above to continue.
+            </p>
           )}
-          <div className={`${needsAgreement && !ready ? "mb-3" : "my-3"} flex items-center gap-3`} role="separator" aria-label="or">
+          <div className={`${needsAgreement ? "mb-3" : "my-3"} flex items-center gap-3`} role="separator" aria-label="or">
             <span className="h-px flex-1 bg-line" aria-hidden />
             <span className="text-sm text-muted">or</span>
             <span className="h-px flex-1 bg-line" aria-hidden />
@@ -173,19 +173,17 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
         </>
       )}
       {needsAgreement && !google && (
-        <div
-          className={`grid transition-[grid-template-rows,margin] duration-150 ${ready ? "mb-0 grid-rows-[0fr]" : "mb-3 grid-rows-[1fr]"}`}
-          aria-hidden={ready}
-        >
-          <p className="overflow-hidden text-center text-sm leading-5 text-muted">
-            Check the box above to continue.
-          </p>
-        </div>
+        <p className={`mb-3 text-center text-sm leading-5 text-muted ${ready ? "invisible" : ""}`} aria-hidden={ready}>
+          Check the box above to continue.
+        </p>
       )}
       {sent ? (
-        <p role="status" className="rounded-control bg-brand-tint p-3 text-sm">If {email} has an account, a link is on its way. Check your spam folder too.</p>
+        <p role="status" className="flex items-start gap-2.5 rounded-control bg-brand-tint p-3 text-sm">
+          <CircleCheck size={20} strokeWidth={1.75} className="shrink-0 text-link" aria-hidden />
+          <span className="min-w-0 [overflow-wrap:anywhere]">If {email} has an account, a link is on its way. Check your spam folder too.</span>
+        </p>
       ) : (
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <form method="post" className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
           {mode !== "forgot" && (
             <TextField
@@ -194,10 +192,11 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
               minLength={mode === "signup" ? 8 : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
             />
           )}
-          <div className="min-h-10">
+          {/* Room for the message, so the button does not move when one shows. The sign-in one runs to three lines on a narrow phone. Sign-up is the long screen, so it keeps one line. */}
+          <div className={mode === "signin" ? "min-h-10 max-[359px]:min-h-[60px]" : mode === "signup" ? "min-h-5" : "min-h-10"}>
             {error && <p role="alert" className="text-sm leading-5 text-streak-dark">{error}</p>}
           </div>
-          <Button type="submit" disabled={busy || !ready} aria-disabled={busy || !ready}>
+          <Button type={hydrated ? "submit" : "button"} disabled={busy || !ready} aria-disabled={busy || !ready} className={QUIET_DISABLED}>
             {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy(quizDone).button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>
@@ -220,6 +219,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           before you continue.
         </p>
       )}
+      </div>
     </div>
   );
 }

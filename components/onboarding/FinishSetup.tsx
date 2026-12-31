@@ -2,13 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
+import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PacePicker } from "@/components/plan/PacePicker";
-import { QuizStep } from "@/components/onboarding/QuizStep";
+import { useToastAboveFoot } from "@/components/onboarding/quizLayout";
+import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
 import {
@@ -122,6 +123,7 @@ export function FinishSetup() {
   const seeded = useRef(false);
   const [d, setDraft] = useState<Draft>(() => draftFrom(state?.profile ?? null, state?.foodDislikes ?? [], state?.foodLikes ?? []));
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  useToastAboveFoot();
 
   const demo = typeof window !== "undefined" && demoSessionActive();
   const filming = typeof window !== "undefined" && filmingSessionActive();
@@ -157,7 +159,7 @@ export function FinishSetup() {
     setDraft(draftFrom(state.profile, state.foodDislikes, state.foodLikes));
   }, [state]);
 
-  if (!state || !checked || !show) return <Skeleton />;
+  if (!state || !checked || !show) return <QuizSkeleton />;
 
   const current = steps[step - 1] ?? "food";
   const age = parseNumber(d.age);
@@ -241,7 +243,7 @@ export function FinishSetup() {
       valid={valid && !busy}
       hint={valid ? null : missingAnswer(current, d, missing)}
       continueLabel={step === steps.length ? "Save and rebuild my plan" : "Continue"}
-      onBack={() => (step === 1 ? undefined : setStep(step - 1))}
+      onBack={step === 1 ? undefined : () => setStep(step - 1)}
       onContinue={next}
     >
       {current === "stats" && (
@@ -260,8 +262,8 @@ export function FinishSetup() {
           {missing.includes("heightCm") && (
             d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
-                <NumberField label="Inches" unit="in" whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Height" unit="ft" unitInName whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Inches" unit="in" unitInName whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
               </div>
             ) : (
               <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
@@ -309,18 +311,18 @@ export function FinishSetup() {
         </div>
       )}
       {current === "activity" && (
-        <div role="radiogroup" aria-label={STEP_TITLE.activity} className="space-y-3">
+        <div role="radiogroup" aria-label={STEP_TITLE.activity} className="grid gap-3 md:grid-cols-2">
           {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
         </div>
       )}
       {current === "eating" && missing.includes("dietPreference") && (
-        <div role="radiogroup" aria-label={STEP_TITLE.eating} className="space-y-3">
-          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={`${o.emoji} ${o.label}`} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+        <div role="radiogroup" aria-label={STEP_TITLE.eating} className="grid gap-3 md:grid-cols-2">
+          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
         </div>
       )}
       {current === "eating" && missing.includes("mealsPerDay") && (<>
-        <h2 className="card-title mb-3 mt-8">How many meals a day?</h2>
-        <div role="radiogroup" aria-label="How many meals a day?" className="space-y-3">
+        <h2 className="card-title mb-3 mt-8 md:mt-6">How many meals a day?</h2>
+        <div role="radiogroup" aria-label="How many meals a day?" className="grid gap-3 md:grid-cols-2">
           <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
           <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
@@ -354,6 +356,7 @@ export function FinishSetup() {
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
             collapsible
+            quiet
             defaultOpen
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AgreeForm } from "@/components/account/AgreeForm";
+import { AUTH_CARD, AUTH_MAIN } from "@/components/account/authFrame";
 import { checkAccess } from "@/lib/server/access";
 import { readReturnPath } from "@/lib/server/account";
 import { hasConsent } from "@/lib/server/consent";
@@ -19,8 +20,10 @@ export default async function AgreePage({ searchParams }: { searchParams: Promis
     redirect(signedInDestination(await accountHasCompletedPlan(access.token)));
   }
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
-      <AgreeForm next={next} />
+    <main className={AUTH_MAIN}>
+      <div className={AUTH_CARD}>
+        <AgreeForm next={next} />
+      </div>
     </main>
   );
 }

@@ -1,15 +1,21 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
+import { Arrives } from "@/components/onboarding/Arrives";
+import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
 import { NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
 import { PacePicker } from "@/components/plan/PacePicker";
-import { QuizStep } from "@/components/onboarding/QuizStep";
+import { PlanBuildingShell } from "@/components/onboarding/PlanBuilding";
+import { foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
+import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
+import { switchedText, type Switched } from "@/components/onboarding/unitSwitch";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText, useToast } from "@/components/ui/Toast";
 import {
@@ -76,9 +82,8 @@ const EMPTY: Draft = {
   activity: null, diet: null, meals: null, pace: "steady", foodDislikes: [], foodLikes: [],
 };
 
-/** kg keeps two decimals so switching units back and forth returns the same lb value. */
-const weightText = (kg: number, units: UnitSystem) =>
-  String(Number(toDisplayWeight(kg, units).toFixed(units === "metric" ? 2 : 1)));
+/** One decimal in either unit. A switch back without typing returns what was there before (see switchedText). */
+const weightText = (kg: number, units: UnitSystem) => String(Number(toDisplayWeight(kg, units).toFixed(1)));
 
 function heightText(cm: number) {
   const total = Math.round(cmToIn(cm));
@@ -96,14 +101,18 @@ function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: strin
   };
 }
 
-function convertUnits(d: Draft, units: UnitSystem): Draft {
+function convertUnits(d: Draft, units: UnitSystem, memory: { weight?: Switched; goal?: Switched } = {}): Draft {
   if (d.units === units) return d;
   const convert = (text: string) => {
     const kg = readWeightKg(text, d.units);
     return kg === null ? "" : weightText(kg, units);
   };
   const cm = readHeightCm(d);
-  return { ...d, units, ...(cm === null ? {} : heightText(cm)), weight: convert(d.weight), goal: convert(d.goal) };
+  const weight = switchedText(d.weight, memory.weight, convert);
+  const goal = switchedText(d.goal, memory.goal, convert);
+  memory.weight = weight.memory;
+  memory.goal = goal.memory;
+  return { ...d, units, ...(cm === null ? {} : heightText(cm)), weight: weight.text, goal: goal.text };
 }
 
 interface QuizProps {
@@ -113,9 +122,11 @@ interface QuizProps {
   persistDraft?: boolean;
   foodDislikes?: string[];
   foodLikes?: string[];
+  /** The quiz is saving and about to leave. Its own screen stays up until the next page is there. */
+  onLeaving?: (leaving: boolean) => void;
 }
 
-function Quiz({ existing, demo = false, changing = false, persistDraft = false, foodDislikes = [], foodLikes = [] }: QuizProps) {
+function Quiz({ existing, demo = false, changing = false, persistDraft = false, foodDislikes = [], foodLikes = [], onLeaving }: QuizProps) {
   const { state, completeQuiz, accountUser, accountEmail, commitOnboarding, checked, sessionKnown } = useApp();
   const canBuild = !!state && checked;
   const signedIn = !!accountUser || !!accountEmail;
@@ -129,12 +140,21 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
   const [d, setDraft] = useState<Draft>(() => (existing ? draftFrom(existing, foodDislikes, foodLikes) : EMPTY));
   const [resumed, setResumed] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  /** The plan is saved and the building screen is next: its ring is already up, so nothing flashes in between. */
+  const [ring, setRing] = useState(false);
+  const reduce = useReducedMotion();
+  const [foodsOpen] = useState(() => foodsStartOpen(typeof window === "undefined" ? null : { width: window.innerWidth, height: window.innerHeight }));
+  /** Pace shows up once an activity is picked. Only then does the page move to show it, not when the step opens with it. */
+  const paceArrives = useRef(false);
+  /** What the weight boxes held before the last units switch. */
+  const switched = useRef<{ weight?: Switched; goal?: Switched }>({});
   const restored = useRef(false);
   const finished = useRef(false);
   const saveTimer = useRef(0);
   const latest = useRef({ step: 1, answers: existing ? draftFrom(existing, foodDislikes, foodLikes) : EMPTY });
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
   latest.current = { step, answers: d };
+  useToastAboveFoot();
 
   const owner = resolveOnboardingDraftOwner(accountUser, sessionKnown);
 
@@ -163,6 +183,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
   ][step - 1];
 
   const showStep = (n: number) => {
+    paceArrives.current = false;
     setStep(n);
     setResumed(false);
     writeDraft(n, latest.current.answers);
@@ -227,6 +248,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     // The plan needs the meals and the account check. The questions don't, so only this step waits for them.
     if (!canBuild) return setWaiting(true);
     setBusy(true);
+    onLeaving?.(true);
     const failure = await completeQuiz(
       {
         units: d.units, sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg,
@@ -237,11 +259,14 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     );
     // Once the plan is saved the button stays busy until the next page is there.
     if (failure) setBusy(false);
+    if (failure) onLeaving?.(false);
     if (failure === "unpaid") return router.push(isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH);
     if (failure) return toast(failureText(failure));
     finished.current = true;
     // Each finished quiz gets its own reveal; a reload of the plan keeps the same id and does not replay it.
     if (!existing || changing) startNewPlanRevealQuiz();
+    // The plan page opens on its building ring. With reduced motion it does not, so the quiz stays up instead.
+    if (!reduce && (demo ? !existing : existing ? changing : !signedIn)) setRing(true);
     if (demo) {
       await leaveQuizHistory();
       return router.replace(existing ? "/today" : "/demo/plan");
@@ -259,6 +284,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
       }
       finished.current = synced === "ok";
       setBusy(synced === "ok");
+      if (synced !== "ok") onLeaving?.(false);
       if (synced !== "ok") return toast(failureText("offline"));
       await leaveQuizHistory();
       return router.replace("/today");
@@ -296,6 +322,11 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
   const goalError = quizWeightTooLowError(d.goal, d.units, heightOk ? heightCm : null, showCommittedError(touched.goal, false) && !goalFocused, "goal")
     ?? quizWeightError(d.goal, d.units, showCommittedError(touched.goal, false) && !goalFocused);
 
+  const paceShown = step === 3 && goal === "lose" && !!d.sex && !!d.activity && age !== null && heightCm !== null && weightKg !== null && goalKg !== null;
+  if (step === 3 && !paceShown) paceArrives.current = true;
+
+  if (ring) return <PlanBuildingShell />;
+
   return (
     <QuizStep
       step={step}
@@ -309,9 +340,9 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     >
       {resumed && <p className="-mt-2 mb-4 text-sm text-muted">Picked up where you left off</p>}
       {step === 1 && (
-        <div className="space-y-5">
+        <div className="space-y-5 [@media(max-height:600px)]:space-y-4">
           <p className="text-sm text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone under 18.</p>
-          <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft((prev) => convertUnits(prev, u))} />
+          <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft(convertUnits(d, u, switched.current))} />
           <div>
             <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-3">
               <OptionCard label="Female" selected={d.sex === "female"} onSelect={() => set({ sex: "female" })} />
@@ -319,17 +350,20 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
             </div>
             <p className="mt-2 text-sm text-muted">Used only to estimate your calorie needs</p>
           </div>
+          {/* From a tablet up, age and height share a row, so the whole step fits the card. */}
+          <div className="grid gap-5 md:grid-cols-3 md:gap-3 [@media(max-height:600px)]:gap-4">
           <NumberField label="Age" unit="years" whole value={d.age} onChange={(v) => set({ age: v })} onBlur={() => setTouched((prev) => ({ ...prev, age: true }))} error={ageError} />
-          <div>
+          <div className="md:col-span-2">
             {d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
-                <NumberField label="Inches" unit="in" whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Height" unit="ft" unitInName whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Inches" unit="in" unitInName whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
               </div>
             ) : (
               <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
             )}
             {heightError && <p className="mt-1.5 text-sm text-streak-dark">{heightError}</p>}
+          </div>
           </div>
           <div
             onFocus={() => setWeightFocused(true)}
@@ -368,27 +402,27 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
       {step === 3 && (
         <div className="space-y-3">
           <p className="text-sm text-muted">EasyLean works whether you walk at home or already lift. Daily steps are the movement target; workouts stay optional.</p>
-          <div role="radiogroup" aria-label={TITLES[2]} className="space-y-3">
+          <div role="radiogroup" aria-label={TITLES[2]} className="grid gap-3 md:grid-cols-2">
             {ACTIVITIES.map((a) => <OptionCard key={a.id} label={a.label} description={a.description} selected={d.activity === a.id} onSelect={() => set({ activity: a.id })} />)}
           </div>
           {goal === "lose" && d.sex && d.activity && age !== null && heightCm !== null && weightKg !== null && goalKg !== null && (
-            <div className="space-y-1.5 pt-2">
+            <Arrives reveal={paceArrives.current} className="space-y-1.5 pt-2">
               <p className="text-sm font-medium">Pace</p>
               <PacePicker
                 value={d.pace}
                 onChange={(pace: Pace) => set({ pace })}
                 body={{ sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg, activityLevel: d.activity }}
               />
-            </div>
+            </Arrives>
           )}
         </div>
       )}
       {step === 4 && (<>
-        <div role="radiogroup" aria-label={TITLES[3]} className="space-y-3">
-          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={`${o.emoji} ${o.label}`} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
+        <div role="radiogroup" aria-label={TITLES[3]} className="grid gap-3 md:grid-cols-2">
+          {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => set({ diet: o.id })} />)}
         </div>
-        <h2 className="card-title mb-3 mt-8">How many meals a day?</h2>
-        <div role="radiogroup" aria-label="How many meals a day?" className="space-y-3">
+        <h2 className="card-title mb-3 mt-8 md:mt-6">How many meals a day?</h2>
+        <div role="radiogroup" aria-label="How many meals a day?" className="grid gap-3 md:grid-cols-2">
           <OptionCard label="2 meals + snack" description="Lunch, dinner, and a snack" selected={d.meals === 2} onSelect={() => set({ meals: 2 })} />
           <OptionCard label="3 meals + snack" description="Breakfast, lunch, dinner, and a snack" selected={d.meals === 3} onSelect={() => set({ meals: 3 })} />
         </div>
@@ -401,7 +435,8 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
             dislikes={d.foodDislikes}
             likes={d.foodLikes}
             collapsible
-            defaultOpen
+            quiet
+            defaultOpen={foodsOpen}
             onChange={({ dislikes, likes }) => set({ foodDislikes: dislikes, foodLikes: likes })}
           />
         </div>
@@ -419,6 +454,7 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
   /** "Change my answers" on the plan preview: the same quiz, filled in, that goes back there with a new plan. */
   const changing = !demo && editing && params.get("from") === "plan";
   const [early, setEarly] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const signedIn = !!accountUser || !!accountEmail;
   const previewReady = demo
     ? !!state?.profile && !!state.targets && state.plan.length > 0
@@ -454,8 +490,9 @@ export function Onboarding({ demo = false, edit = false }: { demo?: boolean; edi
   }, [commitOnboarding, demo, editing, incompletePlan, previewReady, router, signedIn, state, toast]);
 
   // The meals are still downloading. On a device with nothing saved the questions can start without them.
-  if (!state && !early) return <Skeleton />;
-  if (!editing && (previewReady || incompletePlan) && !demo) return <Skeleton />;
+  if (!state && !early) return <QuizSkeleton />;
+  // A quiz that has just saved its plan keeps its own screen until the next page is there: no grey flash on the way out.
+  if (!leaving && !editing && (previewReady || incompletePlan) && !demo) return <Skeleton />;
   const persistDraft = ((!demo && !editing) || changing) && !demoSessionActive() && !filmingSessionActive() && !isFilming(state) && !isDemo(state);
-  return <Quiz existing={editing && !isDemo(state) ? state?.profile ?? null : null} demo={demo} changing={changing} persistDraft={persistDraft} foodDislikes={state?.foodDislikes} foodLikes={state?.foodLikes} />;
+  return <Quiz existing={editing && !isDemo(state) ? state?.profile ?? null : null} demo={demo} changing={changing} persistDraft={persistDraft} foodDislikes={state?.foodDislikes} foodLikes={state?.foodLikes} onLeaving={setLeaving} />;
 }

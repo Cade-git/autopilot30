@@ -4,22 +4,20 @@ import { Beef, Flame, Footprints } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/Button";
 import { SharePlanButton } from "@/components/share/SharePlanButton";
-import { Dish } from "@/components/meals/Dish";
-import { Card } from "@/components/ui/Card";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { failureText, useToast } from "@/components/ui/Toast";
-import { revealSpring, softSpring } from "@/components/ui/springs";
+import { revealSpring } from "@/components/ui/springs";
 import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
 import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
-import { FirstWeek } from "./FirstWeek";
+import { FirstWeek, PlanMealRow } from "./FirstWeek";
+import { footRoomOf, scrollToShow, useToastAboveFoot } from "./quizLayout";
 import { ReminderPicks } from "./ReminderPicks";
-import { shortTime } from "@/lib/mealTime";
-import { currentDayNumber, getMeal, SLOT_LABEL } from "@/lib/plan";
+import { currentDayNumber } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import type { DailyPlan, Targets, UserProfile } from "@/lib/types";
 import { currentPlanRevealQuizId, hasSeenPlanReveal, markPlanRevealSeen } from "@/lib/ui/planRevealSeen";
@@ -28,6 +26,13 @@ import { PlanBuilding } from "./PlanBuilding";
 import { ProjectedCurve } from "./ProjectedCurve";
 
 let builtQuizId: string | null = null;
+
+/**
+ * "Why this number?" as it looks here: the link colour of its neighbour, and a small arrow that turns when it opens,
+ * so it reads as something that opens. Styling only; its words live in the shared component.
+ */
+const WHY_LOOK =
+  "mt-2 [&>summary]:gap-2 [&>summary]:text-link [&>summary]:after:size-[7px] [&>summary]:after:-translate-y-0.5 [&>summary]:after:rotate-45 [&>summary]:after:border-b-2 [&>summary]:after:border-r-2 [&>summary]:after:border-current [&>summary]:after:transition-transform [&>summary]:after:duration-fast [&>summary]:after:content-[''] [&[open]>summary]:after:translate-y-0.5 [&[open]>summary]:after:rotate-[225deg]";
 
 interface Props {
   profile: UserProfile;
@@ -49,6 +54,9 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
   const [replay, setReplay] = useState(builtQuizId === quizId);
   const [building, setBuilding] = useState(() => builtQuizId !== quizId && !reduce);
   const [skip, setSkip] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const arriving = useRef(builtQuizId !== quizId);
+  useToastAboveFoot();
 
   useLayoutEffect(() => {
     const id = currentPlanRevealQuizId();
@@ -86,6 +94,13 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
     setBuilding(false);
   }, []);
 
+  // Arriving from the quiz, with the ring or without it, a keyboard or screen reader lands on the plan's title, not nowhere.
+  useEffect(() => {
+    if (building || !arriving.current) return;
+    arriving.current = false;
+    title.current?.focus({ preventScroll: true });
+  }, [building]);
+
   async function saveAndOpenToday() {
     setBusy(true);
     const synced = await commitOnboarding();
@@ -108,37 +123,50 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
 
   return (
     <main
-      className="mx-auto max-w-md px-4 pb-[calc(64px+env(safe-area-inset-bottom))] pt-10"
+      className="mx-auto max-w-md px-4 pb-10 pt-[max(24px,env(safe-area-inset-top))] min-[380px]:pt-8 md:max-w-[560px] md:pt-12 lg:grid lg:max-w-[1000px] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12 lg:px-8"
       onClick={() => {
         setSkip(true);
         markPlanRevealSeen(currentPlanRevealQuizId());
       }}
     >
       <motion.h1
-        className="text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-tight"
+        ref={title}
+        tabIndex={-1}
+        className="title-large text-balance outline-none max-[359px]:text-2xl max-[359px]:leading-[30px] lg:col-span-2"
         initial={instant ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={instant ? { duration: 0 } : revealSpring}
       >
         {dayNumber === 1 ? "Here's your first week" : "Your 30-day EasyLean plan is ready."}
       </motion.h1>
-      <div className="mt-6 grid grid-cols-3 gap-2">
+      {/* The three numbers, kept quiet in one strip, so the food under them is what the screen opens on. */}
+      <motion.div
+        className="surface-card mt-4 grid grid-cols-3 divide-x divide-line rounded-inner py-2.5 lg:col-start-2 lg:row-start-2 lg:mt-6"
+        initial={instant ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={instant ? { duration: 0 } : { ...revealSpring, delay: 0.15 }}
+      >
         {stats.map((s, i) => (
-          <motion.div
-            key={s.label}
-            className="surface-card rounded-card px-1 py-4 text-center"
-            initial={instant ? false : { opacity: 0, y: 10, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={instant ? { duration: 0 } : { ...revealSpring, delay: 0.15 + i * 0.08 }}
-          >
-            <s.icon size={20} strokeWidth={1.75} className="mx-auto text-action" aria-hidden />
-            <p className="mt-2 text-[28px] font-bold leading-none tracking-tight tabular-nums">
+          <div key={s.label} className="min-w-0 px-1 text-center">
+            <p className="flex items-center justify-center gap-1 text-lg font-bold leading-6 tracking-tight tabular-nums">
+              <s.icon size={16} strokeWidth={1.75} className="shrink-0 text-action" aria-hidden />
               {instant ? `${s.value.toLocaleString("en-US")}${s.suffix}` : <CountUp value={s.value} suffix={s.suffix} delay={150 + i * 80} />}
             </p>
-            <p className="mt-2 text-xs text-muted">{s.label}</p>
-          </motion.div>
+            <p className="text-micro text-muted">{s.label}</p>
+          </div>
         ))}
+      </motion.div>
+      {/* Food first: the week's meals sit right under the numbers, and the estimate follows them. On a wide screen the meals take the left column. */}
+      <div className="lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:mt-2">
+      {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} animate={!instant} /> : (<>
+      <h2 className="card-title mb-3 mt-6">Day {dayNumber} meals</h2>
+      <div className="space-y-2">
+        {day.meals.map((pm, i) => <PlanMealRow key={pm.slot} planned={pm} rise={instant ? null : i} />)}
       </div>
+      </>)}
+      </div>
+      {/* On a phone this wrapper is not a box at all, so the main button below can ride the bottom of the whole page. On a wide screen it is the right column. */}
+      <div className="contents lg:col-start-2 lg:row-start-3 lg:block">
       <ProjectedCurve startKg={profile.startWeightKg} goalKg={profile.goalWeightKg} units={profile.units} targets={targets} animate={!instant} />
       <p className="mt-4">No counting needed. Your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (
@@ -146,48 +174,37 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
           Your target is set at the lowest number of calories we allow.
         </p>
       )}
-      <WhyThisNumber targets={targets} profile={profile} className="mt-2" />
+      {/* When it opens under the main button, the page moves just far enough to show what it says. */}
+      <div
+        onClick={(event) => {
+          const why = event.currentTarget.querySelector("details");
+          const foot = event.currentTarget.parentElement?.querySelector(".sticky-foot");
+          requestAnimationFrame(() => {
+            if (!why?.open) return;
+            const box = why.getBoundingClientRect();
+            const by = scrollToShow(box.top, box.bottom, window.innerHeight, footRoomOf(foot?.getBoundingClientRect().height));
+            if (by > 0) window.scrollBy({ top: by, behavior: reduce ? "auto" : "smooth" });
+          });
+        }}
+      >
+        <WhyThisNumber targets={targets} profile={profile} className={WHY_LOOK} />
+      </div>
       {preview && !demo && (
-        <Link href="/onboarding?edit=1&from=plan" className="mx-auto flex min-h-11 w-fit items-center text-[15px] font-semibold text-link underline underline-offset-2">
+        <Link href="/onboarding?edit=1&from=plan" className="mx-auto flex min-h-11 w-fit items-center text-sm font-semibold text-link">
           Change my answers
         </Link>
       )}
-      {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} /> : (<>
-      <h2 className="card-title mb-3 mt-8">Day {dayNumber} meals</h2>
-      <div className="space-y-2">
-        {day.meals.map((pm, i) => {
-          const meal = getMeal(pm.mealId);
-          return (
-            <motion.div
-              key={pm.slot}
-              initial={instant ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={instant ? { duration: 0 } : { ...softSpring, delay: 1.6 + i * 0.06 }}
-            >
-              <Card className="flex items-center gap-3 !p-3">
-                <Dish meal={meal} className="size-14" />
-                <div>
-                  <p className="text-xs text-muted">{SLOT_LABEL[pm.slot]} · {shortTime(meal)} · 1 plate</p>
-                  <p className="font-semibold leading-snug">{meal.name}</p>
-                </div>
-              </Card>
-            </motion.div>
-          );
-        })}
-      </div>
-      </>)}
       {!demo && dayNumber === 1 && <ReminderPicks />}
-      <div className="sticky bottom-[calc(12px+env(safe-area-inset-bottom))] z-10">
+      {/* The main button rides the bottom of the screen on a solid fade: nothing shows through it, and taps above it land. */}
+      <div className="sticky-foot -mx-4 mt-2 px-4 lg:mx-0 lg:px-0">
       {startPlan ? (
-        <button type="button" disabled={busy} onClick={() => void saveAndOpenToday()} className={`${buttonClass()} mb-3 mt-6`}>
+        <button type="button" disabled={busy} onClick={() => void saveAndOpenToday()} className={buttonClass()}>
           {busy ? "Saving…" : "Start My Plan"}
         </button>
       ) : (
-        <>
-          <Link href={href} className={`${buttonClass()} mb-3 mt-6`}>
-            {label}
-          </Link>
-        </>
+        <Link href={href} className={buttonClass()}>
+          {label}
+        </Link>
       )}
       </div>
       {preview && !demo && !signedIn && !isPaywallEnabled() && (
@@ -200,6 +217,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
         <SharePlanButton calorieTarget={targets.calorieTarget} proteinFloorG={targets.proteinFloorG} />
       </div>
       <Disclaimer />
+      </div>
     </main>
   );
 }

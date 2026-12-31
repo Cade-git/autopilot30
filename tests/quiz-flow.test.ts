@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { googleProblemPath } from "@/app/api/auth/oauth";
 import sitemap from "@/app/sitemap";
 import { LegalChrome } from "@/components/legal/LegalChrome";
-import { QuizStep } from "@/components/onboarding/QuizStep";
+import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { SignedInProvider } from "@/components/site/SignedIn";
 import { STORAGE_KEY } from "@/lib/config";
 import { furthestQuizStep, missingAnswer, paceToSave, QUIZ_TOPICS } from "@/lib/logic/quizSteps";
@@ -80,7 +80,9 @@ describe("quiz pages", () => {
 
   it("shows the hint beside a Continue that is off, inside a main landmark", () => {
     const html = (valid: boolean) => renderToStaticMarkup(createElement(QuizStep, { step: 1, total: 5, title: "Tell us your stats", valid, hint: valid ? null : "Add your age to continue.", onBack() {}, onContinue() {} } as unknown as ComponentProps<typeof QuizStep>));
-    expect(html(false)).toMatch(/<main>/);
+    // One main landmark, whatever it is styled with, and the form inside it.
+    expect(html(false).split("<main").length - 1).toBe(1);
+    expect(html(false)).toMatch(/<main[^>]*><form/);
     expect(html(false)).toMatch(/<p id="([^"]+)"[^>]*>Add your age to continue\.<\/p><button[^>]*aria-describedby="\1"/);
     expect(html(true)).not.toContain("aria-describedby");
   });
@@ -136,7 +138,9 @@ describe("quiz before the meals are here", () => {
   it("keeps the store waiting for the meals and makes only the last page wait with it", () => {
     expect(read("lib/store.tsx")).toContain("if (!libraryReady) return;");
     const quiz = read("components/onboarding/Onboarding.tsx");
-    expect(quiz).toContain("if (!state && !early) return <Skeleton />;");
+    // While the meals download, a device with nothing saved gets the questions; anyone else gets the quiz's own loading shape.
+    expect(quizMayOpenEarly(memoryStorage())).toBe(true);
+    expect(renderToStaticMarkup(createElement(QuizSkeleton))).toContain('role="status"');
     expect(quiz.indexOf("if (!canBuild) return setWaiting(true);")).toBeGreaterThan(-1);
     expect(quiz.indexOf("if (!canBuild) return setWaiting(true);")).toBeLessThan(quiz.indexOf("await completeQuiz("));
   });
