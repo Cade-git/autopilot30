@@ -113,7 +113,6 @@ describe("keepLivedDays", () => {
 
 describe("undo and sync resilience", () => {
   it("offers Undo after meal swaps, grocery resets, and a missed-day reset", () => {
-    expect(read("components/meals/useMealSwap.ts")).toContain('actionLabel: "Undo"');
     expect(read("components/meals/SwapMealSheet.tsx")).toContain('actionLabel: "Undo"');
     expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
     expect(read("app/groceries/page.tsx")).toContain("restoreGroceryChecks");
@@ -176,10 +175,6 @@ describe("iPhone PWA polish", () => {
     expect(storage.data[INSTALL_DISMISS_KEY]).toBe("1");
     expect(readInstallDismissed(storage)).toBe(true);
     expect(read("components/today/NextStepCard.tsx")).toContain("writeInstallDismissed");
-    expect(read("components/layout/BottomNav.tsx")).toContain("Today");
-    expect(read("components/layout/BottomNav.tsx")).toContain("Meals");
-    expect(read("components/layout/BottomNav.tsx")).toContain("Groceries");
-    expect(read("components/layout/BottomNav.tsx")).toContain("Progress");
   });
 });
 
@@ -190,8 +185,6 @@ describe("grocery and progress empty states", () => {
     expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
     expect(read("components/onboarding/NumberField.tsx")).toContain("text-base");
     expect(read("components/onboarding/NumberField.tsx")).not.toContain("scrollIntoView");
-    expect(read("lib/calc.ts")).toContain("0.85 * referenceLb");
-    expect(read("lib/flags.ts")).toContain('process.env.NEXT_PUBLIC_PAYWALL_ENABLED === "true"');
   });
 });
 

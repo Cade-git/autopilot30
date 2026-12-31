@@ -88,8 +88,8 @@ describe("grocery wording", () => {
     return formatGroceryQty(amount.qty, amount.unit, food.name);
   };
   it.each([
-    ["Cheese", 1, "1 block"], ["Bread", 2, "1 loaf"], ["Bread", 30, "2 loaves"], ["Vanilla yogurt", 2, "2 cups"], ["Greek yogurt", 2, "32 oz"],
-    ["Goat cheese", 1, "1 block"], ["Shredded cheese", 1, "1 bag"], ["Tofu", 2, "2 blocks"], ["Basil", 1, "1 bunch"], ["Naan", 3, "1 pack"], ["Mango", 2, "2 mangos"],
+    ["Cheese", 1, "1 block"], ["Bread", 2, "1 loaf"], ["Bread", 30, "2 loaves"], ["Vanilla yogurt", 2, "2 cups"], ["Greek yogurt", 2, "1 tub (32 oz)"],
+    ["Goat cheese", 1, "1 block"], ["Shredded cheese", 1, "1 bag"], ["Tofu", 2, "2 blocks (14 oz each)"], ["Basil", 1, "1 bunch"], ["Naan", 3, "1 pack"], ["Mango", 2, "2 mangos"],
   ] as const)("%s × %s is %s", (name, qty, expected) => expect(sold(name, qty)).toBe(expected));
   it("never leaves a number on its own", () => {
     for (const name of ["Greek yogurt (plain)", "Yogurt (5.3 oz)", "Milk", "Rice", "Flour", "Spinach", "Butter", "Pasta", "Crackers (whole grain)"]) expect(sold(name, 2), name).toMatch(/\d\S* \S+/);

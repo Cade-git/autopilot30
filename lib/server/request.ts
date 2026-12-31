@@ -6,6 +6,16 @@ import { clientIpHeader } from "./env";
 export const fail = (status: number, error: string) =>
   NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 
+/**
+ * Writes down why something failed, for the server's own log. A database message can quote what somebody typed, so
+ * only the error code or name is written.
+ */
+export function logFailure(what: string, error: unknown): void {
+  const { code, name } = (typeof error === "object" && error ? error : {}) as { code?: unknown; name?: unknown };
+  const reason = [code, name].find((v) => typeof v === "string" && v) ?? "unknown";
+  console.error(`${what}: ${reason}`);
+}
+
 /** Only for addresses inside this site. */
 export const redirectTo = (path: string) =>
   new Response(null, { status: 303, headers: { Location: path, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
@@ -42,9 +52,14 @@ export async function readBody(req: Request, limit: number): Promise<string | nu
   }
 }
 
+let warned = false;
 /** The visitor's address, or null when there is none we can trust. */
 export function visitorIp(req: Request): string | null {
   const header = clientIpHeader();
+  if (!header && !warned && process.env.NODE_ENV === "production") {
+    warned = true;
+    console.warn("CLIENT_IP_HEADER is not set, so the limits per address are off. Limits per person still work.");
+  }
   return (header && req.headers.get(header)?.trim()) || null;
 }
 

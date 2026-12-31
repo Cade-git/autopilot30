@@ -45,6 +45,8 @@ const press = `transition-colors duration-press active:bg-inset lg:hover:bg-inse
 const actionRow = `${row} ${press} w-full text-left font-semibold text-action`;
 const tapRow = `${row} ${press} w-full text-left`;
 const divided = "divide-y divide-line";
+/** The ring is drawn inside the button, so the choice is not told by color alone and nothing changes size. */
+const chosenLook = "bg-pale text-link shadow-[inset_0_0_0_1.5px_rgb(var(--action))]";
 
 /** A titled card of rows. Every part of Settings is one of these. */
 function SettingsGroup({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
@@ -447,15 +449,15 @@ function Settings({ state }: { state: ReadyState }) {
               )}
             </div>
             <div>
-              <p className="mb-1.5 text-sm font-medium">Default workout style</p>
-              <div className="grid grid-cols-2 gap-2">
+              <p id="workout-style-name" className="mb-1.5 text-sm font-medium">Default workout style</p>
+              <div role="group" aria-labelledby="workout-style-name" className="grid grid-cols-2 gap-2">
                 {WORKOUT_MODES.map((id) => (
                   <button
                     key={id}
                     type="button"
                     aria-pressed={state.workoutMode === id}
                     onClick={() => app.setWorkoutMode(id)}
-                    className={`min-h-12 min-w-11 text-balance rounded-inner px-2 py-1.5 text-caption font-semibold leading-tight transition-transform duration-press active:scale-[0.978] ${state.workoutMode === id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+                    className={`min-h-12 min-w-11 text-balance rounded-inner px-2 py-1.5 text-caption font-semibold leading-tight transition-transform duration-press active:scale-[0.978] ${state.workoutMode === id ? chosenLook : "btn-sheen border border-line text-ink"}`}
                   >
                     {/* Each word stays whole, and so does what is in brackets: "10-Min" never breaks at its hyphen. */}
                     {WORKOUT_MODE_LABELS[id].split(/ (?![^(]*\))/).flatMap((word, i) => [i ? " " : "", <span key={word} className="whitespace-nowrap">{word}</span>])}
@@ -619,15 +621,15 @@ function Settings({ state }: { state: ReadyState }) {
               <Segmented label="Meals per day" options={[["2", "2 + snack"], ["3", "3 + snack"]]} value={meals} onChange={setMeals} />
             </div>
             <div data-plan-row="">
-              <p className="mb-1.5 text-sm font-medium">Eating style</p>
-              <div className="grid grid-cols-2 gap-2">
+              <p id="eating-style-name" className="mb-1.5 text-sm font-medium">Eating style</p>
+              <div role="group" aria-labelledby="eating-style-name" className="grid grid-cols-2 gap-2">
                 {EATING_STYLES.map((option) => (
                   <button
                     key={option.id}
                     type="button"
                     aria-pressed={diet === option.id}
                     onClick={() => setDiet(option.id)}
-                    className={`min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold transition-transform duration-press active:scale-[0.978] ${diet === option.id ? "bg-pale text-link" : "btn-sheen border border-line text-ink"}`}
+                    className={`min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold transition-transform duration-press active:scale-[0.978] ${diet === option.id ? chosenLook : "btn-sheen border border-line text-ink"}`}
                   >
                     {option.label}
                   </button>

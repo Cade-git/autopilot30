@@ -21,6 +21,34 @@ export function viewNamedBy(search: string): MealsView | null {
   return isView(tab) ? tab : null;
 }
 
+const ASKED_KEY = "easylean:meals-view";
+/** How long a tap may take to reach Meals. A request older than this belongs to a tap that led nowhere. */
+const ASKED_MS = 30_000;
+let asked: { view: MealsView; at: number } | null = null;
+/**
+ * Said by a link on another screen just before it opens Meals, so it can use the plain page that is on the device already.
+ * Also kept for this browser tab, because right after a new release the tap loads the page afresh.
+ */
+export function askForView(view: MealsView | null) {
+  asked = view && { view, at: Date.now() };
+  try {
+    if (asked) sessionStorage.setItem(ASKED_KEY, JSON.stringify(asked));
+    else sessionStorage.removeItem(ASKED_KEY);
+  } catch {
+    // Blocked storage: the tap still works without a page load.
+  }
+}
+export function askedView(): MealsView | null {
+  let request = asked;
+  try {
+    request ??= JSON.parse(sessionStorage.getItem(ASKED_KEY) ?? "null") as typeof asked;
+  } catch {
+    // Blocked storage, or not ours.
+  }
+  const age = Date.now() - (request?.at ?? 0);
+  return request && isView(request.view) && age >= 0 && age < ASKED_MS ? request.view : null;
+}
+
 /** The view an address opens on when nothing is open yet: the one it names, or the plan. */
 export const viewFromSearch = (search: string): MealsView => viewNamedBy(search) ?? "plan";
 

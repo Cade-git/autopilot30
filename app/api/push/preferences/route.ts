@@ -3,7 +3,7 @@ import { DEFAULT_PUSH_PREFERENCES, LATER_PUSH_COLUMNS, missingPreferences, norma
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
-import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, logFailure, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 import { pushTestAllowed } from "@/lib/server/webpush";
 
@@ -22,8 +22,10 @@ export async function GET() {
       { preferences: data ? normalizePushPreferences(data) : DEFAULT_PUSH_PREFERENCES, saved: !!data, held: data ? missingPreferences(data) : [], canTest: pushTestAllowed() },
       { headers: { "Cache-Control": "no-store" } },
     );
-  } catch {
-    return NextResponse.json({ preferences: DEFAULT_PUSH_PREFERENCES }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    logFailure("Could not read reminder settings", error);
+    // Never the defaults: the device would take them for the person's own choices and overwrite those.
+    return fail(503, "try_again");
   }
 }
 
@@ -53,7 +55,8 @@ export async function POST(req: Request) {
     }
     if (error) throw error;
     return NextResponse.json({ ok: true, preferences, held }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not save reminder settings", error);
     return fail(503, "try_again");
   }
 }

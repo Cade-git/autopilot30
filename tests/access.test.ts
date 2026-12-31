@@ -332,15 +332,19 @@ describe("a forgotten password", () => {
     expect(await enter("a@example.com", "a new password")).toBe(200);
   });
 
-  it("leaves nobody signed in when it fails half way", async () => {
+  it("counts once the password is changed, even when signing in right after fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await join();
     const { user } = await who();
     const intruder = jar;
     useDevice(new Map());
     await forgot(post("/x", { email: "a@example.com" }));
     supabase.before = (_, path) => { if (path.endsWith("/token")) throw new TypeError("connection lost"); };
-    expect((await reset(post("/x", { token: `token-${user}`, password: "a new password" }))).status).toBe(502);
+    // The link is used up, so an error here would send them into "this link was already used".
+    expect((await reset(post("/x", { token: `token-${user}`, password: "a new password" }))).status).toBe(200);
     supabase.before = null;
+    log.mockRestore();
+    expect((await who()).user).toBeNull();
     expect(await enter("a@example.com", "a new password")).toBe(200);
     useDevice(intruder);
     expect((await who()).user).toBeNull();

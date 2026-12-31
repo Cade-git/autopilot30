@@ -14,8 +14,6 @@ export const WATER_ADDS_MAX = 40;
 
 export type WaterUnit = "oz" | "cups";
 
-export const WATER_UNITS: readonly WaterUnit[] = ["oz", "cups"];
-
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 export function isWaterUnit(v: unknown): v is WaterUnit {

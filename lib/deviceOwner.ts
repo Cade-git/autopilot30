@@ -20,6 +20,8 @@ export const PERSONAL_KEYS = [
   "easyLean.remindersAsked",
   "easyLean.remindersWanted",
   "easylean:food-pref-plan-pending",
+  "easylean:opening",
+  "easylean:unreadable",
 ] as const;
 
 type Box = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
@@ -40,6 +42,37 @@ export function deviceOwner(box: Box | null = browserBox()): string | null {
     return typeof user === "string" && user ? user : null;
   } catch {
     return null;
+  }
+}
+
+/** Somebody is signing in from this tab, on a phone that holds an account's plan. Whose it will be is not known yet. */
+const HOLD_KEY = "easylean:who";
+
+/** Called as the Google button is pressed. The copy here, and the photo Today would open on, wait for the answer. */
+export function hideUntilKnown(): void {
+  if (!deviceOwner()) return;
+  try {
+    window.sessionStorage.setItem(HOLD_KEY, "1");
+    window.localStorage.removeItem("easylean:opening");
+  } catch {
+    // Blocked: the check after the page opens still clears another person's copy.
+  }
+}
+
+/** True from then until the server has said who signed in, also after a reload. */
+export function waitingForOwner(): boolean {
+  try {
+    return window.sessionStorage.getItem(HOLD_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function ownerKnown(): void {
+  try {
+    window.sessionStorage.removeItem(HOLD_KEY);
+  } catch {
+    // Blocked, so it was never set.
   }
 }
 

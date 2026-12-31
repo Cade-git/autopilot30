@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
-import { fail, flooded, fromOurSite, tooFast } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, logFailure, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 import { prunePushEndpoint, pushTestAllowed, sendWebPush, vapidReady } from "@/lib/server/webpush";
 
@@ -41,7 +41,8 @@ export async function POST(req: Request) {
       }
     }
     return NextResponse.json({ ok: true, sent, pruned }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not send a test reminder", error);
     return NextResponse.json(
       { ok: false, message: "Could not send a test notification right now." },
       { headers: { "Cache-Control": "no-store" } },

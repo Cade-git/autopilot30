@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProjectedCurve } from "@/components/onboarding/ProjectedCurve";
-import { displayedWeeklyPace } from "@/lib/calorieWhy";
+import { displayedWeeklyPace, whyThisTarget } from "@/lib/calorieWhy";
 import {
   CURVE_CAPTION,
   curveGoalLabel,
@@ -56,7 +56,6 @@ describe("projected curve geometry", () => {
     expect(curveIsMaintain(180, 160, 0)).toBe(true);
     expect(curveIsMaintain(180, 160, 0.8)).toBe(false);
     expect(curveHeaderRight(lbToKg(180), lbToKg(180), "imperial", true)).toBe("Stay around 180 lb");
-    expect(read("lib/ui/planCurve.ts")).toContain("Stay around");
     expect(read("components/onboarding/ProjectedCurve.tsx")).toContain("!maintain &&");
   });
 
@@ -75,7 +74,8 @@ describe("projected curve geometry", () => {
 
   it("uses the same displayed weekly pace as Why this number?", () => {
     const pace = displayedWeeklyPace({ tdee: 2200, calorieTarget: 1800 }, "imperial");
-    expect(read("lib/calorieWhy.ts")).toContain("displayedWeeklyPace(targets, profile.units)");
+    const why = whyThisTarget({ tdee: 2200, calorieTarget: 1800 }, { sex: "male", startWeightKg: lbToKg(180), goalWeightKg: lbToKg(160), units: "imperial" });
+    expect(why).toContain(`around ${pace.toFixed(1)} lb a week`);
     expect(read("components/onboarding/ProjectedCurve.tsx")).toContain("displayedWeeklyPace(targets, units)");
     expect(pace).toBe(Number((((2200 - 1800) * 7) / 7700 / 0.45359237).toFixed(1)));
   });

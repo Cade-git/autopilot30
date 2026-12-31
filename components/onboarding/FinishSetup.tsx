@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
@@ -13,7 +13,7 @@ import { bringIntoView, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/c
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
 import { Segmented } from "@/components/ui/Segmented";
 import { failureText } from "@/components/ui/Toast";
-import { useReducedMotion } from "motion/react";
+import { usePrefersReducedMotion } from "@/components/ui/motion";
 import {
   quizAgeAllowed,
   quizAgeError,
@@ -116,12 +116,13 @@ const STEP_TITLE: Record<QuizTopic, string> = {
 export function FinishSetup() {
   const app = useApp();
   const router = useRouter();
-  const reduce = useReducedMotion();
+  const reduce = usePrefersReducedMotion();
   const { state, checked, accountUser, accountEmail } = app;
   const [busy, setBusy] = useState(false);
   /** A save that did not go through. It shows above the button and stays until the next tap. */
   const [problem, setProblem] = useState<string | null>(null);
   const mealsBlock = useRef<HTMLDivElement>(null);
+  const heightErrorId = useId();
   const [step, setStep] = useState(1);
   const [touched, setTouched] = useState({ age: false, height: false, weight: false, goal: false });
   const [weightFocused, setWeightFocused] = useState(false);
@@ -275,14 +276,14 @@ export function FinishSetup() {
           {missing.includes("heightCm") && (
             d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" unitInName whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
-                <NumberField label="Inches" unit="in" unitInName whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Height" unit="ft" unitInName whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} errorId={heightError ? heightErrorId : undefined} />
+                <NumberField label="Inches" unit="in" unitInName whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} errorId={heightError ? heightErrorId : undefined} />
               </div>
             ) : (
-              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} errorId={heightError ? heightErrorId : undefined} />
             )
           )}
-          {missing.includes("heightCm") && heightError && <FieldError>{heightError}</FieldError>}
+          {missing.includes("heightCm") && heightError && <FieldError id={heightErrorId}>{heightError}</FieldError>}
           {missing.includes("startWeightKg") && (
             <div
               onFocus={() => setWeightFocused(true)}

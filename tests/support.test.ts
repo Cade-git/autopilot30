@@ -65,6 +65,5 @@ describe("support page", () => {
     expect(read("components/legal/LegalChrome.tsx")).toContain('href="/support"');
     expect(read("components/site/Close.tsx")).toContain('href="/support"');
     expect(read("app/settings/page.tsx")).toContain('href="/support"');
-    expect(read("components/layout/BottomNav.tsx").match(/href: "\//g)).toHaveLength(4);
   });
 });

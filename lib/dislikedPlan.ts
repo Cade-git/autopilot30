@@ -51,6 +51,6 @@ export function swapOutDisliked(state: AppState, today: string): AppState {
           return { ...planned, mealId, swapCount: planned.swapCount + 1, ...(planned.portion === undefined ? {} : { portion: portionFor(getMeal(mealId), planned.portion * getMeal(planned.mealId).calories) }) };
         }),
       };
-    })),
+    }), state.cooked),
   }, today);
 }

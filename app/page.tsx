@@ -25,13 +25,14 @@ export default async function LandingPage({
       <div className="landing">
         <div id="top" />
         <FilmingExit />
+        {/* First, so the keyboard and a screen reader meet the bar where the eye does. */}
+        <SiteNav />
         <main>
           <Hero />
           <Problem />
           <Solution />
           <Close legal={business() !== null} />
         </main>
-        <SiteNav />
       </div>
     </PlanProvider>
   );

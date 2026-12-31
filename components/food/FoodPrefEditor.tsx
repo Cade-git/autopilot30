@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Heart, Plus, Search } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { createFoodPrefAutosave, type FoodPrefSnapshot } from "@/lib/logic/foodPrefAutosave";
@@ -182,17 +182,12 @@ function FoodSection({
       <div className="flex items-baseline justify-between gap-3">
         <strong className="block text-body-sm font-semibold tracking-[-0.015em]">{title}</strong>
         <p className="flex h-[18px] shrink-0 items-center gap-1 text-caption font-medium text-muted" aria-live="polite">
-          <motion.span
-            className="inline-flex items-center gap-1"
-            initial={false}
-            animate={{ opacity: savedFlash ? 1 : 0 }}
-            transition={{ duration: 0.18 }}
-          >
+          <span className={`inline-flex items-center gap-1 transition-opacity duration-200 ${savedFlash ? "opacity-100" : "opacity-0"}`}>
             Saved
             <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
               <path d="M3.4 8.3 6.5 11.3 12.6 4.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-          </motion.span>
+          </span>
         </p>
       </div>
 

@@ -43,6 +43,9 @@ export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemov
   /** The number they are asked about before it is saved. */
   const [asking, setAsking] = useState(false);
   const field = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** Yes, Remove and Save are gone or switched off once pressed. Whoever was on one goes on at the title, never the field: that would open the keyboard. */
+  const toTitle = () => heading.current?.focus({ preventScroll: true });
   // Undo and Remove change the saved weight from outside the field.
   if (saved !== shown) {
     setShown(saved);
@@ -64,6 +67,8 @@ export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemov
     if (kg === null) return;
     if (!sure && isFarOff(kg, lastKg)) return setAsking(true);
     setAsking(false);
+    // Enter in the field saves too, and stays in the field.
+    if (!(document.activeElement instanceof HTMLInputElement)) toTitle();
     onSave(kg);
   }
 
@@ -77,7 +82,7 @@ export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemov
   return (
     <Card id="weigh-in" className={CARD_PAD}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(false); }}>
-        <h2 className="card-title flex items-center gap-2"><Scale size={20} strokeWidth={1.75} className="text-brand" aria-hidden /> Morning weigh-in</h2>
+        <h2 ref={heading} tabIndex={-1} className="card-title flex items-center gap-2 outline-none"><Scale size={20} strokeWidth={1.75} className="text-brand" aria-hidden /> Morning weigh-in</h2>
         <div
           ref={field}
           onFocus={() => setFocused(true)}
@@ -113,7 +118,7 @@ export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemov
             <p>Logged. Daily jumps are normal: trust the 7-day trend.</p>
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <Link href="/progress" className="inline-flex min-h-11 items-center font-semibold text-action">See my trend</Link>
-              <button type="button" onClick={onRemove} className="min-h-11 min-w-11 font-semibold">Remove</button>
+              <button type="button" onClick={() => { toTitle(); onRemove(); }} className="min-h-11 min-w-11 font-semibold">Remove</button>
             </div>
           </div>
         )}

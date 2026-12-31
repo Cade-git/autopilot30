@@ -91,7 +91,8 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
         </div>
       </header>
 
-      <h1
+      {/* Not a heading: the picture is also shown inside a sheet that has its own title. */}
+      <div
         style={{
           margin: "56px 0 0",
           ...FRAUNCES_HEADLINE,
@@ -101,7 +102,7 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
         }}
       >
         {SHARE_CARD_HEADLINE}
-      </h1>
+      </div>
       <p style={{ margin: "22px 0 0", fontSize: 32, fontWeight: 500, color: MUTED, letterSpacing: "-0.015em", lineHeight: 1.3 }}>
         My app picked every meal for me.
       </p>

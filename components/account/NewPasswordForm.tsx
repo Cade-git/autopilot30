@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { postJson } from "@/lib/api";
+import { handOverDevice } from "@/lib/signedInHere";
+import { useApp } from "@/lib/store";
 import { Problem } from "./authFrame";
 import { MIN_PASSWORD, problemText } from "./SignInForm";
 import { useHydrated } from "./useHydrated";
@@ -23,6 +25,7 @@ export function ResetLinkGone() {
 }
 
 export function NewPasswordForm({ token }: { token: string }) {
+  const { stopSaving } = useApp();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -41,7 +44,10 @@ export function NewPasswordForm({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     const { status, data } = await postJson("/api/auth/reset", { token, password });
-    if (status === 200) return window.location.assign("/signin");
+    if (status === 200) {
+      await handOverDevice(stopSaving);
+      return window.location.assign("/signin");
+    }
     setBusy(false);
     setError(data.error ?? "failed");
   }

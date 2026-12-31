@@ -1,7 +1,7 @@
 import { isDemo, isFilming } from "../demo";
 import { isPlaceholderProfile } from "../onboardingGate";
 import type { AppState } from "../types";
-import { missingRequiredQuizFields, type RequiredQuizField } from "./required";
+import { missingRequiredQuizFields } from "./required";
 
 export const FINISH_SETUP_PATH = "/onboarding/finish";
 export const FINISH_SETUP_SESSION_KEY = "easylean:finishSetupThisOpen";
@@ -17,11 +17,6 @@ export interface FinishSetupContext {
 /** True when this device holds a real saved plan, even if quiz columns are still empty. */
 export function hasSavedPlan(state: AppState | null): boolean {
   return !!state?.profile && !!state.targets && state.plan.length > 0 && !isPlaceholderProfile(state);
-}
-
-export function missingFieldsForState(state: AppState | null): RequiredQuizField[] {
-  if (!state?.profile) return [];
-  return missingRequiredQuizFields(state.profile);
 }
 
 /**
@@ -50,13 +45,5 @@ export function finishSetupShownThisOpen(storage: Pick<Storage, "getItem"> | nul
     return storage?.getItem(FINISH_SETUP_SESSION_KEY) === "1";
   } catch {
     return false;
-  }
-}
-
-export function clearFinishSetupThisOpen(storage: Pick<Storage, "removeItem"> | null = typeof window === "undefined" ? null : window.sessionStorage): void {
-  try {
-    storage?.removeItem(FINISH_SETUP_SESSION_KEY);
-  } catch {
-    // Ignore blocked session storage.
   }
 }

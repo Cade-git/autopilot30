@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type KeyboardEvent, type ReactNode } from "react";
+import { tabAfterKey } from "@/components/meals/mealsView";
 import { useSlidingPill } from "./useSlidingPill";
 
 export interface PillItem<T extends string> {
@@ -22,6 +23,20 @@ interface Props<T extends string> {
 }
 
 const DEFAULT_ITEM = "px-3.5 text-sm";
+
+/** Arrows, Home and End move between the choices of a radio group. Space or Enter chooses: some choices rebuild the plan at once. */
+export function moveRadioFocus(event: KeyboardEvent<HTMLElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const group = event.currentTarget.closest("[role='radiogroup']");
+  const radios = group ? [...group.querySelectorAll<HTMLElement>("[role='radio']:not([disabled])")] : [];
+  const at = radios.indexOf(event.target as HTMLElement);
+  if (at < 0) return;
+  const key = event.key === "ArrowDown" ? "ArrowRight" : event.key === "ArrowUp" ? "ArrowLeft" : event.key;
+  const next = tabAfterKey(key, at, radios.length);
+  if (next === null) return;
+  event.preventDefault();
+  radios[next].focus();
+}
 
 /** Exclusive pill bar. The highlight slides with translate3d on a solid track. */
 export function SlidingPills<T extends string>({
@@ -57,6 +72,7 @@ export function SlidingPills<T extends string>({
       ref={track}
       role={role}
       aria-label={ariaLabel}
+      onKeyDown={role === "radiogroup" ? moveRadioFocus : undefined}
       className={`pill-track flex min-w-0 p-[5px] ${scroll ? "w-full max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-2 pr-2 touch-pan-x touch-pan-y [scrollbar-width:none]" : ""} ${className}`}
     >
       <span className="sled nav-sled-pill" aria-hidden />

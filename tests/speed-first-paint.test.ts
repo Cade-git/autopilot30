@@ -1,0 +1,179 @@
+import { runInNewContext } from "node:vm";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { ScreenSkeleton } from "@/components/layout/ScreenSkeleton";
+import { ALLERGEN_REMINDER } from "@/components/legal/AllergenNote";
+import { mealPhotoSrc } from "@/lib/data/meals";
+import { addDays, toDateKey } from "@/lib/dates";
+import { LIBRARY_KEY, STORAGE_KEY } from "@/lib/config";
+import { EARLY_SCRIPT, takeEarly } from "@/lib/ui/early";
+import { OPENING_KEY, OPENING_SCRIPT } from "@/lib/ui/openingScript";
+import { openingMeal, openingPhotos, saveOpening } from "@/lib/ui/openingPhoto";
+import type { AppState } from "@/lib/types";
+import { person } from "./foodState";
+
+type Added = { tag: string; id?: string; textContent?: string; href?: string };
+
+/** Runs the real head script against a pretend page. `at` is the phone's own clock. */
+function open({ saved, at, path = "/today", search = "", session = {} }: { saved: string | null; at: Date; path?: string; search?: string; session?: Record<string, string> }): Added[] {
+  const added: Added[] = [];
+  class PhoneDate extends Date {
+    constructor() {
+      super(at.getTime());
+    }
+  }
+  runInNewContext(OPENING_SCRIPT, {
+    location: { pathname: path, search },
+    localStorage: { getItem: (key: string) => (key === OPENING_KEY ? saved : null) },
+    sessionStorage: { getItem: (key: string) => session[key] ?? null },
+    document: { createElement: (tag: string) => ({ tag }), head: { appendChild: (el: Added) => added.push(el) } },
+    Date: PhoneDate,
+    JSON,
+    RegExp,
+  });
+  return added;
+}
+const noon = (key: string) => new Date(`${key}T12:00:00`);
+const photoIn = (added: Added[]) => added.find((el) => el.tag === "style")?.textContent?.match(/url\(([^)]+)\)/)?.[1];
+
+function savedBy(state: AppState, today: string): string {
+  let value = "";
+  saveOpening(state, today, { setItem: (_key, v) => { value = v; } });
+  return value;
+}
+
+describe("the photo Today opens on", () => {
+  const today = toDateKey(new Date());
+  const state = person() as AppState;
+  const dayOf = (s: AppState, date: string) => s.plan.find((d) => d.date === date)!;
+  const start = state.plan[0].date;
+
+  it("is the first meal that is not eaten yet, on the phone's own date", () => {
+    const photo = mealPhotoSrc(dayOf(state, start).meals[0].mealId);
+    expect(photo).toBeTruthy();
+    expect(photoIn(open({ saved: savedBy(state, start), at: noon(start) }))).toBe(photo);
+    const first = { ...state, plan: state.plan.map((d) => (d.date === start ? { ...d, meals: d.meals.map((m, i) => ({ ...m, eaten: i === 0 })) } : d)) };
+    expect(openingMeal(dayOf(first, start))?.slot).toBe(dayOf(state, start).meals[1].slot);
+    expect(photoIn(open({ saved: savedBy(first, start), at: noon(start) }))).toBe(mealPhotoSrc(dayOf(state, start).meals[1].mealId));
+  });
+
+  it("is never yesterday's: after midnight it is the new day's, and after a week away nothing", () => {
+    const saved = savedBy(state, start);
+    const next = addDays(start, 1);
+    expect(photoIn(open({ saved, at: noon(next) }))).toBe(mealPhotoSrc(dayOf(state, next).meals[0].mealId));
+    expect(open({ saved, at: noon(addDays(start, 7)) })).toEqual([]);
+    expect(open({ saved, at: noon(addDays(start, -1)) })).toEqual([]);
+  });
+
+  it("is left out when the day is done, when the meal was eaten out, and before there is a plan", () => {
+    const all = { ...state, plan: state.plan.map((d) => (d.date === start ? { ...d, meals: d.meals.map((m) => ({ ...m, eaten: true })) } : d)) };
+    expect(openingPhotos(all, start)[start]).toBeUndefined();
+    const out = { ...state, plan: state.plan.map((d) => (d.date === start ? { ...d, meals: d.meals.map((m, i) => (i === 0 ? { ...m, fastFoodOrderId: "estimate-medium" } : m)) } : d)) } as AppState;
+    expect(openingPhotos(out, start)[start]).toBeUndefined();
+    expect(openingPhotos({ plan: [], profile: null, cycleStartDate: start }, today)).toEqual({});
+  });
+
+  it("asks for nothing on other pages, in the demo, or in a filming session", () => {
+    const saved = savedBy(state, start);
+    const at = noon(start);
+    for (const path of ["/", "/progress", "/meals", "/privacy", "/signin"]) expect(open({ saved, at, path })).toEqual([]);
+    expect(open({ saved, at, search: "?demo=1" })).toEqual([]);
+    expect(open({ saved, at, search: "?film=1" })).toEqual([]);
+    expect(open({ saved, at, session: { "autopilot30:demo": "1" } })).toEqual([]);
+    expect(open({ saved, at, session: { "autopilot30:filming": "1" } })).toEqual([]);
+  });
+
+  it("only ever loads one of our own pictures, and damaged data changes nothing", () => {
+    for (const p of ["https://example.com/a.webp", "//example.com/a.webp", "/meals/a.webp);}body{display:none", "/meals/../api/x.webp", "javascript:1", 5, null]) {
+      expect(open({ saved: JSON.stringify({ days: { [start]: { p } } }), at: noon(start) })).toEqual([]);
+    }
+    for (const saved of [null, "", "{", "[]", "null", '"x"']) expect(open({ saved, at: noon(start) })).toEqual([]);
+  });
+
+  it("keeps the room for the day pills from day 2 only", () => {
+    const photos = openingPhotos(state, start);
+    expect(photos[start].d).toBeUndefined();
+    expect(photos[addDays(start, 1)].d).toBe(1);
+  });
+});
+
+describe("the shape Progress opens in", () => {
+  const state = person() as AppState;
+  const start = state.plan[0].date;
+  const weighed = { ...state, logs: { [start]: { date: start, stepsDone: false, weightKg: 83.25 } } } as AppState;
+  const css = (s: AppState, extra = {}) => open({ saved: savedBy(s, start), at: noon(start), path: "/progress", ...extra }).map((el) => el.textContent).join("");
+
+  it("is the one with a chart once there is a weigh-in, and never asks for a photo", () => {
+    expect(css(state)).toBe("");
+    expect(css(weighed)).toContain("div[data-outline-logged]{display:block}");
+    expect(css(weighed)).not.toContain("url(");
+    expect(css(weighed, { session: { "autopilot30:demo": "1" } })).toBe("");
+  });
+
+  it("keeps no weights in the note, only whether there is one", () => {
+    expect(savedBy(weighed, start)).not.toContain("83");
+    expect(Object.keys(JSON.parse(savedBy(weighed, start)) as object).sort()).toEqual(["days", "w"]);
+  });
+});
+
+describe("what each tab shows before any script has run", () => {
+  const html = (pathname: string) => renderToStaticMarkup(createElement(ScreenSkeleton, { pathname }));
+
+  it("has the allergen reminder on Meals, word for word", () => {
+    expect(html("/meals")).toContain(ALLERGEN_REMINDER);
+  });
+
+  it("has the water weight card on Progress", () => {
+    expect(html("/progress")).toContain("water/sodium, not fat. Trust the 7-day line.");
+  });
+
+  it("has a place for the photo on Today, with nobody's meal in it", () => {
+    expect(html("/today")).toContain("data-opening-photo");
+    expect(html("/today")).not.toContain("/meals/");
+  });
+});
+
+describe("a phone without a saved copy", () => {
+  const ask = (path: string, stored: Record<string, string> = {}, search = "", session: Record<string, string> = {}) => {
+    const urls: string[] = [];
+    const window: { __early?: Record<string, unknown> } = {};
+    runInNewContext(EARLY_SCRIPT, {
+      window, location: { pathname: path, search }, fetch: (url: string) => (urls.push(url), Promise.reject(new Error("offline"))),
+      localStorage: { getItem: (key: string) => stored[key] ?? null }, sessionStorage: { getItem: (key: string) => session[key] ?? null },
+    });
+    return urls;
+  };
+  const plan = { [STORAGE_KEY]: "{}" };
+  const library = { [LIBRARY_KEY]: "{}" };
+
+  it("asks for the meals and who is signed in from the first moment, on the five app pages only", () => {
+    for (const path of ["/today", "/meals", "/groceries", "/progress", "/settings"]) expect(ask(path)).toEqual(["/api/library", "/api/access"]);
+    for (const path of ["/", "/signin", "/onboarding", "/todayx", "/account"]) expect(ask(path)).toEqual([]);
+    expect(ask("/today", library)).toEqual(["/api/access"]);
+    expect(ask("/today", plan)).toEqual(["/api/library"]);
+    expect(ask("/today", { ...plan, ...library })).toEqual([]);
+    expect(ask("/today", {}, "?demo=1")).toEqual([]);
+    expect(ask("/today", {}, "", { "autopilot30:demo": "1" })).toEqual([]);
+  });
+
+  it("uses that answer once, and asks again when it failed or is old", async () => {
+    const answer = (ok: boolean) => ({ ok }) as Response;
+    const page = globalThis as unknown as { window?: { __early?: Record<string, Promise<Response | null>> } };
+    const before = page.window;
+    page.window = { __early: { access: Promise.resolve(answer(true)), library: Promise.resolve(answer(false)) } };
+    try {
+      expect(await takeEarly("access")).toEqual({ ok: true });
+      expect(await takeEarly("access")).toBeNull();
+      expect(await takeEarly("library")).toBeNull();
+      page.window.__early = { access: Promise.resolve(null) };
+      expect(await takeEarly("access")).toBeNull();
+      page.window.__early = { access: Promise.resolve(answer(true)) };
+      const late = vi.spyOn(performance, "now").mockReturnValue(60_000);
+      expect(await takeEarly("access")).toBeNull();
+      late.mockRestore();
+    } finally {
+      page.window = before;
+    }
+  });
+});

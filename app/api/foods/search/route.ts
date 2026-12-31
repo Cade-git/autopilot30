@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { searchFoods } from "@/lib/foods/search";
-import { fail, limited } from "@/lib/server/request";
+import { fail, limited, logFailure } from "@/lib/server/request";
 
 const CACHE = "public, s-maxage=86400, stale-while-revalidate=604800";
 
@@ -12,7 +12,8 @@ export async function GET(req: Request) {
   try {
     const foods = await searchFoods(q);
     return NextResponse.json({ foods }, { headers: { "Cache-Control": CACHE } });
-  } catch {
+  } catch (error) {
+    logFailure("Food search failed", error);
     return fail(503, "try_again");
   }
 }

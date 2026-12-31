@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { useEffect, useRef, type ReactNode } from "react";
 import { bringIntoView } from "./quizLayout";
 

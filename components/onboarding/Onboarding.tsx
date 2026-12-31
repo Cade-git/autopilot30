@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { usePrefersReducedMotion } from "@/components/ui/motion";
+import { useEffect, useId, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
@@ -143,7 +143,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
   const [waiting, setWaiting] = useState(false);
   /** The plan is saved and the building screen is next: its ring is already up, so nothing flashes in between. */
   const [ring, setRing] = useState(false);
-  const reduce = useReducedMotion();
+  const reduce = usePrefersReducedMotion();
   const [foodsOpen] = useState(() => foodsStartOpen(typeof window === "undefined" ? null : { width: window.innerWidth, height: window.innerHeight }));
   /** Pace shows up once an activity is picked. Only then does the page move to show it, not when the step opens with it. */
   const paceArrives = useRef(false);
@@ -319,6 +319,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     showStep(step - 1);
   };
 
+  const heightErrorId = useId();
   const ageError = quizAgeError(d.age, showCommittedError(touched.age, false));
   const heightTyped = d.units === "imperial" ? d.feet !== "" : d.cm !== "";
   const heightError = quizHeightError(heightOk, heightTyped, showCommittedError(touched.height, false));
@@ -362,13 +363,13 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
           <div className="md:col-span-2">
             {d.units === "imperial" ? (
               <div className="flex gap-3">
-                <NumberField label="Height" unit="ft" unitInName whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
-                <NumberField label="Inches" unit="in" unitInName whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+                <NumberField label="Height" unit="ft" unitInName whole value={d.feet} onChange={(v) => set({ feet: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} errorId={heightError ? heightErrorId : undefined} />
+                <NumberField label="Inches" unit="in" unitInName whole value={d.inches} onChange={(v) => set({ inches: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} errorId={heightError ? heightErrorId : undefined} />
               </div>
             ) : (
-              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} />
+              <NumberField label="Height" unit="cm" value={d.cm} onChange={(v) => set({ cm: v })} onBlur={() => setTouched((prev) => ({ ...prev, height: true }))} errorId={heightError ? heightErrorId : undefined} />
             )}
-            {heightError && <FieldError className="mt-1.5 flex md:hidden">{heightError}</FieldError>}
+            {heightError && <FieldError id={heightErrorId} className="mt-1.5 flex md:hidden">{heightError}</FieldError>}
           </div>
           {/* The row's one message line from a tablet up. Its room is always kept, so a message moves nothing under it. */}
           <div className="hidden min-h-5 md:col-span-3 md:block">

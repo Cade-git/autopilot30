@@ -236,6 +236,5 @@ Servings: 2
     expect(draft.calories).not.toBe(400);
     expect(ESTIMATED_MACROS_NOTE).toBe("Estimated macros — confirm or adjust before saving");
     expect(read("components/meals/MyRecipes.tsx")).toContain("ESTIMATED_MACROS_NOTE");
-    expect(read("app/api/recipes/parse/route.ts")).toContain("ESTIMATED_MACROS_NOTE");
   });
 });

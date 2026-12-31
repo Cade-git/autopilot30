@@ -51,10 +51,6 @@ export function isDemoPath(pathname: string): boolean {
   return pathname === "/demo" || pathname.startsWith("/demo/");
 }
 
-export function isFilmEntry(pathname: string, film: string | null): boolean {
-  return pathname === "/film" || film === "1";
-}
-
 /** Internal return path after sign-in. Rejects open redirects. */
 export function readReturnPath(v: unknown): string | null {
   if (typeof v !== "string" || v.length === 0 || v.length > 200) return null;

@@ -24,12 +24,11 @@ export const FAST_FOOD: FastFoodOrder[] = [];
 const mealsById = new Map<string, Meal>();
 const ordersById = new Map<string, FastFoodOrder>();
 let version = "";
+/** Goes up each time the library changes, so anything worked out from it knows when to start over. */
 let revision = 0;
 
 export const libraryVersion = () => version;
 export const libraryLoaded = () => MEALS.length > 0;
-/** Goes up each time the library changes, so anything worked out from it knows when to start over. */
-export const libraryRevision = () => revision;
 
 export function setLibrary(next: Library): void {
   mealsById.clear();

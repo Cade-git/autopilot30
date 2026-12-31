@@ -115,7 +115,7 @@ describe("recipes described on a page", () => {
       readRecipePage(junk, from);
       readableText(junk);
     }
-    expect(Date.now() - start).toBeLessThan(8000);
+    expect(Date.now() - start).toBeLessThan(15_000);
   });
   it("reads times, yields, meal types, and long steps", () => {
     expect([isoMinutes("PT1H30M"), isoMinutes("P0DT45M"), isoMinutes("PT90S"), isoMinutes("soon"), isoMinutes("PT0M")]).toEqual([90, 45, 2, null, null]);

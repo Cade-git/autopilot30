@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { claimDevice, clearPersonalKeys, hasKeptCopies, releaseDevice } from "./deviceOwner";
+import { claimDevice, clearPersonalKeys, hasKeptCopies, ownerKnown, releaseDevice, waitingForOwner } from "./deviceOwner";
 import { stopRemindersHere, thisDeviceEndpoint } from "./pushDevice";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes } from "./recipeOutbox";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
@@ -14,7 +14,7 @@ import { clearOnboardingDraft, reconcileOnboardingDraftOwner } from "./onboardin
 import { hasCompletedQuiz, isPlaceholderProfile } from "./onboardingGate";
 import { mergeQuizOnSignIn } from "./quizMerge";
 import { removeRecipe } from "./composePlan";
-import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildUpcomingPlan, recipePlanOf, restartDemoPlan } from "./demoPlan";
+import { applyDemoQuiz, applyFinishSetup, applyLocalQuiz, enterDemoApp as unlockDemoApp, rebuildUpcomingPlan, recipePlanOf } from "./demoPlan";
 import { fitRecipes, type RecipePlanMode } from "./logic/recipePlan";
 import { createQuickDemoState } from "./demoSeed";
 import type { PlanBuildPrefs } from "./demoPlan";
@@ -41,7 +41,7 @@ import {
 } from "./filming";
 import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem, undoOffPlan } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
-import { askServerNext } from "./savedPages";
+import { askServerNext, forgetShared } from "./savedPages";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
 import { keepLivedDays } from "./livedPlan";
@@ -59,7 +59,7 @@ import { isTransientSyncFailure, rateLimitRetryMs, SYNC_RETRY_MS } from "./syncR
 import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
-import { planSettingsChange, withStepGoal } from "./logic/planSettings";
+import { planSettingsChange, targetsAfter, withStepGoal } from "./logic/planSettings";
 import {
   clearFoodPrefPlanPending,
   createFoodPrefPlanRegen,
@@ -91,6 +91,7 @@ import {
 import type { AppState, DailyLog, Meal, MealSlot, UserProfile } from "./types";
 import { swapOutDisliked } from "./dislikedPlan";
 import { swapOutSlow } from "./quickPlan";
+import { saveOpening } from "./ui/openingPhoto";
 import { mustWipe, wipeDevice } from "./wipeDevice";
 
 /** Swap this one line to change where data is stored. */
@@ -113,11 +114,19 @@ export const usedHere = () => storage.load() !== null || demoSessionActive() || 
 
 function useAppStore(unused: boolean) {
   const [state, setState] = useState<AppState | null>(null);
-  /** Plans are only ids, so nothing opens before the meals are on this device. After the first time they always are. */
+  /**
+   * Plans are only ids, so nothing opens before the meals are on this device. After the first time they always are, and
+   * then the saved plan opens in the same step (openedHere): this turns true only for meals that had to be downloaded.
+   */
   const [libraryReady, setLibraryReady] = useState(false);
+  const openedHere = useRef(false);
   const [today, setToday] = useState("");
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
+  /** After a sign-in, the saved plan stays hidden until `/api/access` answers. */
+  const [holdingOwner, setHoldingOwner] = useState(false);
+  /** `/api/access` did not answer while that hold is on, so the person can try again. */
+  const [ownerCheckFailed, setOwnerCheckFailed] = useState(false);
   /** True after `/api/access` answered. Offline, a signed-in cookie must not look signed out. */
   const [sessionKnown, setSessionKnown] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
@@ -199,6 +208,7 @@ function useAppStore(unused: boolean) {
       state = { ...sample.current, access: state.access, settings: state.settings };
     } else sample.current = null;
     storage.save({ state, sync: mark.current });
+    if (!waitingForOwner()) saveOpening(state, todayKey());
     stored.current = toEntries(ref.current);
   }, [unused]);
   /** The account is gone: this page stops saving, and everything on the device goes. */
@@ -384,13 +394,13 @@ function useAppStore(unused: boolean) {
         retry = window.setTimeout(() => void refresh(), 5000);
         return;
       }
-      setLibraryReady(true);
+      if (!openedHere.current) setLibraryReady(true);
       // Meals may have changed under the plan on screen.
       if (result === "new") setState((now) => (now ? { ...now } : now));
     };
     let stopIdle = () => {};
     if (openSavedLibrary()) {
-      setLibraryReady(true);
+      openedHere.current = true;
       stopIdle = afterIdle(() => void refresh(), 3000);
     } else void refresh();
     const again = () => { if (document.visibilityState === "visible") void refresh(); };
@@ -405,8 +415,9 @@ function useAppStore(unused: boolean) {
     };
   }, [unused]);
 
+  // After the effect above, in the same pass.
   useEffect(() => {
-    if (!libraryReady) return;
+    if (unused || (!libraryReady && !openedHere.current)) return;
     const demoEntry = demoQueryOpen() || demoPathOpen();
     const filmingOn = filmingQueryOpen() || filmingPathOpen() || (!demoEntry && filmingSessionActive());
     const demoOn = !filmingOn && (demoEntry || demoSessionActive());
@@ -454,10 +465,27 @@ function useAppStore(unused: boolean) {
       setState(ref.current);
     }
 
+    // After a sign-in the copy here may be somebody else's. It is drawn once the server has said whose it is.
+    let holding = !filmingOn && !demoSession.current && !!mark.current && waitingForOwner();
+    if (!holding) ownerKnown();
+    setHoldingOwner(holding);
+    setOwnerCheckFailed(false);
+    const draw = () => {
+      if (!holding) return;
+      holding = false;
+      ownerKnown();
+      setHoldingOwner(false);
+      setOwnerCheckFailed(false);
+      setState(ref.current);
+    };
+    if (holding) setState(null);
+
     let first = true;
     let asked = 0;
+    let answered = false;
     /** Asks who is signed in, then brings this device up to date. */
-    const start = async () => {
+    const bringUpToDate = async () => {
+      answered = false;
       if (filming.current) {
         setChecked(true);
         return;
@@ -488,6 +516,7 @@ function useAppStore(unused: boolean) {
         return;
       }
       if (access) {
+        answered = true;
         const { user, paid, email } = access;
         setSessionKnown(true);
         setAccountEmail(email ?? null);
@@ -519,8 +548,12 @@ function useAppStore(unused: boolean) {
           setCustomMeals(ref.current.customRecipes, ref.current.pastRecipes);
           setState(ref.current);
           // Their reminders name their meals. The browser lets go of them here; only they can tell their account.
-          if (theirs) void stopRemindersHere(false);
+          if (theirs) {
+            void stopRemindersHere(false);
+            void forgetShared();
+          }
         }
+        draw(); // Whoever this is, what is here now is theirs.
         if (awaitingConsent.current) {
           setChecked(true);
           return;
@@ -545,9 +578,16 @@ function useAppStore(unused: boolean) {
           if (pulled && typeof pulled !== "string" && "entries" in pulled) {
             const remote = fromEntries(pulled.entries, { ...emptyState(), settings: local.settings });
             const merged = mergeQuizOnSignIn(local, remote);
-            mark.current = { user, rev: pulled.rev, saved: pulled.entries };
-            readFrom.current = user;
-            ref.current = merged;
+            if (isAppState(merged)) {
+              mark.current = { user, rev: pulled.rev, saved: pulled.entries };
+              readFrom.current = user;
+              ref.current = merged;
+            } else {
+              // Never on a screen, and never in place of the good copy here. The next start asks again.
+              console.error("The account's saved plan could not be read");
+              mark.current = previousMark;
+              ref.current = local;
+            }
           } else {
             ref.current = local;
           }
@@ -600,10 +640,26 @@ function useAppStore(unused: boolean) {
         }
         refused.current = false;
       }
+      if (holding && !access) {
+        // Still not known whose this copy is. Keep it off the screen and ask again.
+        setOwnerCheckFailed(true);
+        return;
+      }
       setChecked(true); // Offline: keep what the last check said.
       void resumeFoodPrefPlanRef.current();
     };
-    startAgain.current = () => start();
+    const start = async () => {
+      try {
+        await bringUpToDate();
+      } catch (error) {
+        // Whatever went wrong, the copy on this device is good, and no screen may wait for an answer that never comes.
+        console.error("The app could not be brought up to date", error);
+        if (holding) setOwnerCheckFailed(true);
+        else setChecked(true);
+      }
+      if (answered) draw();
+    };
+    startAgain.current = start;
     // Local copy is already on screen. Access checks and the first sync wait until after paint.
     let cancelled = false;
     let started = false;
@@ -658,7 +714,15 @@ function useAppStore(unused: boolean) {
     });
     // An installed PWA can stay open overnight: re-read the date when it wakes.
     setToday(todayKey());
-    const clock = window.setInterval(() => setToday(todayKey()), 60_000);
+    let day = todayKey();
+    const clock = window.setInterval(() => {
+      const now = todayKey();
+      setToday(now);
+      if (now === day) return;
+      day = now;
+      // Open past midnight: the new day needs the same catching up as opening the app does.
+      if (started && document.visibilityState === "visible") void start();
+    }, 60_000);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("online", refresh);
@@ -713,7 +777,7 @@ function useAppStore(unused: boolean) {
     update((cur) => settlePlan({
       // The answers are the same, so the calories a check-in or a new cycle has set stay.
       ...cur,
-      plan: keepLivedDays(cur.plan, made.plan, now, { diet: s.profile!.dietPreference }),
+      plan: keepLivedDays(cur.plan, made.plan, now, { diet: s.profile!.dietPreference }, cur.cooked),
       groceryChecks: {},
       recipesChanged: false,
     }, now));
@@ -817,7 +881,7 @@ function useAppStore(unused: boolean) {
           planId: newPlanId(),
           profile,
           targets: made.targets,
-          plan: keep ? keepLivedDays(s.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }) : made.plan,
+          plan: keep ? keepLivedDays(s.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }, s.cooked) : made.plan,
           logs: isDemo(s) ? {} : s.logs,
           groceryChecks: {},
           cycleNumber: keep ? (s.cycleNumber ?? 1) : 1,
@@ -874,40 +938,10 @@ function useAppStore(unused: boolean) {
           return settlePlan({
             ...next,
             targets: made.targets,
-            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }),
+            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }, cur.cooked),
           }, now);
         });
         await syncNow(true);
-        return null;
-      },
-
-      startNewThirtyDays: async (): Promise<Failure | null> => {
-        const s = ref.current;
-        if (!s.profile || !s.targets) return "offline";
-        if (demoSession.current) {
-          const next = restartDemoPlan(s, todayKey());
-          if (!next) return "offline";
-          offered.current.clear();
-          update(() => next);
-          return null;
-        }
-        const profile = { ...s.profile, startDate: todayKey() };
-        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s));
-        if (typeof made === "string") return made;
-        offered.current.clear();
-        // Whatever was working at the end of the last 30 days is the new starting point.
-        const targets = targetsOn({ targets: s.targets, adjustments: s.adjustments }, todayKey());
-        update((cur) => ({
-          ...cur,
-          planId: newPlanId(),
-          profile,
-          targets,
-          plan: made.plan,
-          groceryChecks: {},
-          adjustments: [],
-          cycleNumber: (cur.cycleNumber ?? 1) + 1,
-          cycleStartDate: profile.startDate,
-        }));
         return null;
       },
 
@@ -1087,6 +1121,12 @@ function useAppStore(unused: boolean) {
         return ref.current;
       },
 
+      /** After a sign-in, asks `/api/access` again without drawing the copy that is still hidden. */
+      retryOwnerCheck: async (): Promise<void> => {
+        setOwnerCheckFailed(false);
+        await startAgain.current();
+      },
+
       /** Marks consent locally so ConsentGate cannot bounce back to /agree during refresh. */
       markConsented: () => {
         awaitingConsent.current = false;
@@ -1149,6 +1189,7 @@ function useAppStore(unused: boolean) {
         if ((await postJson("/api/auth/signout", endpoint ? { endpoint } : {})).status !== 200) return "offline";
         if (real) await stopRemindersHere(false);
         await askServerNext();
+        await forgetShared();
         left.current = true;
         mark.current = null;
         foodPrefPlanRef.current?.cancel();
@@ -1156,6 +1197,15 @@ function useAppStore(unused: boolean) {
         clearOnboardingDraft();
         clearPersonalKeys();
         return "done";
+      },
+
+      /** Somebody else has signed in on this page and their own copy is in place: this page must not save over it. */
+      stopSaving: (): void => {
+        left.current = true;
+        mark.current = null;
+        window.clearTimeout(timer.current);
+        window.clearTimeout(retryTimer.current);
+        foodPrefPlanRef.current?.cancel();
       },
 
       /** After the account was deleted. */
@@ -1234,13 +1284,14 @@ function useAppStore(unused: boolean) {
         offered.current.clear();
         const now = todayKey();
         update((cur) => {
+          const targets = targetsAfter(s.profile!, profile, cur.targets, made.targets);
           const next = {
             ...cur,
             profile,
-            targets: made.targets,
-            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference }),
+            targets,
+            plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference }, cur.cooked),
             groceryChecks: {},
-            adjustments: cur.targets?.calorieTarget === made.targets.calorieTarget ? cur.adjustments : [],
+            adjustments: cur.targets?.calorieTarget === targets.calorieTarget ? cur.adjustments : [],
           };
           return quickTurnedOn ? swapOutSlow(next, now) : settlePlan(next, now);
         });
@@ -1446,8 +1497,7 @@ function useAppStore(unused: boolean) {
       ...ref.current,
       foodDislikes: pending.foodDislikes,
       foodLikes: pending.foodLikes,
-      targets: made.targets,
-      plan: keepLivedDays(ref.current.plan, made.plan, now, { diet: s.profile!.dietPreference, foodDislikes: pending.foodDislikes }),
+      plan: keepLivedDays(ref.current.plan, made.plan, now, { diet: s.profile!.dietPreference, foodDislikes: pending.foodDislikes }, ref.current.cooked),
       groceryChecks: {},
     }, now));
     await syncNow(true);
@@ -1459,7 +1509,7 @@ function useAppStore(unused: boolean) {
     return (await resumeFoodPrefPlanRunRef.current?.()) ?? null;
   };
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;

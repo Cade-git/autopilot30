@@ -1,6 +1,23 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement, type ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WarmLink } from "@/components/layout/WarmLink";
+import { createFilmingState } from "@/lib/demoSeed";
+import type { AppState } from "@/lib/types";
+
+const world = vi.hoisted(() => ({ pathname: "/today", state: null as AppState | null, links: [] as ComponentProps<typeof WarmLink>[] }));
+vi.mock("next/navigation", () => ({ usePathname: () => world.pathname, useRouter: () => ({ push() {}, replace() {} }) }));
+vi.mock("@/lib/store", () => ({ useApp: () => ({ state: world.state, today: "2027-01-12" }) }));
+vi.mock("@/components/layout/WarmLink", () => ({
+  WarmLink: (props: ComponentProps<typeof WarmLink>) => {
+    world.links.push(props);
+    return createElement("a", { href: String(props.href), "aria-current": props["aria-current"] }, props.children);
+  },
+}));
+
+import { BottomNav } from "@/components/layout/BottomNav";
 import {
   isKeyboardFieldLike,
   KEYBOARD_VIEWPORT_GAP,
@@ -45,6 +62,40 @@ describe("keyboard field detection", () => {
   });
 });
 
+describe("the four tabs", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const draw = (pathname: string, state: AppState | null = createFilmingState("2027-01-12")) => {
+    Object.assign(world, { pathname, state, links: [] });
+    return renderToStaticMarkup(createElement(BottomNav));
+  };
+  const words = (html: string) => [...html.matchAll(/<a href="(\/\w+)"( aria-current="page")?>(.*?)<\/a>/g)].map(([, href, here, inside]) => [href, inside.replace(/<[^>]+>/g, ""), !!here]);
+
+  it("are Today, Meals, Groceries and Progress, with the open one marked", () => {
+    expect(words(draw("/meals"))).toEqual([["/today", "Today", false], ["/meals", "Meals", true], ["/groceries", "Groceries", false], ["/progress", "Progress", false]]);
+    expect(words(draw("/settings")).map(([, , here]) => here)).toEqual([false, false, false, false]);
+  });
+
+  it("stay away until there is a plan, and off every other page", () => {
+    expect(draw("/today", null)).toBe("");
+    expect(draw("/onboarding")).toBe("");
+  });
+
+  it("load the saved page itself without a connection, and leave the tap alone with one", () => {
+    draw("/today");
+    const assign = vi.fn();
+    const preventDefault = vi.fn();
+    const tap = (href: string) => world.links.find((link) => link.href === href)!.onClick!({ preventDefault } as never);
+    vi.stubGlobal("window", { location: { assign } });
+    vi.stubGlobal("navigator", { onLine: true });
+    tap("/meals");
+    expect(preventDefault).not.toHaveBeenCalled();
+    vi.stubGlobal("navigator", { onLine: false });
+    tap("/meals");
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(assign.mock.calls).toEqual([["/meals"]]);
+  });
+});
+
 describe("bottom nav keyboard hide", () => {
   it("hides the four-tab glass bar from the keyboard hook and keeps tap targets", () => {
     const nav = read("components/layout/BottomNav.tsx");
@@ -53,10 +104,6 @@ describe("bottom nav keyboard hide", () => {
     const screen = read("components/layout/AppScreen.tsx");
 
     expect(nav).toContain("useKeyboardOpen");
-    expect(nav).toContain('{ href: "/today", label: "Today"');
-    expect(nav).toContain('{ href: "/meals", label: "Meals"');
-    expect(nav).toContain('{ href: "/groceries", label: "Groceries"');
-    expect(nav).toContain('{ href: "/progress", label: "Progress"');
     expect(nav).toContain("min-h-[54px]");
     expect(nav).toContain("nav-sled");
     expect(nav).toContain("glass-nav");

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
-import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, logFailure, readFields, tooFast } from "@/lib/server/request";
 import { asPerson, db } from "@/lib/server/supabase";
+import { isPushService } from "@/lib/server/webpush";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,11 @@ function readSubscription(body: Record<string, unknown>) {
   const keys = typeof body.keys === "object" && body.keys !== null ? (body.keys as Record<string, unknown>) : body;
   const p256dh = typeof keys.p256dh === "string" ? keys.p256dh : "";
   const auth = typeof keys.auth === "string" ? keys.auth : "";
-  if (!endpoint.startsWith("https://") || endpoint.length > 2000 || !p256dh || !auth) return null;
+  if (endpoint.length > 2000 || !p256dh || !auth || p256dh.length > 200 || auth.length > 200) return null;
+  if (!isPushService(endpoint)) {
+    console.error(`Reminders were asked for from an unknown push service: ${URL.canParse(endpoint) ? new URL(endpoint).hostname.slice(0, 100) : "not an address"}`);
+    return null;
+  }
   return { endpoint, p256dh, auth, userAgent: typeof body.userAgent === "string" ? body.userAgent.slice(0, 240) : null };
 }
 
@@ -35,7 +40,8 @@ export async function POST(req: Request) {
       p_user: access.account.user_id, p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_agent: sub.userAgent,
     });
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not save a device for reminders", error);
     return fail(503, "try_again");
   }
 }
@@ -56,7 +62,8 @@ export async function DELETE(req: Request) {
     const { error } = await asPerson(access.token).from("push_subscriptions").delete().eq("user_id", access.account.user_id).eq("endpoint", endpoint);
     if (error) throw error;
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not remove a device from reminders", error);
     return fail(503, "try_again");
   }
 }

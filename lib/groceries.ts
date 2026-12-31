@@ -57,9 +57,31 @@ const METRIC = new Set(["g", "gram", "grams", "kg", "ml", "l", "liter", "litre"]
 /** The targets on a date, or just its calories. */
 export type TargetOn = (date: string) => number | { calorieTarget: number; proteinFloorG: number };
 
-/** Every food the week's meals need, the same food on one line whoever wrote the recipe. */
+/** What was worked out during one tap or one draw, which asks for the same weeks several times. Empty again right after. */
+let worked: WeakMap<DailyPlan[], Map<string, Map<string, Need>>> | null = null;
+
 function weekNeeds(plan: DailyPlan[], weekIndex: number, kcalOn: TargetOn, today?: string): Map<string, Need> {
   const { from, to } = weekRange(weekIndex);
+  if (!worked) {
+    worked = new WeakMap();
+    queueMicrotask(() => {
+      worked = null;
+    });
+  }
+  const known = worked.get(plan) ?? new Map<string, Map<string, Need>>();
+  worked.set(plan, known);
+  const targets = plan.slice(from - 1, to).map((day) => {
+    const target = kcalOn(day.date);
+    return typeof target === "number" ? target : `${target.calorieTarget}/${target.proteinFloorG}`;
+  });
+  const key = [weekIndex, today, ...targets].join();
+  const needs = known.get(key) ?? countNeeds(plan, from, to, kcalOn, today);
+  known.set(key, needs);
+  return needs;
+}
+
+/** Every food the week's meals need, the same food on one line whoever wrote the recipe. */
+function countNeeds(plan: DailyPlan[], from: number, to: number, kcalOn: TargetOn, today?: string): Map<string, Need> {
   const needs = new Map<string, Need>();
   for (const day of plan) {
     if (day.dayNumber < from || day.dayNumber > to) continue;
@@ -122,6 +144,21 @@ export interface Kitchen {
   today: string;
 }
 
+/** What the other weeks' uneaten meals will use: the earlier weeks, and any week with the food ticked. */
+function otherWeeks(plan: DailyPlan[], weekIndex: number, checks: Record<string, boolean>, kcalOn: TargetOn, today: string) {
+  const weeks: { week: number; needs: Map<string, Need> }[] = [];
+  for (let week = 0; week < WEEK_COUNT; week++) {
+    if (week === weekIndex) continue;
+    const ticked = Object.keys(checks).some((key) => checks[key] && key.startsWith(`${week}:`));
+    if (week < weekIndex || ticked) weeks.push({ week, needs: weekNeeds(plan, week, kcalOn, today) });
+  }
+  return (key: string, which: "ticked" | "earlierTicked" | "both") => weeks.reduce((sum, { week, needs }) => {
+    const ticked = checks[checkKey(week, key)];
+    const counts = which === "ticked" ? ticked : which === "both" ? ticked || week < weekIndex : ticked && week < weekIndex;
+    return sum + (counts ? needs.get(key)?.ahead ?? 0 : 0);
+  }, 0);
+}
+
 /** Ends the key of a second line for a food already bought, when a swap needs more of it. */
 const MORE = "+more";
 export const isMoreKey = (key: string) => key.endsWith(MORE);
@@ -130,7 +167,8 @@ const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * The week's list, in amounts a store sells. With a kitchen, food that is already at home isn't asked for again, and a
- * swap that needs more of something adds only what is missing.
+ * swap that needs more of something adds only what is missing. Food bought for a week belongs to that week: another
+ * week's list neither uses it up nor asks this one to make up for what was never bought.
  */
 export function buildGroceryList(
   plan: DailyPlan[],
@@ -141,7 +179,7 @@ export function buildGroceryList(
   kitchen?: Kitchen,
 ): GroceryItem[] {
   const needs = weekNeeds(plan, weekIndex, kcalOn, kitchen?.today);
-  const reserved = kitchen && weekIndex > 0 ? foodsAhead(plan, kitchen.today, weekIndex - 1, kcalOn) : new Map<string, number>();
+  const reserved = kitchen ? otherWeeks(plan, weekIndex, checks, kcalOn, kitchen.today) : () => 0;
   const items: GroceryItem[] = [];
   for (const need of needs.values()) {
     const row = (key: string, qty: number, checked: boolean): GroceryItem => {
@@ -149,6 +187,8 @@ export function buildGroceryList(
       return {
         key, name: upperFirst(need.name), qty: amount.qty, unit: amount.unit, aisle: need.aisle, checked, mealIds: need.mealIds,
         food: { key: need.key, name: need.name, aisle: need.aisle, qty: amount.base, unit: need.unit },
+        // Only the need. The rest of a package may be spoken for by another week, and while it is at home it shows there.
+        covers: need.qty,
         ...(need.lastDate ? { neededOn: need.lastDate, neededFrom: need.firstDate } : {}),
       };
     };
@@ -160,10 +200,24 @@ export function buildGroceryList(
       else if (need.ahead > 0) items.push(row(need.key, need.ahead, false));
       continue;
     }
+    const line = checked ? atHome.lists?.[weekIndex] : undefined;
     // Food bought for this week is trusted all week. For a later week only what is still at its best counts.
-    const have = Math.max(0, (checked ? atHome.qty : onHand(kitchen.stock, need.key, kitchen.today)) - (reserved.get(need.key) ?? 0));
+    const have = Math.max(0, (checked ? atHome.qty : onHand(kitchen.stock, need.key, kitchen.today)) - reserved(need.key, line ? "ticked" : checked ? "earlierTicked" : "both"));
     if (checked) items.push(row(need.key, need.qty, true));
-    if (need.ahead > 0 && !enough(have, need.ahead)) items.push(row(checked ? need.key + MORE : need.key, need.ahead - have, false));
+    if (need.ahead <= 0 || enough(have, need.ahead)) continue;
+    if (!checked) {
+      items.push(row(need.key, need.ahead - have, false));
+      continue;
+    }
+    // Ticked: only what a swap has asked for since. Whatever happened to the food in between, the line stands for it.
+    if (!line) {
+      // Ticked before the app wrote down what a line stands for. Later weeks have rows of their own.
+      items.push(row(need.key + MORE, need.ahead - have, false));
+      continue;
+    }
+    // Held against the meals to come, not the whole week: late in a week a small part of it can be all of a meal.
+    const short = need.qty - line.covers;
+    if (!enough(need.ahead - short, need.ahead)) items.push(row(need.key + MORE, Math.min(short, need.ahead - have), false));
   }
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }

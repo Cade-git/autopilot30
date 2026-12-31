@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import type { ReactNode } from "react";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { PillFade } from "./PillFade";

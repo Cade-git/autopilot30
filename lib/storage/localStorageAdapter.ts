@@ -1,4 +1,4 @@
-import { markBatches } from "../batch";
+import { cleanCooked, markBatches, rememberCooked } from "../batch";
 import { STORAGE_KEY } from "../config";
 import { clearFoodPrefPlanPending } from "../logic/foodPrefPlan";
 import { upgradeSavedState } from "../legacyState";
@@ -20,11 +20,16 @@ export function readSaved(raw: string): Saved | null {
     // Fields added since the data was saved get their defaults.
     if (!isAppState(state)) return null;
     // A leftover saved without the dinner it came from, or too long after it, loses its badge here.
-    return { state: hydrateState({ ...emptyState(), ...state, plan: markBatches(state.plan) }), sync: isMark(sync) ? sync : null };
+    const { cooked: saved, ...rest } = state;
+    const cooked = rememberCooked(state.plan, cleanCooked(saved));
+    return { state: hydrateState({ ...emptyState(), ...rest, ...(cooked && { cooked }), plan: markBatches(state.plan, cooked) }), sync: isMark(sync) ? sync : null };
   } catch {
     return null; // corrupt
   }
 }
+
+/** Holds a saved copy that could not be read, so a fault in the app never destroys somebody's only copy. */
+export const UNREADABLE_KEY = "easylean:unreadable";
 
 export const localStorageAdapter: StorageAdapter = {
   load() {
@@ -34,6 +39,9 @@ export const localStorageAdapter: StorageAdapter = {
       if (!raw) return null;
       const saved = readSaved(raw);
       if (saved) return saved;
+      console.error("The saved plan on this device could not be read. A copy was kept.");
+      window.localStorage.removeItem(STORAGE_KEY); // room for the copy
+      window.localStorage.setItem(UNREADABLE_KEY, raw);
     } catch {
       // Blocked storage: fall through and start fresh.
     }

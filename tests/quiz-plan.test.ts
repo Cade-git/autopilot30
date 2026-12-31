@@ -5,7 +5,7 @@ import { addDays } from "@/lib/dates";
 import { applyLocalQuiz, buildPersonalizedPlan } from "@/lib/demoPlan";
 import { buildGroceryList } from "@/lib/groceries";
 import { mealAllowedByPrefs, mealMatchesDislike } from "@/lib/logic/foodPrefs";
-import { routineForDay } from "@/lib/logic/workouts";
+import { routineForDay } from "@/lib/logic/routines";
 import { findSwap, getMeal } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import type { AppState, DailyLog, UserProfile } from "@/lib/types";

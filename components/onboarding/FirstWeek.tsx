@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Minus } from "lucide-react";
-import { motion } from "motion/react";
+import { motion } from "@/components/ui/motion";
 import { useState } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { Card } from "@/components/ui/Card";

@@ -1,7 +1,7 @@
 "use client";
 
 import { Droplets } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { Card } from "@/components/ui/Card";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 import {
@@ -103,7 +103,7 @@ export function WaterCard({ date, onSaid }: { date: string; onSaid: (line: strin
             }}
             aria-label={`${preset.label} ${preset.hint}`}
           >
-            <span>{preset.label}</span>
+            <span>{preset.label}</span>{" "}
             <span className="text-micro font-medium text-muted">{preset.hint}</span>
           </button>
         ))}

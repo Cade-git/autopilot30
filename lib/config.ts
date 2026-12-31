@@ -17,4 +17,6 @@ export const ELIGIBILITY_NOTE = "For adults 18 and older";
 export const MAX_PLAUSIBLE_AGE = 120;
 
 export const STORAGE_KEY = "autopilot30:v1";
+/** The meal library on this device, so plans open without a connection. */
+export const LIBRARY_KEY = "autopilot30:library";
 export const STORAGE_VERSION = 1;

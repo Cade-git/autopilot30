@@ -1,15 +1,13 @@
+import { LIBRARY_KEY } from "./config";
 import { setLibrary, libraryVersion, type Library } from "./data/library";
-
-/** The library on this device, so plans open without a connection. */
-export const LIBRARY_KEY = "autopilot30:library";
+import { takeEarly } from "./ui/early";
 
 const isLibrary = (v: unknown): v is Library => {
   const library = v as Partial<Library> | null;
   return !!library && typeof library.version === "string" && library.version !== "" && Array.isArray(library.meals) && library.meals.length > 0 && Array.isArray(library.fastFood);
 };
 
-/** The whole library, not the handful of meals the signed-out pages use. */
-export const fullLibraryLoaded = () => libraryVersion() !== "" && libraryVersion() !== "sample";
+export const fullLibraryLoaded = () => libraryVersion() !== "";
 
 /** Reads the saved copy. True when there was one. */
 export function openSavedLibrary(): boolean {
@@ -28,7 +26,7 @@ export function openSavedLibrary(): boolean {
 export async function refreshLibrary(): Promise<"new" | "same" | "failed"> {
   const have = fullLibraryLoaded() ? libraryVersion() : "";
   try {
-    const res = await fetch(`/api/library${have ? `?v=${encodeURIComponent(have)}` : ""}`);
+    const res = (have ? null : await takeEarly("library")) ?? await fetch(`/api/library${have ? `?v=${encodeURIComponent(have)}` : ""}`);
     if (res.status === 204) return "same";
     const library = res.ok ? ((await res.json()) as unknown) : null;
     if (!isLibrary(library)) return have ? "same" : "failed";

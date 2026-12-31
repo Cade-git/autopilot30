@@ -111,14 +111,14 @@ describe("their foods", () => {
       const { qty: n, unit: sold } = storeAmount(food);
       return `${food.key}: ${n} ${sold}`;
     };
-    expect(buy("Extra-firm tofu", 7, "oz")).toBe("tofu: 1 block");
-    expect(buy("extra firm tofu, pressed and cubed", 20, "oz")).toBe("tofu: 2 block");
-    expect(buy("Tofu", 1, "block")).toBe("tofu: 1 block");
-    expect(buy("Tempeh", 9, "oz")).toBe("tempeh: 2 block");
-    expect(buy("Tempeh", 1, "package")).toBe("tempeh: 1 block");
-    expect(buy("Frozen shelled edamame", 1, "cup")).toBe("edamame: 1 bag");
-    expect(buy("shelled edamame", 3, "cup")).toBe("edamame: 2 bag");
-    expect(buy("Dry high-protein pasta", 6, "oz")).toBe("high-protein pasta: 1 box");
+    expect(buy("Extra-firm tofu", 7, "oz")).toBe("tofu: 1 block (14 oz)");
+    expect(buy("extra firm tofu, pressed and cubed", 20, "oz")).toBe("tofu: 2 block (14 oz)");
+    expect(buy("Tofu", 1, "block")).toBe("tofu: 1 block (14 oz)");
+    expect(buy("Tempeh", 9, "oz")).toBe("tempeh: 2 block (8 oz)");
+    expect(buy("Tempeh", 1, "package")).toBe("tempeh: 1 block (8 oz)");
+    expect(buy("Frozen shelled edamame", 1, "cup")).toBe("edamame: 1 bag (12 oz)");
+    expect(buy("shelled edamame", 3, "cup")).toBe("edamame: 2 bag (12 oz)");
+    expect(buy("Dry high-protein pasta", 6, "oz")).toBe("high-protein pasta: 1 box (14.5 oz)");
     expect(buy("Fresh ginger, grated", 1, "tbsp")).toBe("ginger: 1 piece");
     expect(foodAmount({ name: "Ground ginger", qty: 1, unit: "tsp", aisle: "pantry_frozen" }).key).not.toBe("ginger");
     // Each food of the new meals is one line on the list, in one part of the store.

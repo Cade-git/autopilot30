@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 
@@ -79,16 +78,9 @@ export function PlanBuilding({ onDone }: { onDone: () => void }) {
   return (
     // The ring closes a little before the time is up, as it always has (1.2 of the 1.4 seconds).
     <PlanBuildingShell filling fillMs={Math.round((left * 6) / 7)}>
-      <motion.p
-        key={line}
-        aria-hidden
-        className="text-body-sm text-muted md:text-callout"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.18, ease: "easeOut" }}
-      >
+      <p key={line} aria-hidden className="animate-fade text-body-sm text-muted md:text-callout">
         {BUILD_LINES[line]}
-      </motion.p>
+      </p>
       {/* Read out as each line changes. The button below keeps its own name. */}
       <p role="status" aria-live="polite" className="sr-only">{BUILD_LINES[line]}</p>
       <button type="button" onClick={onDone} aria-label="Skip plan building" className="absolute inset-0 size-full cursor-default" />

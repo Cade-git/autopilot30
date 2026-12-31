@@ -16,11 +16,13 @@ import { POST as signout } from "@/app/api/auth/signout/route";
 import { DELETE as forgetDevice, POST as subscribe } from "@/app/api/push/subscribe/route";
 import { POST as review } from "@/app/api/reviews/route";
 import { STORAGE_KEY } from "@/lib/config";
-import { claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
+import { OPENING_KEY } from "@/lib/ui/openingScript";
+import { hideUntilKnown, ownerKnown, waitingForOwner, claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
 import { loadedBuildFiles } from "@/lib/loadedFiles";
 import { FOOD_PREF_PLAN_PENDING_KEY } from "@/lib/logic/foodPrefPlan";
 import { PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY } from "@/lib/logic/pushSchedule";
 import { hasPendingQuiz } from "@/lib/onboardingGate";
+import { handOverDevice } from "@/lib/signedInHere";
 import { stopRemindersHere, thisDeviceEndpoint } from "@/lib/pushDevice";
 import { REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY } from "@/lib/pwa";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes, type Sent } from "@/lib/recipeOutbox";
@@ -29,7 +31,7 @@ import { cookiesToForward, forgetRenewals, isPublicFile, renewOnce, signInIsOver
 import { SESSION_COOKIE } from "@/lib/server/supabase";
 import { emptyState } from "@/lib/state";
 import { hydrateState } from "@/lib/stateHydrate";
-import { readSaved } from "@/lib/storage/localStorageAdapter";
+import { readSaved, UNREADABLE_KEY } from "@/lib/storage/localStorageAdapter";
 import { isAppState } from "@/lib/storage/validate";
 import { fromEntries, toEntries } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
@@ -71,6 +73,64 @@ describe("a shared phone never hands one person's data to the next", () => {
     expect(deviceOwner(phone)).toBeNull();
     expect(hasPendingQuiz(phone)).toBe(false);
     for (const key of PERSONAL_KEYS) expect(phone.getItem(key)).toBeNull();
+  });
+
+  it("keeps an account's plan and its photo off the screen from the Google button until the server has answered", () => {
+    const visit = (saved: Record<string, string>) => {
+      vi.stubGlobal("window", { localStorage: box(saved), sessionStorage: box({}) });
+      hideUntilKnown();
+      // A reload while the answer is still on its way waits again.
+      const seen = [waitingForOwner(), waitingForOwner(), window.localStorage.getItem(OPENING_KEY)];
+      ownerKnown();
+      seen.push(waitingForOwner());
+      vi.unstubAllGlobals();
+      return seen;
+    };
+    expect(visit({ [STORAGE_KEY]: copyOf(A, false), [OPENING_KEY]: "their photo" })).toEqual([true, true, null, false]);
+    // A quiz nobody has signed in with yet is this person's own: it opens at once.
+    expect(visit({ [STORAGE_KEY]: JSON.stringify(emptyState()), [OPENING_KEY]: "own" })).toEqual([false, false, "own", false]);
+  });
+
+  describe("on the page where somebody else signs in", () => {
+    /** The page still has A in memory, and saves that once more as it closes, unless it was told to stop. */
+    async function signIn(who: string | null, saved: Record<string, string>) {
+      const phone = box(saved);
+      const inMemory = saved[STORAGE_KEY];
+      vi.stubGlobal("window", { localStorage: phone, sessionStorage: box({}) });
+      vi.stubGlobal("fetch", async () => Response.json({ paid: true, user: who, email: null }));
+      let saving = true;
+      await handOverDevice(() => { saving = false; });
+      if (saving && inMemory) phone.setItem(STORAGE_KEY, inMemory);
+      const waits = waitingForOwner();
+      vi.unstubAllGlobals();
+      return { phone, saving, waits };
+    }
+
+    it("never writes the first person's plan back over the second's", async () => {
+      const { phone, saving } = await signIn(B, { [STORAGE_KEY]: copyOf(A, false) });
+      expect(saving).toBe(false);
+      expect(deviceOwner(phone)).toBeNull();
+    });
+
+    it("gives the second person back what they had not saved, also after the first signed out properly", async () => {
+      const kept = box({ [STORAGE_KEY]: copyOf(B, true) });
+      claimDevice(A, kept);
+      const parked = Object.fromEntries(kept.items);
+      for (const now of [{ ...parked, [STORAGE_KEY]: copyOf(A, false) }, parked]) {
+        const { phone } = await signIn(B, now);
+        expect(readSaved(phone.getItem(STORAGE_KEY)!)?.state.logs["2026-12-30"]?.weightKg).toBe(81.6);
+        expect(deviceOwner(phone)).toBe(B);
+      }
+    });
+
+    it("goes on saving for the person whose plan it is, and for a quiz nobody has signed in with", async () => {
+      expect((await signIn(A, { [STORAGE_KEY]: copyOf(A, true) })).saving).toBe(true);
+      expect((await signIn(A, { [STORAGE_KEY]: JSON.stringify(emptyState()) })).saving).toBe(true);
+    });
+
+    it("lets the next page wait when the server did not say who it is", async () => {
+      expect(await signIn(null, { [STORAGE_KEY]: copyOf(A, true) })).toMatchObject({ saving: true, waits: true });
+    });
   });
 
   it("keeps what the first person had not saved, for them alone, and gives it back when they return", () => {
@@ -146,7 +206,7 @@ describe("a shared phone never hands one person's data to the next", () => {
   });
 
   it("clears every small per-person choice the other modules keep on the phone", () => {
-    expect([...PERSONAL_KEYS].sort()).toEqual([FOOD_PREF_PLAN_PENDING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY].sort());
+    expect([...PERSONAL_KEYS].sort()).toEqual([FOOD_PREF_PLAN_PENDING_KEY, OPENING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY, UNREADABLE_KEY].sort());
   });
 });
 
@@ -257,13 +317,13 @@ describe("signing out stops reminders on this phone only", () => {
   };
 
   it("has the account forget exactly this device, drops the subscription and clears shown reminders", async () => {
-    const { log, deps } = phone("https://push.test/this-phone");
+    const { log, deps } = phone("https://fcm.googleapis.com/this-phone");
     await stopRemindersHere(true, deps);
-    expect(log).toEqual(["forget https://push.test/this-phone", "unsubscribed", "closed"]);
+    expect(log).toEqual(["forget https://fcm.googleapis.com/this-phone", "unsubscribed", "closed"]);
   });
 
   it("drops a subscription left behind by somebody else without speaking for them", async () => {
-    const { log, deps } = phone("https://push.test/their-phone");
+    const { log, deps } = phone("https://fcm.googleapis.com/their-phone");
     await stopRemindersHere(false, deps);
     expect(log).toEqual(["unsubscribed", "closed"]);
   });
@@ -272,7 +332,7 @@ describe("signing out stops reminders on this phone only", () => {
     const { log, deps } = phone(null);
     await stopRemindersHere(true, deps);
     expect(log).toEqual(["closed"]);
-    expect(await thisDeviceEndpoint(phone("https://push.test/this-phone").deps)).toBe("https://push.test/this-phone");
+    expect(await thisDeviceEndpoint(phone("https://fcm.googleapis.com/this-phone").deps)).toBe("https://fcm.googleapis.com/this-phone");
     expect(await thisDeviceEndpoint(deps)).toBeNull();
     expect(await thisDeviceEndpoint({ registration: () => new Promise(() => {}), timeoutMs: 30 })).toBeNull();
     const started = Date.now();
@@ -472,21 +532,21 @@ describe("with the real routes", () => {
 
   it("forgets one named device on sign-out and refuses to forget them all at once", async () => {
     await join("phones@example.com");
-    const device = (n: number) => ({ endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } });
+    const device = (n: number) => ({ endpoint: `https://fcm.googleapis.com/${n}`, keys: { p256dh: "k", auth: "a" } });
     for (const n of [1, 2]) expect((await subscribe(send("POST", "/api/push/subscribe", device(n)))).status).toBe(200);
     const left = async () => (await supabase.pg.query<{ endpoint: string }>("select endpoint from public.push_subscriptions order by endpoint")).rows.map((r) => r.endpoint);
     expect((await forgetDevice(send("DELETE", "/api/push/subscribe", {}))).status).toBe(400);
-    expect(await left()).toEqual(["https://push.test/1", "https://push.test/2"]);
-    expect((await forgetDevice(send("DELETE", "/api/push/subscribe", { endpoint: "https://push.test/1" }))).status).toBe(200);
-    expect(await left()).toEqual(["https://push.test/2"]); // the other phone keeps its reminders
+    expect(await left()).toEqual(["https://fcm.googleapis.com/1", "https://fcm.googleapis.com/2"]);
+    expect((await forgetDevice(send("DELETE", "/api/push/subscribe", { endpoint: "https://fcm.googleapis.com/1" }))).status).toBe(200);
+    expect(await left()).toEqual(["https://fcm.googleapis.com/2"]); // the other phone keeps its reminders
   });
 
   it("has the account forget this device in the very request that signs out", async () => {
     await join("leaving@example.com");
-    const device = (n: number) => ({ endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } });
+    const device = (n: number) => ({ endpoint: `https://fcm.googleapis.com/${n}`, keys: { p256dh: "k", auth: "a" } });
     for (const n of [1, 2]) await subscribe(send("POST", "/api/push/subscribe", device(n)));
-    expect((await signout(send("POST", "/api/auth/signout", { endpoint: "https://push.test/1" }))).status).toBe(200);
-    expect((await supabase.pg.query<{ endpoint: string }>("select endpoint from public.push_subscriptions")).rows.map((r) => r.endpoint)).toEqual(["https://push.test/2"]);
+    expect((await signout(send("POST", "/api/auth/signout", { endpoint: "https://fcm.googleapis.com/1" }))).status).toBe(200);
+    expect((await supabase.pg.query<{ endpoint: string }>("select endpoint from public.push_subscriptions")).rows.map((r) => r.endpoint)).toEqual(["https://fcm.googleapis.com/2"]);
     expect([...jar.keys()].filter((k) => k.startsWith(SESSION_COOKIE))).toEqual([]); // and signed out
   });
 

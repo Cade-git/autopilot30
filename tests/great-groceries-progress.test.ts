@@ -161,8 +161,9 @@ describe("a grocery row as it is drawn", () => {
     expect(boxes[0]).toContain('aria-checked="false"');
     expect(boxes[0]).toContain(`aria-label="${first.name.replace(/&/g, "&amp;")}"`);
     const describedBy = /aria-describedby="([^"]+)"/.exec(boxes[0])![1];
-    const amount = new RegExp(`<span id="${describedBy}"[^>]*>([^<]+)</span>`).exec(html)![1];
-    expect(amount).toBe(groceryQtyLabel(first));
+    // The size of a package sits on a line of its own, and is read out with the amount.
+    const spoken = new RegExp(`<span id="${describedBy}"[^>]*>(.*?)</span></button>`).exec(html)![1].replace(/<[^>]+>/g, "");
+    expect(spoken).toBe(groceryQtyLabel(first).replace(/[()]/g, ""));
   });
 
   it("says in words which row is the extra to buy, so two rows for one food never look the same", () => {
@@ -447,12 +448,13 @@ describe("the weight chart", () => {
     expect(words).not.toMatch(/155|goal|lose|guarantee/i);
   });
 
-  it("gives the drawn chart a text alternative and keeps its place while the drawing loads", () => {
+  it("gives the drawn chart a text alternative and has its place before it is drawn", () => {
     const points = weightSeries(logsWith([135, 134.2, 134.8]), START, addDays(START, 2));
     const html = renderToStaticMarkup(createElement(WeightChart, { points, goalKg: lbToKg(155), units: "imperial" }));
     expect(html).toContain('role="img"');
     expect(html).toContain(`aria-label="${weightChartSummary(points, "imperial")}"`);
-    expect(html).toMatch(/<div class="h-56" role="img"[^>]*>\s*<div[^>]*role="status"/);
+    expect(html).toMatch(/<div class="h-56" role="img"/);
+    expect(html).not.toContain("connection");
   });
 
   it("draws one weigh-in as the one dot its key shows: no average yet, and a shorter plot", () => {

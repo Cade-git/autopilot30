@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotionAtStart } from "@/components/ui/motion";
 import { startTransition, useEffect, useId, useState } from "react";
 import { checkSpring } from "@/components/ui/springs";
 import { displayedWeeklyPace } from "@/lib/calorieWhy";
@@ -46,7 +46,7 @@ export function ProjectedCurve({
   animate?: boolean;
   onLanded?: () => void;
 }) {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionAtStart();
   const id = useId();
   const play = animate && !reduce;
   const [chartReady, setChartReady] = useState(false);

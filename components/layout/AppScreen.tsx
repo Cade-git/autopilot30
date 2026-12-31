@@ -11,6 +11,7 @@ import { isPaywallEnabled } from "@/lib/flags";
 import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
+import { endOpening } from "@/lib/ui/openingPhoto";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
 import { mainClass, ScreenSkeleton } from "./ScreenSkeleton";
 import { TopBar } from "./TopBar";
@@ -22,7 +23,7 @@ export const isReady = (s: AppState): s is ReadyState => !!s.profile && !!s.targ
 
 /** Shell for the four tab screens: access rules, loading skeleton, top bar. The tab bar is in the root layout. */
 export function AppScreen({ children }: { children: (state: ReadyState) => ReactNode }) {
-  const { state, today, checked, sessionKnown, accountEmail, accountUser, commitOnboarding } = useApp();
+  const { state, today, checked, sessionKnown, accountEmail, accountUser, commitOnboarding, holdingOwner } = useApp();
   const router = useRouter();
   const address = usePathname();
   // Kept alive by the tab pager, a screen is drawn for its own tab while the address may name another.
@@ -78,12 +79,16 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
     else if (needsProfile) router.replace("/onboarding");
   }, [checked, commitOnboarding, demo, filming, finishSetup, holdForQuiz, locked, needsProfile, pathname, router, sessionKnown, signedIn, state]);
 
-  if (!state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state)) return <ScreenSkeleton pathname={pathname} />;
+  const waiting = holdingOwner || !state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state);
+  useEffect(() => {
+    if (!waiting) endOpening();
+  }, [waiting]);
+  if (waiting) return <ScreenSkeleton pathname={pathname} />;
   return (
     <div className="min-h-dvh lg:pl-60">
       <TopBar />
-      {/* A kept screen is shown and hidden many times: fading in each time would make every switch feel late. */}
-      <main className={`app-main ${mainClass(pathname)} ${pane ? "" : "animate-fade"}`}>
+      {/* No fade in: the outline has the same shapes in the same places, and a fade only made the words arrive later. */}
+      <main className={`app-main ${mainClass(pathname)}`}>
         {children(state)}
       </main>
     </div>

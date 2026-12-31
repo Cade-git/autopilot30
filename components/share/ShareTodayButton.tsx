@@ -1,7 +1,7 @@
 "use client";
 
 import { Share, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "@/components/ui/motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { TodayShareCard } from "@/components/share/TodayShareCard";

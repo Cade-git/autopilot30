@@ -3,7 +3,7 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AdherenceSummary } from "@/components/progress/AdherenceSummary";
@@ -47,9 +47,17 @@ function Progress({ state }: { state: ReadyState }) {
   const [confirming, setConfirming] = useState(false);
   /** A reset just happened. It is said where the button was, so nothing else slides under the thumb. */
   const [resetNote, setResetNote] = useState<{ previous: ReadyState["logs"]; undo: boolean } | null>(null);
+  const column = useRef<HTMLDivElement>(null);
+  /** The reset button and its note take each other's place, last in the column: whoever pressed one goes on at the other. */
+  const followReset = () => window.requestAnimationFrame(() => (column.current?.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true }));
   useEffect(() => {
     if (!resetNote?.undo) return;
-    const timer = window.setTimeout(() => setResetNote((note) => note && { ...note, undo: false }), RESET_UNDO_MS);
+    const timer = window.setTimeout(() => {
+      // Undo goes now. Whoever is on it stays on the note.
+      const note = column.current?.lastElementChild;
+      if (note instanceof HTMLElement && note.contains(document.activeElement)) note.focus({ preventScroll: true });
+      setResetNote((now) => now && { ...now, undo: false });
+    }, RESET_UNDO_MS);
     return () => window.clearTimeout(timer);
   }, [resetNote]);
   // This screen is kept while another tab is in front. Days may be logged there in the meantime, and taking the reset
@@ -109,7 +117,7 @@ function Progress({ state }: { state: ReadyState }) {
         </Card>
       )}
       </div>
-      <div className="space-y-4">
+      <div ref={column} className="space-y-4">
       <AdherenceSummary plan={plan} logs={logs} today={today} targetsOn={(date) => targetsOn(state, date)} units={profile.units} />
       <div className="lg:hidden">{hydration}</div>
       <WorkoutHistory logs={state.workoutLogs} today={today} />
@@ -119,11 +127,12 @@ function Progress({ state }: { state: ReadyState }) {
           onReset={() => {
             setResetNote({ previous: { ...state.logs }, undo: true });
             app.forgiveMissedDays();
+            followReset();
           }}
         />
       ) : resetNote && (
         // The same height as the button it replaces, and plain words with a check: a grey pill read as a button switched off.
-        <div role="status" className="flex min-h-[52px] items-center gap-x-2 text-sm font-semibold text-ink">
+        <div role="status" tabIndex={-1} className="flex min-h-[52px] items-center gap-x-2 text-sm font-semibold text-ink outline-none">
           <Check size={18} strokeWidth={2.75} className="shrink-0 text-streak-dark" aria-hidden />
           <span className="flex-1 text-balance">
             Fresh start. Today&apos;s the only day that matters.
@@ -135,6 +144,7 @@ function Progress({ state }: { state: ReadyState }) {
               onClick={() => {
                 app.restoreLogs(resetNote.previous);
                 setResetNote(null);
+                followReset();
               }}
             >
               Undo

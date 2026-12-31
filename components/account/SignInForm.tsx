@@ -6,9 +6,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { Button } from "@/components/ui/Button";
-import { fetchAccess, postJson } from "@/lib/api";
-import { claimDevice, deviceOwner, hasKeptCopies } from "@/lib/deviceOwner";
-import { stopRemindersHere } from "@/lib/pushDevice";
+import { postJson } from "@/lib/api";
+import { hideUntilKnown } from "@/lib/deviceOwner";
+import { handOverDevice } from "@/lib/signedInHere";
+import { useApp } from "@/lib/store";
 import { clickwrapReady } from "@/lib/clickwrap";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
@@ -78,6 +79,7 @@ interface Props {
 }
 
 export function SignInForm({ next, returnTo = null, google, googleFailed, problem = null, legal, start }: Props) {
+  const { stopSaving } = useApp();
   const [mode, setMode] = useState<Mode>(start ?? (next ? "signup" : "signin"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -135,13 +137,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
       mode === "forgot" ? { email } : { email, password, ...(needsAgreement ? { agreed, consentVersion: CONSENT_VERSION } : {}), ...(ref ? { ref } : {}), ...(utm ? { utm_source: utm } : {}) },
     );
     if (status === 200 && mode !== "forgot") {
-      // A copy of somebody else's account on this phone must be gone before the next page can draw it.
-      if (deviceOwner() || hasKeptCopies()) {
-        const theirs = !!deviceOwner();
-        const who = (await fetchAccess())?.user;
-        // Their reminders name their meals: the browser lets go of them along with their copy.
-        if (who && claimDevice(who) !== "same" && theirs) await stopRemindersHere(false);
-      }
+      await handOverDevice(stopSaving);
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.
       if (hasPendingQuiz()) return window.location.assign(signedInDestination(false, true));
       if (returnTo) return window.location.assign(returnTo);
@@ -176,7 +172,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
       {google && mode !== "forgot" && (
         <>
           {ready ? (
-            <GoogleButton href={googleHref}>
+            <GoogleButton href={googleHref} onLeave={hideUntilKnown}>
               Continue with Google
             </GoogleButton>
           ) : (

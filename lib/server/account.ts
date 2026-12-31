@@ -129,18 +129,23 @@ export async function signUp(
     throw problem;
   }
   await recordSignupAttribution(data.user.id, attribution, "email");
-  if ((await signIn(email, password, ip)) !== "ok") throw new Error("The new account could not sign in");
-  return "ok";
+  const works = () => signIn(email, password, ip).then((r) => r === "ok", () => false);
+  if ((await works()) || (await works())) return "ok";
+  // Left behind, the account would answer the next try with "that email is taken".
+  if (!(await deleteUser(data.user.id))) console.error("An account that could not sign in could not be removed.");
+  throw new Error("The new account could not sign in");
 }
 
-/**
- * Sets a password and signs in with it. Supabase ends every session when a password changes, so everyone else is
- * signed out in the same step.
- */
-async function replacePassword(user: User, password: string, ip: string | null): Promise<"ok" | "weak"> {
+/** Supabase ends every session when a password changes, so everyone else is signed out in the same step. */
+async function setPassword(user: User, password: string): Promise<"ok" | "weak"> {
   const { error } = await asServer().auth.admin.updateUserById(user.id, { password, app_metadata: { owner_proven: true } });
   if (error?.code === "weak_password") return "weak";
   if (error) throw new Error(`Could not change a password: ${error.code ?? error.message}`);
+  return "ok";
+}
+/** Sets a password and signs in with it. */
+async function replacePassword(user: User, password: string, ip: string | null): Promise<"ok" | "weak"> {
+  if ((await setPassword(user, password)) === "weak") return "weak";
   if ((await signIn(user.email!, password, ip)) !== "ok") throw new Error("The new password did not work");
   return "ok";
 }
@@ -185,7 +190,14 @@ export async function resetPassword(token: string, password: string, ip: string 
   const { data, error } = await asServer(ip).auth.verifyOtp({ type: "recovery", token_hash: token });
   if (error && (error.status ?? 500) >= 500) throw error;
   if (error || !data.user) return "bad_link";
-  return replacePassword(data.user, password, ip);
+  if ((await setPassword(data.user, password)) === "weak") return "weak";
+  try {
+    await signIn(data.user.email!, password, ip);
+  } catch (problem) {
+    // The link is used up and the new password counts, so this is no failure: they sign in with it.
+    console.error(problem instanceof Error ? problem.message : "Could not sign in after a password reset");
+  }
+  return "ok";
 }
 
 /** Ends the sign-ins on every other device. This one stays, so a failed deletion can be tried again. */

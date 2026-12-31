@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, CircleAlert } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";

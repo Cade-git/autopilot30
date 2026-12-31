@@ -17,20 +17,17 @@ import {
   waterPresets,
 } from "@/lib/logic/water";
 import {
-  GUIDED_ROUTINES,
   appendWorkoutLog,
   estimateSessionKcal,
   isQuickWorkoutLog,
   makeQuickWorkoutLog,
   removeQuickWorkoutLog,
-  routineForDay,
-  routinesForMode,
-  swapExercise,
   totalSets,
   upsertQuickWorkoutLog,
   workoutStats,
   type WorkoutLog,
 } from "@/lib/logic/workouts";
+import { GUIDED_ROUTINES, routineForDay, routinesForMode, swapExercise } from "@/lib/logic/routines";
 import { duePushSlots, inQuietHours, normalizePushPreferences } from "@/lib/logic/pushSchedule";
 import type { AppState } from "@/lib/types";
 

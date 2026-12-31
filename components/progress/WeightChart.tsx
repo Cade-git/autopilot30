@@ -1,29 +1,13 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { WeightPoint } from "@/lib/calc";
 import { formatShortDate } from "@/lib/dates";
 import type { UnitSystem } from "@/lib/types";
-import { reloadIfOutdated } from "@/lib/update";
 import { formatWeight, toDisplayWeight, weightUnit } from "@/lib/units";
-import type { ChartRow } from "./WeightChartPlot";
-
-const WeightChartPlot = dynamic(
-  () => import("./WeightChartPlot").then((m) => m.WeightChartPlot).catch(() => {
-    void reloadIfOutdated();
-    return NoChart;
-  }),
-  // The card keeps its shape while the drawing code arrives, instead of showing a hole.
-  { ssr: false, loading: () => <div className="h-full animate-pulse rounded-inner bg-inset" role="status" aria-label="Loading" /> },
-);
-
-/** The chart's code could not be fetched, which happens the first time without a connection. */
-function NoChart() {
-  return <p className="grid h-full place-items-center text-center text-sm text-muted">The chart opens when you have a connection.</p>;
-}
+import { WeightChartPlot, type ChartRow } from "./WeightChartPlot";
 
 interface Props {
   points: WeightPoint[];

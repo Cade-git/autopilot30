@@ -40,7 +40,7 @@ describe("merging foods from saved recipes", () => {
     for (const [a, b] of [["garlic", "garlic powder"], ["red onion", "onion"], ["coconut milk", "milk"], ["chicken broth", "chicken breast"], ["sweet potato", "potato"]]) expect(foodKey(a)).not.toBe(foodKey(b));
   });
   it("adds one food up across recipes, in amounts a store sells", () => {
-    expect(shown(["butter", 2, "tbsp"], ["butter", 0.5, "cup"], ["unsalted butter", 3, "tsp"])).toEqual(["Butter 8 oz"]);
+    expect(shown(["butter", 2, "tbsp"], ["butter", 0.5, "cup"], ["unsalted butter", 3, "tsp"])).toEqual(["Butter 1 box (8 oz)"]);
     expect(shown(["ground beef", 1, "lb"], ["ground beef", 8, "oz"])).toEqual(["Lean ground beef 2 lb"]);
     expect(shown(["onions", 1, "count"], ["large yellow onion", 0.5, "count"])).toEqual(["Onions 2 onions"]);
     expect(shown(["onion", 1, "count"], ["onion", 1, "cup"])).toEqual(["Onions 3 onions"]);
@@ -65,7 +65,7 @@ describe("merging foods from saved recipes", () => {
     const mixed = plan.map((d) => (d.dayNumber > 2 ? d : { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: stew.id, originalMealId: stew.id } : m)) }));
     const list = buildGroceryList(mixed, 0, {}, () => 1700);
     const carrots = list.find((i) => i.key.startsWith("carrot"))!;
-    expect(carrots).toMatchObject({ aisle: "produce", unit: "lb", mealIds: expect.arrayContaining([stew.id]) });
+    expect(carrots).toMatchObject({ aisle: "produce", unit: "bag (1 lb)", mealIds: expect.arrayContaining([stew.id]) });
     expect(list.filter((i) => /chicken breast/i.test(i.name))).toHaveLength(1);
     expect(new Set(list.map((i) => i.key)).size).toBe(list.length);
     for (const item of list) expect(isEntry(`grocery:p:0:${item.key}`, true), item.key).toBe(true);

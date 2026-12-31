@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +21,7 @@ import { POST as agree } from "@/app/api/auth/agree/route";
 import { GET as callback } from "@/app/api/auth/callback/route";
 import { GET as google } from "@/app/api/auth/google/route";
 import { SignInForm } from "@/components/account/SignInForm";
+import { AppProvider } from "@/lib/store";
 import { POST as signin } from "@/app/api/auth/signin/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { GET as cron } from "@/app/api/cron/notifications/route";
@@ -140,6 +141,9 @@ describe("sign-up attribution belongs to the server", () => {
   });
 });
 
+const form = (props: Pick<ComponentProps<typeof SignInForm>, "problem" | "start">) =>
+  createElement(AppProvider, null, createElement(SignInForm, { next: null, google: true, googleFailed: false, legal: false, ...props }));
+
 describe("proof of consent", () => {
   it("refuses an email sign-up without it, and makes no account", async () => {
     const attempt = async (body: object) => {
@@ -176,9 +180,7 @@ describe("proof of consent", () => {
   it("sends Google sign-up with an outdated consent version back to sign-up with the refresh message", async () => {
     expect((await google(get("/api/auth/google?consent=1&consentVersion=old"))).headers.get("location")).toBe("/login?mode=signup&problem=consent_outdated");
     expect(jar.has(CONSENT_COOKIE)).toBe(false);
-    const html = renderToStaticMarkup(createElement(SignInForm, {
-      next: null, google: true, googleFailed: false, problem: "consent_outdated", legal: false, start: "signup",
-    })).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    const html = renderToStaticMarkup(form({ problem: "consent_outdated", start: "signup" })).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
     expect(html).toContain("The Terms of Service or Privacy Policy changed since this page loaded. Refresh this page, then try again.");
     expect(html).not.toContain("Google sign-in didn't finish. Please try again.");
     expect(readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8")).toContain("redirect(search ? `/signin?${search}` : \"/signin\")");
@@ -187,7 +189,7 @@ describe("proof of consent", () => {
 
   it("never shows what a link put in ?problem=, only our own messages", () => {
     const shown = (problem: string | null) => {
-      const html = renderToStaticMarkup(createElement(SignInForm, { next: null, google: true, googleFailed: false, problem, legal: false, start: "signin" }));
+      const html = renderToStaticMarkup(form({ problem, start: "signin" }));
       // The message's words, without the small mark drawn in front of them (the mark is for the eye; a screen reader skips it).
       return /<p role="alert"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/^<svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>/, "").replace(/^<span class="min-w-0">(.*)<\/span>$/, "$1").replace(/&#x27;/g, "'") ?? null;
     };
@@ -300,7 +302,7 @@ describe("download my data", () => {
     jar = new Map();
     await join("me@example.com", { ref: "creator_1" });
     const id = userOf("me@example.com").id;
-    await supabase.pg.query("insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ($1, 'https://push.test/1', 'device-key', 'device-secret')", [id]);
+    await supabase.pg.query("insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ($1, 'https://fcm.googleapis.com/1', 'device-key', 'device-secret')", [id]);
     await savePrefs(post("/api/push/preferences", { lunchTime: "12:07" }));
     const res = await exportData(post("/api/account/export"));
     expect(res.status).toBe(200);
@@ -315,7 +317,7 @@ describe("download my data", () => {
     expect(file.data.signup_attribution).toMatchObject([{ ref: "creator_1" }]);
     expect(file.data.consent_events).toHaveLength(1);
     expect(file.data.notification_preferences).toMatchObject([{ lunch_time: "12:07" }]);
-    expect(file.data.push_subscriptions).toMatchObject([{ endpoint: "https://push.test/1" }]);
+    expect(file.data.push_subscriptions).toMatchObject([{ endpoint: "https://fcm.googleapis.com/1" }]);
     expect(text).not.toMatch(/device-key|device-secret|other@example\.com/);
     expect(await rows("select user_id, user_agent from public.data_exports")).toEqual([{ user_id: id, user_agent: "Test Browser 1" }]);
   });
@@ -338,7 +340,7 @@ describe("download my data", () => {
 describe("reminders", () => {
   const run = async (secret = "cron-test") => cron(get("/api/cron/notifications", { authorization: `Bearer ${secret}` }));
   const at = (time: string) => vi.setSystemTime(new Date(time));
-  const device = (n: number) => ({ endpoint: `https://push.test/${n}`, keys: { p256dh: "k", auth: "a" } });
+  const device = (n: number) => ({ endpoint: `https://fcm.googleapis.com/${n}`, keys: { p256dh: "k", auth: "a" } });
   const setUp = async (email: string, devices: number[], prefs: object = {}) => {
     jar = new Map();
     await join(email);
@@ -365,7 +367,7 @@ describe("reminders", () => {
     await Promise.all([run(), run(), run()]);
     at("2027-01-11T17:15:00Z");
     await run();
-    expect(sentTo()).toEqual(["https://push.test/1"]);
+    expect(sentTo()).toEqual(["https://fcm.googleapis.com/1"]);
     expect(JSON.parse(push.send.mock.calls[0][1])).toMatchObject({ title: "Lunch reminder" });
     at("2027-01-12T17:10:00Z");
     await run();
@@ -388,7 +390,7 @@ describe("reminders", () => {
     }));
     at("2027-01-11T17:10:00Z");
     expect(await json(await run())).toMatchObject({ sent: 1, pruned: 2, failed: 0 });
-    expect(await rows("select endpoint from public.push_subscriptions")).toEqual([{ endpoint: "https://push.test/3" }]);
+    expect(await rows("select endpoint from public.push_subscriptions")).toEqual([{ endpoint: "https://fcm.googleapis.com/3" }]);
   });
 
   it("tries again in the next run when no device could be reached", async () => {
@@ -409,7 +411,7 @@ describe("reminders", () => {
     at("2027-01-11T17:10:00Z");
     await run();
     quiet.mockRestore();
-    expect(sentTo()).toEqual(["https://push.test/4"]);
+    expect(sentTo()).toEqual(["https://fcm.googleapis.com/4"]);
   });
 
   it("moves a shared phone to whoever signed in on it last", async () => {
@@ -453,7 +455,7 @@ describe("migrations next to the code that runs in production now", () => {
     const id = userOf("old-code@example.com").id;
     const mine = tokenOf();
     await rows("insert into public.consent_events (user_id, terms_version, privacy_version, method) values ($1, 'a', 'b', 'email')", [id]);
-    const save = `insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent) values ('${id}', 'https://push.test/old', 'k', 'a', 'x')
+    const save = `insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent) values ('${id}', 'https://fcm.googleapis.com/old', 'k', 'a', 'x')
       on conflict (endpoint) do update set p256dh = excluded.p256dh returning endpoint`;
     expect(await supabase.as(mine, save)).toHaveLength(1);
     expect(await supabase.as(mine, "select endpoint, p256dh, auth from public.push_subscriptions")).toHaveLength(1);

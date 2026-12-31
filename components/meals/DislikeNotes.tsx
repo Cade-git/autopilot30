@@ -18,7 +18,7 @@ export function DislikedMealNote({ planned, state, action = true }: { planned: P
   const canSwap = useMemo(() => found.length > 0 && hasSomethingToPlan(state), [found.length, state]);
   if (!found.length) return null;
   const text = `Contains ${nameDislikes(found)} (in your foods to avoid)`;
-  if (!action) return <span className="block text-sm text-streak">{text}</span>;
+  if (!action) return <span className="block text-sm text-streak-dark">{text}</span>;
   return (
     <div className="mt-3 space-y-2 rounded-control bg-inset p-3 text-sm">
       <p className="font-semibold">{text}</p>
@@ -27,7 +27,7 @@ export function DislikedMealNote({ planned, state, action = true }: { planned: P
       ) : (
         <>
           <p className="text-muted">{NEEDS_LIKES}</p>
-          <Link href="/settings" className="flex min-h-11 items-center font-semibold text-action">Edit my foods</Link>
+          <Link href="/settings" className="flex min-h-11 items-center font-semibold text-link">Edit my foods</Link>
         </>
       )}
     </div>

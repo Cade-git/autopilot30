@@ -3,7 +3,7 @@ import { isRecipePlanMode } from "@/lib/logic/recipePlan";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
-import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, logFailure, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
@@ -26,7 +26,8 @@ export async function POST(req: Request) {
     const { error } = await asPerson(access.token).from("recipe_settings").upsert({ user_id: access.account.user_id, plan_mode: body.mode, updated_at: new Date().toISOString() });
     if (error) throw error;
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not save how recipes are planned", error);
     return fail(503, "try_again");
   }
 }

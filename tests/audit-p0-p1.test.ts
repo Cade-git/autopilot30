@@ -11,7 +11,6 @@ import {
   parseRecipeMetadataLine,
   parseRecipeText,
 } from "@/lib/logic/customRecipes";
-import { offlineTabHref, shouldUseDocumentNavigation } from "@/lib/offlineNav";
 import { generatePlan, getMeal, setCustomMeals } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
 import { raiseProtein } from "@/lib/protein";
@@ -217,17 +216,5 @@ describe("P1-F9 grocery count nouns", () => {
       mealIds: [],
     };
     expect(formatGroceryQty(cups.qty, cups.unit, cups.name)).toBe("2 cups");
-  });
-});
-
-describe("P1-F7 offline tab navigation", () => {
-  it("uses a full document navigation when the browser is offline", () => {
-    expect(shouldUseDocumentNavigation(false)).toBe(true);
-    expect(shouldUseDocumentNavigation(true)).toBe(false);
-    expect(offlineTabHref("/meals", false)).toEqual({ mode: "document", href: "/meals" });
-    expect(offlineTabHref("/groceries", true)).toEqual({ mode: "client", href: "/groceries" });
-    expect(read("components/layout/BottomNav.tsx")).toContain("navigator.onLine === false");
-    expect(read("components/layout/BottomNav.tsx")).toContain("window.location.assign");
-    expect(read("public/sw.js")).toMatch(/const CACHE = "autopilot30-v\d+"/);
   });
 });

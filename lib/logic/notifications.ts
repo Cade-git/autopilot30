@@ -15,14 +15,6 @@ export interface NotificationPref {
 
 export type NotificationPrefs = Record<NotificationKey, NotificationPref>;
 
-export const NOTIFICATION_LABELS: Record<NotificationKey, { title: string; hint: string }> = {
-  morningPlan: { title: "Morning plan summary", hint: "Today's meals, calories, and step target" },
-  mealReminders: { title: "Meal reminders", hint: "A nudge when a planned meal is still open" },
-  afternoonCheckIn: { title: "Afternoon step & water check-in", hint: "Steps and water before the day gets away" },
-  eveningWeighIn: { title: "Evening check-in", hint: "Mark off the day, and weigh in if you like" },
-  weeklyGrocery: { title: "Weekly grocery reminder", hint: "Shop the week before it starts" },
-};
-
 export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
   morningPlan: { enabled: true, time: "07:30" },
   mealReminders: { enabled: true, time: "12:00" },

@@ -1,7 +1,7 @@
 "use client";
 
 import { Heart } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "@/components/ui/motion";
 import type { MouseEvent } from "react";
 import { checkPop, checkSpring } from "@/components/ui/springs";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
@@ -26,7 +26,7 @@ export function FavoriteMealButton({ mealId, name }: { mealId: string; name: str
   return (
     <motion.button
       type="button"
-      aria-pressed={favorite}
+      // The label says what a tap will do, so it carries the state by itself.
       aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
       onClick={onClick}
       whileTap={reduce ? undefined : { scale: 0.9 }}

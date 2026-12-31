@@ -4,7 +4,7 @@ import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
 import { tooManyShared } from "@/lib/server/account";
-import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, logFailure, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 
 export const runtime = "nodejs";
@@ -32,8 +32,10 @@ export async function GET() {
     // Left out when it could not be read, so the choice on the device stays.
     const planMode = settings.error ? {} : { planMode: settings.data?.[0]?.plan_mode ?? null };
     return NextResponse.json({ recipes, ...planMode }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return NextResponse.json({ recipes: [] }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    logFailure("Could not read recipes", error);
+    // Not an empty list: that would say the account has no recipes.
+    return fail(503, "try_again");
   }
 }
 
@@ -54,7 +56,8 @@ export async function POST(req: Request) {
     const { error } = await asPerson(access.token!).from("custom_recipes").upsert({ ...recipeToRow(access.account!.user_id, recipe), ...(typeof body.pinned === "boolean" ? { pinned: body.pinned } : {}) });
     if (error) throw error;
     return NextResponse.json({ ok: true, recipe }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not save a recipe", error);
     return fail(503, "try_again");
   }
 }
@@ -72,7 +75,8 @@ export async function DELETE(req: Request) {
     const { error } = await asPerson(access.token!).from("custom_recipes").delete().eq("id", body.id);
     if (error) throw error;
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    logFailure("Could not delete a recipe", error);
     return fail(503, "try_again");
   }
 }

@@ -15,6 +15,11 @@ export default defineConfig([
     },
   },
   { files: ["components/onboarding/Onboarding.tsx"], rules: { "react-hooks/rules-of-hooks": "warn" } },
+  {
+    files: ["app/**", "components/**"],
+    ignores: ["components/ui/motion.tsx", "components/ui/motionEngine.ts"],
+    rules: { "no-restricted-imports": ["error", { paths: [{ name: "motion/react", message: "Import from @/components/ui/motion, so the animation engine stays out of the first download." }] }] },
+  },
   // `useDevice` in the tests is a helper, not a React hook.
   { files: ["tests/**"], rules: { "react-hooks/rules-of-hooks": "off" } },
   globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "public/sw.js"]),

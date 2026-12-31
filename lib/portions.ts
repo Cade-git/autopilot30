@@ -138,15 +138,6 @@ function balanceSwap(day: DailyPlan, original: Map<MealSlot, number>, calorieTar
   return new Map(rows.map((r, i) => [r.slot, best!.chosen[i]]));
 }
 
-/** True when some allowed swap portion set can land inside the calorie band. */
-export function swapScaleFeasible(day: DailyPlan, calorieTarget: number, proteinFloorG = 0): boolean {
-  if (!swappedSlots(day).length) return true;
-  const original = originalPortions(day, calorieTarget);
-  const chosen = balanceSwap(day, original, calorieTarget, proteinFloorG);
-  const kcal = day.meals.reduce((sum, m) => sum + getMeal(m.mealId).calories * chosen.get(m.slot)!, 0);
-  return Math.abs(kcal - calorieTarget) <= SWAP_DAY_KCAL_TOLERANCE + 1e-6;
-}
-
 /** Calorie note only when no allowed combination fits the band; otherwise a protein note if needed. */
 export function swapDayNote(day: DailyPlan, calorieTarget: number, proteinFloorG = 0): string | null {
   // A day with something eaten off plan has its own note.

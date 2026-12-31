@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-const BASE = process.env.FOOD_CHIP_BASE_URL ?? "http://localhost:3000";
+// Needs a running app: FOOD_CHIP_BASE_URL=http://localhost:3000 npx vitest run webkit. Without it, these show as skipped.
+const BASE = process.env.FOOD_CHIP_BASE_URL ?? process.env.WEIGH_IN_BASE_URL;
 
 interface WebKitPage {
   goto: (url: string, options?: { waitUntil?: string }) => Promise<unknown>;
@@ -14,26 +15,14 @@ interface WebKitPage {
   };
 }
 
-async function serverReady(): Promise<boolean> {
-  try {
-    const res = await fetch(`${BASE}/onboarding`, { signal: AbortSignal.timeout(1500) });
-    return res.ok;
-  } catch {
-    return false;
-  }
+interface Playwright {
+  webkit: { launch: () => Promise<{ newContext: (options: object) => Promise<{ newPage: () => Promise<WebKitPage> }>; close: () => Promise<void> }> };
+  devices: Record<string, object>;
 }
 
-describe("food chip WebKit touch taps", () => {
+describe.skipIf(!BASE)("food chip WebKit touch taps", () => {
   it("selects a chip with tap() when the browser has touch", async () => {
-    if (!(await serverReady())) return;
-
-    let webkit: { launch: () => Promise<{ newContext: (options: object) => Promise<{ newPage: () => Promise<WebKitPage> }>; close: () => Promise<void> }> };
-    let devices: Record<string, object>;
-    try {
-      ({ webkit, devices } = (await import("playwright")) as { webkit: typeof webkit; devices: typeof devices });
-    } catch {
-      return;
-    }
+    const { webkit, devices } = (await import("playwright")) as unknown as Playwright;
 
     const browser = await webkit.launch();
     try {

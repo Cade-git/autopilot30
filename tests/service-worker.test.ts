@@ -351,6 +351,25 @@ describe("a first visit", () => {
     }
   });
 
+  it("saves the parts a new release's scripts load on demand, so a sheet still opens offline after an update", async () => {
+    const release = (id: string, sheet: () => Response = () => new Response("sheet")) => (path: string): Answer =>
+      path === "/today" ? page(`<script src="/_next/static/chunks/${id}.js?dpl=${id}"></script>${id}`, id)
+      : path === `/_next/static/chunks/${id}.js` ? () => new Response(`load("static/chunks/${id}-sheet.js")`)
+      : path === `/_next/static/chunks/${id}-sheet.js` ? sheet
+      : redirect;
+    const boxes = new Map<string, Copies>();
+    await worker(release("r1"), boxes).read("/today");
+    // The old page is open while the new one is saved behind it.
+    const sw = worker(release("r2"), boxes);
+    expect(await sw.read("/today")).toContain("r1");
+    expect(sw.stored.has("/_next/static/chunks/r2-sheet.js")).toBe(true);
+    // A part that can't be had never costs the page itself.
+    const third = worker(release("r3", () => new Response("gone", { status: 404 })), boxes);
+    await third.read("/today");
+    expect(third.stored.has("/_next/static/chunks/r3-sheet.js")).toBe(false);
+    expect(await worker(() => offline, boxes).read("/today")).toContain("r3");
+  });
+
   it("does not fetch a file it already has, and saves nothing but our own build files", async () => {
     const sw = worker(server());
     await sw.send("install").settled();

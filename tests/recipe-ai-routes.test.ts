@@ -145,6 +145,19 @@ describe("recipe import routes", () => {
     }
   });
 
+  it("settles whether a photo may be imported before reading it, and counts that once", async () => {
+    const big = { images: [{ base64: "QUJD".repeat(60_000), mimeType: "image/jpeg" }] };
+    const length = { "content-length": String(JSON.stringify(big).length) };
+    vi.stubEnv("RECIPE_AI_ALLOWLIST", "someone@example.com");
+    const refused = post("/p", big, length);
+    expect((await parse(refused)).status).toBe(403);
+    expect(refused.bodyUsed).toBe(false);
+    vi.stubEnv("RECIPE_AI_ALLOWLIST", "");
+    // Five a minute. A gate asked twice per photo would refuse the third.
+    for (let i = 0; i < 5; i++) expect((await parse(post("/p", big, length))).status, `photo ${i + 1}`).toBe(200);
+    expect((await parse(post("/p", big, length))).status).toBe(429);
+  });
+
   describe("from a web page", () => {
     const SITE = "https://www.example-kitchen.com/soup";
     const DATA = `<script type="application/ld+json">${JSON.stringify({ "@type": "Recipe", name: "Tomato soup", recipeYield: "4", recipeIngredient: ["2 cans tomatoes"], recipeInstructions: "Simmer.", nutrition: { calories: "210 kcal", proteinContent: "8 g" } })}</script>`;

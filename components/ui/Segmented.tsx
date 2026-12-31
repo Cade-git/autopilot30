@@ -1,5 +1,6 @@
 "use client";
 
+import { moveRadioFocus } from "./SlidingPills";
 import { useSlidingPill } from "./useSlidingPill";
 
 interface Props<T extends string> {
@@ -15,7 +16,7 @@ interface Props<T extends string> {
 export function Segmented<T extends string>({ label, options, value, onChange, className = "", disabled = [] }: Props<T>) {
   const track = useSlidingPill<HTMLDivElement>("[aria-checked=true]", value);
   return (
-    <div ref={track} role="radiogroup" aria-label={label} className={`relative flex rounded-full bg-inset p-1 shadow-[inset_0_1px_3px_rgba(29,29,31,0.08)] ${className}`}>
+    <div ref={track} role="radiogroup" aria-label={label} onKeyDown={moveRadioFocus} className={`relative flex rounded-full bg-inset p-1 shadow-[inset_0_1px_3px_rgba(29,29,31,0.08)] ${className}`}>
       <span className="sled sled-white" aria-hidden />
       {options.map(([id, text]) => {
         const blocked = disabled.includes(id);

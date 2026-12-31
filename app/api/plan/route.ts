@@ -12,7 +12,7 @@ import { readPlanInput } from "@/lib/planRequest";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
-import { fail, fromOurSite, flooded, readBody, tooFast } from "@/lib/server/request";
+import { fail, flooded, fromOurSite, logFailure, readBody, tooFast } from "@/lib/server/request";
 import { db } from "@/lib/server/supabase";
 
 /** New plans one account can make each month. Far more than one person needs. */
@@ -79,7 +79,8 @@ export async function POST(req: Request) {
   if (!plan.length) return fail(422, "needs_likes");
   try {
     if (!(await db<boolean>("count_plan", { p_user: account.user_id, p_month: new Date().toISOString().slice(0, 7), p_max: MAX_PLANS }))) return fail(403, "plan_limit");
-  } catch {
+  } catch (error) {
+    logFailure("Could not count a plan", error);
     return fail(503, "try_again");
   }
   return NextResponse.json(

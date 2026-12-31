@@ -506,6 +506,15 @@ export function readPushAnswer(user: string | null, day: string, storage: PrefsS
   }
 }
 
+/**
+ * Whether the choices on this device must be sent to the account again. `saved`: the account has choices. `waiting`:
+ * what is chosen here and was not saved there. `held`: what the database can't take yet. Somebody who never chose
+ * anything has nothing waiting, so reminders are never switched on for them.
+ */
+export function mustResend({ saved, moved, waiting, held }: { saved: boolean; moved: boolean; waiting: readonly string[]; held: readonly string[] }): boolean {
+  return saved ? moved || waiting.some((key) => !held.includes(key)) : waiting.length > 0;
+}
+
 /** Keep a saved local time when the remote payload is only the default schedule. `held`: what the account doesn't have yet, so the device's own choice counts. */
 export function mergePushPreferences(local: unknown, remote: unknown, held: readonly string[] = []): PushPreferences {
   const merged = mergeSaved(local, remote);
@@ -523,11 +532,6 @@ function mergeSaved(local: unknown, remote: unknown): PushPreferences {
     return remotePrefs;
   }
   return localPrefs ?? remotePrefs ?? { ...DEFAULT_PUSH_PREFERENCES };
-}
-
-export function applyReminderTime(prefs: PushPreferences, key: (typeof TIME_KEYS)[number], time: string): PushPreferences {
-  if (!isClockTime(time)) return prefs;
-  return { ...prefs, [key]: time };
 }
 
 export const PUSH_NAMES: Record<PushSlot, string> = {

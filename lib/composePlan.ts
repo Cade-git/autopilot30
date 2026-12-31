@@ -69,5 +69,5 @@ export function replaceMeal(state: AppState, id: string, today: string): AppStat
       plan[i] = { ...plan[i], meals: plan[i].meals.map((m) => (m.slot === meal.slot ? { ...m, mealId: swap.id, originalMealId: swap.id, ...(m.portion === undefined ? {} : { portion: portionFor(swap, m.portion * getMeal(id).calories) }) } : m)) };
     }
   });
-  return settlePlan({ ...state, plan: markBatches(plan) }, today);
+  return settlePlan({ ...state, plan: markBatches(plan, state.cooked) }, today);
 }

@@ -46,18 +46,26 @@ async function renewSignIn(request: NextRequest): Promise<NewCookie[]> {
   return fresh; // for the browser
 }
 
+/** Supabase was asked and could not say. That is not the same as "nobody is signed in". */
+const noVerdict = (error: { name?: string; status?: number } | null): boolean =>
+  !!error && error.name !== "AuthSessionMissingError" && (error.name === "AuthRetryableFetchError" || error.status === 429 || (error.status ?? 0) >= 500);
+
+/**
+ * Whether to open an app page. The pages hold nobody's data: every request for data checks the sign-in itself. So
+ * while Supabase is down a visit opens the copy on the device instead of asking somebody to sign in when nobody can.
+ */
 async function hasRealSession(request: NextRequest): Promise<boolean> {
   if (!accountsReady() || !request.cookies.getAll().some((c) => c.name.startsWith(SESSION_COOKIE))) return false;
   try {
-    const { data } = await visitorAuth({
+    const { data, error } = await visitorAuth({
       getAll: () => request.cookies.getAll(),
       setAll: (all) => {
         for (const cookie of all) request.cookies.set(cookie.name, cookie.value);
       },
     }, visitorIp(request)).getUser();
-    return !!data.user;
+    return !!data.user || (request.method === "GET" && noVerdict(error));
   } catch {
-    return false;
+    return request.method === "GET";
   }
 }
 

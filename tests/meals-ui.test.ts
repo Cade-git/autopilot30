@@ -154,10 +154,9 @@ describe("favorite meals UI", () => {
     expect(createFilmingState("2027-01-12").favoriteMealIds).toHaveLength(3);
   });
 
-  it("wires a 44px heart with aria-pressed and stopPropagation on meal cards", () => {
+  it("wires a 44px heart with a label and stopPropagation on meal cards", () => {
     const heart = read("components/meals/FavoriteMealButton.tsx");
     expect(heart).toContain("toggleFavoriteMeal");
-    expect(heart).toContain("aria-pressed");
     expect(heart).toContain("aria-label");
     expect(heart).toContain("stopPropagation");
     expect(heart).toContain("size-11");
