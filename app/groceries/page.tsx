@@ -332,7 +332,7 @@ function Groceries({ state }: { state: ReadyState }) {
       {items.length ? (
         <>
           {/* On the narrowest phones the count sits closer under the week pills, so one more row is in view. */}
-          <div className="!mt-2 max-[359px]:!-mt-1">
+          <div className="!mt-2 max-[359px]:!mt-0">
             {/* Pinned under the top bar (56px and its hairline), so the count stays in view down a long list. */}
             <div className="sticky top-[calc(57px+env(safe-area-inset-top))] z-10 -mx-4 bg-page px-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-page after:to-transparent lg:-mx-10 lg:px-10">
               <div className="flex min-h-11 items-center">

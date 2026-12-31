@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { lockScroll } from "@/components/ui/lockScroll";
 import { CLOSE_DISTANCE, movePull, pullCloses, startPull } from "@/lib/ui/sheetDrag";
 
 /** A finger that goes down at 100 and visits each place 16 ms apart. */
@@ -36,5 +37,20 @@ describe("pulling a sheet down to close it", () => {
 
   it("stays open when the finger is moving back up as it lets go", () => {
     expect(pullCloses(drag(200, 300, 280).pull)).toBe(false);
+  });
+});
+
+describe("the page behind a sheet", () => {
+  it("is held on the page's own scroller with the scrollbar's room kept, and let go as it was", () => {
+    const root = { style: { overflow: "", scrollbarGutter: "auto" } } as unknown as HTMLElement;
+    const first = lockScroll(root, 15);
+    const second = lockScroll(root, 15);
+    expect(root.style).toMatchObject({ overflow: "hidden", scrollbarGutter: "stable" });
+    second();
+    expect(root.style.overflow).toBe("hidden");
+    first();
+    expect(root.style).toMatchObject({ overflow: "", scrollbarGutter: "auto" });
+    lockScroll(root, 0);
+    expect(root.style.scrollbarGutter).toBe("auto");
   });
 });

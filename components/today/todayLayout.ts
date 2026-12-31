@@ -34,13 +34,13 @@ export function dinnerLine(day: DailyPlan, focus: MealSlot | undefined): DinnerL
 export const showDayPills = (currentDay: number): boolean => currentDay > 1;
 
 /**
- * The screens the row of day pills has room on: at least 360px wide and 600px tall. Under that the row pushes
- * Mark Eaten down into the tab bar, and the arrows beside the title do the same job.
+ * The screens the row of day pills has room on: at least 360px wide and 740px tall, or a desktop. Under that the row pushes
+ * the card's actions down into the tab bar, and the arrows beside the title do the same job.
  * DAY_PILLS_FIT_CLASS says the same thing to the browser, so the row never flashes in and out on load.
  * To show the row on every screen again: make DAY_PILLS_FIT_CLASS an empty string.
  */
-export const dayPillsFit = (width: number, height: number): boolean => width >= 360 && height >= 600;
-export const DAY_PILLS_FIT_CLASS = "max-[359px]:hidden [@media(max-height:599px)]:hidden";
+export const dayPillsFit = (width: number, height: number): boolean => width >= 1024 || (width >= 360 && height >= 740);
+export const DAY_PILLS_FIT_CLASS = "max-[359px]:hidden [@media(max-height:739px)_and_(max-width:1023px)]:hidden";
 
 /** Where the top bar ends, read from the page: it is taller on a phone with a notch. */
 export const topBarBottom = (): number => Math.round(document.querySelector("header")?.getBoundingClientRect().bottom ?? 0);

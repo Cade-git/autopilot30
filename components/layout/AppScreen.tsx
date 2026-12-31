@@ -12,7 +12,7 @@ import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import type { AppState, Targets, UserProfile } from "@/lib/types";
-import { MAIN_CLASS, ScreenSkeleton } from "./ScreenSkeleton";
+import { mainClass, ScreenSkeleton } from "./ScreenSkeleton";
 import { TopBar } from "./TopBar";
 import { useTabPane } from "./tabPane";
 
@@ -83,7 +83,7 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
     <div className="min-h-dvh lg:pl-60">
       <TopBar />
       {/* A kept screen is shown and hidden many times: fading in each time would make every switch feel late. */}
-      <main className={`app-main ${MAIN_CLASS} ${pane ? "" : "animate-fade"}`}>
+      <main className={`app-main ${mainClass(pathname)} ${pane ? "" : "animate-fade"}`}>
         {children(state)}
       </main>
     </div>

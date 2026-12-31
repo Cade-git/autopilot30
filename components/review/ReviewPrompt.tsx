@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { FeatureShareCheckbox } from "@/components/review/FeatureShareCheckbox";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { lockScroll } from "@/components/ui/lockScroll";
 import { pressSpring, softSpring } from "@/components/ui/springs";
 import { REVIEW_COMMENT_MAX, clipReviewComment } from "@/lib/review/comment";
 import { reviewDaysCopy } from "@/lib/review/prompt";
@@ -57,11 +58,10 @@ export function ReviewPrompt({
       setError("");
       return;
     }
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockScroll();
     const frame = window.requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
     return () => {
-      document.body.style.overflow = previous;
+      unlock();
       window.cancelAnimationFrame(frame);
     };
   }, [open]);

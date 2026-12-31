@@ -236,13 +236,13 @@ describe("the day header", () => {
     for (const pill of pills) expect(pill).toContain("min-h-11");
   });
   it("keeps the row of day pills for screens at least 360px wide and 600px tall, and says so to the browser in the same numbers", () => {
-    expect([dayPillsFit(320, 568), dayPillsFit(359, 800), dayPillsFit(375, 553), dayPillsFit(375, 599)]).toEqual([false, false, false, false]);
-    expect([dayPillsFit(360, 600), dayPillsFit(375, 667), dayPillsFit(390, 844), dayPillsFit(430, 932), dayPillsFit(768, 1024), dayPillsFit(1280, 800)]).toEqual([true, true, true, true, true, true]);
+    expect([dayPillsFit(320, 568), dayPillsFit(359, 800), dayPillsFit(375, 553), dayPillsFit(375, 667), dayPillsFit(390, 739)]).toEqual([false, false, false, false, false]);
+    expect([dayPillsFit(360, 740), dayPillsFit(1366, 650), dayPillsFit(390, 844), dayPillsFit(430, 932), dayPillsFit(768, 1024), dayPillsFit(1280, 800)]).toEqual([true, true, true, true, true, true]);
     // The style rules hide the row one pixel under each limit, so the two cannot drift apart.
     const narrow = Number(/max-\[(\d+)px\]:hidden/.exec(DAY_PILLS_FIT_CLASS)![1]);
-    const short = Number(/max-height:(\d+)px\)\]:hidden/.exec(DAY_PILLS_FIT_CLASS)![1]);
-    expect([dayPillsFit(narrow, 2000), dayPillsFit(narrow + 1, 2000)]).toEqual([false, true]);
-    expect([dayPillsFit(2000, short), dayPillsFit(2000, short + 1)]).toEqual([false, true]);
+    const short = Number(/max-height:(\d+)px\)_and_\(max-width:1023px\)\]:hidden/.exec(DAY_PILLS_FIT_CLASS)![1]);
+    expect([dayPillsFit(narrow, 2000), dayPillsFit(narrow + 1, 2000), dayPillsFit(1023, short), dayPillsFit(1024, short)]).toEqual([false, true, false, true]);
+    expect([dayPillsFit(1000, short), dayPillsFit(1000, short + 1)]).toEqual([false, true]);
     // The row carries those rules; the arrows do not, so every day stays reachable on a small screen.
     const html = header(3);
     for (const rule of DAY_PILLS_FIT_CLASS.split(" ")) expect(tag(html, 'aria-label="Plan day"')).toContain(rule);

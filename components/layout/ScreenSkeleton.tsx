@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { APP_NAME } from "@/lib/config";
 
-export const MAIN_CLASS = "mx-auto max-w-xl space-y-4 px-4 tab-screen-end pt-4 lg:max-w-6xl lg:px-10";
+/** Meals and Groceries are lists with two columns on a tablet, so they and their top bar take more of its width. */
+export const pageWidth = (pathname: string | null) =>
+  `mx-auto max-w-xl px-4 lg:max-w-6xl lg:px-10 ${pathname === "/meals" || pathname === "/groceries" ? "md:max-w-3xl md:px-8" : ""}`;
+export const mainClass = (pathname: string | null) => `${pageWidth(pathname)} space-y-4 tab-screen-end pt-4`;
 
 /** The four tabs as the tab bar and the desktop rail draw them, so neither arrives empty and fills in later. */
 const TABS = [["Today", CalendarCheck], ["Meals", Utensils], ["Groceries", ShoppingCart], ["Progress", TrendingDown]] as const;
@@ -33,10 +36,10 @@ const SHAPES: Record<string, ReactNode> = {
   "/today": (
     <>
       {/* Narrow phones have a line for the dinner to come under the date. */}
-      <div className="h-[104px] min-[360px]:h-[112px] min-[390px]:h-[60px] lg:h-16">
+      <div className="h-[104px] max-[359px]:-mb-[9px] max-[359px]:-mt-3 min-[360px]:h-[112px] min-[390px]:h-[60px] lg:h-16">
         <Line box="h-11" className="h-6 w-44" />
         <Line box="-mt-1 h-5 lg:mt-0" className="h-3 w-40" />
-        <Line box="mt-1 h-11 min-[360px]:mt-2 min-[390px]:hidden" className="h-4 w-56 max-w-full" />
+        <Line box="h-11 min-[360px]:mt-2 min-[390px]:hidden" className="h-4 w-56 max-w-full" />
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
         <div className="space-y-3">
@@ -49,19 +52,19 @@ const SHAPES: Record<string, ReactNode> = {
   ),
   "/meals": (
     <>
-      {/* The narrowest phones pull the title, the note and the pills closer, as the screen does. */}
-      <Title className="max-[359px]:-mt-2">Meals</Title>
-      <Bone className="h-8 !rounded-control max-[359px]:!mt-1.5 min-[360px]:h-10 lg:h-5 lg:max-w-xl" />
-      <Pills className="max-[359px]:!mt-2.5 lg:max-w-[611px]" />
-      <div className="space-y-3 max-[359px]:!mt-2 max-[359px]:space-y-2">
-        <Pills className="lg:max-w-[399px]" />
-        <Bone className="h-[54px] !rounded-full min-[360px]:h-[60px] lg:max-w-[358px]" />
-        <div className="h-[62px] px-1 min-[360px]:h-[66px] min-[360px]:pt-1">
+      {/* Narrow and short phones pull the title, the note and the pills closer, as the screen does. */}
+      <Title className="max-[359px]:-mt-2 [@media(max-height:700px)]:-mt-2">Meals</Title>
+      <Bone className="h-[60px] !rounded-control max-[359px]:!mt-1.5 min-[360px]:h-10 lg:h-5 lg:max-w-xl [@media(max-height:700px)]:!mt-1.5" />
+      <Pills className="max-[359px]:!mt-2.5 lg:max-w-[611px] [@media(max-height:700px)]:!mt-2.5" />
+      <div className="space-y-3 max-[359px]:!mt-2 max-[359px]:space-y-2 [@media(max-height:700px)]:!mt-2 [@media(max-height:700px)]:space-y-2">
+        <Pills className="sm:max-w-[399px]" />
+        <Bone className="h-[60px] !rounded-full sm:max-w-[358px]" />
+        <div className="h-[66px] px-1 pt-1 max-[359px]:!h-[62px] max-[359px]:!pt-0 [@media(max-height:700px)]:!h-[62px] [@media(max-height:700px)]:!pt-0">
           <Line box="h-7" className="h-5 w-40" />
           <Line box="h-5" className="h-3 w-56 max-w-full" />
         </div>
         <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
-          {[1, 2, 3, 4].map((card) => <Bone key={card} className={`${card === 1 ? "h-[246px]" : "h-[222px]"} min-[360px]:h-[226px] min-[390px]:h-[178px] sm:h-[194px]`} />)}
+          {[1, 2, 3, 4].map((card) => <Bone key={card} className={`${card === 1 ? "h-[246px]" : "h-[222px]"} min-[360px]:h-[178px] sm:h-[194px]`} />)}
         </div>
       </div>
     </>
@@ -75,14 +78,14 @@ const SHAPES: Record<string, ReactNode> = {
         </div>
         <Bone className="h-11 w-[46px] shrink-0 !rounded-full min-[360px]:w-[97px]" />
       </div>
-      <Pills />
-      <div className="!mt-2">
+      <Pills className="max-[359px]:!mt-2" />
+      <div className="!mt-2 max-[359px]:!mt-0">
         {/* The count and its bar, then the aisles: one column on a phone, two on a desktop, as the list has them. */}
         <div className="relative flex h-11 items-center justify-between gap-3">
           <Bone className="h-3 w-20 !rounded-full" /><Bone className="h-7 w-28 !rounded-full" />
           <Bone className="absolute inset-x-0 bottom-0 h-1 !rounded-full" />
         </div>
-        <div className="mt-2 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div className="space-y-4"><Bone className="h-[172px] min-[360px]:h-[160px]" /><Bone className="h-[676px] min-[360px]:h-[616px]" /></div>
           <div className="hidden space-y-4 lg:block"><Bone className="h-[673px]" /><Bone className="h-[118px]" /></div>
         </div>
@@ -94,8 +97,8 @@ const SHAPES: Record<string, ReactNode> = {
       <Title>Progress</Title>
       <Bone className="h-[185px] sm:h-[169px]" />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
-        <div className="space-y-4"><Bone className="h-[287px] min-[360px]:h-[243px]" /><Bone className="h-[122px] min-[360px]:h-[100px] min-[430px]:h-[78px]" /></div>
-        <div className="space-y-4"><Bone className="h-[379px] min-[360px]:h-[355px]" /><Bone className="h-36" /></div>
+        <div className="space-y-4"><Bone className="h-[287px] min-[360px]:h-[243px] [@media(max-height:600px)]:!h-[166px]" /><Bone className="h-[122px] min-[360px]:h-[100px] min-[430px]:h-[78px]" /></div>
+        <div className="space-y-4"><Bone className="h-[331px]" /><Bone className="h-36 min-[430px]:h-[124px]" /></div>
       </div>
     </>
   ),
@@ -129,7 +132,7 @@ export function ScreenSkeleton({ pathname }: { pathname: string }) {
       <div aria-hidden>
         <div className="app-topbar sticky top-0 z-20 border-b border-line pt-[env(safe-area-inset-top)]">
           {/* The real bar's own row: the name, the day count's place on every tab but Today, and the Settings gear. */}
-          <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4 lg:max-w-6xl lg:px-10">
+          <div className={`${pageWidth(pathname)} flex min-h-14 items-center justify-between gap-2`}>
             <div className="flex min-w-0 items-center gap-2 font-serif text-callout font-medium tracking-[-0.04em] sm:text-lg">
               <BrandMark className="size-7 lg:hidden" />
               <span className="lg:hidden">{APP_NAME}</span>
@@ -138,7 +141,7 @@ export function ScreenSkeleton({ pathname }: { pathname: string }) {
             <span className="grid size-11 place-items-center text-ink/40"><Settings size={20} /></span>
           </div>
         </div>
-        <div className={MAIN_CLASS}>
+        <div className={mainClass(pathname)}>
           {SHAPES[pathname] ?? <><Bone className="h-8 w-40 !rounded-control" /><Bone className="h-40" /><Bone className="h-28" /></>}
         </div>
         {/* Where the tab bar and, on desktop, the side rail appear: the same place and height as the real ones. */}
