@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
+import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, fromOurSite, readFields, tooFast } from "@/lib/server/request";
 import { asPerson, db } from "@/lib/server/supabase";
 
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   const access = await checkAccess();
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
-  if (tooFast("push-sub", access.account.user_id, 30)) return fail(429, "slow_down");
+  if (tooFast("push-sub", access.account.user_id, 30) || (await tooManyShared("push-sub", access.account.user_id, 30))) return fail(429, "slow_down");
   const denied = await consentDenied(access.account.user_id);
   if (denied) return denied;
   const body = await readFields(req, 8_000);
@@ -49,10 +50,10 @@ export async function DELETE(req: Request) {
   const body = await readFields(req, 4_000);
   if (body instanceof Response) return body;
   const endpoint = typeof body.endpoint === "string" ? body.endpoint : "";
+  // Always one named device. Without a name this used to forget every device of the person, their other phone too.
+  if (!endpoint) return fail(400, "bad_request");
   try {
-    let query = asPerson(access.token).from("push_subscriptions").delete().eq("user_id", access.account.user_id);
-    if (endpoint) query = query.eq("endpoint", endpoint);
-    const { error } = await query;
+    const { error } = await asPerson(access.token).from("push_subscriptions").delete().eq("user_id", access.account.user_id).eq("endpoint", endpoint);
     if (error) throw error;
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   } catch {

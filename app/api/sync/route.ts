@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
+import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
 import { loadLibrary } from "@/lib/server/library";
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
   if (denied) return denied;
   // Another tab may have switched accounts. One person's log must never land in another's.
   if (body.user !== account.user_id) return fail(409, "other_account");
-  if (tooFast("sync", account.user_id, 120)) return fail(429, "slow_down");
+  if (tooFast("sync", account.user_id, 120) || (await tooManyShared("sync", account.user_id, 120))) return fail(429, "slow_down");
 
   // Meal ids are checked against the library.
   await loadLibrary();

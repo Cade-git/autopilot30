@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentAccount } from "@/lib/server/account";
+import { currentAccount, tooManyShared } from "@/lib/server/account";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { changeSubscription, loadSubscription } from "@/lib/server/subscription";
 
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   const account = await currentAccount();
   if (account === "unreachable") return fail(503, "try_again");
   if (!account) return fail(401, "signed_out");
-  if (tooFast("subscription-change", account.user_id, 10)) return fail(429, "slow_down");
+  if (tooFast("subscription-change", account.user_id, 10) || (await tooManyShared("subscription-change", account.user_id, 10))) return fail(429, "slow_down");
   try {
     const changed = await changeSubscription(account, action, knownZone(body.timeZone));
     return changed === "store" ? fail(409, "use_store") : NextResponse.json(changed, { headers: HEADERS });

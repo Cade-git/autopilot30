@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { DEFAULT_BILLING } from "@/lib/config";
-import { isPaywallEnabled } from "@/lib/flags";
+import { paywallEnforced as isPaywallEnabled } from "@/lib/server/paywall";
 import { isPaid, needsCard, refreshBilling, TEST_STATUS } from "@/lib/server/access";
-import { currentAccount, updateAccount } from "@/lib/server/account";
+import { currentAccount, updateAccount, tooManyShared } from "@/lib/server/account";
 import { accountsReady, liveKey, siteUrl, stripeKey, stripePriceId, testCheckout } from "@/lib/server/env";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { closeCheckout, createCheckout, createCustomer, customerId, openCheckout, portalUrl } from "@/lib/server/stripe";
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   const signedIn = await currentAccount();
   if (signedIn === "unreachable") return fail(502, "checkout_failed");
   if (!signedIn) return to(`/login?next=${plan}`);
-  if (tooFast("checkout", signedIn.user_id, 10)) return fail(429, "slow_down");
+  if (tooFast("checkout", signedIn.user_id, 10) || (await tooManyShared("checkout", signedIn.user_id, 10))) return fail(429, "slow_down");
   try {
     if (!live) {
       const start = new Date();

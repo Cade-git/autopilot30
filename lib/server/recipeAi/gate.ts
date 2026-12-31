@@ -3,6 +3,7 @@ import type { Access } from "../access";
 import type { Account } from "../account";
 import { currentConsentDenied } from "../consent";
 import { recipeAiAllowed, recipeAiEnabled, recipeLinkEnabled, recipeProvider, videoNotAvailable, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
+import { tooManyShared } from "../account";
 import { fail, overLimit } from "../request";
 import { refuse } from "./quota";
 
@@ -25,7 +26,7 @@ export async function linkGate(access: Access | "unreachable"): Promise<Response
   if (!access.paid) return fail(402, "not_paid");
   if (!recipeLinkEnabled()) return fail(403, "link_disabled");
   if (!recipeAiAllowed(access.account.email)) return fail(403, "not_allowed");
-  if (overLimit(`recipe-link|${access.account.user_id}`, 10)) return fail(429, "slow_down");
+  if (overLimit(`recipe-link|${access.account.user_id}`, 10) || (await tooManyShared("recipe-link", access.account.user_id, 10))) return fail(429, "slow_down");
   return access.account;
 }
 
@@ -40,7 +41,7 @@ export async function importGate(access: Access | "unreachable", kind: RecipeAiK
     return kind === "video" ? refuse(403, "video_disabled", videoNotAvailable()) : fail(403, `${kind}_disabled`);
   }
   if (!recipeAiAllowed(access.account.email)) return fail(403, "not_allowed");
-  if (overLimit(`recipe-ai-${burstName}|${access.account.user_id}`, 5)) return fail(429, "slow_down");
+  if (overLimit(`recipe-ai-${burstName}|${access.account.user_id}`, 5) || (await tooManyShared(`recipe-ai-${burstName}`, access.account.user_id, 5))) return fail(429, "slow_down");
   const provider = recipeProvider(kind);
   if (!provider) return refuse(503, `${kind}_unavailable`, `${kind === "video" ? "Video" : "Photo"} import is temporarily unavailable.`);
   return { account: access.account, provider };

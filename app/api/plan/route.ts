@@ -11,6 +11,7 @@ import { readRecipePlan } from "@/lib/logic/recipePlan";
 import { readPlanInput } from "@/lib/planRequest";
 import { checkAccess } from "@/lib/server/access";
 import { consentDenied } from "@/lib/server/consent";
+import { tooManyShared } from "@/lib/server/account";
 import { fail, fromOurSite, flooded, readBody, tooFast } from "@/lib/server/request";
 import { db } from "@/lib/server/supabase";
 
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
   const customRecipes = normalizeCustomRecipes((json as { customRecipes?: unknown }).customRecipes);
   if (!isHealthyPlan(input)) return fail(422, "below_healthy_weight");
 
-  if (tooFast("plan", account.user_id, 10)) return fail(429, "slow_down");
+  if (tooFast("plan", account.user_id, 10) || (await tooManyShared("plan", account.user_id, 10))) return fail(429, "slow_down");
   const targets = calcTargets(input);
   const { plan } = composePlan(input, targets, { favoriteMealIds, foodDislikes, foodLikes, customRecipes, recipePlan: readRecipePlan((json as { recipePlan?: unknown }).recipePlan) });
   // Checked first, so a list of dislikes that leaves nothing does not use up one of the month's plans.

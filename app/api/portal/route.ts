@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentAccount } from "@/lib/server/account";
+import { currentAccount, tooManyShared } from "@/lib/server/account";
 import { billingProvider } from "@/lib/server/billingProvider";
 import { siteUrl } from "@/lib/server/env";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   const account = await currentAccount();
   if (account === "unreachable") return fail(503, "try_again");
   if (!account) return fail(401, "signed_out");
-  if (tooFast("portal", account.user_id, 10)) return fail(429, "slow_down");
+  if (tooFast("portal", account.user_id, 10) || (await tooManyShared("portal", account.user_id, 10))) return fail(429, "slow_down");
   const managePage = billingProvider(account)?.managePage;
   if (!managePage || !account.stripe_subscription_id) return fail(404, "no_subscription");
   try {
