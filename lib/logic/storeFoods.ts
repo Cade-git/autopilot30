@@ -19,7 +19,7 @@ interface StoreFood {
   /** Matched against the food's key, see foodKey(). */
   match: RegExp;
   /** The size it is sold in: grams, the amount shown for one, its unit, and the size printed on the package. */
-  size: { g: number; qty: number; unit: string; label?: string };
+  size: { g: number; qty: number; unit: string; label?: string; /** Sold by the ounce, and "1 tub" in a recipe is their own tub. */ ownPack?: true };
   /** What one piece weighs, for recipes that count instead of weigh. */
   each?: number;
   /** Raw or dry weight for one gram of it cooked. */
@@ -29,7 +29,7 @@ interface StoreFood {
 const by = {
   lb: (qty: number) => ({ g: qty * LB, qty, unit: "lb" }),
   /** A package with its weight on it, as US stores (Walmart, Kroger) stock it. */
-  oz: (unit: string, oz: number, label = `${oz} oz`) => ({ g: oz * OZ, qty: 1, unit, label }),
+  oz: (unit: string, oz: number, label = `${oz} oz`) => ({ g: oz * OZ, qty: 1, unit, label, ownPack: true as const }),
   /** For what weighs differently in the pan than on the label (drained beans), or comes in one size only. */
   pack: (unit: string, g: number, label?: string) => ({ g, qty: 1, unit, label }),
   one: (g: number) => ({ g, qty: 1, unit: "count" }),
@@ -136,7 +136,7 @@ const FOODS: StoreFood[] = [
   pantry("tomato paste", "Tomato paste", /^tomato paste$/, by.pack("can", 170, "6 oz")),
   pantry("diced tomato", "Canned diced tomatoes", /^canned diced tomato$/, by.pack("can", 411, "14.5 oz")),
   pantry("tomato and chile", "Canned diced tomatoes with green chiles", /^canned diced tomato with green chile$/, by.pack("can", 283, "10 oz")),
-  pantry("crushed tomato", "Canned crushed tomatoes", /^(?:canned )?crushed tomato$/, by.pack("can", 794, "28 oz")),
+  pantry("crushed tomato", "Canned crushed tomatoes", /^(?:canned )?crushed tomato$/, by.pack("can", 411, "14.5 oz")),
   pantry("green chile", "Canned diced green chiles", /^canned diced green chile$/, by.pack("can", 113, "4 oz")),
   pantry("kidney bean", "Canned kidney beans", /^canned kidney bean(?: drained)?$/, by.pack("can", 266, "15 oz")),
   pantry("black bean", "Canned black beans", /^canned black bean(?: drained)?(?: and rinsed)?$/, by.pack("can", 240, "15 oz")),
@@ -231,7 +231,8 @@ function gramsOf(known: StoreFood, qty: number, unit: string): number | null {
   if (unit === "stick" && known.key === "butter") return qty * 113;
   if (unit === "clove") return qty * 3;
   // "1 can", "2 packages": that many of what the store sells.
-  if (unit === known.size.unit || ["can", "jar", "bag", "bottle", "package", "bunch", "head", "loaf"].includes(unit)) return qty * known.size.g;
+  // Their own tubs and boxes stay rows of their own, as they were, so nothing ticked or at home loses its row.
+  if ((unit === known.size.unit && !known.size.ownPack) || ["can", "jar", "bag", "bottle", "package", "bunch", "head", "loaf"].includes(unit)) return qty * known.size.g;
   return null;
 }
 
@@ -282,11 +283,14 @@ export interface StoreAmount {
 }
 
 /** Dry spices are measured by the spoon and bought by the jar. The key ends in the unit they are added up in. */
-const SPICE_JAR = /\b(?:cinnamon|turmeric|curry powder|paprika|cumin|oregano|chili powder|garlic powder|onion powder|red pepper flakes?)\|ml$/;
+const SPICE_JAR = /\b(?:cinnamon|turmeric|curry powder|paprika|cumin(?: seed)?|oregano|chili powder|garlic powder|onion powder|red pepper flakes?|nutmeg|cayenne(?: pepper)?|allspice|italian seasoning)\|ml$/;
+/** Sold fresh as well: a jar only when the recipe says dried or ground. */
+const DRIED = /\b(?:thyme|basil|rosemary|sage|parsley|dill|marjoram|ginger|coriander|cloves?|cardamom)\|ml$/;
+const isJar = (key: string, name = "") => !/\bfresh\b(?!ly)/i.test(name) && (SPICE_JAR.test(key) || (DRIED.test(key) && /\b(?:dried|dry|ground)\b/i.test(name)));
 const JAR_ML = 100;
 
 /** Rounded up to what a store sells. `metric` keeps a person's own grams and millilitres. */
-export function storeAmount(food: Pick<FoodAmount, "key" | "qty" | "unit">, metric = false): StoreAmount {
+export function storeAmount(food: Pick<FoodAmount, "key" | "qty" | "unit"> & { name?: string }, metric = false): StoreAmount {
   const known = food.unit === "g" ? BY_KEY.get(food.key) : undefined;
   if (known) {
     const n = up(food.qty, known.size.g);
@@ -303,7 +307,7 @@ export function storeAmount(food: Pick<FoodAmount, "key" | "qty" | "unit">, metr
     return { qty, unit: pounds ? "lb" : "oz", base: qty * (pounds ? LB : OZ) };
   }
   if (food.unit === "ml") {
-    if (SPICE_JAR.test(food.key)) {
+    if (isJar(food.key, food.name)) {
       const n = up(food.qty, JAR_ML);
       return { qty: n, unit: "jar", base: n * JAR_ML };
     }
