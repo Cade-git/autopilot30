@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ScreenSkeleton } from "@/components/layout/ScreenSkeleton";
 import { ShareTodayButton } from "@/components/share/ShareTodayButton";
+import { createDemoState } from "@/lib/demoSeed";
+import { localStorageAdapter } from "@/lib/storage/localStorageAdapter";
+import { usedHere } from "@/lib/store";
 import { readSavedSwitches, tabsToWarm } from "@/lib/ui/warmTabs";
 import { Sheet, SheetError } from "@/components/ui/Sheet";
 
@@ -72,6 +75,26 @@ describe("contrast of small text", () => {
     const [dark, light] = [luminance(text), luminance(back)].sort((a, b) => a - b);
     expect((light + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(4.5);
     expect(read(file)).toContain(classes);
+  });
+});
+
+describe("sales page", () => {
+  it("leaves the meal library alone for somebody new, and never saves over an app opened in another tab", () => {
+    expect(read("components/layout/LandingAppChrome.tsx")).toContain("unused={!signedIn && !used}");
+    const store = read("lib/store.tsx");
+    expect(store).toMatch(/useEffect\(\(\) => \{\s*if \(unused\) return;\s*let asked = 0;[^]*?refreshLibrary\(\)/);
+    expect(store).toContain("if (left.current || unused) return;");
+  });
+
+  it("counts a saved plan as used", () => {
+    const data = new Map<string, string>();
+    const box = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    vi.stubGlobal("window", { localStorage: box, sessionStorage: box, location: { search: "", pathname: "/" } });
+    vi.stubGlobal("localStorage", box);
+    expect(usedHere()).toBe(false);
+    localStorageAdapter.save({ state: createDemoState("2027-01-07"), sync: null });
+    expect(usedHere()).toBe(true);
+    vi.unstubAllGlobals();
   });
 });
 

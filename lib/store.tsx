@@ -104,7 +104,10 @@ function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState
 /** Asks for a newer meal library this often while the app stays open. */
 const LIBRARY_EVERY_MS = 6 * 3_600_000;
 
-function useAppStore() {
+/** Whether the app was used in this browser, so there is something to open. */
+export const usedHere = () => storage.load() !== null || demoSessionActive() || filmingSessionActive() || demoQueryOpen() || filmingQueryOpen();
+
+function useAppStore(unused: boolean) {
   const [state, setState] = useState<AppState | null>(null);
   /** Plans are only ids, so nothing opens before the meals are on this device. After the first time they always are. */
   const [libraryReady, setLibraryReady] = useState(false);
@@ -174,7 +177,7 @@ function useAppStore() {
   const demoSession = useRef(false);
 
   const store = useCallback(() => {
-    if (left.current) return;
+    if (left.current || unused) return;
     let state = ref.current;
     if (filming.current || isFilming(state)) {
       saveFilmingState(state);
@@ -193,7 +196,7 @@ function useAppStore() {
     } else sample.current = null;
     storage.save({ state, sync: mark.current });
     stored.current = toEntries(ref.current);
-  }, []);
+  }, [unused]);
   /** The account is gone: this page stops saving, and everything on the device goes. */
   const forgetEverything = useCallback(async () => {
     left.current = true;
@@ -326,6 +329,7 @@ function useAppStore() {
   }, [show, store]);
 
   useEffect(() => {
+    if (unused) return;
     let asked = 0;
     let retry = 0;
     let gone = false;
@@ -359,7 +363,7 @@ function useAppStore() {
       window.removeEventListener("online", again);
       document.removeEventListener("visibilitychange", again);
     };
-  }, []);
+  }, [unused]);
 
   useEffect(() => {
     if (!libraryReady) return;
@@ -1364,8 +1368,9 @@ function useAppStore() {
 type AppStore = ReturnType<typeof useAppStore>;
 const AppContext = createContext<AppStore | null>(null);
 
-export function AppProvider({ children }: { children: ReactNode }) {
-  return <AppContext.Provider value={useAppStore()}>{children}</AppContext.Provider>;
+/** `unused`: nothing of the app is needed yet, so the meal library isn't downloaded and nothing is loaded or saved. */
+export function AppProvider({ children, unused = false }: { children: ReactNode; unused?: boolean }) {
+  return <AppContext.Provider value={useAppStore(unused)}>{children}</AppContext.Provider>;
 }
 
 /** `state` is null until saved data has loaded. */
