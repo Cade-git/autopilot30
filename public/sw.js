@@ -57,8 +57,11 @@ async function store(request, response) {
   return response;
 }
 
-/** Scripts, styles and fonts that a page names. */
-const filesOf = (html) => [...new Set(html.match(/\/_next\/static\/[\w./~()%@-]+\.(?:js|css|woff2)(?:\?[\w=.-]+)?/g))];
+/**
+ * Scripts, styles and fonts that a page names. Not the 39 KB script for browsers without modules, which others never
+ * run. A browser that does need it asks for it, and it is kept then.
+ */
+const filesOf = (html) => [...new Set(html.replace(/<script\b[^>]*\snomodule\b[^>]*>/gi, "").match(/\/_next\/static\/[\w./~()%@-]+\.(?:js|css|woff2)(?:\?[\w=.-]+)?/g))];
 
 const releaseOf = (response) => response.headers.get("X-Release");
 const currentRelease = async () => (await (await caches.open(RELEASE)).match("/release"))?.text();

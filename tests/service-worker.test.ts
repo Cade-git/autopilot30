@@ -92,6 +92,16 @@ describe("service worker", () => {
     expect(sw.asked.every((r) => r.redirect === "manual")).toBe(true);
   });
 
+  it("does not fetch the script for old browsers, but keeps it when one asks", async () => {
+    const html = '<script src="/_next/static/chunks/old.js" noModule="" nonce="x"></script><script src="/_next/static/chunks/new.js" async="" nonce="x"></script>';
+    const sw = worker((path) => page(path.startsWith("/_next") ? "code" : html));
+    await sw.send("install").settled();
+    expect(sw.stored.has("/_next/static/chunks/new.js")).toBe(true);
+    expect(sw.asked.some((r) => r.path.endsWith("old.js"))).toBe(false);
+    await sw.send("fetch", { method: "GET", mode: "no-cors", url: `${HOST}/_next/static/chunks/old.js` }).settled();
+    expect(sw.stored.has("/_next/static/chunks/old.js")).toBe(true);
+  });
+
   it("installs without a connection", async () => {
     const sw = worker(() => () => Promise.reject(new Error("offline")));
     await expect(sw.send("install").settled()).resolves.toBeUndefined();
