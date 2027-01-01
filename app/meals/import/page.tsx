@@ -7,7 +7,7 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { ImportConsentPrompt } from "@/components/meals/ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "@/components/meals/RecipeImport";
-import { RecipeReview } from "@/components/meals/RecipeImportReview";
+import { RecipeReview, type UnsavedReview } from "@/components/meals/RecipeImportReview";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { ESTIMATED_MACROS_NOTE, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
@@ -27,7 +27,7 @@ function Import({ state }: { state: ReadyState }) {
   const toast = useToast();
   const { status, checked, refresh } = useImportStatus();
   const [shared, setShared] = useState<SharedRecipe | null | "loading">("loading");
-  const [found, setFound] = useState<{ recipe: RecipeDraft; source: RecipeSource } | null>(null);
+  const [found, setFound] = useState<{ recipe: RecipeDraft; source: RecipeSource; kept?: UnsavedReview } | null>(null);
   const [consentDismissed, setConsentDismissed] = useState(false);
   const taken = useRef(false);
 
@@ -98,7 +98,11 @@ function Import({ state }: { state: ReadyState }) {
           draft={found.recipe}
           source={found.source}
           note={ESTIMATED_MACROS_NOTE}
-          onClose={() => setFound(null)}
+          kept={found.kept}
+          onClose={(unsaved) => {
+            setFound(null);
+            if (unsaved) toast("Recipe not saved.", { actionLabel: "Keep editing", onAction: () => setFound({ ...found, kept: unsaved }) });
+          }}
           onSave={async (recipe, addToWeek) => {
             const planned = await app.saveCustomRecipe(recipe, { plan: !addToWeek });
             if (addToWeek) addToWeekNow(recipe.id);
