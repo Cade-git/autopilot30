@@ -61,8 +61,10 @@ export function planPaceStatus(plan: DailyPlan[], logs: Logs, today: string): st
   const earlier = plan.filter((d) => d.date < today);
   if (todayOpen && earlier.length > 0 && earlier.every((d) => logs[d.date]?.forgiven)) return "Fresh start";
   const expected = todayOpen ? Math.max(elapsed.length - 1, 0) : elapsed.length;
-  if (done >= expected && adherence(plan, logs, today) >= 70) return "On pace";
-  if (adherence(plan, logs, today) >= 40) return "Building consistency";
+  // Today counts once it is finished. Until then it would mark down somebody who has missed nothing.
+  const rate = adherence(plan, logs, todayOpen ? addDays(today, -1) : today);
+  if (done >= expected && rate >= 70) return "On pace";
+  if (rate >= 40) return "Building consistency";
   return "Catching up";
 }
 

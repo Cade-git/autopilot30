@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, ExternalLink, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +14,8 @@ import {
   looksLikeRecipeInstruction,
   MAX_CUSTOM_RECIPES,
   MAX_INGREDIENTS,
+  MIN_CALORIES,
+  MIN_SERVINGS,
   newCustomRecipeId,
   normalizeDraft,
   recommendPortionMultiplier,
@@ -62,6 +64,13 @@ function toForm(draft: ParsedRecipeDraft) {
 }
 type Form = ReturnType<typeof toForm>;
 
+/** The numbers a portion and the grocery list are made from, and the least each can be. The clean-up before saving would raise anything lower. */
+const LEAST = { servings: MIN_SERVINGS, calories: MIN_CALORIES, proteinG: 0, carbs: 0, fat: 0, fiber: 0 };
+const NUMBERS = Object.keys(LEAST) as (keyof typeof LEAST)[];
+
+/** A review closed without saving, to open again just as it was left. */
+export interface UnsavedReview { form: Form; answered: boolean; ownMacros: boolean }
+
 /** What an empty title and an empty first ingredient offer as an example. */
 const EXAMPLE = toForm(emptyRecipeDraft());
 
@@ -76,11 +85,12 @@ export function openingForm(draft: ParsedRecipeDraft, blank: boolean): Form {
 }
 
 /**
- * Whether a form has enough to save: a title, at least one ingredient, and at least one step. Without one of them the
- * clean-up before saving would write in an example nobody saw. It also drops an "ingredient" that reads as a step.
+ * Whether a form has enough to save: a title, at least one ingredient, at least one step, and every number the portions
+ * come from. Without one of them the clean-up before saving would write in an example nobody saw. It also drops an
+ * "ingredient" that reads as a step.
  */
-export function hasEnoughToSave(form: Pick<Form, "title" | "rows" | "steps">): boolean {
-  return !!form.title.trim() && !!form.steps.trim() && form.rows.some((row) => row.name.trim() && !looksLikeRecipeInstruction(row.name.trim()));
+export function hasEnoughToSave(form: Pick<Form, "title" | "rows" | "steps" | keyof typeof LEAST>): boolean {
+  return !!form.title.trim() && !!form.steps.trim() && NUMBERS.every((key) => (amount(form[key]) ?? -1) >= LEAST[key]) && form.rows.some((row) => row.name.trim() && !looksLikeRecipeInstruction(row.name.trim()));
 }
 
 /** "1/2", "1 1/2" and "0,5" as numbers. Undefined for anything else. */
@@ -98,18 +108,48 @@ const fromForm = (form: Form): ParsedRecipeDraft => normalizeDraft({
   steps: form.steps.split("\n").map((s) => s.trim()).filter(Boolean),
 });
 
-export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
+/** A number the recipe can't be saved without. An empty or too small one is marked at once, and the words wait until the field is left: clearing it to type another moves nothing. */
+function NumberInput({ label, value, least, inputMode = "numeric", describedBy, onChange, onLeave }: {
+  label: string; value: string; least: number; inputMode?: "numeric" | "decimal"; describedBy?: string; onChange: (value: string) => void; onLeave?: () => void;
+}) {
+  const id = useId();
+  const [left, setLeft] = useState(false);
+  const number = amount(value);
+  const missing = number === undefined || number < least;
+  const hint = missing && left ? id : undefined;
+  return (
+    <div>
+      <label className="block text-sm font-medium">{label}
+        <input
+          className={`${field} mt-1 ${missing ? "!border-streak !bg-streak-tint" : ""}`}
+          inputMode={inputMode}
+          value={value}
+          aria-invalid={missing || undefined}
+          aria-describedby={[describedBy, hint].filter(Boolean).join(" ") || undefined}
+          onChange={(e) => { setLeft(false); onChange(e.target.value); }}
+          onBlur={() => { setLeft(true); onLeave?.(); }}
+        />
+      </label>
+      {hint && <p id={hint} className="mt-0.5 text-caption text-streak-dark">{number === undefined ? "Add a number to save." : `Enter ${least} or more to save.`}</p>}
+    </div>
+  );
+}
+
+export function RecipeReview({ state, draft, note, source, kept, onClose, onSave }: {
   state: ReadyState;
   draft: ParsedRecipeDraft | RecipeDraft | CustomRecipe;
   note: string;
   source: RecipeSource;
-  onClose: () => void;
+  kept?: UnsavedReview;
+  /** Given what was typed when the form was changed and not saved. */
+  onClose: (unsaved?: UnsavedReview) => void;
   onSave: (recipe: CustomRecipe, addToWeek: boolean) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const saved = "id" in draft && draft.id.startsWith("cr-") ? draft : null;
   // Typed in from nothing: "Start a blank recipe" is the only way to a new recipe that nobody read from anywhere.
-  const [form, setForm] = useState(() => openingForm(draft, source === "manual" && !saved));
+  const [opened] = useState(() => openingForm(draft, source === "manual" && !saved));
+  const [form, setForm] = useState(kept?.form ?? opened);
   const imported = "missingInfo" in draft ? draft : null;
   const credit: { sourceUrl?: string; creatorHandle?: string; siteName?: string } = "slot" in draft && ("sourceUrl" in draft || "creatorHandle" in draft || "siteName" in draft)
     ? { sourceUrl: draft.sourceUrl, creatorHandle: draft.creatorHandle, siteName: draft.siteName }
@@ -124,14 +164,14 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   const canSave = !busy && !full && hasEnoughToSave(form);
 
   const [noServings] = useState(() => !saved && source !== "manual" && servingsUnclear(draft));
-  const [answered, setAnswered] = useState(false);
-  const [ownMacros, setOwnMacros] = useState(false);
+  const [answered, setAnswered] = useState(kept?.answered ?? false);
+  const [ownMacros, setOwnMacros] = useState(kept?.ownMacros ?? false);
   const split = splitSummary(recipe, state.targets.calorieTarget * SLOT_SHARE[recipe.slot], { dislikes: state.foodDislikes, diet: state.profile.dietPreference });
 
   /** Nobody knew how many plates it makes, so the calories are worked out again for the number they give. Leaving the field as it is says our guess is right. */
   function setServings(raw: string) {
     const servings = amount(raw);
-    const known = !!servings && servings >= 0.25;
+    const known = !!servings && servings >= MIN_SERVINGS;
     if (noServings) setAnswered(known);
     if (!noServings || !known || ownMacros) return set("servings", raw);
     const { calories, proteinG, carbs, fat, fiber } = withServings(draft, servings);
@@ -171,7 +211,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
   return (
     <Sheet
       title="Review recipe"
-      onClose={onClose}
+      onClose={() => onClose(JSON.stringify(form) === JSON.stringify(opened) ? undefined : { form, answered, ownMacros })}
       footer={
         // The main button stays in reach under a long form. Only one, so a keyboard still leaves room to type.
         <>
@@ -221,9 +261,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <label className="block text-sm font-medium">Servings it makes
-            <input className={`${field} mt-1`} inputMode="decimal" value={form.servings} aria-describedby={noServings && !answered ? "servings-nudge" : undefined} onChange={(e) => setServings(e.target.value)} onBlur={() => setServings(form.servings)} />
-          </label>
+          <NumberInput label="Servings it makes" inputMode="decimal" value={form.servings} least={LEAST.servings} describedBy={noServings && !answered ? "servings-nudge" : undefined} onChange={setServings} onLeave={() => setServings(form.servings)} />
           <label className="block text-sm font-medium">Total minutes
             <input className={`${field} mt-1`} inputMode="numeric" value={form.prepMinutes} onChange={(e) => set("prepMinutes", e.target.value)} />
           </label>
@@ -272,9 +310,7 @@ export function RecipeReview({ state, draft, note, source, onClose, onSave }: {
           <legend className="text-sm font-medium">Nutrition per serving{estimated && <span className="ml-2 rounded-full bg-pale px-2 py-0.5 text-xs font-semibold text-link">Estimated</span>}</legend>
           <div className="mt-1 grid grid-cols-2 gap-2">
             {([["calories", "Calories"], ["proteinG", "Protein g"], ["carbs", "Carbs g"], ["fat", "Fat g"], ["fiber", "Fiber g"]] as const).map(([key, label]) => (
-              <label key={key} className="block text-sm font-medium">{label}
-                <input className={`${field} mt-1`} inputMode="numeric" value={form[key]} onChange={(e) => { setOwnMacros(true); set(key, e.target.value); }} />
-              </label>
+              <NumberInput key={key} label={label} value={form[key]} least={LEAST[key]} onChange={(value) => { setOwnMacros(true); set(key, value); }} />
             ))}
           </div>
         </fieldset>

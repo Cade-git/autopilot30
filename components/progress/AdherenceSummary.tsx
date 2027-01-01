@@ -82,10 +82,12 @@ export function AdherenceSummary({ plan, logs, today, targetsOn, units }: Props)
       {/* Six 44px targets need 264px. On the narrowest phones the grid borrows a little of the card's padding. */}
       <div className="mt-2 grid grid-cols-6 justify-items-center gap-y-1 max-[359px]:-mx-1.5">
         {plan.map((d, i) => {
-          const { className, ring, label, check } = DAY_MARKS[statuses[i]];
+          const { className, label, check } = DAY_MARKS[statuses[i]];
+          // Today keeps its ring, and its name, once something on it is ticked.
+          const isToday = d.date === today;
           return (
-            <button key={d.date} type="button" aria-label={`Day ${d.dayNumber}: ${label}`} onClick={() => setOpenDay(d)} className="grid size-11 place-items-center rounded-full transition-transform duration-press active:scale-[0.94]">
-              <span className={`relative grid size-9 place-items-center rounded-full text-micro font-semibold tabular-nums ${className} ${ring ? `${ring} outline-2 outline-offset-2` : ""}`}>
+            <button key={d.date} type="button" aria-label={`Day ${d.dayNumber}: ${label}${isToday && statuses[i] !== "today" ? ", today" : ""}`} onClick={() => setOpenDay(d)} className="grid size-11 place-items-center rounded-full transition-transform duration-press active:scale-[0.94]">
+              <span className={`relative grid size-9 place-items-center rounded-full text-micro font-semibold tabular-nums ${className} ${isToday ? `${DAY_MARKS.today.ring} outline-2 outline-offset-2` : ""}`}>
                 <span className="relative">{d.dayNumber}</span>
                 {check && (
                   <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-surface text-action shadow-[0_0_0_1.5px_rgb(var(--action))]">

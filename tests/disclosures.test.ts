@@ -41,7 +41,7 @@ describe("public disclosures", () => {
     expect(quiz.indexOf("{ELIGIBILITY_NOTE}")).toBeLessThan(quiz.indexOf('label="Age"'));
     const form = read("components/account/SignInForm.tsx");
     expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeGreaterThan(-1);
-    expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeLessThan(form.indexOf("Continue with Google"));
+    expect(form.indexOf("{ELIGIBILITY_NOTE}")).toBeLessThan(form.indexOf("<GoogleButton"));
     expect(quiz).toContain("We can&apos;t make a plan for anyone under 18.");
     expect(quiz).toContain("quizAgeError");
     expect(read("lib/logic/quizFieldErrors.ts")).toContain("Enter an age of 18 or older.");

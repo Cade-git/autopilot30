@@ -39,7 +39,7 @@ import {
   stopFilmingSession,
   stripFilmingQuery,
 } from "./filming";
-import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, keepTicks, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem, undoOffPlan, withoutLines } from "./kitchen";
+import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, keepTicks, planEatingOut, planNewRecipe, putMeal, setEaten, tidyKitchen, toggleGroceryItem, undoChange, undoOffPlan, withoutLines } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
 import { askServerNext, forgetShared } from "./savedPages";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
@@ -165,8 +165,10 @@ function useAppStore(unused: boolean) {
   const retryTimer = useRef(0);
   const syncRetries = useRef(0);
   const rateLimitRetries = useRef(0);
-  /** The account whose data has been read since the app was opened. */
+  /** The account whose data has been read since the app was opened, or since they came back to it. */
   const readFrom = useRef<string | null>(null);
+  /** When the account was last asked what is new. */
+  const readAt = useRef(0);
 
   /** The sample user as it was loaded. */
   const sample = useRef<AppState | null>(null);
@@ -331,6 +333,7 @@ function useAppStore(unused: boolean) {
             m = mark.current = { ...m, saved: markSent(m.saved, changes) };
             store();
           }
+          readAt.current = Date.now();
           const answer = await postSync(m.user, m.rev, changes, opts);
           if (answer && typeof answer === "object" && "badKey" in answer) {
             console.error(`sync skipped invalid entry ${answer.badKey}`);
@@ -545,7 +548,8 @@ function useAppStore(unused: boolean) {
         showMark();
       }
       if (left.current) return;
-      asked = Date.now();
+      const begun = Date.now();
+      asked = begun;
       const access = await fetchAccess(mark.current?.user);
       if (mustWipe(access)) {
         // Deleted on another device. Nothing of that account may stay here.
@@ -601,6 +605,9 @@ function useAppStore(unused: boolean) {
           setChecked(true);
           return;
         }
+        // Back in the app, online again, or a new day: take in what other devices changed, even with nothing to send.
+        // Coming back can fire several events at once. A sync that went out since then has it all already.
+        if (user && readAt.current < begun) readFrom.current = null;
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -611,6 +618,7 @@ function useAppStore(unused: boolean) {
           const local = isPlaceholderProfile(ref.current) ? { ...emptyState(), settings: ref.current.settings } : ref.current;
           const previousMark = mark.current;
           mark.current = { user, rev: 0, saved: {} };
+          readAt.current = Date.now();
           const pulled = await postSync(user, 0, {});
           if (pulled === "consent") {
             // Leave the marker unset so a later start() pulls the account after /agree.
@@ -1017,9 +1025,11 @@ function useAppStore(unused: boolean) {
 
       /** Call before a change to a day. What it returns puts the day back, with the food that belonged to it. */
       rememberDay: (date: string): (() => void) => {
-        const { plan, stock, offPlan, groceryChecks } = ref.current;
-        const day = plan.find((d) => d.date === date);
-        return () => { if (day) update((s) => restoreDay(s, day, stock, offPlan, groceryChecks)); };
+        const before = ref.current;
+        // The change is made right after this call, in the same tap.
+        let after = before;
+        queueMicrotask(() => { after = ref.current; });
+        return () => update((s) => undoChange(s, before, after, date));
       },
 
       /** "I ate something else": an order, a quick estimate or one of their recipes. The rest of the day is resized. */

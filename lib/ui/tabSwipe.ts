@@ -75,14 +75,14 @@ export const remembersPlace = (tab: TabPath) => tab !== "/today";
 // --- The tab that is showing, ahead of the address ---------------------------------------------------------------
 // A tap or a finished swipe shows the tab at once; the address catches up a moment later.
 
-function signal() {
-  let value: TabPath | null = null;
+export function signal<T>() {
+  let value: T | null = null;
   const listeners = new Set<() => void>();
   return {
     get: () => value,
-    set(tab: TabPath | null) {
-      if (value === tab) return;
-      value = tab;
+    set(next: T | null) {
+      if (value === next) return;
+      value = next;
       listeners.forEach((l) => l());
     },
     subscribe(listener: () => void) {
@@ -93,9 +93,9 @@ function signal() {
 }
 
 /** The tab that is showing while the address has not caught up yet. */
-export const tabAhead = signal();
+export const tabAhead = signal<TabPath>();
 /** The tab a swipe is settling towards, so the tab bar can move with it. */
-export const tabHeading = signal();
+export const tabHeading = signal<TabPath>();
 
 /** The tab to show: the one asked for a moment ago, or the one the address names. */
 export function shownTab(pathname: string | null, aheadOfAddress: TabPath | null): TabPath | null {

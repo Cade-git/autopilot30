@@ -187,3 +187,10 @@ export function targetSlot(day: DailyPlan, meal: Meal): MealSlot {
   // Only breakfast can be missing (2 meals + snack); lunch is the closest slot.
   return own ?? slots[0];
 }
+
+/** The slot a meal would take on a day when what is there was already eaten. Null when it can go there, or is there already. */
+export function eatenSlot(day: DailyPlan, mealId: string): MealSlot | null {
+  if (day.meals.some((m) => m.mealId === mealId && !m.fastFoodOrderId)) return null;
+  const slot = targetSlot(day, getMeal(mealId));
+  return day.meals.find((m) => m.slot === slot)?.eaten ? slot : null;
+}

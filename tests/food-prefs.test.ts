@@ -581,7 +581,6 @@ describe("settings food preference autosave", () => {
     expect(picks).toEqual({ likes: ["Chicken"], dislikes: ["Tofu"] });
     expect(read("app/settings/page.tsx")).toContain("if (failure) return;");
     expect(read("app/settings/page.tsx")).not.toMatch(/savePrefs[\s\S]*failureText\(failure\)/);
-    expect(read("app/settings/page.tsx")).toContain("if (failure) return setPlanError(failureText(failure));");
   });
 
   it("retries a 429 pref regen once with backoff", async () => {

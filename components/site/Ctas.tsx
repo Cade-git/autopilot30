@@ -80,7 +80,18 @@ export function PriceCtas({ className = "" }: { className?: string }) {
   const plan = PLANS[interval];
   const [agreed, setAgreed] = useState(false);
   const ready = clickwrapReady(agreed);
+  const signedIn = useSignedIn();
   if (!isPaywallEnabled()) {
+    if (signedIn) {
+      return (
+        <div className={`flex flex-col gap-3 ${className}`}>
+          <Link href="/today" className={`${base} btn-action mt-1 w-full md:max-lg:max-w-[20rem]`}>
+            Open my plan
+          </Link>
+          <FinePrint />
+        </div>
+      );
+    }
     return (
       <div className={`flex flex-col gap-3 ${className}`}>
         {/* On a tablet this block is one wide column: the button keeps a button's width instead of running edge to edge. */}
@@ -132,13 +143,14 @@ export function PriceCtas({ className = "" }: { className?: string }) {
 
 /** Final closer: same quiz-first Get Started path as the hero. */
 export function CloseCtas({ className = "" }: { className?: string }) {
+  const signedIn = useSignedIn();
   return (
     <div className={className}>
-      <Link href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
-        Get Started
+      <Link href={signedIn ? "/today" : GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
+        {signedIn ? "Open my plan" : "Get Started"}
       </Link>
       <FinePrint className="mt-3 text-white/80" />
-      {!isPaywallEnabled() && <p className="mt-1.5 text-[15px] font-semibold">{FREE_ACCOUNT_NOTE}</p>}
+      {!isPaywallEnabled() && !signedIn && <p className="mt-1.5 text-[15px] font-semibold">{FREE_ACCOUNT_NOTE}</p>}
     </div>
   );
 }

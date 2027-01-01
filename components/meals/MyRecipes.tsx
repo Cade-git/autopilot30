@@ -1,7 +1,8 @@
 "use client";
 
 import { ClipboardPaste, Pencil, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -12,6 +13,7 @@ import { SlotIcon } from "./Dish";
 import { DotLine } from "./DotLine";
 import { RecipeDislikeNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
+import { heldReview, keepEditing, type HeldReview } from "./heldReview";
 import { ImportConsentPrompt } from "./ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
 import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
@@ -31,7 +33,7 @@ import {
 import { recipesForPlan } from "@/lib/logic/recipePlan";
 import { importSources } from "@/lib/recipeImport";
 import { VISIT_HEADER, visitId } from "@/lib/visitId";
-import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
+import { currentDayNumber, eatenSlot, SLOT_LABEL } from "@/lib/plan";
 import { splitSummary } from "@/lib/portionCues";
 import { useApp } from "@/lib/store";
 
@@ -53,6 +55,7 @@ export function addCardMode(chosen: "paste" | "manual" | null): "paste" | "manua
 
 export function MyRecipes({ state }: { state: ReadyState }) {
   const app = useApp();
+  const router = useRouter();
   const toast = useToast();
   const { status, checked, refresh } = useImportStatus();
   const canImport = canImportRecipes(status);
@@ -71,6 +74,16 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   const [note, setNote] = useState("");
   const [draft, setDraft] = useState<ParsedRecipeDraft | RecipeDraft | CustomRecipe | null>(null);
   const [source, setSource] = useState<RecipeSource>("manual");
+  /** A review that was closed without saving, once "Keep editing" opens it again. */
+  const [reopened, setReopened] = useState<HeldReview | null>(null);
+  const held = useSyncExternalStore(heldReview.subscribe, heldReview.get, () => null);
+  if (held && held !== reopened) {
+    setReopened(held);
+    setDraft(held.draft);
+    setSource(held.source);
+    setNote(held.note);
+  }
+  useEffect(() => { if (held) heldReview.set(null); }, [held]);
   const [consentPrompt, setConsentPrompt] = useState<"import" | "paste" | null>(null);
   const addToWeek = useAddToWeek();
   const recipes = state.customRecipes ?? [];
@@ -81,12 +94,13 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   const controlOnTop = useRebuildOnTop(state);
 
   useEffect(() => {
-    if (!added.current) return;
+    // Once the review has closed: until then it covers the list, and the add card above has not folded yet.
+    if (!added.current || draft) return;
     const card = document.getElementById(`recipe-${added.current}`);
     if (!card) return;
     added.current = null;
     card.scrollIntoView({ block: "center" });
-  }, [recipes]);
+  }, [recipes, draft]);
 
   /** Opens one of the two ways in from the short card, and puts the cursor where the next thing is typed or pressed. */
   function choose(next: "paste" | "manual") {
@@ -228,6 +242,8 @@ export function MyRecipes({ state }: { state: ReadyState }) {
                   size="md"
                   variant="neutral"
                   onClick={() => {
+                    const eaten = eatenSlot(day, recipe.id);
+                    if (eaten) return toast(`You already ate today's ${SLOT_LABEL[eaten].toLowerCase()}.`);
                     const undo = app.rememberDay(day.date);
                     const slot = app.placeMeal(day.date, recipe.id);
                     if (!slot) return toast("Already on today's plan.");
@@ -244,8 +260,16 @@ export function MyRecipes({ state }: { state: ReadyState }) {
                   Edit
                 </button>
                 <button type="button" {...namedFor(recipe.id, "delete")} className={QUIET} onClick={() => {
+                  const undos = state.plan.filter((d) => d.date >= app.today && d.meals.some((m) => m.mealId === recipe.id && !m.eaten)).map((d) => app.rememberDay(d.date));
                   void app.deleteCustomRecipe(recipe.id);
-                  toast("Recipe deleted.", { actionLabel: "Undo", onAction: () => void app.saveCustomRecipe({ ...recipe, updatedAt: new Date().toISOString() }) });
+                  toast("Recipe deleted.", {
+                    actionLabel: "Undo",
+                    onAction: () => {
+                      // The recipe first, so the days it goes back to know it.
+                      void app.saveCustomRecipe({ ...recipe, updatedAt: new Date().toISOString() }, { plan: false });
+                      undos.forEach((undo) => undo());
+                    },
+                  });
                 }}>
                   <Trash2 size={16} strokeWidth={1.75} aria-hidden />
                   Delete
@@ -299,13 +323,21 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           state={state}
           draft={draft}
           note={note}
-          onClose={() => setDraft(null)}
+          kept={reopened?.kept}
+          onClose={(unsaved) => {
+            setDraft(null);
+            setReopened(null);
+            if (unsaved) toast("Recipe not saved.", { actionLabel: "Keep editing", onAction: () => keepEditing({ draft, source, note, kept: unsaved }, router) });
+          }}
           onSave={async (recipe, addNow) => {
             const planned = await app.saveCustomRecipe(recipe, { plan: !addNow });
             const imported = !("id" in draft) && source !== "manual" && source !== "paste";
             // A new recipe's card is brought into view, unless the import sheet is about to open again over it.
             if (!("id" in draft) && (!imported || addNow)) added.current = recipe.id;
             setChosen(null);
+            setReopened(null);
+            // The next paste starts in an empty box. Editing a saved recipe leaves what is waiting there alone.
+            if (source === "paste" && !("id" in draft)) setPaste("");
             const line = planned ? `Saved, and on your plan for ${dayName(planned, app.today)}. Your grocery list is updated.` : "";
             if (addNow) addToWeek(recipe.id);
             else if (imported) setLanded(line);

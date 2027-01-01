@@ -52,7 +52,7 @@ describe("a finished day", () => {
   });
   it("marks day 30", () => {
     const { date } = start.plan[29];
-    expect(dayDone(start, start.plan[29], date)).toEqual({ title: "Last day of your 30.", complete: false });
+    expect(dayDone(start, start.plan[29], date)).toBeNull(); // the date line says it is the last day
     const s = finish(start, 30);
     expect(dayDone(s, s.plan[29], date)).toEqual({ title: "30 days, planned and done.", next: "Month 2 is ready tomorrow.", complete: true });
     expect(dayDone({ ...s, cycleNumber: 2 }, s.plan[29], date)?.next).toBe("Month 3 is ready tomorrow.");

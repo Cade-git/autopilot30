@@ -50,6 +50,13 @@ export function SubscriptionCard({ offline = false }: { offline?: boolean }) {
     void readSubscription().then((v) => { if (!gone) setView(v ?? "failed"); });
     return () => { gone = true; };
   }, [offline]);
+  // The rest of Settings fills in by itself once the phone is back online, so this does too.
+  useEffect(() => {
+    if (view !== "failed") return;
+    const again = () => void load();
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [view, load]);
 
   function ask(what: "cancel" | "resume") {
     setError(null);

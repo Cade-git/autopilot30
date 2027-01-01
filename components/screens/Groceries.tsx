@@ -23,7 +23,7 @@ import { useToast } from "@/components/ui/Toast";
 import { targetsOn } from "@/lib/checkin";
 import { AISLES, buildGroceryList, isMoreKey, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekRange } from "@/lib/groceries";
 import { freezeTip, groceryItems } from "@/lib/kitchen";
-import { currentDayNumber } from "@/lib/plan";
+import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { groceryWeekToOpen, nextShopWeek, weekFromParam } from "@/lib/planView";
 import { shareOrCopy } from "@/lib/sharePlan";
 import { sundayPrepTips } from "@/lib/sundayPrep";
@@ -171,11 +171,13 @@ function Groceries({ state }: { state: ReadyState }) {
   const { from, to } = weekRange(week);
   const prepTips = sundayPrepTips(state.plan, week);
   const toCheck = recipesToCheck(state.plan, week);
-  const view = listState({ total: items.length, checked, hideChecked, week, currentDay });
+  // The day number stops at 30. Once the plan is over, every week is behind them.
+  const listDay = isPlanFinished(state.profile.startDate, app.today) ? WEEK_COUNT * 7 + 1 : currentDay;
+  const view = listState({ total: items.length, checked, hideChecked, week, currentDay: listDay });
   const doneAt = doneShoppingPlace(view, checked);
   const doneHere = done?.week === week ? done : null;
   const undoTick = canUndoTick(lastTick, week, items);
-  const onward = weekInProgress(currentDay);
+  const onward = weekInProgress(listDay);
 
   function onToggle(key: string) {
     // A keyboard user should be able to continue down the list as rows move.

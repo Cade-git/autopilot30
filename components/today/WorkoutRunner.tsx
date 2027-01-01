@@ -13,6 +13,7 @@ import {
   type GuidedRoutine,
 } from "@/lib/logic/workouts";
 import { beginGuidedWorkout, endGuidedWorkout } from "@/lib/review/workoutGate";
+import { useAwake } from "@/lib/ui/useAwake";
 
 type Phase = "ready" | "work" | "rest" | "done";
 
@@ -66,6 +67,7 @@ export function WorkoutRunner({
   const [span, setSpan] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const dialog = useModalDialog();
+  useAwake(phase !== "done");
   const started = useRef<number | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
@@ -79,15 +81,20 @@ export function WorkoutRunner({
   }, []);
 
   useEffect(() => {
+    let last = Date.now();
     const id = window.setInterval(() => {
+      // A phone that went dark stops the ticks, not the rest: the first tick after it takes off all the time that passed.
+      const now = Date.now();
+      const gone = Math.max(1, Math.round((now - last) / 1000));
+      last = now;
       setElapsed((n) => n + 1);
       if (!running) return;
       setRemaining((n) => {
-        if (n <= 1) {
+        if (n <= gone) {
           window.setTimeout(() => finishTick(), 0);
           return 0;
         }
-        return n - 1;
+        return n - gone;
       });
     }, 1000);
     return () => window.clearInterval(id);
@@ -169,6 +176,9 @@ export function WorkoutRunner({
     };
   }, [completedSets, elapsed, routine]);
 
+  /** Once every set is done, any way out keeps the workout. */
+  const leave = () => (phase === "done" ? onSave(summary) : onClose());
+
   if (!move && phase !== "done") return null;
 
   return createPortal(
@@ -177,7 +187,7 @@ export function WorkoutRunner({
       aria-label={routine.title}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        leave();
       }}
       className="m-0 !mt-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-[rgb(var(--page))] px-4 text-ink pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(16px+env(safe-area-inset-top))]">
       <div className="mx-auto flex min-h-[calc(100dvh_-_40px_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] w-full max-w-md flex-col">
@@ -185,7 +195,7 @@ export function WorkoutRunner({
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
             {phase === "done" ? "Workout complete" : `Exercise ${Math.min(exercise + 1, routine.moves.length)} of ${routine.moves.length}`}
           </p>
-          <button type="button" onClick={onClose} className="min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold text-muted">
+          <button type="button" onClick={leave} className="min-h-11 min-w-11 rounded-full px-3 text-sm font-semibold text-muted">
             Close
           </button>
         </div>
@@ -198,7 +208,7 @@ export function WorkoutRunner({
           <div className="surface-card flex flex-1 flex-col rounded-[22px] p-4">
             {phase === "ready" && <WorkoutSafetyNote className="mb-3" />}
             <p className="text-sm text-muted">{routine.title}</p>
-            <h2 ref={title} tabIndex={-1} className="mt-1 font-serif text-[28px] font-medium tracking-[-0.04em] outline-none">{move.name}</h2>
+            <h2 ref={title} tabIndex={-1} data-dialog-title="" className="mt-1 font-serif text-[28px] font-medium tracking-[-0.04em] outline-none">{move.name}</h2>
             <p className="mt-1 text-[15px] text-muted">{move.cue}</p>
             <p className="mt-3 text-sm font-semibold tabular-nums">
               Set {Math.min(setIndex + 1, move.sets)} of {move.sets} · {moveTargetLabel(move)}
