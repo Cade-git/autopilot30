@@ -27,6 +27,8 @@ export const DEVICE_KEYS: readonly string[] = [
   "easylean:prompt-session",
   "easylean:prompt-install-day",
   "easyLean.installBannerDismissed",
+  "easylean:a2hs:card", // the Home Screen belongs to the phone
+  "easylean:a2hs:installed",
   "easyLean.updateSeenBuildId",
   "easyLean.updateBannerSessionDismissed",
   "easyLean.reloadedForBuildId",

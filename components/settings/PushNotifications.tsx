@@ -215,7 +215,7 @@ export function PushNotifications() {
         <div className="bg-pale px-4 py-3">
           <p className="font-semibold text-link">On iPhone, reminders come from your Home Screen</p>
           <p className="mt-1 text-sm text-muted">Add {APP_NAME} there first, then switch them on in the app you open from that icon.</p>
-          <Button size="md" variant="outline" className="mt-3" onClick={openGuide}>Show me how</Button>
+          <Button size="md" variant="outline" className="mt-3" onClick={() => openGuide()}>Show me how</Button>
         </div>
       )}
       <div className="px-4 py-2">

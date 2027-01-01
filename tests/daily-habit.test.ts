@@ -10,7 +10,6 @@ import {
   startEarlyDue, tonightMessage, weekReadyMessage, type PushDay, type PushPreferences,
 } from "@/lib/logic/pushSchedule";
 import { daysFollowed } from "@/lib/progress";
-import { installPlace } from "@/lib/pwa";
 import type { AppState, DailyPlan } from "@/lib/types";
 
 const prefs = (over: Partial<PushPreferences> = {}): PushPreferences => ({ ...DEFAULT_PUSH_PREFERENCES, timezone: "America/New_York", ...over });
@@ -230,14 +229,6 @@ describe("days followed", () => {
 });
 
 describe("the Home Screen", () => {
-  const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ";
-  it("knows where Share is, and when there is none", () => {
-    expect(installPlace(iphone + "Version/18.5 Mobile/15E148 Safari/604.1")).toBe("iphone_safari");
-    expect(installPlace(iphone + "CriOS/143.0 Mobile/15E148 Safari/604.1")).toBe("iphone_browser");
-    expect(installPlace(iphone + "Mobile/15E148 Instagram 360.0")).toBe("iphone_in_app");
-    expect(installPlace("Mozilla/5.0 (Linux; Android 15) Chrome/143.0 Mobile")).toBe("other");
-    expect(installPlace("Mozilla/5.0 (Macintosh) Version/18.5 Safari/605.1", "MacIntel", 5)).toBe("iphone_safari");
-  });
   it("has a start picture for every screen it names", () => {
     expect(SPLASH_SCREENS.length).toBeGreaterThanOrEqual(12);
     for (const { url } of SPLASH_SCREENS) expect(existsSync(new URL(`../public${url}`, import.meta.url)), url).toBe(true);

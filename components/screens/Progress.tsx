@@ -174,7 +174,7 @@ function Progress({ state }: { state: ReadyState }) {
             </>
           )}
           {/* Only for someone still in a browser tab. Once it is on the Home Screen there is nothing left to add. */}
-          {installed === false && <button type="button" className={footerLink} onClick={openGuide}>Add to Home Screen</button>}
+          {installed === false && <button type="button" className={footerLink} onClick={() => openGuide()}>Add to Home Screen</button>}
           {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <Link href="/settings" className={footerLink}>Manage or cancel subscription</Link>}
           {isPaywallEnabled() && state.access === "paid" && !filming && !quizDemo && <p className="w-full text-center text-sm text-muted">{REFUND_PROMISE}</p>}
           {demo && <button type="button" className={footerLink} onClick={async () => { if (await app.reloadDemo(16)) router.push("/today"); else toast(NO_CONNECTION); }}>Preview a plan check-in</button>}

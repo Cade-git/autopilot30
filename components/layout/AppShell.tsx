@@ -20,15 +20,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     <MotionProvider>
       <AppProvider>
         <OwnerCheckRetry />
-        <InstallProvider>
-          <ToastProvider>
+        {/* Toasts outside: the install guide says so when it can't load. */}
+        <ToastProvider>
+          <InstallProvider>
             <RefCapture />
             <ConsentGate>{isTabPagerEnabled() ? <TabPager>{children}</TabPager> : children}</ConsentGate>
             <BottomNav />
             <UpdateBanner />
             <ReviewPromptHost />
-          </ToastProvider>
-        </InstallProvider>
+          </InstallProvider>
+        </ToastProvider>
       </AppProvider>
     </MotionProvider>
   );

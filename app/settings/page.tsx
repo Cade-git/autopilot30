@@ -10,6 +10,7 @@ import { SubscriptionCard } from "@/components/account/SubscriptionCard";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { PacePicker } from "@/components/plan/PacePicker";
+import { useInstall } from "@/components/pwa/InstallProvider";
 import { PushNotifications } from "@/components/settings/PushNotifications";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { NumberField } from "@/components/onboarding/NumberField";
@@ -146,6 +147,7 @@ export default function SettingsPage() {
 function Settings({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
+  const { installed, openGuide, warmGuide } = useInstall();
   const { profile } = state;
   const demo = isDemo(state);
   const filming = isFilming(state);
@@ -525,6 +527,8 @@ function Settings({ state }: { state: ReadyState }) {
             <LastSynced localOnly={localOnly} />
           </span>
         </div>
+        {/* Always here in a browser tab, also for somebody who closed the card on Today. Gone once it runs from the icon. */}
+        {installed === false && <button type="button" className={actionRow} onPointerDown={warmGuide} onClick={() => openGuide()}>Add to Home Screen</button>}
         {accountPending && <RowHold />}
         {accountPending && <RowHold />}
         {!localOnly && app.accountEmail && (

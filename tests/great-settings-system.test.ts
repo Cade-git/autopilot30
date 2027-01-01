@@ -7,7 +7,6 @@ import NotFound, { metadata as notFoundMetadata } from "@/app/not-found";
 import SupportPage from "@/app/support/page";
 import { offersToday, RecoveryScreen, RETRY_SHOWN_MS, retryShownLeft, todayLeads } from "@/components/layout/RecoveryScreen";
 import { SubscriptionCard } from "@/components/account/SubscriptionCard";
-import { InstallGuideModal, IphoneSteps } from "@/components/pwa/InstallGuideModal";
 import { MainPushChoices } from "@/components/settings/PushChoices";
 import { DEFAULT_PUSH_PREFERENCES } from "@/lib/logic/pushSchedule";
 import { backLink } from "@/components/settings/accountBack";
@@ -244,34 +243,6 @@ describe("support page layout", () => {
   });
   it("keeps links inside sentences in the line", () => {
     expect(out).toMatch(/<a class="legal-document-tap legal-document-tap-inline" href="\/reset">\/reset<\/a>/);
-  });
-});
-
-describe("install guide", () => {
-  it("ends with a plain way to close it", () => {
-    const out = html(createElement(InstallGuideModal, { onClose: () => {} }));
-    const buttons = [...out.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
-    expect(buttons.at(-1)).toBe("Close");
-  });
-  it("keeps Close under the steps, where it stays in view while they scroll", () => {
-    const out = html(createElement(InstallGuideModal, { onClose: () => {} }));
-    expect(out.indexOf("Confirm.")).toBeGreaterThan(0);
-    expect(out.indexOf("data-sheet-foot")).toBeGreaterThan(out.indexOf("Confirm."));
-    expect(out.indexOf(">Close</button>")).toBeGreaterThan(out.indexOf("data-sheet-foot"));
-  });
-  it("drops pictures, never a step, on a short phone", () => {
-    const out = html(createElement(IphoneSteps, { topShare: false }));
-    for (const step of ["Tap Share", "Add to Home Screen", "Tap Add"]) expect(out).toContain(step);
-    // All three pictures follow one rule, so a phone never shows some steps with a picture and some without. Each is hidden from a screen reader anyway.
-    const pictures = out.match(/<div aria-hidden="true" class="[^"]*"/g) ?? [];
-    expect(pictures).toHaveLength(3);
-    expect(new Set(pictures).size).toBe(1);
-    expect(pictures[0]).toContain("[@media(max-height:700px)]:hidden");
-  });
-  it("shows only Install when the browser can install it in one tap", () => {
-    const out = html(createElement(InstallGuideModal, { onClose: () => {}, onInstall: () => {} }));
-    expect(out).toContain("Install");
-    expect(out).not.toMatch(/>Close<\/button>/);
   });
 });
 

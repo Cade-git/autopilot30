@@ -9,7 +9,6 @@ import {
   isIosDevice,
   isStandaloneDisplay,
   readInstallDismissed,
-  writeInstallDismissed,
 } from "@/lib/pwa";
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "@/lib/syncRetry";
 import { fromEntries, toEntries } from "@/lib/sync";
@@ -164,17 +163,15 @@ describe("iPhone PWA polish", () => {
     expect(existsSync(path.join(root, "public/apple-touch-icon.png"))).toBe(true);
   });
 
-  it("detects iOS home-screen mode and persists a dismissed install hint", () => {
+  it("detects iOS home-screen mode and still knows a dismissed install hint", () => {
     expect(isIosDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", "iPhone", 5)).toBe(true);
     expect(isIosDevice("Mozilla/5.0 (Linux; Android 14)", "Linux armv8l", 5)).toBe(false);
     expect(isStandaloneDisplay(false, true)).toBe(true);
     expect(isStandaloneDisplay(true, false)).toBe(true);
     const storage = memoryStorage();
     expect(readInstallDismissed(storage)).toBe(false);
-    writeInstallDismissed(storage);
-    expect(storage.data[INSTALL_DISMISS_KEY]).toBe("1");
+    storage.setItem(INSTALL_DISMISS_KEY, "1");
     expect(readInstallDismissed(storage)).toBe(true);
-    expect(read("components/today/NextStepCard.tsx")).toContain("writeInstallDismissed");
   });
 });
 

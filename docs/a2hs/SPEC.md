@@ -6,6 +6,16 @@ Implementation spec for Claude’s daily-habit work. Based on `mvp-app` at `0617
 
 ![Overview](mockups/overview.png)
 
+## 0. What was built differently (January 2027)
+
+These lines win over the sections below.
+
+- **One card, one answer.** At most one automatic card, for one day. Closing it, or closing the guide opened from it, is final, on the device and on the account (`settings.installBannerDismissed`, because Safari clears a site's storage after a week away). An answer to the old banner counts too: no fresh offer. Settings and Progress always open the guide in a browser tab.
+- **The shared `Sheet`** instead of a separate dialog, so its Close button says "Close" and Back sits beside Next.
+- **No 2-second wait.** The card is inline, never over anything, and appears with the other Today cards, so nothing moves later.
+- **More browsers.** Chrome and other browsers on iPhone and iPad have their own steps and get the card too: onboarding promises iPhone owners to show them how. Samsung Internet, other Android browsers and computers have steps from Settings and Progress.
+- **Not built:** the first-launch toast, the on-device counters, and the manifest's `source=homescreen` and portrait lock.
+
 ## 1. When to show it
 
 **Eligibility.** Check in this order, on the client after hydration; render nothing before then.
