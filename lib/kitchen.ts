@@ -484,7 +484,7 @@ export function swapGroups(s: AppState, date: string, slot: MealSlot, today: str
   if (!day || !ready(s)) return none;
   const budget = slotBudget(day, slot, targetsOn(s, date).calorieTarget);
   const optionsFor = (foodDislikes: string[]) => listSwapOptions(day, slot, s.profile, mealsForPlan(s.customRecipes), {
-    recentMealIds: recentMealIds(s.plan, day.dayNumber), favoriteMealIds: s.favoriteMealIds, foodDislikes, foodLikes: s.foodLikes, budgetKcal: budget,
+    recentMealIds: recentMealIds(s.plan, day.dayNumber), favoriteMealIds: s.favoriteMealIds, foodDislikes, foodLikes: s.foodLikes, taste: s.taste, budgetKcal: budget,
   });
   const forAll = optionsFor(dislikesAt(s, slot));
   const options = forAll.length ? forAll : optionsFor(s.foodDislikes);

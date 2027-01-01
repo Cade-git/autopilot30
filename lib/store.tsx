@@ -88,6 +88,8 @@ import {
 } from "./logic/workouts";
 import type { AppState, DailyLog, Household, Meal, MealSlot, UserProfile } from "./types";
 import { swapOutDisliked } from "./dislikedPlan";
+import { swappedAway, vote, type TastePrefs, type Vote } from "./logic/taste";
+import { nextOpenWeek, replanForTaste } from "./tastePlan";
 import { keepPermitted, withSize } from "./household";
 import { dinnersToAdopt, setTable, takeView } from "./householdPlan";
 import { changeHousehold, dropInvite, fetchHousehold } from "./householdApi";
@@ -102,6 +104,8 @@ const storage = localStorageAdapter;
 export type QuizAnswers = Omit<UserProfile, "id" | "startDate" | "createdAt">;
 
 const newPlanId = () => crypto.randomUUID();
+
+const tasteOf = (s: AppState): TastePrefs => ({ taste: s.taste, away: swappedAway(s.plan) });
 
 /** The household size answered in the quiz. */
 const householdFrom = (s: AppState, prefs?: PlanBuildPrefs) =>
@@ -160,6 +164,8 @@ function useAppStore(unused: boolean) {
   /** What the server last said about the household. "not_ready": invitations can't be used yet. */
   const [household, setHouseholdView] = useState<HouseholdView | "not_ready" | null>(null);
   const table = useRef<HouseholdView | null>(null);
+  const tasteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const learnTaste = useRef(() => {});
   const lookedAt = useRef({ user: "", at: 0, turn: 0 });
   const lookAtHousehold = useRef<(always?: boolean) => Promise<HouseholdView | "not_ready" | null>>(async () => null);
   /** What others at the table share is for one account. It goes as soon as this page is somebody else's, or nobody's. */
@@ -716,6 +722,8 @@ function useAppStore(unused: boolean) {
           }
         }
         refused.current = false;
+        // A thumb just before the app was closed.
+        learnTaste.current();
         if (upToDate) void lookAtHousehold.current();
       }
       if (holding && !access && asking > 1) return; // It is being asked again already, and that answer decides.
@@ -862,6 +870,11 @@ function useAppStore(unused: boolean) {
     const made = await fetchPlan(...about);
     return mark.current?.user === owner ? made : "offline";
   }, []);
+  /** Plans the coming weeks again after a thumb. What is ticked stays ticked, like after every change to the meals. */
+  learnTaste.current = () => {
+    // Nothing may change a copy that is hidden or on its way out. A waiting thumb counts the next time the app opens.
+    if (ref.current.tasteWaiting && !veil.current && !left.current && !isDemo(ref.current)) replan((s) => replanForTaste(s, todayKey()));
+  };
   lookAtHousehold.current = async (always = false) => {
     const user = mark.current?.user;
     const s = ref.current;
@@ -900,7 +913,7 @@ function useAppStore(unused: boolean) {
       rebuild(() => made);
       return null;
     }
-    const made = await askPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlan);
+    const made = await askPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlan, tasteOf(s));
     if (typeof made === "string") return made;
     const now = todayKey();
     rebuild((cur) => settlePlan({
@@ -935,6 +948,17 @@ function useAppStore(unused: boolean) {
         sample.current = null;
         update((s) => ({ ...demo, access: s.access }));
         return true;
+      },
+
+      /**
+       * Thumbs up or down. The coming weeks are planned again a moment later, off the tap, so it never lags.
+       * False when this month has no week left to change: it counts for the next one.
+       */
+      voteMeal: (mealId: string, value: Vote): boolean => {
+        update((s) => ({ ...s, taste: vote(s.taste, mealId, value), tasteWaiting: true }));
+        clearTimeout(tasteTimer.current);
+        tasteTimer.current = setTimeout(() => learnTaste.current(), 900);
+        return nextOpenWeek(ref.current, todayKey()) !== null;
       },
 
       /** Who eats this person's dinners. Shared meals still to come follow at once. */
@@ -1086,6 +1110,7 @@ function useAppStore(unused: boolean) {
           prefs?.foodLikes ? [...prefs.foodLikes] : ref.current.foodLikes,
           ref.current.customRecipes,
           recipePlanOf(ref.current, keep ? now : undefined),
+          tasteOf(ref.current),
         );
         if (typeof made === "string") return made;
         rebuild((s) => settlePlan({
@@ -1138,6 +1163,7 @@ function useAppStore(unused: boolean) {
           prefs?.foodLikes ? [...prefs.foodLikes] : s.foodLikes,
           s.customRecipes,
           recipePlanOf(s, now),
+          tasteOf(s),
         );
         if (typeof made === "string") return made;
         rebuild((cur) => {
@@ -1468,7 +1494,7 @@ function useAppStore(unused: boolean) {
           void syncNow(true);
           return null;
         }
-        const made = await askPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
+        const made = await askPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()), tasteOf(s));
         if (typeof made === "string") return made;
         const now = todayKey();
         rebuild((cur) => {
@@ -1657,7 +1683,7 @@ function useAppStore(unused: boolean) {
     update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
     show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
     const owner = mark.current?.user;
-    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
+    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()), tasteOf(s));
     if (mark.current?.user !== owner) return null; // The phone went to another account meanwhile.
     if (typeof made === "string") {
       // No new plan. The meals they just ruled out still have to go.

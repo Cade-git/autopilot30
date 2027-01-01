@@ -126,6 +126,7 @@
   /* Beside the desktop rail a notice centres on the content, not on the window. */
   @media (min-width: 1024px) {
     body:has([data-bottom-nav]) .toast-lane { padding-left: 15rem; }
+    body:has([data-bottom-nav]) .toast-top { left: 15rem; }
   }
   /*
    * The floor under the floating tab bar. Content fades out as it reaches the bar and nothing shows beside or below it.

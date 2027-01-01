@@ -1,4 +1,5 @@
 import { takeEarly } from "./ui/early";
+import type { TastePrefs } from "./logic/taste";
 import { libraryVersion } from "./data/library";
 import type { CustomRecipe } from "./logic/customRecipes";
 import { recipesForPlan, type RecipePlan, type RecipePlanMode } from "./logic/recipePlan";
@@ -120,6 +121,7 @@ export async function fetchPlan(
   foodLikes: string[] = [],
   customRecipes: CustomRecipe[] = [],
   recipePlan: RecipePlan = { mode: "off" },
+  taste: TastePrefs = {},
 ): Promise<{ targets: Targets; plan: DailyPlan[] } | Failure> {
   // Only the recipes that can be used, without their steps, which can be long.
   const usable = recipePlan.mode === "off" ? [] : recipesForPlan(customRecipes, input.dietPreference, foodDislikes).map((recipe) => ({ ...recipe, steps: [] }));
@@ -127,7 +129,7 @@ export async function fetchPlan(
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes: usable, recipePlan, library: libraryVersion() }),
+      body: JSON.stringify({ ...input, favoriteMealIds, foodDislikes, foodLikes, customRecipes: usable, recipePlan, ...taste, library: libraryVersion() }),
     });
     if (await consentRequired(res)) return "offline";
     if (res.status === 402) return "unpaid";

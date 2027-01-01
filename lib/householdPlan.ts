@@ -92,7 +92,7 @@ export function adoptDinners(s: AppState, dinners: readonly SharedDinner[], toda
 let made: { key: string; plan: DailyPlan[] } | null = null;
 /** What their own plan would have been. */
 function freshPlan(s: AppState): DailyPlan[] {
-  const key = JSON.stringify([s.profile, s.foodDislikes, s.foodLikes, s.favoriteMealIds]);
+  const key = JSON.stringify([s.profile, s.foodDislikes, s.foodLikes, s.favoriteMealIds, s.taste]);
   if (made?.key !== key) made = { key, plan: buildPersonalizedPlan(s.profile!, { ...s, recipePlan: { ...recipePlanOf(s), mode: "off" } }).plan };
   return made.plan;
 }

@@ -8,6 +8,7 @@ import { Dish } from "@/components/meals/Dish";
 import { BatchPill } from "@/components/meals/BatchPill";
 import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
 import { MealDetails } from "@/components/meals/MealDetails";
+import { TasteButtons } from "@/components/meals/TasteButtons";
 import { YourRecipeBadge } from "@/components/meals/RecipePlanControl";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -160,12 +161,16 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
       {note && <div className="mt-2 empty:hidden">{note}</div>}
       {!order && (
         <>
-          <button type="button" data-recipe-toggle="" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 shrink-0 items-center gap-1 self-start text-body-sm font-semibold text-action min-[360px]:mt-1">
-            {open ? "Hide recipe" : "How to make it"}
-            <ChevronDown size={18} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
-          </button>
+          <div className="flex shrink-0 items-center justify-between gap-2 min-[360px]:mt-1">
+            <button type="button" data-recipe-toggle="" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action">
+              {open ? "Hide recipe" : "How to make it"}
+              <ChevronDown size={18} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            {!open && <span className="-mr-2 flex shrink-0"><TasteButtons mealId={meal.id} name={meal.name} onSwap={onSwap} /></span>}
+          </div>
           <Collapse open={open}>
             <div><MealDetails key={`${planned.batchRole ?? "single"}-${table?.count ?? 1}`} table={table} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
+            <div className="mt-4"><TasteButtons words mealId={meal.id} name={meal.name} /></div>
             {/* After cooking, the reader is at the end of the recipe: one tap puts it away and brings Mark Eaten back. */}
             <button type="button" data-recipe-end="" onClick={hideFromEnd} className="mb-1 mt-1 flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action">
               Hide recipe

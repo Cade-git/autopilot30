@@ -8,6 +8,7 @@ import { isMainSlot } from "./eatingStyle";
 import { cookWithin, LEFTOVER_DAYS, shelfLife } from "./freshness";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { filterMealsForSlot, mealLikeScore } from "./logic/foodPrefs";
+import { tasteScorer, type TastePrefs } from "./logic/taste";
 import { fitsSlot, isTreat, mealsForSlot, proteinOf, proteinShares, treatsPerWeek, TREATS_PER_WEEK, type PoolProfile } from "./mealPool";
 import type { DailyPlan, Meal, MealProtein, MealSlot, PlannedMeal, UserProfile } from "./types";
 
@@ -19,7 +20,9 @@ import type { DailyPlan, Meal, MealProtein, MealSlot, PlannedMeal, UserProfile }
  *    chicken go early, and food that keeps goes later.
  * Nothing here is random. The same answers and start date always give the same plan, on the phone and on the server.
  */
-export interface PlanPrefs {
+export interface PlanPrefs extends TastePrefs {
+  /** Whole weeks at the start that stay as they are. The weeks after them are planned to follow on. */
+  kept?: readonly DailyPlan[];
   favoriteMealIds?: readonly string[];
   foodDislikes?: readonly string[];
   foodLikes?: readonly string[];
@@ -31,6 +34,9 @@ const isGaining = ({ startWeightKg, goalWeightKg }: PlannerProfile) => !!startWe
 
 /** Nothing shows up more often than this in a week, unless their dislikes leave too little to choose from. */
 export const MAX_PER_WEEK = 2;
+
+/** A hearted breakfast or snack can come once more. */
+export const MAX_LOVED = 3;
 
 /** Dinners a week that are cooked once and eaten twice: tonight, and as tomorrow's lunch. */
 export const PAIRS_PER_WEEK = 3;
@@ -67,7 +73,7 @@ class Month {
   /** Grams per 100 calories past which more protein doesn't count. */
   private readonly enoughProtein: number;
 
-  constructor(favorites: readonly string[], private readonly likes: readonly string[], private readonly treats: number, private readonly seed: string, vegetarian: boolean, gaining: boolean) {
+  constructor(favorites: readonly string[], private readonly likes: readonly string[], private readonly treats: number, private readonly seed: string, vegetarian: boolean, gaining: boolean, private readonly taste: (meal: Meal) => number) {
     this.enoughProtein = gaining ? 6 : 12;
     this.proteinPull = vegetarian ? 1.5 : 0.35;
     this.favorites = new Set(favorites);
@@ -78,6 +84,14 @@ class Month {
     this.treatsLeft = Math.round((this.treats * days) / 7);
     this.fresh = new Set();
     this.kinds = new Map();
+  }
+
+  /** Remembers a week that was planned before. */
+  keep(week: number, meals: readonly string[]) {
+    for (const id of meals) {
+      this.lastWeek.set(id, week);
+      this.uses.set(id, (this.uses.get(id) ?? 0) + 1);
+    }
   }
 
   /** Somebody who gains weight eats big plates, and those of the leanest dishes hold far more protein than anyone needs. */
@@ -93,6 +107,7 @@ class Month {
     const shared = perishable.filter((i) => this.fresh.has(i.name)).length;
     return (
       (favorite ? 8 : 0) +
+      this.taste(meal) +
       (isCustomRecipeId(meal.id) ? 3 : 0) +
       Math.min(6, 2.5 * mealLikeScore(meal, this.likes)) +
       // There is room for comfort food at maintenance, so it comes up on its own. Elsewhere it has to earn its place.
@@ -107,7 +122,7 @@ class Month {
   }
 
   /** The best meals for `servings` plates, using at most `distinct` of them. */
-  choose(pool: readonly Meal[], servings: number, distinct: number): Choice[] {
+  choose(pool: readonly Meal[], servings: number, distinct: number, loved = MAX_PER_WEEK): Choice[] {
     const chosen: Choice[] = [];
     let left = [...pool];
     const take = () => {
@@ -126,7 +141,9 @@ class Month {
     // Cook once, eat twice: what reheats well comes back first, then what has to be cooked soonest, and never a treat if
     // something else can.
     const order = (meal: Meal) => (isTreat(meal) ? 2 : isBatchable(meal) ? 0 : 1);
-    const again = [...chosen].sort((a, b) => order(a.meal) - order(b.meal) || cookWithin(a.meal) - cookWithin(b.meal));
+    const twice = [...chosen].sort((a, b) => order(a.meal) - order(b.meal) || cookWithin(a.meal) - cookWithin(b.meal));
+    const first = loved > MAX_PER_WEEK ? chosen.find(({ meal }) => this.favorites.has(meal.id) && !isTreat(meal)) : undefined;
+    const again = first ? [first, first, ...twice.filter((choice) => choice !== first)] : twice;
     for (let extra = servings - chosen.length, i = 0; extra > 0 && again.length; extra--, i++) {
       const next = again[i % again.length];
       // A treat twice is two treats. When the week has no room for that, something new is cooked instead.
@@ -268,11 +285,22 @@ export function generatePlan(
   const shares = proteinShares(profile.dietPreference, main);
   const byKind = new Map([...shares.keys()].map((kind) => [kind, main.filter((meal) => proteinOf(meal) === kind)]));
   const planned = new Map([...shares.keys()].map((kind) => [kind, 0]));
-  const month = new Month(prefs.favoriteMealIds ?? favoriteMealIds, prefs.foodLikes ?? [], treatsPerWeek(profile), profile.startDate, profile.dietPreference === "vegetarian", isGaining(profile));
+  const month = new Month(prefs.favoriteMealIds ?? favoriteMealIds, prefs.foodLikes ?? [], treatsPerWeek(profile), profile.startDate, profile.dietPreference === "vegetarian", isGaining(profile), tasteScorer(prefs));
 
   const days: DailyPlan[] = [];
   for (let from = 0; from < PLAN_DAYS; from += 7) {
     const length = Math.min(7, PLAN_DAYS - from);
+    const kept = prefs.kept?.slice(from, from + 7) ?? [];
+    if (kept.length === length) {
+      const ids = kept.flatMap((day) => day.meals.map((m) => m.mealId));
+      month.keep(from / 7, ids);
+      for (const day of kept) for (const m of day.meals.filter((x) => isMainSlot(x.slot))) {
+        const kind = main.find((meal) => meal.id === m.mealId);
+        if (kind && planned.has(proteinOf(kind))) planned.set(proteinOf(kind), planned.get(proteinOf(kind))! + 1);
+      }
+      days.push(...kept);
+      continue;
+    }
     const list = Array.from({ length }, (_, day) => day);
     month.startWeek(from / 7, length);
     const eaten = new Map<number, Set<string>>([[-1, new Set(days.at(-1)?.meals.map((m) => m.mealId))]]);
@@ -311,7 +339,7 @@ export function generatePlan(
 
     for (const slot of slots.filter((s) => !isMainSlot(s))) {
       const pool = pools.get(slot)!;
-      place(month.choose(pool, length, Math.max(Math.ceil(length / MAX_PER_WEEK), Math.min(length, 2))), list.map((day) => ({ day, slot })));
+      place(month.choose(pool, length, Math.max(Math.ceil(length / MAX_PER_WEEK), Math.min(length, 2)), MAX_LOVED), list.map((day) => ({ day, slot })));
     }
 
     for (const day of list) {
