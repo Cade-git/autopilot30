@@ -259,6 +259,10 @@ describe("the freezer tip", () => {
     expect(drawn!.props.animate.transition).toEqual({ ...softSpring, delay: 0.24 });
   });
 
+  it("keeps its buttons on the right, away from where the next row's box had been", () => {
+    for (const frozen of [false, true]) expect(/<(?:div|p) class="([^"]*)"[^>]*>(?=<button|<svg)/.exec(draw(true, frozen))![1]).toContain("justify-end");
+  });
+
   it("calls a food by its short name, in the middle of a sentence", () => {
     expect(freezeTipFood("Chicken thighs, boneless")).toBe("chicken thighs");
     expect(freezeTipFood("Lean ground beef (93/7)")).toBe("lean ground beef");

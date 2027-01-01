@@ -12,6 +12,8 @@ export const FREEZE_TIP_MS = 14_000;
 export const FREEZE_TIP_REST_MS = 1_500;
 /** How long "Frozen" is shown before the tip closes. */
 export const FROZEN_MS = 1_000;
+/** The tip opens under a thumb that may be on its way to the next row. A tap this soon was not meant for it. */
+export const FREEZE_TIP_GUARD_MS = 1_000;
 
 export interface FreezeTipState {
   /** The food to freeze. */
@@ -53,10 +55,14 @@ export const freezeTipLeft = (tip: Pick<FreezeTipState, "until">, lastTouch: num
 
 /**
  * The tip after ticking meat that will sit for more than two days. It is a line of the list, where the row that was
- * ticked had been, so it covers nothing and the next row is still one tap away. It opens as that row leaves.
+ * ticked had been, so it covers nothing. It opens as that row leaves, and pushes the next ones down: its
+ * buttons sit on the right, away from the boxes people tick.
  */
 export function FreezeTip({ tip, onFroze, onDismiss }: { tip: FreezeTipState; onFroze: () => void; onDismiss: () => void }) {
   const reduce = useReducedMotion();
+  const meant = (act: () => void) => () => {
+    if (Date.now() - tip.raised >= FREEZE_TIP_GUARD_MS) act();
+  };
   return (
     <motion.li
       initial={reduce ? false : { opacity: 0, height: 0 }}
@@ -72,23 +78,23 @@ export function FreezeTip({ tip, onFroze, onDismiss }: { tip: FreezeTipState; on
         </p>
         {tip.frozen ? (
           // Said where the button was, at the same height, so nothing moves until the tip closes.
-          <p className="flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink">
+          <p className="flex min-h-11 items-center justify-end gap-1.5 pr-2.5 text-sm font-semibold text-ink">
             <Check size={18} strokeWidth={2.75} className="text-action" aria-hidden />
             Frozen
           </p>
         ) : (
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-end">
             <button
               type="button"
-              className="-ml-2.5 inline-flex min-h-11 items-center rounded-full px-2.5 text-sm font-semibold text-link transition-transform duration-press active:scale-[0.978]"
-              onClick={onFroze}
+              className="inline-flex min-h-11 items-center rounded-full px-2.5 text-sm font-semibold text-link transition-transform duration-press active:scale-[0.978]"
+              onClick={meant(onFroze)}
             >
               I froze it
             </button>
             <button
               type="button"
               aria-label="Dismiss tip"
-              onClick={onDismiss}
+              onClick={meant(onDismiss)}
               className="grid size-11 place-items-center rounded-full text-muted transition-transform duration-press active:scale-[0.978]"
             >
               <X size={18} strokeWidth={1.75} aria-hidden />
