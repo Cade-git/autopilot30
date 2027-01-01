@@ -13,8 +13,8 @@ import { dayPortions, portionFor, slotBudget } from "./portions";
 import { rebalanceDay, settleDay, type RebalanceContext } from "./rebalance";
 import { dayBefore, forgetOffPlan, offPlanDay, rememberOffPlan } from "./undoOffPlan";
 import { MIX_DAYS, recipePlanMode, recipesForPlan } from "./logic/recipePlan";
-import { mergeTab } from "./sync";
-import type { AppState, DailyPlan, GroceryItem, Meal, MealSlot, OffPlanEat, PlannedMeal, Targets, UserProfile } from "./types";
+import { mergeTab, stable } from "./sync";
+import type { AppState, DailyPlan, GroceryItem, Meal, MealSlot, OffPlanEat, PlannedMeal, StockItem, Targets, UserProfile } from "./types";
 
 /**
  * What happens to food at home when somebody shops, eats, swaps or eats out. Every function takes the app's state and
@@ -269,9 +269,13 @@ export function undoChange(s: AppState, before: AppState, after: AppState, date:
   const clean = since.reduce((state, m) => setEaten(state, date, m.slot, sameDish(m, on(made, m)) && on(made, m)!.eaten), s);
   // Only what the change itself altered goes back, and only where nothing altered it again.
   const back = <V>(old: Record<string, V> | undefined, left: Record<string, V> | undefined, current: Record<string, V>) => mergeTab(left ?? {}, old ?? {}, current) as Record<string, V>;
+  // A meal unticked and ticked again leaves a new `last` on its foods, and rounds them twice. They were not altered by that.
+  const unaltered = (a: StockItem, b: StockItem | undefined) =>
+    !!b && Math.abs(a.qty - b.qty) < 0.05 && stable({ ...a, qty: 0, last: undefined }) === stable({ ...b, qty: 0, last: undefined });
+  const stock = clean.stock && Object.fromEntries(Object.entries(clean.stock).map(([key, item]) => [key, unaltered(item, after.stock?.[key]) ? after.stock![key] : item]));
   const restored: AppState = {
     ...withDay(clean, was),
-    stock: clean.stock && back(before.stock, after.stock, clean.stock),
+    stock: stock && back(before.stock, after.stock, stock),
     offPlan: before.offPlan,
     groceryChecks: back(before.groceryChecks, after.groceryChecks, clean.groceryChecks),
   };

@@ -267,6 +267,22 @@ describe("one meal swapped", () => {
         for (const [key, qty] of Object.entries(amounts(s))) expect(amounts(ate)[key], `${day.date} ${slot} ${key}`).toBeCloseTo(qty, 5);
       }
     });
+
+    it("leaves a meal taken back since uneaten, and the food it shares with the swapped one right", () => {
+      for (const { day, slot } of swapsOf(s)) {
+        for (const other of (["breakfast", "lunch", "dinner"] as const).filter((one) => one !== slot)) {
+          for (const order of [[slot, other], [other, slot]]) {
+            const eaten = order.reduce((state, one) => setEaten(state, day.date, one, true), s);
+            const made = keepTicks(eaten, putMeal(eaten, day.date, slot, swapGroups(eaten, day.date, slot, START).rest[0].meal.id), START);
+            const back = undoChange(setEaten(made, day.date, other, false), eaten, made, day.date);
+            const straight = setEaten(eaten, day.date, other, false);
+            const label = `${day.date} ${order.join()} without ${other}`;
+            expect(back.plan, label).toEqual(straight.plan);
+            expect(back.stock, label).toEqual(straight.stock);
+          }
+        }
+      }
+    });
   });
 
   it("something else eaten and taken back asks for nothing that is at home", () => {
@@ -440,7 +456,7 @@ describe("in the app", () => {
     expect(amounts(app.state!)).toEqual(bought);
   });
 
-  it("brings what another phone ticked when they come back after a while, in one request", async () => {
+  it("brings what another phone ticked when they come back, in one request", async () => {
     const s = person();
     await open(s, true);
     expect(sent).toEqual([{}]);
@@ -448,18 +464,17 @@ describe("in the app", () => {
     const comeBack = () => document.dispatchEvent(new Event("visibilitychange"));
     const away = () => act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
     news = { [`grocery:${s.planId}:${theirs}`]: true };
-    // A glance at another app is no reason to ask.
-    await run(comeBack);
-    expect(sent).toHaveLength(1);
-    await away();
-    expect(sent).toHaveLength(1);
-    await run(comeBack);
+    // Seconds after the last sync, with the connection back at the same moment.
+    await run(() => {
+      comeBack();
+      window.dispatchEvent(new Event("online"));
+    });
     expect(sent).toEqual([{}, {}]);
     expect(ticks(app.state!)).toEqual([theirs]);
-    await run(comeBack);
+    // Left open, it does not keep asking.
+    await away();
     expect(sent).toHaveLength(2);
     // What they tap right after coming back stays.
-    await away();
     news = { [`grocery:${s.planId}:${later}`]: true };
     await run(() => {
       comeBack();
