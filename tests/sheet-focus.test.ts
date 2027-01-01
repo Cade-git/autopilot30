@@ -9,7 +9,7 @@ import { Sheet } from "@/components/ui/Sheet";
 it("a sheet that closes while a field has the focus lets the page know, so the tab bar comes back", async () => {
   const box = document.body.appendChild(document.createElement("div"));
   const root = createRoot(box);
-  await act(async () => root.render(createElement(Sheet, { title: "Edit", onClose: () => {}, children: createElement("input", { "aria-label": "Steps" }) })));
+  await act(async () => root.render(createElement(Sheet, { title: "Edit", onClose: () => {} } as Parameters<typeof Sheet>[0], createElement("input", { "aria-label": "Steps" }))));
   const field = box.querySelector("input")!;
   field.focus();
   expect(document.activeElement).toBe(field);
