@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { reviewDaysCopy } from "@/lib/review/prompt";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, toEntries } from "@/lib/sync";
-import { sendableChanges } from "@/lib/syncSend";
+import { changesSince, dropRejectedEntry, fromEntries, markSent, merge, toEntries } from "@/lib/sync";
+import { dropUnsendable, hasPendingSync, sendableChanges } from "@/lib/syncSend";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { formatSyncAge } from "@/lib/syncLabel";
 import { emptyState } from "@/lib/state";
@@ -108,6 +108,33 @@ describe("sync resilience", () => {
     expect(next.junk).toBe(1);
     expect(changesSince(next, { waterTargetOz: 80, junk: 1 }).junk).toBeUndefined();
     expect(changesSince(next, { waterTargetOz: 80, junk: 2 }).junk).toBe(2);
+  });
+
+  it("forgets an entry that can never be sent, and keeps what the person logged", () => {
+    const start = paidState({ waterTargetOz: 64 });
+    const bad = "bogus:qa-bad-key";
+    const local = { ...start, waterTargetOz: 80 };
+    const now = toEntries(local);
+    const saved = { ...toEntries(start), [bad]: { unsure: true }, favorites: { unsure: true } };
+    const kept = dropUnsendable(saved, now);
+    expect(bad in kept).toBe(false);
+    expect(kept.favorites).toEqual({ unsure: true }); // went out once and may still be needed
+    expect(hasPendingSync(kept, local)).toBe(true);
+    expect(sendableChanges(changesSince(kept, now), () => {})).toMatchObject({ waterTargetOz: 80 });
+    // Everything else arrived: nothing is waiting, whether or not the bad one is still in the marker.
+    const done = { ...now, [bad]: { unsure: true } };
+    expect(hasPendingSync(done, local)).toBe(false);
+    expect(dropUnsendable(now, now)).toBe(now);
+  });
+
+  it("does not wait for a value the server would refuse, and leaves it on the device", () => {
+    const local = paidState({ logs: { "2026-12-30": { date: "2026-12-30", stepsDone: false, weightKg: -5 } } });
+    const now = toEntries(local);
+    expect(now["log:2026-12-30:weightKg"]).toBe(-5);
+    const { "log:2026-12-30:weightKg": _, ...rest } = now;
+    expect(hasPendingSync(rest, local)).toBe(false);
+    expect(dropUnsendable({ ...rest, "log:2026-12-30:weightKg": { unsure: true } }, now)).toEqual(rest);
+    expect(local.logs["2026-12-30"].weightKg).toBe(-5);
   });
 
   it("writes food likes locally before asking /api/plan", () => {

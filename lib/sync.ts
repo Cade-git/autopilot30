@@ -263,7 +263,7 @@ export function mergeTab(before: Entries, stored: Entries, now: Entries): Entrie
   return out;
 }
 
-const unsure = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v) && (v as { unsure?: unknown }).unsure === true;
+export const unsure = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v) && (v as { unsure?: unknown }).unsure === true;
 
 /** Drop local meal slots that a full day pull no longer includes, so a deleted breakfast does not linger. */
 function dropMissingMealSlots(now: Entries, received: Entries): void {
@@ -283,11 +283,6 @@ function dropMissingMealSlots(now: Entries, received: Entries): void {
     const slots = days.get(`${plan}:${day}`);
     if (slots && !slots.has(slot)) now[key] = null;
   }
-}
-
-/** True when anything still differs from the last acknowledged snapshot, including in-flight unsure keys. */
-export function hasPendingSync(saved: Entries, state: AppState, held: ReadonlySet<string> = new Set()): boolean {
-  return Object.keys(without(changesSince(saved, toEntries(state)), held)).length > 0 || Object.values(without(saved, held)).some(unsure);
 }
 
 /**

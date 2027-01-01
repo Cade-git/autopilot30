@@ -40,7 +40,11 @@ export interface AccessAnswer {
  */
 export async function fetchAccess(device?: string | null): Promise<AccessAnswer | null> {
   try {
-    const res = (device ? null : await takeEarly("access")) ?? await fetch("/api/access", { cache: "no-store", ...(device ? { headers: { "X-Device-User": device } } : {}) });
+    const from = performance.now();
+    const early = await takeEarly("access", device);
+    // That one took long and failed: the server can't be reached now. Asking again would only double the wait.
+    if (!early && performance.now() - from > 3000) return null;
+    const res = early ?? await fetch("/api/access", { cache: "no-store", ...(device ? { headers: { "X-Device-User": device } } : {}) });
     const answer = res.ok ? ((await res.json()) as AccessAnswer | null) : null;
     return typeof answer?.paid === "boolean" ? answer : null;
   } catch {

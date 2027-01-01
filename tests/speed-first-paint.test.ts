@@ -7,6 +7,7 @@ import { ALLERGEN_REMINDER } from "@/components/legal/AllergenNote";
 import { mealPhotoSrc } from "@/lib/data/meals";
 import { addDays, toDateKey } from "@/lib/dates";
 import { MEAL_HOURS, mealNow } from "@/lib/mealNow";
+import { fetchAccess } from "@/lib/api";
 import { LIBRARY_KEY, STORAGE_KEY } from "@/lib/config";
 import { EARLY_SCRIPT, takeEarly } from "@/lib/ui/early";
 import { OPENING_KEY, OPENING_SCRIPT } from "@/lib/ui/openingScript";
@@ -17,7 +18,7 @@ import { person } from "./foodState";
 type Added = { tag: string; id?: string; textContent?: string; href?: string };
 
 /** Runs the real head script against a pretend page. `at` is the phone's own clock. */
-function open({ saved, at, path = "/today", search = "", session = {} }: { saved: string | null; at: Date; path?: string; search?: string; session?: Record<string, string> }): Added[] {
+function open({ saved, at, path = "/today", search = "", session = {}, mine }: { saved: string | null; at: Date; path?: string; search?: string; session?: Record<string, string>; mine?: Promise<boolean> }): Added[] {
   const added: Added[] = [];
   class PhoneDate extends Date {
     constructor() {
@@ -25,6 +26,7 @@ function open({ saved, at, path = "/today", search = "", session = {} }: { saved
     }
   }
   runInNewContext(OPENING_SCRIPT, {
+    window: { __early: { mine } },
     location: { pathname: path, search },
     localStorage: { getItem: (key: string) => (key === OPENING_KEY ? saved : null) },
     sessionStorage: { getItem: (key: string) => session[key] ?? null },
@@ -110,6 +112,21 @@ describe("the photo Today opens on", () => {
     for (const saved of [null, "", "{", "[]", "null", '"x"']) expect(open({ saved, at: at8(start) })).toEqual([]);
   });
 
+  it("waits for the server to say that this is still that person's sign-in, and only fetches it until then", async () => {
+    const day2 = addDays(start, 1);
+    const saved = savedBy(state, start);
+    for (const still of [true, false]) {
+      let answer = (_: boolean) => {};
+      const added = open({ saved, at: at8(day2), mine: new Promise<boolean>((done) => { answer = done; }) });
+      expect(added.find((el) => el.tag === "link")?.href).toMatch(/^\/meals\//);
+      expect(photoIn(added)).toBeUndefined();
+      expect(added.find((el) => el.tag === "style")?.textContent).toContain("data-opening-pills"); // only room, nobody's data
+      answer(still);
+      await Promise.resolve();
+      expect(!!photoIn(added)).toBe(still);
+    }
+  });
+
   it("keeps the room for the day pills from day 2 only", () => {
     const photos = openingPhotos(state, start);
     expect(photos[start].d).toBeUndefined();
@@ -153,12 +170,12 @@ describe("what each tab shows before any script has run", () => {
   });
 });
 
-describe("a phone without a saved copy", () => {
-  const ask = (path: string, stored: Record<string, string> = {}, search = "", session: Record<string, string> = {}) => {
+describe("what the page asks for before the app is there", () => {
+  const ask = (path: string, stored: Record<string, string> = {}, search = "", session: Record<string, string> = {}, onLine = true) => {
     const urls: string[] = [];
     const window: { __early?: Record<string, unknown> } = {};
     runInNewContext(EARLY_SCRIPT, {
-      window, location: { pathname: path, search }, fetch: (url: string) => (urls.push(url), Promise.reject(new Error("offline"))),
+      window, navigator: { onLine }, location: { pathname: path, search }, fetch: (url: string) => (urls.push(url), Promise.reject(new Error("offline"))),
       localStorage: { getItem: (key: string) => stored[key] ?? null }, sessionStorage: { getItem: (key: string) => session[key] ?? null },
     });
     return urls;
@@ -170,10 +187,59 @@ describe("a phone without a saved copy", () => {
     for (const path of ["/today", "/meals", "/groceries", "/progress", "/settings"]) expect(ask(path)).toEqual(["/api/library", "/api/access"]);
     for (const path of ["/", "/signin", "/onboarding", "/todayx", "/account"]) expect(ask(path)).toEqual([]);
     expect(ask("/today", library)).toEqual(["/api/access"]);
-    expect(ask("/today", plan)).toEqual(["/api/library"]);
-    expect(ask("/today", { ...plan, ...library })).toEqual([]);
+    expect(ask("/today", plan)).toEqual(["/api/library", "/api/access"]);
+    expect(ask("/today", { ...plan, ...library })).toEqual(["/api/access"]);
+    expect(ask("/today", { ...plan, ...library }, "", {}, false)).toEqual([]); // without a connection the copy opens at once
     expect(ask("/today", {}, "?demo=1")).toEqual([]);
     expect(ask("/today", {}, "", { "autopilot30:demo": "1" })).toEqual([]);
+  });
+
+  it("names the account whose copy is here, and says whether that is still who is signed in", async () => {
+    const A = "11111111-1111-4111-8111-111111111111";
+    const copy = JSON.stringify({ ...person(), sync: { user: A, rev: 3, saved: { "log:2027-01-01:weightKg": 80 } } });
+    const early = async (stored: string, answer: () => Promise<unknown>) => {
+      const window: { __early?: { device?: string; mine?: Promise<boolean> } } = {};
+      const headers: unknown[] = [];
+      runInNewContext(EARLY_SCRIPT, {
+        window, navigator: { onLine: true }, location: { pathname: "/today", search: "" },
+        fetch: (_: string, init?: { headers?: unknown }) => (headers.push(init?.headers), answer()),
+        localStorage: { getItem: (key: string) => (key === STORAGE_KEY ? stored : "{}") }, sessionStorage: { getItem: () => null },
+      });
+      return { headers: { ...(headers[0] as object) }, device: window.__early?.device, mine: await window.__early?.mine };
+    };
+    const says = (user: string | null, status = 200) => async () => Response.json({ paid: true, user }, { status });
+    expect(await early(copy, says(A))).toEqual({ headers: { "X-Device-User": A }, device: A, mine: true });
+    expect((await early(copy, says(null))).mine).toBe(false);
+    expect((await early(copy, says("somebody else"))).mine).toBe(false);
+    // The server didn't say. The app asks once more, and the photo waits for that too.
+    expect((await early(copy, says(null, 503))).mine).toBe(false);
+    expect((await early(copy, async () => { throw new Error("no connection"); })).mine).toBe(false);
+    // A quiz nobody has signed in with is not anybody's account.
+    expect(await early(JSON.stringify({ ...person(), sync: null }), says(null))).toEqual({ headers: {}, device: "", mine: undefined });
+  });
+
+  it("never takes an answer that was asked about another account's copy", async () => {
+    vi.stubGlobal("window", { __early: { device: "a", access: Promise.resolve({ ok: true } as Response) } });
+    expect(await takeEarly("access", "b")).toBeNull();
+    expect(await takeEarly("access")).toBeNull();
+    expect(await takeEarly("access", "a")).toEqual({ ok: true });
+    vi.unstubAllGlobals();
+  });
+
+  it("is asked for once more when it failed at once, but not when the server took long to fail", async () => {
+    const asked = vi.fn(async () => Response.json({ paid: false, user: null }));
+    vi.stubGlobal("fetch", asked);
+    const now = vi.spyOn(performance, "now").mockReturnValue(100);
+    const early = (after: number) => vi.stubGlobal("window", { __early: { device: "", access: Promise.resolve(null).then(() => (now.mockReturnValue(100 + after), null)) } });
+    early(200);
+    expect(await fetchAccess()).toMatchObject({ user: null });
+    expect(asked).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(100);
+    early(8_000);
+    expect(await fetchAccess()).toBeNull();
+    expect(asked).toHaveBeenCalledTimes(1);
+    now.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it("uses that answer once, and asks again when it failed or is old", async () => {

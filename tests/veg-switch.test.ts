@@ -7,7 +7,8 @@ import { ateSomethingElse, putMeal, setEaten, undoOffPlan } from "@/lib/kitchen"
 import { fitsSlot, getMeal, mealsForPlan } from "@/lib/plan";
 import { resetProblem } from "@/lib/resetProblem";
 import { emptyState } from "@/lib/state";
-import { hasPendingSync, toEntries } from "@/lib/sync";
+import { toEntries } from "@/lib/sync";
+import { hasPendingSync } from "@/lib/syncSend";
 import type { AppState, MealSlot } from "@/lib/types";
 
 const START = "2027-02-01";

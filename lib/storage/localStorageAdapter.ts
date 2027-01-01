@@ -12,6 +12,10 @@ const isMark = (v: unknown): v is SyncMark => {
   return typeof m?.user === "string" && Number.isSafeInteger(m.rev) && typeof m.saved === "object" && m.saved !== null;
 };
 
+/** A time that can't be read is left out. It must never cost the mark, which says whose copy this is. */
+const cleanMark = ({ lastSyncedAt, ...mark }: SyncMark): SyncMark =>
+  typeof lastSyncedAt === "string" && !Number.isNaN(Date.parse(lastSyncedAt)) ? { ...mark, lastSyncedAt } : mark;
+
 /** A saved copy as `save` wrote it. Null when it is corrupt or no longer valid. */
 export function readSaved(raw: string): Saved | null {
   try {
@@ -22,7 +26,7 @@ export function readSaved(raw: string): Saved | null {
     // A leftover saved without the dinner it came from, or too long after it, loses its badge here.
     const { cooked: saved, ...rest } = state;
     const cooked = rememberCooked(state.plan, cleanCooked(saved));
-    return { state: hydrateState({ ...emptyState(), ...rest, ...(cooked && { cooked }), plan: markBatches(state.plan, cooked) }), sync: isMark(sync) ? sync : null };
+    return { state: hydrateState({ ...emptyState(), ...rest, ...(cooked && { cooked }), plan: markBatches(state.plan, cooked) }), sync: isMark(sync) ? cleanMark(sync) : null };
   } catch {
     return null; // corrupt
   }

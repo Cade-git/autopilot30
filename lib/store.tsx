@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { claimDevice, clearPersonalKeys, hasKeptCopies, ownerKnown, releaseDevice, waitingForOwner } from "./deviceOwner";
+import { claimDevice, clearPersonalKeysForGood, hasKeptCopies, ownerKnown, releaseDevice, waitingForOwner } from "./deviceOwner";
 import { stopRemindersHere, thisDeviceEndpoint } from "./pushDevice";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes } from "./recipeOutbox";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
@@ -53,8 +53,8 @@ import { emptyState } from "./state";
 import { localStorageAdapter } from "./storage/localStorageAdapter";
 import type { SyncMark } from "./storage/StorageAdapter";
 import { isAppState } from "./storage/validate";
-import { changesForSync, changesSince, dropRejectedEntry, fromEntries, hasPendingSync, markSent, merge, mergeTab, shouldPostSync, stable, toEntries, without } from "./sync";
-import { sendableChanges } from "./syncSend";
+import { changesForSync, changesSince, dropRejectedEntry, fromEntries, markSent, merge, mergeTab, shouldPostSync, stable, toEntries, without } from "./sync";
+import { dropUnsendable, hasPendingSync, sendableChanges } from "./syncSend";
 import { isTransientSyncFailure, rateLimitRetryMs, SYNC_RETRY_MS } from "./syncRetry";
 import { afterIdle } from "./idle";
 import type { Entries } from "./sync";
@@ -108,6 +108,8 @@ function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState
 
 /** Asks for a newer meal library this often while the app stays open. */
 const LIBRARY_EVERY_MS = 6 * 3_600_000;
+/** How long the outline stays up before it offers to open the saved plan without an answer from the server. */
+const SLOW_MS = 4000;
 
 /** Whether the app was used in this browser, so there is something to open. */
 export const usedHere = () => storage.load() !== null || demoSessionActive() || filmingSessionActive() || demoQueryOpen() || filmingQueryOpen();
@@ -123,8 +125,18 @@ function useAppStore(unused: boolean) {
   const [today, setToday] = useState("");
   /** Whether the server has been asked about access (or could not be reached). */
   const [checked, setChecked] = useState(false);
-  /** After a sign-in, the saved plan stays hidden until `/api/access` answers. */
+  /** The saved plan stays hidden until `/api/access` says who is here. Without a connection it opens at once. */
   const [holdingOwner, setHoldingOwner] = useState(false);
+  /** That answer is taking long, so the person may open the saved plan without it. */
+  const [ownerCheckSlow, setOwnerCheckSlow] = useState(false);
+  const openSaved = useRef(() => {});
+  /**
+   * Why the copy on this device is not on screen. "hold": not known yet whose sign-in this is. "over": nobody is signed in,
+   * because the sign-in was ended on another device. The copy stays, marked as that person's, until they or somebody else
+   * signs in, and the screens see an empty app.
+   */
+  const veil = useRef<"hold" | "over" | null>(null);
+  const paint = useCallback((next: AppState) => setState(veil.current === "hold" ? null : veil.current === "over" ? emptyState() : next), []);
   /** `/api/access` did not answer while that hold is on, so the person can try again. */
   const [ownerCheckFailed, setOwnerCheckFailed] = useState(false);
   /** True after `/api/access` answered. Offline, a signed-in cookie must not look signed out. */
@@ -189,6 +201,12 @@ function useAppStore(unused: boolean) {
   /** Hidden quiz demo session: local-only, never mixed with filming fixtures or a real account. */
   const demoSession = useRef(false);
 
+  /** Settings says when this device last finished a sync, also after the app was closed. */
+  const showMark = useCallback(() => {
+    setLastSyncedAt(mark.current?.lastSyncedAt ?? null);
+    setSyncPending(!!mark.current && hasPendingSync(mark.current.saved, ref.current, held.current));
+  }, []);
+
   const store = useCallback(() => {
     if (left.current || unused) return;
     let state = ref.current;
@@ -227,13 +245,11 @@ function useAppStore(unused: boolean) {
     setCustomMeals(s.customRecipes, s.pastRecipes);
     ref.current = s;
     store();
-    setState(s);
-  }, [store]);
+    paint(s);
+  }, [paint, store]);
 
   /** A real account's own recipes, which belong on the account too. Never the sample or a filming session. */
   const ownRecipes = useCallback(() => !isDemo(ref.current) && !isFilming(ref.current) && !demoSession.current && !filming.current, []);
-  /** The server said nobody is signed in. False until it has answered. */
-  const signedOutFor = useRef(false);
   const sendingRecipes = useRef<Promise<void> | null>(null);
   const sendRecipesAgain = useRef(false);
   /**
@@ -299,6 +315,11 @@ function useAppStore(unused: boolean) {
           let m = mark.current;
           if (!m || isDemo(ref.current) || filming.current || demoSession.current || isFilming(ref.current)) return;
           const sent = toEntries(ref.current);
+          const known = dropUnsendable(m.saved, sent);
+          if (known !== m.saved) {
+            m = mark.current = { ...m, saved: known };
+            store();
+          }
           const paid = ref.current.access === "paid";
           const changes = without(sendableChanges(changesForSync(m.saved, ref.current, m.rev, paid)), held.current);
           const pending = Object.keys(changes).length > 0;
@@ -344,14 +365,15 @@ function useAppStore(unused: boolean) {
             retryLater();
             return;
           }
-          mark.current = { user: m.user, rev: answer.rev, saved: merged.saved };
+          const stillPending = hasPendingSync(merged.saved, next, held.current);
+          const syncedAt = stillPending ? m.lastSyncedAt : new Date().toISOString();
+          mark.current = { user: m.user, rev: answer.rev, saved: merged.saved, ...(syncedAt && { lastSyncedAt: syncedAt }) };
           readFrom.current = m.user;
           lastSyncOk.current = true;
           syncRetries.current = 0;
           rateLimitRetries.current = 0;
-          const stillPending = hasPendingSync(merged.saved, next, held.current);
           setSyncPending(stillPending);
-          if (!stillPending) setLastSyncedAt(new Date().toISOString());
+          setLastSyncedAt(syncedAt ?? null);
           if (stable(toEntries(next)) === stable(now)) store();
           else show(next);
         }
@@ -418,6 +440,7 @@ function useAppStore(unused: boolean) {
   // After the effect above, in the same pass.
   useEffect(() => {
     if (unused || (!libraryReady && !openedHere.current)) return;
+    veil.current = null;
     const demoEntry = demoQueryOpen() || demoPathOpen();
     const filmingOn = filmingQueryOpen() || filmingPathOpen() || (!demoEntry && filmingSessionActive());
     const demoOn = !filmingOn && (demoEntry || demoSessionActive());
@@ -462,27 +485,45 @@ function useAppStore(unused: boolean) {
       ref.current = saved?.state ?? emptyState();
       stored.current = toEntries(ref.current);
       sample.current = isDemo(ref.current) ? ref.current : null;
-      setState(ref.current);
+      showMark();
     }
 
-    // After a sign-in the copy here may be somebody else's. It is drawn once the server has said whose it is.
-    let holding = !filmingOn && !demoSession.current && !!mark.current && waitingForOwner();
-    if (!holding) ownerKnown();
-    setHoldingOwner(holding);
+    // An account's copy is drawn once the server has said whose sign-in this is. "who": somebody just signed in here, so
+    // it may well be another person's, and it waits however long that takes. "check": the sign-in may have been ended
+    // from another device. That waits too, but not for a server that can't be reached: then it opens as it does offline.
+    let holding: "who" | "check" | null =
+      filmingOn || demoSession.current || !mark.current ? null : waitingForOwner() ? "who" : navigator.onLine === false ? null : "check";
+    if (holding !== "who") ownerKnown();
+    setHoldingOwner(!!holding);
     setOwnerCheckFailed(false);
-    const draw = () => {
-      if (!holding) return;
-      holding = false;
-      ownerKnown();
-      setHoldingOwner(false);
-      setOwnerCheckFailed(false);
-      setState(ref.current);
+    /** The server has said who this is, or can't be asked. `over`: nobody, on a phone that holds somebody's copy. */
+    const settle = (over: boolean) => {
+      if (holding) {
+        holding = null;
+        ownerKnown();
+        window.clearTimeout(slow);
+        setHoldingOwner(false);
+        setOwnerCheckSlow(false);
+        setOwnerCheckFailed(false);
+      }
+      const now = over ? "over" : null;
+      if (veil.current === now) return;
+      veil.current = now;
+      paint(ref.current);
     };
-    if (holding) setState(null);
+    const drawUnchecked = () => {
+      if (holding === "check") settle(false);
+    };
+    openSaved.current = drawUnchecked;
+    const slow = holding === "check" ? window.setTimeout(() => setOwnerCheckSlow(true), SLOW_MS) : 0;
+    if (holding) veil.current = "hold";
+    paint(ref.current);
 
     let first = true;
     let asked = 0;
     let answered = false;
+    /** How many times the server is being asked right now. */
+    let asking = 0;
     /** Asks who is signed in, then brings this device up to date. */
     const bringUpToDate = async () => {
       answered = false;
@@ -504,7 +545,8 @@ function useAppStore(unused: boolean) {
         ref.current = saved?.state ?? emptyState();
         stored.current = toEntries(ref.current);
         sample.current = isDemo(ref.current) ? ref.current : null;
-        setState(ref.current);
+        paint(ref.current);
+        showMark();
       }
       if (left.current) return;
       asked = Date.now();
@@ -521,7 +563,6 @@ function useAppStore(unused: boolean) {
         setSessionKnown(true);
         setAccountEmail(email ?? null);
         setAccountUser(user ?? null);
-        signedOutFor.current = !user;
         awaitingConsent.current = !!user && access.consented === false;
         setConsented(user ? access.consented === true : null);
         setCurrentConsent(user ? access.currentConsent === true : null);
@@ -535,6 +576,7 @@ function useAppStore(unused: boolean) {
         if (user && (theirs || waiting) && !filming.current && !demoSession.current && (theirs || claimDevice(user) === "restored")) {
           window.clearTimeout(timer.current);
           window.clearTimeout(retryTimer.current);
+          window.clearTimeout(planRetryTimer.current);
           foodPrefPlanRef.current?.cancel();
           if (theirs) claimDevice(user);
           const mine = storage.load();
@@ -546,14 +588,20 @@ function useAppStore(unused: boolean) {
           sample.current = null;
           stored.current = toEntries(ref.current);
           setCustomMeals(ref.current.customRecipes, ref.current.pastRecipes);
-          setState(ref.current);
+          paint(ref.current);
+          showMark();
           // Their reminders name their meals. The browser lets go of them here; only they can tell their account.
           if (theirs) {
             void stopRemindersHere(false);
             void forgetShared();
           }
         }
-        draw(); // Whoever this is, what is here now is theirs.
+        const over = !user && !!mark.current && !filming.current && !demoSession.current;
+        settle(over); // Whoever this is, what is here now is theirs.
+        if (over) {
+          setChecked(true); // Their copy stays as it is. Nothing may change or send it until they are back.
+          return;
+        }
         if (awaitingConsent.current) {
           setChecked(true);
           return;
@@ -640,27 +688,36 @@ function useAppStore(unused: boolean) {
         }
         refused.current = false;
       }
-      if (holding && !access) {
+      if (holding && !access && asking > 1) return; // It is being asked again already, and that answer decides.
+      if (holding === "who" && !access) {
         // Still not known whose this copy is. Keep it off the screen and ask again.
         setOwnerCheckFailed(true);
         return;
       }
+      drawUnchecked(); // The server can't be reached, which is the same as having no connection.
       setChecked(true); // Offline: keep what the last check said.
       void resumeFoodPrefPlanRef.current();
     };
     const start = async () => {
+      asking += 1;
       try {
         await bringUpToDate();
       } catch (error) {
         // Whatever went wrong, the copy on this device is good, and no screen may wait for an answer that never comes.
         console.error("The app could not be brought up to date", error);
-        if (holding) setOwnerCheckFailed(true);
-        else setChecked(true);
+        if (holding === "who") setOwnerCheckFailed(true);
+        else {
+          drawUnchecked();
+          setChecked(true);
+        }
+      } finally {
+        asking -= 1;
       }
-      if (answered) draw();
+      if (answered && holding) settle(false);
     };
     startAgain.current = start;
-    // Local copy is already on screen. Access checks and the first sync wait until after paint.
+    // Usually the answer is there already: a script in <head> asked for it (lib/ui/early.ts). With nothing to wait for, the
+    // copy is on screen and the check and the first sync come after paint.
     let cancelled = false;
     let started = false;
     const kickoff = () => {
@@ -668,6 +725,7 @@ function useAppStore(unused: boolean) {
       started = true;
       void start();
     };
+    if (holding) kickoff();
     const frame = window.requestAnimationFrame(() => {
       window.requestAnimationFrame(kickoff);
     });
@@ -684,7 +742,7 @@ function useAppStore(unused: boolean) {
       if (document.visibilityState !== "visible") flushForHide();
       else {
         void start();
-        void resumeFoodPrefPlanRef.current();
+        if (!veil.current) void resumeFoodPrefPlanRef.current();
       }
     };
     const onPageHide = () => flushForHide();
@@ -710,7 +768,7 @@ function useAppStore(unused: boolean) {
       stored.current = theirs;
       if (!isAppState(next)) return;
       ref.current = next;
-      setState(next);
+      paint(next);
     });
     // An installed PWA can stay open overnight: re-read the date when it wakes.
     setToday(todayKey());
@@ -726,6 +784,7 @@ function useAppStore(unused: boolean) {
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("online", refresh);
+    window.addEventListener("offline", drawUnchecked);
     window.addEventListener("focus", onFocus);
     // The back button can bring a page back exactly as it was, with the old account still in memory.
     const revive = () => { if (left.current) window.location.reload(); };
@@ -735,16 +794,18 @@ function useAppStore(unused: boolean) {
       window.cancelAnimationFrame(frame);
       stopIdle();
       window.clearInterval(clock);
+      window.clearTimeout(slow);
       window.clearTimeout(timer.current);
       window.clearTimeout(retryTimer.current);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", drawUnchecked);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("pageshow", revive);
       stopWatching();
     };
-  }, [forgetEverything, libraryReady, sendRecipes, show, store, syncNow]);
+  }, [forgetEverything, libraryReady, paint, sendRecipes, show, showMark, store, syncNow]);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
     show(fn(ref.current));
@@ -757,6 +818,12 @@ function useAppStore(unused: boolean) {
 
   /** Signed in with a real account, so changes belong on the server too. */
   const ownAccount = useCallback(() => ref.current.access === "paid" && !demoSession.current && !filming.current, []);
+  /** Asks for a plan. One that arrives after the phone went to another account is not theirs, and is dropped. */
+  const askPlan = useCallback(async (...about: Parameters<typeof fetchPlan>): ReturnType<typeof fetchPlan> => {
+    const owner = mark.current?.user;
+    const made = await fetchPlan(...about);
+    return mark.current?.user === owner ? made : "offline";
+  }, []);
   /** How often "Rebuild week" was tapped since the app was opened. */
   const turns = useRef(0);
   const remake = useCallback(async (turn: number): Promise<Failure | null> => {
@@ -770,7 +837,7 @@ function useAppStore(unused: boolean) {
       update(() => made);
       return null;
     }
-    const made = await fetchPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlan);
+    const made = await askPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlan);
     if (typeof made === "string") return made;
     offered.current.clear();
     const now = todayKey();
@@ -783,7 +850,7 @@ function useAppStore(unused: boolean) {
     }, now));
     await syncNow(true);
     return null;
-  }, [ownAccount, syncNow, update]);
+  }, [askPlan, ownAccount, syncNow, update]);
 
   const actions = useMemo(
     () => ({
@@ -830,16 +897,21 @@ function useAppStore(unused: boolean) {
           update(() => made);
           return null;
         }
+        // Not signed in, on a phone that still holds the copy of an account whose sign-in ended: this quiz is nobody's
+        // yet. It must not be filed under that account, or built on top of that person's recipes.
+        if (veil.current === "over" && releaseDevice()) {
+          mark.current = null;
+          readFrom.current = null;
+          ref.current = emptyState();
+          stored.current = toEntries(ref.current);
+          setCustomMeals([], []);
+          veil.current = null;
+          // Their reminders name their meals, and what they shared into the app is theirs too.
+          void stopRemindersHere(false);
+          void forgetShared();
+        }
         // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
         if (ref.current.access !== "paid") {
-          // Not signed in, on a phone that still holds the copy of an account whose sign-in ended: this quiz is
-          // nobody's yet. It must not be filed under that account, or built on top of that person's recipes.
-          if (signedOutFor.current && mark.current && releaseDevice()) {
-            mark.current = null;
-            readFrom.current = null;
-            ref.current = emptyState();
-            setCustomMeals([], []);
-          }
           const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
           if (typeof made === "string") return made;
           offered.current.clear();
@@ -865,7 +937,7 @@ function useAppStore(unused: boolean) {
           startDate: keep?.startDate ?? now,
           createdAt: keep?.createdAt ?? new Date().toISOString(),
         };
-        const made = await fetchPlan(
+        const made = await askPlan(
           profile,
           ref.current.favoriteMealIds,
           prefs?.foodDislikes ? [...prefs.foodDislikes] : ref.current.foodDislikes,
@@ -917,7 +989,7 @@ function useAppStore(unused: boolean) {
           update(() => made);
           return null;
         }
-        const made = await fetchPlan(
+        const made = await askPlan(
           profile,
           s.favoriteMealIds,
           prefs?.foodDislikes ? [...prefs.foodDislikes] : s.foodDislikes,
@@ -1127,6 +1199,9 @@ function useAppStore(unused: boolean) {
         await startAgain.current();
       },
 
+      /** Opens the saved plan as it opens offline, for somebody whose connection is too slow to wait for. */
+      openSavedPlan: (): void => openSaved.current(),
+
       /** Marks consent locally so ConsentGate cannot bounce back to /agree during refresh. */
       markConsented: () => {
         awaitingConsent.current = false;
@@ -1195,7 +1270,7 @@ function useAppStore(unused: boolean) {
         foodPrefPlanRef.current?.cancel();
         storage.clear();
         clearOnboardingDraft();
-        clearPersonalKeys();
+        clearPersonalKeysForGood();
         return "done";
       },
 
@@ -1279,7 +1354,7 @@ function useAppStore(unused: boolean) {
           await syncNow(true);
           return null;
         }
-        const made = await fetchPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
+        const made = await askPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
         if (typeof made === "string") return made;
         offered.current.clear();
         const now = todayKey();
@@ -1449,7 +1524,7 @@ function useAppStore(unused: boolean) {
         setChecked(true);
       },
     }),
-    [forgetEverything, ownAccount, remake, show, syncNow, update],
+    [askPlan, forgetEverything, ownAccount, remake, show, syncNow, update],
   );
   runFoodPrefPlanRef.current = async (next) => {
     const pending = {
@@ -1475,7 +1550,9 @@ function useAppStore(unused: boolean) {
     // Persist the picks before the plan request so a reload during /api/plan cannot lose them.
     update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
     show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
+    const owner = mark.current?.user;
     const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
+    if (mark.current?.user !== owner) return null; // The phone went to another account meanwhile.
     if (typeof made === "string") {
       // No new plan. The meals they just ruled out still have to go.
       update((cur) => swapOutDisliked(cur, todayKey()));
@@ -1509,7 +1586,7 @@ function useAppStore(unused: boolean) {
     return (await resumeFoodPrefPlanRunRef.current?.()) ?? null;
   };
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, actions]);
+  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, ownerCheckSlow, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, ownerCheckSlow, actions]);
 }
 
 type AppStore = ReturnType<typeof useAppStore>;
