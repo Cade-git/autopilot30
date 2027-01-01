@@ -162,5 +162,5 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-// next.config.ts sets a policy for the skipped paths.
-export const config = { matcher: ["/((?!_next/static/|_next/image).*)"] };
+// Nothing is decided here about files that are the same for everybody. next.config.ts sets a policy for the skipped paths.
+export const config = { matcher: ["/((?!_next/static/|_next/image|meals/(?:thumbs/)?[\\w-]+\\.webp$|icons/[\\w-]+\\.png$).*)"] };

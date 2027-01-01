@@ -1,3 +1,4 @@
+import { DEMO_SESSION_KEY, DEMO_STORAGE_KEY, stopDemoSession } from "./hiddenSessions";
 import { isDemo, isFilming } from "./demo";
 import { upgradeSavedState } from "./legacyState";
 import { emptyState } from "./state";
@@ -5,10 +6,7 @@ import { hydrateState } from "./stateHydrate";
 import { isAppState } from "./storage/validate";
 import type { AppState } from "./types";
 
-/** Tab-only flag so the quiz demo stays on after `/demo` is left for the app. */
-export const DEMO_SESSION_KEY = "autopilot30:demo";
-/** Isolated from the real account copy and from filming storage. */
-export const DEMO_STORAGE_KEY = "autopilot30:demo-state";
+export { DEMO_SESSION_KEY, DEMO_STORAGE_KEY, stopDemoSession };
 
 const paramsOf = (search: string) => new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
 
@@ -41,16 +39,6 @@ export function startDemoSession(): void {
     sessionStorage.setItem(DEMO_SESSION_KEY, "1");
   } catch {
     // Private mode: the path still opens the demo for this load.
-  }
-}
-
-export function stopDemoSession(): void {
-  if (typeof window === "undefined") return;
-  try {
-    sessionStorage.removeItem(DEMO_SESSION_KEY);
-    localStorage.removeItem(DEMO_STORAGE_KEY);
-  } catch {
-    // Storage blocked: nothing to clear.
   }
 }
 

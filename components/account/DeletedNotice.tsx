@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { takeDeletedNotice } from "@/lib/wipeDevice";
+import { takeDeletedNotice } from "@/lib/deletedNotice";
 
 /** Says why the app is empty, on the page every device lands on after its account was deleted. */
 export function DeletedNotice() {

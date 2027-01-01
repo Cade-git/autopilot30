@@ -68,7 +68,7 @@ const nextConfig: NextConfig = {
     // Sites that show a shared link load this picture from their own pages.
     { source: "/opengraph-image.png", headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }] },
     // Pages get their policy from proxy.ts. These are only ever files, so nothing may run in them.
-    ...["/_next/static/:path*", "/_next/image"].map((source) => ({
+    ...["/_next/static/:path*", "/_next/image", "/meals/:file(.+\\.webp)", "/icons/:file(.+\\.png)"].map((source) => ({
       source,
       headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" }],
     })),
