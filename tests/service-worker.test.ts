@@ -351,23 +351,80 @@ describe("a first visit", () => {
     }
   });
 
-  it("saves the parts a new release's scripts load on demand, so a sheet still opens offline after an update", async () => {
-    const release = (id: string, sheet: () => Response = () => new Response("sheet")) => (path: string): Answer =>
-      path === "/today" ? page(`<script src="/_next/static/chunks/${id}.js?dpl=${id}"></script>${id}`, id)
-      : path === `/_next/static/chunks/${id}.js` ? () => new Response(`load("static/chunks/${id}-sheet.js")`)
-      : path === `/_next/static/chunks/${id}-sheet.js` ? sheet
-      : redirect;
+  /** One release: Today names one script, and the build's list also has the sheet that script loads later. */
+  const release = (id: string, sheet: Answer = () => new Response("sheet"), list: Answer = () => Response.json([`/_next/static/chunks/${id}.js`, `/_next/static/chunks/${id}-sheet.js`])) => (path: string): Answer =>
+    APP_PAGES.includes(path) ? page(`<script src="/_next/static/chunks/${id}.js?dpl=${id}"></script>${path} ${id}`, id)
+    : path === `/_next/static/chunks/${id}.js` ? () => new Response("code")
+    : path === `/_next/static/chunks/${id}-sheet.js` ? sheet
+    : path === `/_next/static/shell-${id}.json` ? list
+    : redirect;
+
+  it("saves the parts that no page names and the first visit never loaded, before Today counts as saved", async () => {
+    const boxes = new Map<string, Copies>();
+    const sw = worker(release("r1"), boxes);
+    await sw.send("install").settled();
+    expect(sw.stored.has("/_next/static/chunks/r1-sheet.js")).toBe(true);
+    expect([...sw.stored.keys()].indexOf("/today")).toBeGreaterThan([...sw.stored.keys()].indexOf("/_next/static/chunks/r1-sheet.js"));
+    for (const path of APP_PAGES) expect(await worker(() => offline, boxes).read(path)).toContain(`${path} r1`);
+    // The five pages share their files: each one is asked for once.
+    for (const file of ["r1.js", "r1-sheet.js"]) expect(sw.asked.filter((r) => r.path.endsWith(`/${file}`))).toHaveLength(1);
+    expect(sw.asked.filter((r) => r.path.includes("/shell-"))).toHaveLength(1);
+  });
+
+  it("also when a shared script was already saved by the landing page or sign-in", async () => {
+    const boxes = new Map<string, Copies>();
+    const landing = (path: string): Answer => (path === "/" ? page('<script src="/_next/static/chunks/r1.js?dpl=r1"></script>home', "") : APP_PAGES.includes(path) ? redirect : release("r1")(path));
+    await worker(landing, boxes).send("install").settled();
+    const sw = worker(release("r1"), boxes);
+    await sw.visit("/today").settled();
+    expect(sw.stored.has("/_next/static/chunks/r1-sheet.js")).toBe(true);
+  });
+
+  it("never leaves Today saved without a part when the connection drops, and finishes on the next visit", async () => {
+    const boxes = new Map<string, Copies>();
+    await worker(release("r1", offline), boxes).send("install").settled();
+    // Half of it would open as "This page didn't load". Instead it says that there is no connection.
+    expect(await worker(() => offline, boxes).read("/today")).toContain("You&#39;re offline");
+    await worker(release("r1"), boxes).visit("/today").settled();
+    expect(await worker(() => offline, boxes).read("/today")).toContain("/today r1");
+  });
+
+  it("saves the parts of a new release while the old one is open, and every app page moves to it", async () => {
     const boxes = new Map<string, Copies>();
     await worker(release("r1"), boxes).read("/today");
-    // The old page is open while the new one is saved behind it.
     const sw = worker(release("r2"), boxes);
     expect(await sw.read("/today")).toContain("r1");
     expect(sw.stored.has("/_next/static/chunks/r2-sheet.js")).toBe(true);
-    // A part that can't be had never costs the page itself.
-    const third = worker(release("r3", () => new Response("gone", { status: 404 })), boxes);
-    await third.read("/today");
-    expect(third.stored.has("/_next/static/chunks/r3-sheet.js")).toBe(false);
-    expect(await worker(() => offline, boxes).read("/today")).toContain("r3");
+    for (const path of APP_PAGES) expect(await worker(() => offline, boxes).read(path)).toContain(`${path} r2`);
+    // The tab that is open still runs r1, so its parts are still here.
+    expect(sw.stored.has("/_next/static/chunks/r1-sheet.js")).toBe(true);
+  });
+
+  it("does not lose the page over a part or a list that is gone", async () => {
+    const gone: Answer = () => new Response("gone", { status: 404 });
+    for (const server of [release("r3", gone), release("r3", undefined, gone), release("r3", undefined, () => new Response("<html>Wi-Fi login"))]) {
+      const boxes = new Map<string, Copies>();
+      await worker(server, boxes).read("/today");
+      expect(await worker(() => offline, boxes).read("/today")).toContain("/today r3");
+    }
+  });
+
+  it("drops the files that only older releases used, but not those of the last three, fonts, or the saved landing page", async () => {
+    const boxes = new Map<string, Copies>();
+    const kept = new Map<string, Response>([["/_next/static/media/serif.woff2", new Response("font")], ["/", new Response('<script src="/_next/static/chunks/home.js"></script>')], ["/_next/static/chunks/home.js", new Response("home")]]);
+    boxes.set(CACHE, new Map(kept));
+    for (const id of ["r1", "r2", "r3"]) await worker(release(id), boxes).read("/today");
+    const stored = boxes.get(CACHE)!;
+    expect(stored.has("/_next/static/chunks/r1-sheet.js")).toBe(true);
+    await worker(release("r4"), boxes).read("/today");
+    expect([...stored.keys()].filter((file) => file.includes("r1"))).toEqual([]);
+    for (const id of ["r2", "r3", "r4"]) for (const file of [`chunks/${id}.js`, `chunks/${id}-sheet.js`, `shell-${id}.json`]) expect(stored.has(`/_next/static/${file}`), file).toBe(true);
+    for (const file of kept.keys()) expect(stored.has(file), file).toBe(true);
+    // Going back to an older release: its files count as in use, however long ago they were first saved.
+    for (const id of ["r2", "r5"]) await worker(release(id), boxes).read("/today");
+    await worker(release("r2"), boxes).read("/today");
+    expect(stored.has("/_next/static/chunks/r2-sheet.js")).toBe(true);
+    expect(await worker(() => offline, boxes).read("/today")).toContain("/today r2");
   });
 
   it("does not fetch a file it already has, and saves nothing but our own build files", async () => {

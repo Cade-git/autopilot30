@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
+import { writeShellList } from "./lib/shellFiles";
 
 /** Commit SHA on Vercel, else deployment id, else a value written once per local build. */
 function resolveBuildId(): string {
@@ -35,6 +36,8 @@ function resolveBuildId(): string {
 }
 
 const BUILD_ID = resolveBuildId();
+/** Names one deployment, for public/sw.js. */
+const RELEASE = process.env.VERCEL_DEPLOYMENT_ID || BUILD_ID;
 
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
@@ -50,12 +53,13 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID },
+  compiler: { runAfterProductionCompile: async ({ distDir }) => writeShellList(distDir, RELEASE) },
   // The old address for buyers on a new device. The sales page still links to it.
   redirects: async () => [{ source: "/restore", destination: "/account", permanent: false }],
   headers: async () => [
     { source: "/:path*", headers: securityHeaders },
     // Tells public/sw.js which release a saved app page is from.
-    { source: "/:page(today|meals|groceries|progress|settings)", headers: [{ key: "X-Release", value: process.env.VERCEL_DEPLOYMENT_ID || BUILD_ID }] },
+    { source: "/:page(today|meals|groceries|progress|settings)", headers: [{ key: "X-Release", value: RELEASE }] },
     // Meal photos only, never the /meals page. A changed photo shows up within a week.
     {
       source: "/meals/:file(.+\\.webp)",
