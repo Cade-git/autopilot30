@@ -186,7 +186,8 @@ function catalogTerms(meals: readonly Meal[] = MEALS): string[] {
     if (!key || unique.has(key)) continue;
     unique.set(key, term);
   }
-  return [...unique.values()].reverse().filter((term) => meals.some((meal) => mealMatchesNormalizedTerm(meal, term)));
+  // The key is the normalized term already. Working it out again for every meal made the first tap on a food slow.
+  return [...unique].reverse().filter(([key]) => meals.some((meal) => normalizedMealSearchText(meal).includes(key))).map(([, term]) => term);
 }
 
 export const foodPrefCatalog: () => readonly string[] = fromLibrary(() => catalogTerms());
