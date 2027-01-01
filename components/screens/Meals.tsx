@@ -22,7 +22,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Heart } from "lucide-react";
 import { MEALS } from "@/lib/data/meals";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
-import { currentDayNumber, fitsSlot, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
+import { currentDayNumber, eatenSlot, fitsSlot, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import type { Eater } from "@/lib/portionCues";
 import type { Meal, MealTag } from "@/lib/types";
@@ -130,6 +130,8 @@ function Library({ state }: { state: ReadyState }) {
   }, [nothing]);
 
   function handleUse(mealId: string) {
+    const eaten = eatenSlot(day, mealId);
+    if (eaten) return toast(`You already ate today's ${SLOT_LABEL[eaten].toLowerCase()}.`);
     const undo = app.rememberDay(day.date);
     const slot = app.placeMeal(day.date, mealId);
     if (!slot) {
@@ -187,10 +189,12 @@ function Library({ state }: { state: ReadyState }) {
 }
 
 const CARDS_AT_ONCE = 20;
+/** Enough to fill a phone or a tablet. The rest come after the tap is answered. */
+const FIRST_CARDS = 12;
 
 /** Draws the first cards, and the next ones well before the end of the list is reached. */
 function LibraryCards({ meals, eater, onUse }: { meals: Meal[]; eater: Eater; onUse: (mealId: string) => void }) {
-  const [count, setCount] = useState(CARDS_AT_ONCE);
+  const [count, setCount] = useState(FIRST_CARDS);
   const [openId, setOpenId] = useState<string | null>(null);
   const opened = openId ? meals.find((m) => m.id === openId) : undefined;
   const end = useRef<HTMLDivElement>(null);

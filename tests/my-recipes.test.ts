@@ -12,12 +12,15 @@ vi.mock("@/components/layout/AppScreen", async () => {
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { MyRecipes } from "@/components/meals/MyRecipes";
 import { RecipeReview, type UnsavedReview } from "@/components/meals/RecipeImportReview";
+import MealsPage from "@/components/screens/Meals";
 import { ToastProvider } from "@/components/ui/Toast";
 import { STORAGE_KEY } from "@/lib/config";
 import { addDays } from "@/lib/dates";
+import { setEaten } from "@/lib/kitchen";
 import { emptyRecipeDraft, normalizeCustomRecipes, type CustomRecipe } from "@/lib/logic/customRecipes";
+import { getMeal } from "@/lib/plan";
 import { AppProvider, useApp } from "@/lib/store";
-import type { AppState } from "@/lib/types";
+import type { AppState, MealSlot } from "@/lib/types";
 import { person, START } from "./foodState";
 
 let app: ReturnType<typeof useApp>;
@@ -60,12 +63,16 @@ async function type(field: HTMLInputElement | HTMLTextAreaElement, value: string
 const leave = (field: HTMLElement) => act(async () => void field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
 const ingredient = () => document.querySelector<HTMLInputElement>('[aria-label="Ingredient 1"]')!;
 const words = () => document.body.textContent ?? "";
+const eatenAt = (slot: MealSlot) => setEaten(person(), START, slot, true);
+const mealAt = (slot: MealSlot) => app.state!.plan[0].meals.find((m) => m.slot === slot)!;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame"] });
   vi.setSystemTime(new Date(`${START}T12:00:00`));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+  // Never reports anything, so only the first cards are drawn.
+  vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
   scrolledTo = [];
   vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) { scrolledTo.push(this.id); });
   window.localStorage.clear();
@@ -150,6 +157,15 @@ describe("My Recipes", () => {
     await tap("Paste text");
     expect(box().value).toBe("");
   });
+
+  it("leaves a meal that was already eaten today alone", async () => {
+    await open({ ...eatenAt("dinner"), customRecipes: [chili] }, recipesScreen);
+    const before = mealAt("dinner");
+    await act(async () => document.getElementById(`recipe-${chili.id}-today`)!.click());
+    await settle();
+    expect(mealAt("dinner")).toEqual(before);
+    expect(words()).toContain("You already ate today's dinner.");
+  });
 });
 
 describe("Review recipe", () => {
@@ -183,5 +199,26 @@ describe("Review recipe", () => {
     expect(words()).toContain("Servings weren't listed.");
     await type(fieldNamed("Servings it makes"), "4");
     expect(fieldNamed("Calories").value).toBe("400");
+  });
+});
+
+describe("Meal Library", () => {
+  const cards = () => [...document.querySelectorAll<HTMLElement>(".library-card")];
+  beforeEach(() => window.history.replaceState(null, "", "/meals?tab=library"));
+
+  it("draws a dozen cards with the tap and leaves the rest for after it", async () => {
+    await open(person(), () => createElement(MealsPage));
+    expect(cards()).toHaveLength(12);
+  });
+
+  it("leaves a meal that was already eaten today alone", async () => {
+    await open(eatenAt("dinner"), () => createElement(MealsPage));
+    const before = mealAt("dinner");
+    const planned = getMeal(before.mealId).name;
+    const other = cards().find((card) => card.textContent!.includes("Dinner") && !card.textContent!.includes(planned))!;
+    await act(async () => other.querySelector("button")!.click());
+    await tap("Use for today");
+    expect(mealAt("dinner")).toEqual(before);
+    expect(words()).toContain("You already ate today's dinner.");
   });
 });

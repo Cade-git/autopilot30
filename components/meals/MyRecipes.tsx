@@ -31,7 +31,7 @@ import {
 import { recipesForPlan } from "@/lib/logic/recipePlan";
 import { importSources } from "@/lib/recipeImport";
 import { VISIT_HEADER, visitId } from "@/lib/visitId";
-import { currentDayNumber, SLOT_LABEL } from "@/lib/plan";
+import { currentDayNumber, eatenSlot, SLOT_LABEL } from "@/lib/plan";
 import { splitSummary } from "@/lib/portionCues";
 import { useApp } from "@/lib/store";
 
@@ -231,6 +231,8 @@ export function MyRecipes({ state }: { state: ReadyState }) {
                   size="md"
                   variant="neutral"
                   onClick={() => {
+                    const eaten = eatenSlot(day, recipe.id);
+                    if (eaten) return toast(`You already ate today's ${SLOT_LABEL[eaten].toLowerCase()}.`);
                     const undo = app.rememberDay(day.date);
                     const slot = app.placeMeal(day.date, recipe.id);
                     if (!slot) return toast("Already on today's plan.");
