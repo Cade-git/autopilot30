@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const engine = vi.hoisted(() => ({ here: false }));
+vi.mock("@/components/ui/motion", async (original) => ({ ...(await original<typeof import("@/components/ui/motion")>()), useReducedMotion: () => !engine.here }));
+
 import { LIST_MEMORY_KEY } from "@/lib/config";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { FREEZE_TIP_MS, FREEZE_TIP_REST_MS, FreezeTip, freezeTipFood, freezeTipLeft, freezeTipText } from "@/components/groceries/FreezeTip";
@@ -21,6 +25,7 @@ import { ResetButton } from "@/components/progress/ResetButton";
 import { WeightChart, weightChartSummary } from "@/components/progress/WeightChart";
 import { tooltipLines } from "@/components/progress/WeightChartPlot";
 import { WorkoutHistory } from "@/components/progress/WorkoutHistory";
+import { softSpring } from "@/components/ui/springs";
 import { weightSeries } from "@/lib/calc";
 import { addDays } from "@/lib/dates";
 import { DATES_NOTE } from "@/lib/freshness";
@@ -234,14 +239,23 @@ describe("the freezer tip", () => {
   const draw = (some: boolean, frozen = false) => renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken breast", name: NAME, some, raised: 0, until: 0, row: "chicken breast", frozen }, onFroze: () => {}, onDismiss: () => {} }));
 
   it("names the food it is about, with the food-date note word for word", () => {
-    expect(freezeTipText(NAME, true)).toBe("Freeze the chicken breasts you won't cook in 2 days, we'll remind you to thaw it the day before.");
-    expect(freezeTipText("Raw peeled shrimp", false)).toBe("Freeze the raw peeled shrimp, we'll remind you to thaw it the day before.");
+    expect(freezeTipText(NAME, true)).toBe("Freeze the chicken breasts you won't cook in 2 days. We'll remind you to thaw the day before.");
+    expect(freezeTipText("Raw peeled shrimp", false)).toBe("Freeze the raw peeled shrimp. We'll remind you to thaw the day before.");
     expect(DATES_NOTE).toBe("Dates are estimates. When in doubt, throw it out.");
     for (const some of [true, false]) {
       const words = text(draw(some));
       expect(words).toContain(`${freezeTipText(NAME, some)} ${DATES_NOTE}`);
       expect(words).not.toMatch(/[\u2013\u2014]|safe to eat|expire|spoil/i);
     }
+  });
+
+  it("opens on the spring the rows close on, so the rows below never go too far and slide back", () => {
+    let drawn: ReturnType<typeof FreezeTip> | undefined;
+    const Probe = () => (drawn = FreezeTip({ tip: { key: "x", name: NAME, some: false, raised: 0, until: 0, row: "x" }, onFroze: () => {}, onDismiss: () => {} }));
+    engine.here = true;
+    renderToStaticMarkup(createElement(Probe));
+    engine.here = false;
+    expect(drawn!.props.animate.transition).toEqual({ ...softSpring, delay: 0.24 });
   });
 
   it("calls a food by its short name, in the middle of a sentence", () => {
