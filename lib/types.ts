@@ -186,7 +186,16 @@ export interface StockItem {
    * What each ticked grocery line stands for, by week of the plan. `covers`: how much of that week's need is taken care
    * of. `bought`: what the line added, so taking it back is exact.
    */
-  lists?: Record<string, { covers: number; bought: number }>;
+  lists?: Record<string, StockLine>;
+}
+
+export interface StockLine {
+  covers: number;
+  bought: number;
+  /** A new plan took the tick, not the person: the food is still at home for that week, and only what is missing is asked for. */
+  cleared?: true;
+  /** What a cleared line stood for when it was ticked again, so taking that tick back only returns the second purchase. */
+  kept?: { covers: number; bought: number };
 }
 
 /** One answered plan check-in. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { targetsOn } from "@/lib/checkin";
 import { addDays } from "@/lib/dates";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
-import { buildGroceryList, foodsAhead, isMoreKey, weekIndexFor } from "@/lib/groceries";
+import { anyBoughtFor, buildGroceryList, foodsAhead, isMoreKey, weekIndexFor } from "@/lib/groceries";
 import { clearGroceries, doneShopping, groceryItems, keepTicks, putMeal, setEaten, swapGroups, toggleGroceryItem } from "@/lib/kitchen";
 import { bestBy } from "@/lib/logic/inventory";
 import { isStapleName } from "@/lib/logic/storeFoods";
@@ -13,7 +13,7 @@ import { person, START, type DietPreference } from "./foodState";
 
 /**
  * Shopping, eating, swapping and rebuilding in any order: one tap ticks one row, food the meals still need is always asked
- * for, and a new plan only takes the ticks of foods that are needed more, or no longer.
+ * for, food at home never is, and a new plan only takes the ticks of foods that are needed more, or no longer.
  */
 
 const RUNS = Number(process.env.SHOP_RUNS ?? 4);
@@ -54,7 +54,7 @@ function shop(style: DietPreference, seed: number) {
     expect(isAppState(s), why()).toBe(true);
     for (const item of Object.values(s.stock ?? {})) expect(Number.isFinite(item.qty) && item.qty >= 0, why()).toBe(true);
     const from = weekIndexFor(day);
-    const ticked = [0, 1, 2, 3, 4].filter((n) => n >= from && Object.keys(s.groceryChecks).some((key) => s.groceryChecks[key] && key.startsWith(`${n}:`)));
+    const ticked = [0, 1, 2, 3, 4].filter((n) => n >= from && anyBoughtFor(s.groceryChecks, s.stock ?? {}, n));
     const asked = new Map<string, number>();
     const need = new Map<string, number>();
     for (const n of ticked) {
@@ -75,12 +75,22 @@ function shop(style: DietPreference, seed: number) {
   };
   /** What a whole week's meals need of each food, whatever is ticked or at home. */
   const weekNeed = (state: AppState, week: number) => new Map(buildGroceryList(state.plan, week, {}, (date) => targetsOn(state as Parameters<typeof targetsOn>[0], date)).map((i) => [i.key, i.covers ?? 0]));
+  /** What the weeks that aren't over ask for of each food at home. */
+  const asks = (state: AppState) => {
+    const all: Record<string, number> = {};
+    for (let week = weekIndexFor(day); week < 5; week++) {
+      for (const row of list(state, week)) if (!row.checked && state.stock?.[row.food.key]?.unit === row.food.unit) all[`${week}:${row.food.key}`] = row.food.qty;
+    }
+    return all;
+  };
   const change = (made: AppState, rebuilt: boolean) => {
     const before = s;
     s = keepTicks(before, made, at(day), { rebuilt });
     expect(keepTicks(before, s, at(day), { rebuilt }), `${why()}\na second time`).toEqual(s);
     const amounts = (state: AppState) => Object.entries(state.stock ?? {}).map(([key, food]) => [key, food.qty]);
     expect(amounts(s), `${why()}\nthe kitchen`).toEqual(amounts(made));
+    // A cleared tick asks for what its "+more" row would have, and nothing that is at home.
+    expect(asks(s), `${why()}\nday ${day}: what is asked for`).toEqual(asks(made));
     for (const full of Object.keys(before.groceryChecks).filter((key) => before.groceryChecks[key])) {
       const [week, key] = [Number(full.split(":")[0]), full.slice(full.indexOf(":") + 1)];
       const [was, is] = [weekNeed(before, week).get(key), weekNeed(s, week).get(key)];

@@ -18,10 +18,12 @@ import { FILMING_PROFILE_ID } from "@/lib/demo";
 import { FAST_FOOD, MEALS } from "@/lib/data/library";
 import { mealPhotoSrc } from "@/lib/data/meals";
 import { getMeal } from "@/lib/plan";
-import { SHARE_REF_URL_PATTERN, todayShareRefUrl } from "@/lib/shareCard";
+import { renderShareCardBlob, todayShareRefUrl } from "@/lib/shareCard";
 import type { AppState, DailyPlan } from "@/lib/types";
 import { weekDinners, weekDinnersText, withPhotosLoaded, type WeekDinners } from "@/lib/weekDinners";
 import { person, START } from "./foodState";
+
+const SHARE_REF_URL_PATTERN = /^https:\/\/easylean\.app\/\?ref=[a-zA-Z0-9_-]{1,64}$/;
 
 const PERSONAL = /kcal|calorie|protein|carb|\bfat\b|weight|goal|\d\s?(lb|kg|g|oz)\b|steps|202\d/i;
 const plan = person().plan;
@@ -97,6 +99,30 @@ describe("the picture", () => {
       else expect(ready.dinners[i].imageSrc).toMatch(/^data:image\/webp/);
     });
     expect(draw(ready)).not.toContain("/meals/");
+  });
+});
+
+describe("the finished PNG", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("keeps every photo and the logo, which are inside the page by then", async () => {
+    toBlob.mockReset().mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/webp" } })));
+    const data = weekDinners(plan, 1);
+    const card = document.createElement("div");
+    card.innerHTML = draw(await withPhotosLoaded(data));
+    const images = [...card.querySelectorAll("img")];
+    for (const image of images) Object.defineProperty(image, "complete", { value: true });
+    await renderShareCardBlob(card);
+    const { filter } = toBlob.mock.calls.at(-1)![1] as { filter: (node: HTMLElement) => boolean };
+    expect(images).toHaveLength(data.dinners.filter((d) => d.imageSrc).length + 1);
+    expect(images.length).toBeGreaterThan(1);
+    for (const image of images) {
+      expect(image.src).toMatch(/^data:image\/webp/);
+      expect(filter(image)).toBe(true);
+    }
+    const elsewhere = document.createElement("img");
+    elsewhere.src = "https://example.com/a.png";
+    expect(filter(elsewhere)).toBe(false);
   });
 });
 

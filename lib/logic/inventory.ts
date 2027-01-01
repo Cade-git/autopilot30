@@ -1,6 +1,6 @@
 import { addDays, daysBetween } from "../dates";
 import { FROZEN_DAYS, shelfLife } from "../freshness";
-import type { Aisle, Meal, StockItem } from "../types";
+import type { Aisle, Meal, StockItem, StockLine } from "../types";
 import { CLOSE_ENOUGH, foodAmount, isStapleName, type FoodAmount } from "./storeFoods";
 
 /**
@@ -36,10 +36,13 @@ export function isStockItem(v: unknown): v is StockItem {
   );
 }
 
-/** One entry for each week of the plan that has the food ticked. */
+const isLine = (v: unknown): boolean => typeof v === "object" && v !== null && isAmount((v as Partial<StockLine>).covers) && isAmount((v as Partial<StockLine>).bought);
+
+/** One entry for each week of the plan that the food was bought for. */
 function isLists(v: unknown): boolean {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  return Object.entries(v).every(([week, line]) => /^\d$/.test(week) && typeof line === "object" && line !== null && isAmount((line as { covers?: unknown }).covers) && isAmount((line as { bought?: unknown }).bought));
+  return Object.entries(v).every(([week, line]) => /^\d$/.test(week) && isLine(line) &&
+    (line.cleared === undefined || line.cleared === true) && (line.kept === undefined || isLine(line.kept)));
 }
 
 /** The day a food is best used by, or null when it keeps or we don't know. */
@@ -82,13 +85,13 @@ export function addStock(stock: Stock, bought: readonly FoodAmount[], today: str
   return next;
 }
 
-/** Writes down what a week's ticked line stands for, or forgets it. */
-export function setLine(stock: Stock, key: string, week: number, line: { covers: number; bought: number } | null): Record<string, StockItem> {
+/** Writes down what a week's line stands for, or forgets it. */
+export function setLine(stock: Stock, key: string, week: number, line: StockLine | null): Record<string, StockItem> {
   const item = stock[key];
   if (!item || (!line && !item.lists?.[week])) return { ...stock };
   const { lists, ...rest } = item;
   const { [week]: _old, ...others } = lists ?? {};
-  const next = line ? { ...others, [week]: { covers: round(line.covers), bought: round(line.bought) } } : others;
+  const next = line ? { ...others, [week]: { ...line, covers: round(line.covers), bought: round(line.bought) } } : others;
   return { ...stock, [key]: { ...rest, ...(Object.keys(next).length ? { lists: next } : {}) } };
 }
 

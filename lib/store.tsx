@@ -875,7 +875,7 @@ function useAppStore(unused: boolean) {
 
       /** Records the answer to the current check-in. An approved change starts tomorrow. */
       answerCheckIn: (approved: boolean) =>
-        update((s) => {
+        replan((s) => {
           if (!s.profile || !s.targets) return s;
           const checkIn = getCheckIn({ ...s, profile: s.profile, targets: s.targets }, todayKey());
           return checkIn ? { ...s, adjustments: [...s.adjustments, decide(checkIn, approved, todayKey())] } : s;

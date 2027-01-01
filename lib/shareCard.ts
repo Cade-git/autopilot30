@@ -116,6 +116,8 @@ function includeSameOriginNode(node: HTMLElement): boolean {
   if (typeof HTMLImageElement === "undefined" || !(node instanceof HTMLImageElement)) return true;
   const src = node.currentSrc || node.src;
   if (!src) return true;
+  // Already in the page, and a data URL has no origin to compare.
+  if (/^data:/i.test(src)) return true;
   try {
     return new URL(src, window.location.href).origin === window.location.origin;
   } catch {

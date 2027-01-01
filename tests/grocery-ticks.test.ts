@@ -10,11 +10,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { applyCycleAdaptation } from "@/lib/adaptation";
+import { targetsOn } from "@/lib/checkin";
 import { STORAGE_KEY } from "@/lib/config";
 import { addDays } from "@/lib/dates";
 import { applyLocalQuiz, buildPersonalizedPlan, rebuildUpcomingPlan } from "@/lib/demoPlan";
+import { createStalledDemoState } from "@/lib/demoSeed";
 import { checkKey, isMoreKey } from "@/lib/groceries";
 import { ateSomethingElse, groceryItems, keepTicks, putMeal, restoreDay, setEaten, swapGroups, toggleGroceryItem, undoOffPlan } from "@/lib/kitchen";
+import { isStockItem } from "@/lib/logic/inventory";
 import { isStapleName } from "@/lib/logic/storeFoods";
 import { getMeal } from "@/lib/plan";
 import { AppProvider, useApp } from "@/lib/store";
@@ -28,6 +31,8 @@ const at = (n: number) => addDays(START, n - 1);
 const rows = (s: AppState, week = 0, day = 1) => groceryItems(s, week, at(day));
 const tickAll = (s: AppState, weeks: number[], day = 1) =>
   weeks.reduce((state, week) => rows(state, week, day).reduce((next, row) => toggleGroceryItem(next, week, row.key, at(day)), state), s);
+/** Everything of one week ticked on START, whichever day of the plan that is. */
+const tickWeek = (s: AppState, week: number) => groceryItems(s, week, START).reduce((next, row) => toggleGroceryItem(next, week, row.key, START), s);
 const ticks = (s: AppState) => Object.keys(s.groceryChecks).filter((key) => s.groceryChecks[key]);
 const amounts = (s: AppState) => Object.fromEntries(Object.entries(s.stock ?? {}).map(([key, food]) => [key, food.qty]));
 const rebuilt = (s: AppState, day: number, change: object = {}, prefs?: Parameters<typeof rebuildUpcomingPlan>[3]) => {
@@ -144,6 +149,62 @@ describe("a plan that is made again", () => {
     const eaten = { ...less, stock: { ...less.stock, [item.food.key]: { ...less.stock![item.food.key], qty: 0 } } };
     const again = keepTicks(eaten, { ...eaten, plan: s.plan }, START, { rebuilt: true });
     expect(rows(again, 1).some((row) => row.food.key === item.food.key && !row.checked)).toBe(true);
+  });
+});
+
+describe("food at home past its best-by estimate", () => {
+  /** Week 1 bought on day 1 and eaten through day 3, so raw meat is past its estimate on day 4. */
+  const midweek = () => s0.plan.slice(0, 3).reduce((state, day) => day.meals.reduce((next, m) => setEaten(next, day.date, m.slot, true), state), s0);
+  const s0 = tickAll(person(), [0]);
+  const unticked = (s: AppState) => new Map(rows(s, 0, 4).filter((row) => !row.checked && s.stock?.[row.food.key]).map((row) => [row.food.key, row.food.qty]));
+  const swaps = (s: AppState) => swapGroups(s, at(4), "lunch", at(4)).rest.map((choice) => {
+    const made = putMeal(s, at(4), "lunch", choice.meal.id);
+    return { made, next: keepTicks(s, made, at(4)) };
+  });
+  const clearedKeys = (before: AppState, after: AppState) => ticks(before).filter((key) => !after.groceryChecks[key]).map((key) => key.slice(2));
+
+  it("is not asked for again when a swap takes its tick", () => {
+    const s = midweek();
+    let old = 0;
+    for (const { made, next } of swaps(s)) {
+      expect(unticked(next)).toEqual(unticked(made));
+      for (const key of clearedKeys(s, next)) {
+        const row = rows(next, 0, 4).find((r) => r.key === key)!;
+        if (row.food.aisle === "meat_deli" && s.stock![key]?.qty) old += 1;
+      }
+    }
+    expect(old).toBeGreaterThan(0);
+  });
+
+  it("is not asked for when a rebuild is taken back", () => {
+    const s = midweek();
+    const two = rebuilt(s, 4, { mealsPerDay: 2 });
+    expect(clearedKeys(s, two).length).toBeGreaterThan(0);
+    const back = keepTicks(two, { ...two, plan: s.plan, profile: s.profile, targets: s.targets }, at(4), { rebuilt: true });
+    expect([...unticked(back).keys()]).toEqual([]);
+  });
+
+  it("stays when the second purchase is ticked, and when that tick is taken back", () => {
+    const s = midweek();
+    let tried = 0;
+    for (const { next } of swaps(s)) {
+      for (const key of clearedKeys(s, next).filter((k) => next.stock?.[k])) {
+        const row = rows(next, 0, 4).find((r) => r.key === key)!;
+        const bought = toggleGroceryItem(next, 0, key, at(4));
+        expect(bought.stock![key].qty, key).toBeCloseTo(next.stock![key].qty + row.food.qty, 1);
+        expect(rows(bought, 0, 4).filter((r) => r.food.key === key).map((r) => r.checked)).toEqual([true]);
+        expect(isStockItem(bought.stock![key])).toBe(true);
+        // Something else happened to the food in between, so the exact amount from before is no longer known.
+        const { last: _last, ...item } = bought.stock![key];
+        for (const state of [bought, { ...bought, stock: { ...bought.stock, [key]: item } }]) {
+          const back = toggleGroceryItem(state, 0, key, at(4));
+          expect(back.stock![key].qty, key).toBeCloseTo(next.stock![key].qty, 1);
+          expect(rows(back, 0, 4).find((r) => r.key === key)).toEqual(row);
+        }
+        tried += 1;
+      }
+    }
+    expect(tried).toBeGreaterThan(0);
   });
 });
 
@@ -272,6 +333,25 @@ describe("in the app", () => {
       expect(ticks(next).length).toBeGreaterThan(0);
     });
   }
+
+  it("an approved check-in that raises the calories asks for what is missing", async () => {
+    // At their goal: up to the calories that hold it.
+    const sample = createStalledDemoState(START);
+    const logs = Object.fromEntries(Object.entries(sample.logs).map(([date, log]) => [date, { ...log, weightKg: sample.profile!.goalWeightKg - 0.5 }]));
+    const today = sample.plan.find((d) => d.date === START)!.dayNumber;
+    const week = Math.floor((today - 1) / 7);
+    const s = tickWeek({ ...sample, logs }, week);
+    await open(s, false);
+    const before = app.state!;
+    expect(ticks(before)).toEqual(ticks(s));
+    await run(() => app.answerCheckIn(true));
+    const next = app.state!;
+    expect(targetsOn({ targets: next.targets!, adjustments: next.adjustments }, addDays(START, 1)).calorieTarget).toBeGreaterThan(next.targets!.calorieTarget);
+    expect(ticks(next).length).toBeLessThan(ticks(before).length);
+    expect(ticks(next).length).toBeGreaterThan(0);
+    expect(amounts(next)).toEqual(amounts(before));
+    expect(groceryItems(next, week, START).filter((row) => isMoreKey(row.key))).toEqual([]);
+  });
 
   it("a swap and its Undo leave the list as it was", async () => {
     const s = tickAll(person(), [0]);
