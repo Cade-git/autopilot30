@@ -17,8 +17,8 @@ const fill = (el: HTMLInputElement, value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(el, value);
   el.dispatchEvent(new window.Event("input", { bubbles: true }));
 });
-const show = (start: "signin" | "signup") =>
-  act(async () => root.render(createElement(SignInForm, { next: null, google: false, googleFailed: false, legal: false, start })));
+const show = (start: "signin" | "signup", google = false) =>
+  act(async () => root.render(createElement(SignInForm, { next: null, google, googleFailed: false, legal: false, start })));
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -45,6 +45,20 @@ describe("signing in right after the quiz", () => {
     expect(text()).toContain(NOTE);
     await act(async () => [...document.querySelectorAll("button")].find((el) => el.textContent === "Create an account")!.click());
     expect(text()).not.toContain(NOTE);
+  });
+
+  it("says it on sign-up too when Google is offered, because Google also opens an account that exists", async () => {
+    const SIGNUP_NOTE = "If your account already has a plan, we'll open that one.";
+    await show("signup", true);
+    expect(text()).not.toContain(SIGNUP_NOTE);
+    await act(async () => root.unmount());
+
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(person()));
+    root = createRoot(document.body);
+    await show("signup", true);
+    expect(text()).toContain(SIGNUP_NOTE);
+    await show("signup", false);
+    expect(text()).not.toContain(SIGNUP_NOTE);
   });
 });
 

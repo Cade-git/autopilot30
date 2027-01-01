@@ -59,11 +59,11 @@ function SettingsGroup({ title, className = "", children }: { title: string; cla
   );
 }
 
-/** Holds a row's place while the account loads, so nothing below it moves. With no answer from the server it says which row it is. */
-const RowHold = ({ offline, label }: { offline: boolean; label: string }) => offline ? (
+/** Holds a row's place while the account loads, so nothing below it moves. With no answer from the server, online or not, it says which row it is. */
+const RowHold = ({ unanswered, label }: { unanswered: boolean; label: string }) => unanswered ? (
   <div className={`${row} text-muted`}>
     <span>{label}</span>
-    <span className="text-sm">Offline</span>
+    <span className="text-sm">Try later</span>
   </div>
 ) : (
   <div className={row} aria-hidden>
@@ -176,7 +176,8 @@ function Settings({ state }: { state: ReadyState }) {
   const suggestedWater = resolveWaterTargetOz(null, latestWeightKg(state.logs, profile.startWeightKg, app.today));
   const [waterTarget, setWaterTarget] = useState(String(state.waterTargetOz ?? suggestedWater));
   // The field shows what was typed, as it was typed: rebuilt from ounces, "9." would lose its point and 9.5 would become 95.
-  const [waterTyped, setWaterTyped] = useState<string | null>(null);
+  // It counts only in the unit it was typed in, because another device can change the unit.
+  const [waterTyped, setWaterTyped] = useState<{ text: string; unit: typeof state.waterUnit } | null>(null);
   const [dislikes, setDislikes] = useState(state.foodDislikes);
   const [likes, setLikes] = useState(state.foodLikes);
   const [busy, setBusy] = useState(false);
@@ -318,10 +319,10 @@ function Settings({ state }: { state: ReadyState }) {
 
   // Until the session is known, the account card and its rows hold their places instead of guessing.
   const accountPending = !localOnly && !app.sessionKnown;
-  // Asked, and no answer came. The store asks again once the phone is back online.
-  const accountOffline = accountPending && app.checked;
+  // Asked, and no usable answer came: no connection, or the server could not say. The store asks again later.
+  const accountUnanswered = accountPending && app.checked;
   const badge = accountBadge(app.accountEmail, localOnly, accountPending);
-  const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : accountOffline ? "Your account" : app.accountEmail ? "Signed in" : "This device";
+  const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : accountUnanswered ? "Your account" : app.accountEmail ? "Signed in" : "This device";
   const [emailName, emailHost] = emailParts(app.accountEmail ?? "");
   const prefSummary = `${dislikes.length} to avoid · ${likes.length} liked`;
 
@@ -335,7 +336,7 @@ function Settings({ state }: { state: ReadyState }) {
           {badge === "person" ? <User size={22} strokeWidth={1.75} /> : badge}
         </span>
         <div className="min-w-0 flex-1">
-          {accountPending && !accountOffline
+          {accountPending && !accountUnanswered
             ? <p className="py-1" aria-hidden><span className="block h-4 w-40 max-w-full animate-pulse rounded-full bg-line/70 motion-reduce:animate-none" /></p>
             : app.accountEmail && !localOnly
               ? <p className="line-clamp-2 font-semibold leading-snug [overflow-wrap:anywhere]">{emailName}<wbr />{emailHost}</p>
@@ -414,15 +415,15 @@ function Settings({ state }: { state: ReadyState }) {
               label="Water unit"
               options={[["oz", "oz"], ["cups", "cups"]]}
               value={state.waterUnit}
-              onChange={(waterUnit) => { setWaterTyped(null); app.setWaterPrefs({ waterUnit }); }}
+              onChange={(waterUnit) => app.setWaterPrefs({ waterUnit })}
             />
             <NumberField
               label="Daily target"
               unit={state.waterUnit === "cups" ? "cups" : "oz"}
-              value={waterTyped ?? (waterTarget && state.waterUnit === "cups" ? String(Number(waterTarget) / 8) : waterTarget)}
+              value={waterTyped?.unit === state.waterUnit ? waterTyped.text : waterTarget && state.waterUnit === "cups" ? String(Number(waterTarget) / 8) : waterTarget}
               onChange={(text) => {
                 const n = parseNumber(text);
-                setWaterTyped(text);
+                setWaterTyped({ text, unit: state.waterUnit });
                 setWaterTarget(n === null ? "" : String(Math.round(state.waterUnit === "cups" ? n * 8 : n)));
               }}
             />
@@ -540,8 +541,8 @@ function Settings({ state }: { state: ReadyState }) {
         </div>
         {/* Always here in a browser tab, also for somebody who closed the card on Today. Gone once it runs from the icon. */}
         {installed === false && <button type="button" className={actionRow} onPointerDown={warmGuide} onClick={() => openGuide()}>Add to Home Screen</button>}
-        {accountPending && <RowHold offline={accountOffline} label="Download my data" />}
-        {accountPending && <RowHold offline={accountOffline} label="Set or change password" />}
+        {accountPending && <RowHold unanswered={accountUnanswered} label="Download my data" />}
+        {accountPending && <RowHold unanswered={accountUnanswered} label="Set or change password" />}
         {!localOnly && app.accountEmail && (
           <>
             <DownloadData className={actionRow} />
@@ -573,7 +574,7 @@ function Settings({ state }: { state: ReadyState }) {
 
       {!localOnly && (app.accountEmail || accountPending) && (
         <SettingsGroup title="Delete account">
-          {accountPending ? <RowHold offline={accountOffline} label="Delete my account" /> : <div className={pressInside}><AccountActions showSignOut={false} /></div>}
+          {accountPending ? <RowHold unanswered={accountUnanswered} label="Delete my account" /> : <div className={pressInside}><AccountActions showSignOut={false} /></div>}
         </SettingsGroup>
       )}
 

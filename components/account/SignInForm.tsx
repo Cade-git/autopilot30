@@ -160,7 +160,10 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
         {mode === "forgot"
           ? "We'll email you a link to choose a new one."
           : mode === "signup" && !isPaywallEnabled()
-            ? "Free account · No credit card. Your plan stays with you on every device you sign in on."
+            ? google && hydrated && quizDone
+              // Google here also signs in an account that exists. Both lines take the same room from 320px up, so the swap moves nothing.
+              ? "Free account · No credit card. If your account already has a plan, we'll open that one."
+              : "Free account · No credit card. Your plan stays with you on every device you sign in on."
             : mode === "signin" && hydrated && quizDone
               ? "If this account already has a plan, we'll open that one, not the new one."
               : "Your plan and progress are saved to your account, on every device you sign in on."}

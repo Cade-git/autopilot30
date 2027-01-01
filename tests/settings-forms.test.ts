@@ -124,6 +124,17 @@ describe("the water target", () => {
     expect(field("Daily target").value).toBe("12");
   });
 
+  it("shows what was typed in the new unit when another device changes the unit", async () => {
+    await open("oz");
+    await type(field("Daily target"), "96");
+    world.app = { ...world.app, state: { ...(world.app.state as object), waterUnit: "cups" } };
+    await show(createElement(SettingsPage));
+    expect(field("Daily target").value).toBe("12");
+    await tap("Save target");
+    expect(world.app.setWaterPrefs).toHaveBeenLastCalledWith({ waterTargetOz: 96 });
+    expect(field("Daily target").value).toBe("12");
+  });
+
   it("suggests an amount in the unit that is chosen", async () => {
     await open("cups");
     expect(text()).toMatch(/Suggested \d+ cups from your weight/);
@@ -134,24 +145,24 @@ describe("the water target", () => {
   });
 });
 
-describe("Settings without a connection", () => {
+describe("Settings without an answer from the server", () => {
   const pulsing = () => document.querySelectorAll(".animate-pulse").length;
 
   it("holds the account rows only while the server is being asked, then names them", async () => {
     world.app = { ...world.app, sessionKnown: false, checked: false, accountEmail: null };
     await show(createElement(SettingsPage));
     expect(pulsing()).toBe(4);
-    expect(text()).not.toContain("Offline");
+    expect(text()).not.toContain("Try later");
 
     world.app = { ...world.app, checked: true };
     await show(createElement(SettingsPage));
     expect(pulsing()).toBe(0);
-    for (const row of ["Download my data", "Set or change password", "Delete my account"]) expect(text()).toContain(`${row}Offline`);
+    for (const row of ["Download my data", "Set or change password", "Delete my account"]) expect(text()).toContain(`${row}Try later`);
     expect(text()).toContain("Your account");
 
     world.app = { ...world.app, sessionKnown: true, accountEmail: "sam@example.com" };
     await show(createElement(SettingsPage));
-    expect(text()).not.toContain("Offline");
+    expect(text()).not.toContain("Try later");
     expect(button("Download my data")).toBeTruthy();
   });
 
