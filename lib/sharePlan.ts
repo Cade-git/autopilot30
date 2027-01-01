@@ -61,14 +61,15 @@ export function ensureShareRef(
   return randomRef();
 }
 
-export async function shareOrCopy(text: string, title = "My EasyLean plan"): Promise<"shared" | "copied" | "failed"> {
+/** "cancelled": they closed the share sheet, which is no failure. */
+export async function shareOrCopy(text: string, title = "My EasyLean plan"): Promise<"shared" | "copied" | "cancelled" | "failed"> {
   try {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       await navigator.share({ title, text });
       return "shared";
     }
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return "failed";
+    if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
   }
   try {
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {

@@ -10,7 +10,7 @@ import { readSessionListMemory, rememberHide, rememberScroll, rememberWeek, save
 import type { RowNote } from "@/components/groceries/GroceryRow";
 import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, noteAfter, showsHideChecked, weekInProgress, type LastTick } from "@/components/groceries/listView";
 import { PantryStaples } from "@/components/groceries/PantryStaples";
-import { groceryShareText } from "@/components/groceries/qty";
+import { weekShareText } from "@/components/groceries/qty";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { useTwoColumns } from "@/components/groceries/useTwoColumns";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -217,8 +217,6 @@ function Groceries({ state }: { state: ReadyState }) {
     });
   }
 
-  // Collapsing Got it only changes the presentation. The explicit Hide checked
-  // filter still determines whether the shared list includes collected items.
   const tipLine = tip && (
     <FreezeTip
       key={`tip:${tip.row}:${tip.raised}`}
@@ -248,16 +246,13 @@ function Groceries({ state }: { state: ReadyState }) {
   const staplesNote = tipIn(staples);
 
   async function copyList() {
-    // With everything checked and hidden there is no shorter list to send: the whole one goes, as the card says.
-    const text = groceryShareText(view === "all-hidden"
-      ? [...AISLES.map(({ id, label }) => ({ label, items: mains.filter((item) => item.aisle === id) })), { label: "Pantry staples", items: staples }]
-      : [...groups, { label: "Pantry staples", items: visibleStaples }]);
+    const text = weekShareText(week, [
+      ...AISLES.map(({ id, label }) => ({ label, items: mains.filter((item) => item.aisle === id) })),
+      { label: "Pantry staples", items: staples },
+    ]);
     const result = await shareOrCopy(text, `Week ${week + 1} grocery list`);
-    if (result === "copied" || result === "shared") {
-      toast(result === "copied" ? "Copied!" : "List shared.");
-    } else {
-      toast("Couldn't copy on this browser.");
-    }
+    if (result === "cancelled") return; // They closed the share sheet themselves.
+    toast(result === "copied" ? "Copied!" : result === "shared" ? "List shared." : "Couldn't copy on this browser.");
   }
 
   const share = (
