@@ -342,7 +342,22 @@ describe("the day header", () => {
     expect(line(30)).not.toContain("Today · ");
     expect(line(30, 29)).toContain("Looking back · ");
   });
-  it("shows this week's seven days from day 2, with the days still to come switched off", () => {
+  it("always shows seven days: the last ones to go back to, and the day on screen", () => {
+    const row = (currentDay: number, viewing = currentDay) => {
+      const html = header(currentDay, 0, viewing);
+      const pills = [...html.slice(html.indexOf('aria-label="Plan day"')).matchAll(/<button([^>]*)>(.*?)<\/button>/g)];
+      return pills.map(([, attrs, inside]) => inside.replace(/<[^>]+>/g, "") + (attrs.includes('aria-pressed="true"') ? "*" : attrs.includes("disabled") ? "x" : "")).join(" ");
+    };
+    expect(row(2)).toBe("1 2* 3x 4x 5x 6x 7x");
+    expect(row(7)).toBe("1 2 3 4 5 6 7*");
+    expect(row(8)).toBe("2 3 4 5 6 7 8*");
+    expect(row(15)).toBe("9 10 11 12 13 14 15*");
+    expect(row(30)).toBe("24 25 26 27 28 29 30*");
+    expect(row(8, 7)).toBe("2 3 4 5 6 7* 8");
+    expect(row(8, 1)).toBe("1* 2 3 4 5 6 7");
+    expect(row(20, 10)).toBe("10* 11 12 13 14 15 16");
+  });
+  it("switches off the days still to come, from day 2", () => {
     expect(showDayPills(2)).toBe(true);
     const html = header(3);
     const pills = html.slice(html.indexOf('aria-label="Plan day"')).match(/<button[^>]*>/g)!;
