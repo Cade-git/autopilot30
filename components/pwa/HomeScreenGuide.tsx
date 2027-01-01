@@ -103,7 +103,7 @@ function IosSteps({ place, onClose, onDone }: { place: IosPlace } & Closing) {
         </>
       }
     >
-      <p className="text-body-sm text-muted">Your day&apos;s plan is one tap away.</p>
+      <p className="text-body-sm text-muted [@media(max-height:600px)]:hidden">Your day&apos;s plan is one tap away.</p>
       <div className="mb-3 mt-3 flex items-center gap-1.5 [@media(max-height:600px)]:my-2">
         {([1, 2, 3] as const).map((n) => <span key={n} aria-hidden="true" className={`h-1 w-7 rounded-full ${n <= step ? "bg-action" : "bg-line"}`} />)}
         <span aria-hidden="true" className="ml-auto text-caption text-muted">Step {step} of 3</span>

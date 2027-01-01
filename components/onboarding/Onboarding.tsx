@@ -336,7 +336,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     >
       {resumed && <p className="-mt-2 mb-4 text-sm text-muted">Picked up where you left off</p>}
       {step === 1 && (
-        <div className="space-y-5 [@media(max-height:600px)]:space-y-4">
+        <div className="space-y-5 md:space-y-3 [@media(max-height:600px)]:space-y-4">
           <p className="text-sm text-muted">{ELIGIBILITY_NOTE}. We can&apos;t make a plan for anyone under 18.</p>
           <Segmented label="Units" options={[["imperial", "lb / ft"], ["metric", "kg / cm"]]} value={d.units} onChange={(u) => setDraft(convertUnits(d, u, switched.current))} />
           <div>
