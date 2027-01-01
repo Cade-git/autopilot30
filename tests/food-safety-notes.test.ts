@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { BatchPill } from "@/components/meals/BatchPill";
+import { pairSplit } from "@/lib/batch";
 import { addDays } from "@/lib/dates";
 import { FAST_FOOD } from "@/lib/data/library";
 import { dayDone } from "@/lib/dayDone";
@@ -71,10 +72,27 @@ describe("the notes on a saved plate", () => {
     expect(line(done)).toBe("Tomorrow's lunch is already made.");
     expect(line(synced(done))).toBe("Tomorrow's lunch is already made.");
   });
-  it("end when either plate is swapped", () => {
+  it("stay on tonight's dinner when tomorrow's lunch is swapped or eaten out, for the plate is in the fridge", () => {
     const options = swapGroups(ate, at(day + 1), "lunch", date);
     const other = [...options.have, ...options.one, ...options.rest][0].meal.id;
-    const swapped = synced(putMeal(ate, at(day + 1), "lunch", other));
+    for (const changed of [putMeal(ate, at(day + 1), "lunch", other), planEatingOut(ate, at(day + 1), "lunch", FAST_FOOD[0].id)]) {
+      for (const state of [changed, synced(changed), readSaved(JSON.stringify(changed))!.state]) {
+        expect(dinnerOf(state, day)).toMatchObject({ eaten: true, batchRole: "cook", batchCount: 2 });
+        expect(renderToStaticMarkup(createElement(BatchPill, { role: dinnerOf(state, day).batchRole }))).toContain("Refrigerate the extra portion within 2 hours of cooking.");
+        expect(lunchOf(state, day + 1).batchRole).toBeUndefined();
+        // The new lunch's portion isn't the saved plate's.
+        expect(pairSplit(state.plan, state.plan[day - 1], "dinner", () => state.targets!, 1200)).toBeUndefined();
+      }
+    }
+  });
+  it("end when the dinner itself is swapped or taken back, or the lunch was swapped before cooking", () => {
+    const lunch = putMeal(ate, at(day + 1), "lunch", otherLunch(s));
+    expect(dinnerOf(setEaten(lunch, date, "dinner", false), day).batchRole).toBeUndefined();
+    const before = setEaten(putMeal(s, at(day + 1), "lunch", otherLunch(s)), date, "dinner", true);
+    expect(dinnerOf(before, day).batchRole).toBeUndefined();
+    const options = swapGroups(ate, date, "dinner", date);
+    const dinner = [...options.have, ...options.one, ...options.rest].find((o) => o.meal.id !== dinnerOf(ate, day).mealId)!.meal.id;
+    const swapped = putMeal(ate, date, "dinner", dinner);
     expect(dinnerOf(swapped, day).batchRole).toBeUndefined();
     expect(lunchOf(swapped, day + 1).batchRole).toBeUndefined();
   });

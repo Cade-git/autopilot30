@@ -7,7 +7,8 @@ import type { DailyPlan, Meal, MealSlot, PlannedMeal } from "./types";
 
 /**
  * Cook once, eat twice: a dinner that is the next day's lunch too. The pair is read from the plan itself, the same dish
- * on both plates and neither changed, so a swap of either half ends it for both, and nothing extra has to be saved.
+ * on both plates and neither changed, so a swap of either half before cooking ends it for both, and nothing extra has to
+ * be saved. After cooking, the dinner keeps its note even when tomorrow's lunch is swapped.
  */
 
 const NOT_REHEATED = /\b(salads?|sandwich(es)?|wraps?|burgers?|hamburgers?|cheeseburgers|sliders?|quesadillas?|tacos?|tostadas?|sloppy joes|cheesesteak|nachos|smoothies?|parfait|toast|bagels?|fried eggs|egg|eggs|omelets?|tenders|crispy|air fryer|lettuce|shakshuka|pitas?)\b/i;
@@ -121,7 +122,8 @@ export function markBatches(plan: DailyPlan[], cooked?: Cooked): DailyPlan[] {
     const cooks = isPair(day, plan[i + 1], cooked);
     const reheats = isPair(plan[i - 1], day, cooked);
     const meals = day.meals.map((m) => {
-      if (m.slot === "dinner" && cooks) return m.batchRole === "cook" && m.batchCount === 2 ? m : { ...withoutBatch(m), batchRole: "cook" as const, batchCount: 2 };
+      // Once it is eaten, the plate is in the fridge. It needs its note whatever tomorrow's lunch is now.
+      if (m.slot === "dinner" && (cooks || (m.eaten && plateSaved(day, cooked)))) return m.batchRole === "cook" && m.batchCount === 2 ? m : { ...withoutBatch(m), batchRole: "cook" as const, batchCount: 2 };
       if (m.slot === "lunch" && reheats) return m.batchRole === "leftover" && m.batchFromDay === day.dayNumber - 1 ? m : { ...withoutBatch(m), batchRole: "leftover" as const, batchFromDay: day.dayNumber - 1 };
       return withoutBatch(m);
     });
@@ -168,7 +170,8 @@ const common = (a: number, b: number): number => (b ? common(b, a % b) : a);
 export function pairSplit(plan: readonly DailyPlan[], day: DailyPlan, slot: MealSlot, targetOn: TargetOn, floorKcal: number): PairSplit | undefined {
   const cooked = day.meals.find((m) => m.slot === slot);
   const next = plan.find((d) => d.dayNumber === day.dayNumber + 1);
-  if (cooked?.batchRole !== "cook" || !next) return undefined;
+  // With tomorrow's lunch swapped, its portion says nothing about the plate that was saved.
+  if (cooked?.batchRole !== "cook" || mealIn(next, "lunch")?.batchRole !== "leftover" || !next) return undefined;
   const sized = [day, next].map((d) => {
     const { calorieTarget, proteinFloorG } = targetOn(d.date);
     const portions = dayPortions(d, calorieTarget, proteinFloorG);

@@ -51,6 +51,8 @@ function play(style: DietPreference, seed: number, startLb: number) {
     && mealOn(state, day + 1, "lunch").mealId === dish && !mealOn(state, day + 1, "lunch").eaten;
   const check = () => {
     const [dinner, lunch] = [mealOn(s, day, "dinner"), mealOn(s, day + 1, "lunch")];
+    // Whatever tomorrow's lunch is now, the plate that was put away keeps its note.
+    if (dinner.eaten && dinner.mealId === dish && !dinner.fastFoodOrderId) expect(dinner.batchRole, log.join("\n")).toBe("cook");
     if (waiting(s) && !lunch.fastFoodOrderId) {
       expect(dinner.batchRole, log.join("\n")).toBe("cook");
       expect(lunch.batchRole, log.join("\n")).toBe("leftover");
