@@ -45,7 +45,7 @@ export function todayPaceStatus(doneCount: number, mealsEaten: number, complete:
 }
 
 /** Day 1 with nothing missed yet: a brand-new plan, not a catch-up. */
-export function isFreshStartDay(plan: DailyPlan[], logs: Logs, today: string): boolean {
+export function isFreshStartDay(plan: DailyPlan[], today: string): boolean {
   const elapsed = plan.filter((d) => d.date <= today);
   return elapsed.length === 1 && elapsed[0].date === today;
 }
@@ -53,7 +53,7 @@ export function isFreshStartDay(plan: DailyPlan[], logs: Logs, today: string): b
 export function planPaceStatus(plan: DailyPlan[], logs: Logs, today: string): string {
   const elapsed = plan.filter((d) => d.date <= today && !logs[d.date]?.forgiven);
   if (!elapsed.length) return "Today is still open";
-  if (isFreshStartDay(plan, logs, today)) return "Fresh start";
+  if (isFreshStartDay(plan, today)) return "Fresh start";
   const done = completedDays(plan, logs, today);
   const todayDay = elapsed.find((d) => d.date === today);
   const todayOpen = !!todayDay && !dayChecklist(todayDay, logs[today]).complete;

@@ -3,7 +3,6 @@ import { isDateKey } from "./dates";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
-import { normalizeNotifications } from "./logic/notifications";
 import { normalizeWaterAdds, normalizeWaterUnit, ozToBottles, waterOzFromLog } from "./logic/water";
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
 import { isRecipePlanMode } from "./logic/recipePlan";
@@ -50,11 +49,7 @@ export function hydrateState(state: AppState): AppState {
     workoutMode: normalizeWorkoutMode(merged.workoutMode),
     workoutLogs: normalizeWorkoutLogs(merged.workoutLogs),
     ...reviewPromptFieldsOf(merged),
-    settings: {
-      ...emptyState().settings,
-      ...merged.settings,
-      notifications: normalizeNotifications(merged.settings?.notifications),
-    },
+    settings: { ...emptyState().settings, ...merged.settings },
   };
   setCustomMeals(next.customRecipes, next.pastRecipes);
   return next;

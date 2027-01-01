@@ -90,8 +90,6 @@ export const isPlanFinished = (startDate: string, today: string) =>
 interface SwapContext {
   /** Meals planned in the previous 2 days; used only as a last resort. */
   recentMealIds?: ReadonlySet<string>;
-  /** Meals already offered for this slot today. */
-  offeredMealIds?: ReadonlySet<string>;
   /** Hearted meals rank first among otherwise compatible swaps. */
   favoriteMealIds?: readonly string[];
   foodDislikes?: readonly string[];
@@ -172,22 +170,6 @@ export function listSwapOptions(
   const found = swapCandidates(day, slot, profile, allMeals, context.foodDislikes, context.budgetKcal);
   if (!found) return [];
   return rankSwapOptions(found.pool, found.current, context);
-}
-
-/** Best replacement in the same slot and diet, within ±75 kcal, or null. */
-export function findSwap(
-  day: DailyPlan,
-  slot: MealSlot,
-  profile: Pick<UserProfile, "dietPreference">,
-  allMeals: Meal[] = MEALS,
-  { recentMealIds, offeredMealIds, favoriteMealIds, foodDislikes, foodLikes, budgetKcal }: SwapContext = {},
-): Meal | null {
-  const found = swapCandidates(day, slot, profile, allMeals, foodDislikes, budgetKcal);
-  if (!found) return null;
-  const fresh = found.pool.filter((m) => !offeredMealIds?.has(m.id));
-  // Everything has been shown: start the cycle over.
-  const options = fresh.length ? fresh : found.pool;
-  return rankSwapOptions(options, found.current, { recentMealIds, favoriteMealIds, foodLikes })[0] ?? null;
 }
 
 export function recentMealIds(plan: DailyPlan[], dayNumber: number): Set<string> {

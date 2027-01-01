@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { markEstimatedServings, parseIngredientLine, parseQuantityPrefix, parseRecipeText } from "@/lib/logic/customRecipes";
+import { markEstimatedServings, parseIngredientLine, parseRecipeText } from "@/lib/logic/customRecipes";
 
 describe("recipe quantity parsing", () => {
   it("reads mixed numbers, slash fractions, and unicode vulgar fractions", () => {
-    expect(parseQuantityPrefix("1½ cup yogurt")).toEqual({ qty: 1.5, rest: "cup yogurt" });
-    expect(parseQuantityPrefix("1/2 onion")).toEqual({ qty: 0.5, rest: "onion" });
-    expect(parseQuantityPrefix("1 1/2 cups rice")).toEqual({ qty: 1.5, rest: "cups rice" });
     expect(parseIngredientLine("1½ cup Greek yogurt")).toMatchObject({ qty: 1.5, unit: "cup", name: "Greek yogurt" });
     expect(parseIngredientLine("1/2 onion")).toMatchObject({ qty: 0.5, unit: "count", name: "onion" });
     expect(parseIngredientLine("1 1/2 cups rice")).toMatchObject({ qty: 1.5, unit: "cup", name: "rice" });

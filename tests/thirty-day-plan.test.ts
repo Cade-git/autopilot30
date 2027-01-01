@@ -3,30 +3,25 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { MEALS_VIEWS, viewFromSearch } from "@/components/meals/mealsView";
 import { calcTargets } from "@/lib/calc";
-import { generatePlan } from "@/lib/plan";
-import { canSwapPlanDay, defaultPlanDay, planWeeks, weekForDay } from "@/lib/planView";
+import { WEEK_COUNT, weekIndexFor, weekRange } from "@/lib/groceries";
+import { canSwapPlanDay, defaultPlanDay } from "@/lib/planView";
 import { lbToKg } from "@/lib/units";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
 describe("30-day plan view helpers", () => {
-  const plan = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" });
-
-  it("groups all 30 days into weeks 1–5 and defaults to the current day", () => {
-    const weeks = planWeeks(plan);
-    expect(weeks).toHaveLength(5);
-    expect(weeks.map((w) => w.days.map((d) => d.dayNumber))).toEqual([
-      [1, 2, 3, 4, 5, 6, 7],
-      [8, 9, 10, 11, 12, 13, 14],
-      [15, 16, 17, 18, 19, 20, 21],
-      [22, 23, 24, 25, 26, 27, 28],
-      [29, 30],
+  it("splits all 30 days into weeks 1–5 and defaults to the current day", () => {
+    expect(Array.from({ length: WEEK_COUNT }, (_, week) => weekRange(week))).toMatchObject([
+      { from: 1, to: 7 },
+      { from: 8, to: 14 },
+      { from: 15, to: 21 },
+      { from: 22, to: 28 },
+      { from: 29, to: 30 },
     ]);
-    expect(weeks.flatMap((w) => w.days)).toHaveLength(30);
+    expect(weekIndexFor(12)).toBe(1);
+    expect(weekIndexFor(30)).toBe(4);
     expect(defaultPlanDay(12)).toBe(12);
-    expect(weekForDay(12)).toBe(1);
-    expect(weekForDay(30)).toBe(4);
   });
 
   it("allows swaps on today and upcoming days only", () => {

@@ -1,5 +1,3 @@
-import { SITE_URL } from "./config";
-
 export const REF_STORAGE_KEY = "easylean:ref";
 export const SHARE_REF_STORAGE_KEY = "easylean:share-ref";
 

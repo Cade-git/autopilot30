@@ -1,12 +1,4 @@
-import { MEALS } from "../data/meals";
-import type { Meal } from "../types";
-import {
-  foodPrefLabel,
-  mealMatchesDislike,
-  mealMatchesLike,
-  mealMatchesNormalizedTerm,
-  sameFoodTerm,
-} from "./foodPrefs";
+import { foodPrefLabel, sameFoodTerm } from "./foodPrefs";
 
 export interface FoodPickerFood {
   /** Stable React key and saved id when this is a legacy chip. */
@@ -163,19 +155,6 @@ export function savedMatchesPickerFood(saved: string, item: FoodPickerFood): boo
 
 export function listHasPickerFood(saved: readonly string[], item: FoodPickerFood): boolean {
   return saved.some((value) => savedMatchesPickerFood(value, item));
-}
-
-export function pickerFoodMatchesMeal(meal: Meal, item: FoodPickerFood): boolean {
-  return (
-    mealMatchesLike(meal, item.saveAs) ||
-    mealMatchesDislike(meal, item.saveAs) ||
-    mealMatchesNormalizedTerm(meal, item.label) ||
-    mealMatchesNormalizedTerm(meal, item.saveAs)
-  );
-}
-
-export function pickerFoodMatchesMealDb(item: FoodPickerFood, meals: readonly Meal[] = MEALS): boolean {
-  return meals.some((meal) => pickerFoodMatchesMeal(meal, item));
 }
 
 export function extraSavedFoods(saved: readonly string[], field: PrefField): FoodPickerFood[] {

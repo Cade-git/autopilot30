@@ -1,7 +1,6 @@
 import type { CustomRecipe } from "./logic/customRecipes";
 import type { RecipePlanMode } from "./logic/recipePlan";
 import type { LoggedFood } from "./logic/loggedFood";
-import type { NotificationPrefs } from "./logic/notifications";
 import type { WaterUnit } from "./logic/water";
 import type { WorkoutLog, WorkoutMode } from "./logic/workouts";
 
@@ -240,7 +239,6 @@ export interface AppState {
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;
-    notifications: NotificationPrefs;
     /** The latest automatic change of targets, shown on Today until they tap "Got it". */
     newTargets?: NewTargets | null;
     /** Complete days in a row up to the end of the last 30 days. */

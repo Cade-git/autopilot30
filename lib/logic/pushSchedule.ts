@@ -107,14 +107,6 @@ export function inQuietHours(localHHmm: string, start: string = QUIET_START, end
   return from <= to ? now >= from && now < to : now >= from || now < to;
 }
 
-/** True when `localHHmm` falls in [scheduled, scheduled + windowMinutes). */
-export function inTimeWindow(localHHmm: string, scheduled: string, windowMinutes = 15): boolean {
-  if (!isClockTime(localHHmm) || !isClockTime(scheduled)) return false;
-  const now = minutesOf(localHHmm);
-  const start = minutesOf(scheduled);
-  return now >= start && now < start + windowMinutes;
-}
-
 export function normalizePushPreferences(v: unknown): PushPreferences {
   const src = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
   const bool = (key: string, snake: string, fallback: boolean) => {
@@ -306,14 +298,6 @@ export function startEarlyDue(prefs: PushPreferences, now: Date, latest: number)
   return wanted && at >= 0 && at < latest && !heldBack(prefs, clock.time) && !isPaused(prefs, clock.date) ? clock.date : null;
 }
 
-export function sendKey(userId: string, slot: PushSlot, localDate: string): string {
-  return `${userId}|${slot}|${localDate}`;
-}
-
-export function alreadySent(sent: ReadonlySet<string>, userId: string, slot: PushSlot, localDate: string): boolean {
-  return sent.has(sendKey(userId, slot, localDate));
-}
-
 export interface PushMessage {
   title: string;
   body: string;
@@ -415,18 +399,6 @@ export interface PrefsStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-
-const TIME_KEYS = [
-  "morningTime",
-  "breakfastTime",
-  "lunchTime",
-  "dinnerTime",
-  "afternoonTime",
-  "hydrationTime",
-  "eveningTime",
-  "tonightTime",
-  "weekReadyTime",
-] as const;
 
 function browserStorage(): PrefsStorage | null {
   try {

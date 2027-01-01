@@ -11,7 +11,6 @@ import { weekHits } from "@/lib/logic/firstWeek";
 import { computeDayMacros } from "@/lib/logic/macros";
 import { shortTime } from "@/lib/mealTime";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
-import { dayPortions } from "@/lib/portions";
 import type { DailyPlan, PlannedMeal, Targets } from "@/lib/types";
 
 const weekday = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
@@ -42,7 +41,6 @@ export function FirstWeek({ plan, targets, animate = false }: { plan: DailyPlan[
   const week = plan.slice(0, 7);
   const [picked, setPicked] = useState("1");
   const day = week.find((d) => String(d.dayNumber) === picked) ?? week[0];
-  const portions = dayPortions(day, targets.calorieTarget);
   const macros = computeDayMacros(day, targets.calorieTarget);
   const { days, calories, protein } = weekHits(week, targets);
   const checks = [

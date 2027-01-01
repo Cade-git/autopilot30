@@ -1,4 +1,3 @@
-import { PLAN_DAYS } from "./config";
 import { daysBetween } from "./dates";
 import type { AppState, UserProfile } from "./types";
 
@@ -16,16 +15,6 @@ export function cycleStartDateOf(
 
 export function cycleNumberOf(state: Pick<AppState, "cycleNumber"> | { cycleNumber?: number }): number {
   return normalizeCycleNumber(state.cycleNumber);
-}
-
-/** Day 30 of the active cycle, or any later day, counts as complete. */
-export function isCycleComplete(
-  state: Pick<AppState, "cycleStartDate" | "profile">,
-  today: string,
-): boolean {
-  const start = cycleStartDateOf(state);
-  if (!start || !today) return false;
-  return daysBetween(start, today) + 1 >= PLAN_DAYS;
 }
 
 export function cycleDayNumber(

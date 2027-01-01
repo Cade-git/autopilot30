@@ -53,7 +53,7 @@ import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import { EATING_STYLES } from "@/lib/eatingStyle";
-import type { ActivityLevel, DietPreference, Pace, UnitSystem, UserProfile } from "@/lib/types";
+import type { ActivityLevel, Pace, UnitSystem, UserProfile } from "@/lib/types";
 import {
   cmToIn,
   parseNumber,

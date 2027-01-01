@@ -168,41 +168,6 @@ export function looksLikeRecipeInstruction(line: string): boolean {
   return false;
 }
 
-/** Review-sheet line: "1 onion", not "1 count onion". */
-export function formatRecipeIngredient(ingredient: Pick<Ingredient, "qty" | "unit" | "name">): string {
-  const unit = canonicalRecipeUnit(ingredient.unit);
-  if (!unit || unit === "count") return `${ingredient.qty} ${ingredient.name}`.trim();
-  return `${ingredient.qty} ${unit} ${ingredient.name}`.trim();
-}
-
-const VULGAR_FRACTIONS: Record<string, number> = {
-  "¼": 0.25,
-  "½": 0.5,
-  "¾": 0.75,
-  "⅓": 1 / 3,
-  "⅔": 2 / 3,
-  "⅛": 0.125,
-  "⅜": 0.375,
-  "⅝": 0.625,
-  "⅞": 0.875,
-};
-const VULGAR_CLASS = "¼½¾⅓⅔⅛⅜⅝⅞";
-
-/** Mixed numbers, slash fractions, and unicode vulgar fractions at the start of a line. */
-export function parseQuantityPrefix(text: string): { qty: number; rest: string } | null {
-  const mixedUnicode = text.match(new RegExp(`^(\\d+)\\s*([${VULGAR_CLASS}])\\s*(.*)$`));
-  if (mixedUnicode) return { qty: Number(mixedUnicode[1]) + VULGAR_FRACTIONS[mixedUnicode[2]], rest: mixedUnicode[3] };
-  const unicode = text.match(new RegExp(`^([${VULGAR_CLASS}])\\s*(.*)$`));
-  if (unicode) return { qty: VULGAR_FRACTIONS[unicode[1]], rest: unicode[2] };
-  const mixed = text.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s*(.*)$/);
-  if (mixed && Number(mixed[3])) return { qty: Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]), rest: mixed[4] };
-  const slash = text.match(/^(\d+)\s*\/\s*(\d+)\s*(.*)$/);
-  if (slash && Number(slash[2])) return { qty: Number(slash[1]) / Number(slash[2]), rest: slash[3] };
-  const decimal = text.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
-  if (decimal) return { qty: Number(decimal[1]), rest: decimal[2] };
-  return null;
-}
-
 export function parseIngredientLine(line: string): Ingredient | null {
   const cleaned = line.replace(/^[-*•]\s*/, "").replace(/^\d+[.)]\s+/, "").trim();
   if (!cleaned || cleaned.length > 160) return null;
@@ -704,11 +669,6 @@ export function withServings(draft: ParsedRecipeDraft & { missingInfo?: string[]
   if (again) return { ...draft, servings, ...again };
   const share = (n: number) => Math.round((n * draft.servings) / servings);
   return { ...draft, servings, calories: share(draft.calories), proteinG: share(draft.proteinG), carbs: share(draft.carbs), fat: share(draft.fat), fiber: share(draft.fiber) };
-}
-
-/** "1.25 servings fits your lunch". */
-export function portionFitText(multiplier: PortionMultiplier, slot: MealSlot): string {
-  return `${multiplier} serving${multiplier === 1 ? "" : "s"} fits your ${slot}`;
 }
 
 /**

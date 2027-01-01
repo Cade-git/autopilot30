@@ -45,8 +45,7 @@ import { askServerNext, forgetShared } from "./savedPages";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
 import { keepLivedDays } from "./livedPlan";
-import { findSwap, getMeal, mealsForPlan, recentMealIds, setCustomMeals, targetSlot } from "./plan";
-import { slotBudget } from "./portions";
+import { getMeal, setCustomMeals, targetSlot } from "./plan";
 import { missedDays } from "./progress";
 import { recheckTargets } from "./recheck";
 import { emptyState } from "./state";
@@ -70,7 +69,6 @@ import {
 } from "./logic/foodPrefPlan";
 import { clipReviewComment, parseReviewSubmission } from "./review/comment";
 import type { LoggedFood } from "./logic/loggedFood";
-import type { NotificationPrefs } from "./logic/notifications";
 import {
   addWaterIntake,
   clampWaterTargetOz,
@@ -150,8 +148,6 @@ function useAppStore(unused: boolean) {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncPending, setSyncPending] = useState(false);
   const ref = useRef<AppState>(emptyState());
-  /** Meals already offered per "date|slot", so repeated swaps cycle through options. */
-  const offered = useRef(new Map<string, Set<string>>());
 
   /** What the account can't store yet (its table isn't there). Kept on this device and offered again next time. */
   const held = useRef(new Set<string>());
@@ -584,7 +580,6 @@ function useAppStore(unused: boolean) {
           ref.current = mine?.sync?.user === user ? mine.state : emptyState();
           readFrom.current = null;
           held.current.clear();
-          offered.current.clear();
           sample.current = null;
           stored.current = toEntries(ref.current);
           setCustomMeals(ref.current.customRecipes, ref.current.pastRecipes);
@@ -648,7 +643,6 @@ function useAppStore(unused: boolean) {
           const now = todayKey();
           const next = tidyKitchen(swapOutDisliked(recheckTargets(ref.current, now), now), now);
           if (next !== ref.current) {
-            offered.current.clear();
             show(next);
             if (user) await syncNow();
           }
@@ -833,13 +827,11 @@ function useAppStore(unused: boolean) {
     if (!ownAccount() || isFilming(s) || isDemo(s)) {
       const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { recipePlan });
       if (typeof made === "string") return made;
-      offered.current.clear();
       update(() => made);
       return null;
     }
     const made = await askPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlan);
     if (typeof made === "string") return made;
-    offered.current.clear();
     const now = todayKey();
     update((cur) => settlePlan({
       // The answers are the same, so the calories a check-in or a new cycle has set stay.
@@ -872,7 +864,6 @@ function useAppStore(unused: boolean) {
         const demo = await fetchDemo(todayKey(), day);
         if (!demo) return false;
         sample.current = null;
-        offered.current.clear();
         update((s) => ({ ...demo, access: s.access }));
         return true;
       },
@@ -893,7 +884,6 @@ function useAppStore(unused: boolean) {
         if (demoSession.current) {
           const made = applyDemoQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, prefs);
           if (typeof made === "string") return made;
-          offered.current.clear();
           update(() => made);
           return null;
         }
@@ -914,7 +904,6 @@ function useAppStore(unused: boolean) {
         if (ref.current.access !== "paid") {
           const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
           if (typeof made === "string") return made;
-          offered.current.clear();
           update(() => made);
           return null;
         }
@@ -946,7 +935,6 @@ function useAppStore(unused: boolean) {
           recipePlanOf(ref.current, keep ? now : undefined),
         );
         if (typeof made === "string") return made;
-        offered.current.clear();
         update((s) => settlePlan({
           ...s,
           access: "paid",
@@ -985,7 +973,6 @@ function useAppStore(unused: boolean) {
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = applyFinishSetup(s, profile, now, prefs);
           if (typeof made === "string") return made;
-          offered.current.clear();
           update(() => made);
           return null;
         }
@@ -998,7 +985,6 @@ function useAppStore(unused: boolean) {
           recipePlanOf(s, now),
         );
         if (typeof made === "string") return made;
-        offered.current.clear();
         update((cur) => {
           const next = applyFinishSetup(
             { ...cur, profile, targets: made.targets, plan: made.plan },
@@ -1039,31 +1025,6 @@ function useAppStore(unused: boolean) {
 
       /** Hides the "Your new targets" card. */
       seenNewTargets: () => update((s) => ({ ...s, settings: { ...s.settings, newTargets: null } })),
-
-      /** Returns the new meal, or null when nothing is close enough. */
-      swapMeal: (date: string, slot: MealSlot): Meal | null => {
-        const s = ref.current;
-        const day = s.plan.find((d) => d.date === date);
-        const planned = day?.meals.find((m) => m.slot === slot);
-        if (!s.profile || !day || !planned) return null;
-
-        const key = `${date}|${slot}`;
-        const seen = offered.current.get(key) ?? new Set<string>();
-        seen.add(planned.mealId);
-        const next = findSwap(day, slot, s.profile, mealsForPlan(s.customRecipes), {
-          recentMealIds: recentMealIds(s.plan, day.dayNumber),
-          offeredMealIds: seen,
-          favoriteMealIds: s.favoriteMealIds,
-          foodDislikes: s.foodDislikes,
-          foodLikes: s.foodLikes,
-          budgetKcal: s.targets ? slotBudget(day, slot, targetsOn({ targets: s.targets, adjustments: s.adjustments }, date).calorieTarget) : undefined,
-        });
-        if (!next) return null;
-        // An already-seen pick means the cycle restarted.
-        offered.current.set(key, seen.has(next.id) ? new Set([planned.mealId, next.id]) : seen.add(next.id));
-        update((st) => putMeal(st, date, slot, next.id));
-        return next;
-      },
 
       /** Put a chosen swap option on this slot. */
       chooseSwapMeal: (date: string, slot: MealSlot, mealId: string): Meal | null => {
@@ -1118,10 +1079,6 @@ function useAppStore(unused: boolean) {
       /** Undefined takes the weigh-in back, here and on the account. */
       setWeight: (date: string, weightKg: number | undefined) => update((s) => patchLog(s, date, { weightKg })),
 
-      /** Bottles of water on a day. Kept for older callers; new UI writes ounces. */
-      setWater: (date: string, water: number) =>
-        update((s) => patchLog(s, date, { water, waterOz: water > 0 ? water * 16 : 0, waterAdds: [] })),
-
       addWater: (date: string, amountOz: number) =>
         update((s) => {
           const log = s.logs[date];
@@ -1142,8 +1099,6 @@ function useAppStore(unused: boolean) {
           waterTargetOz: patch.waterTargetOz === undefined ? s.waterTargetOz : patch.waterTargetOz == null ? null : clampWaterTargetOz(patch.waterTargetOz),
           waterUnit: patch.waterUnit === undefined ? s.waterUnit : normalizeWaterUnit(patch.waterUnit),
         })),
-
-      setWorkout: (date: string, workout: boolean) => update((s) => patchLog(s, date, { workout })),
 
       markWorkoutDone: (date: string, routine: GuidedRoutine) =>
         update((s) => ({
@@ -1349,14 +1304,12 @@ function useAppStore(unused: boolean) {
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), profile);
           if (typeof made === "string") return made;
-          offered.current.clear();
           update(() => (quickTurnedOn ? swapOutSlow(made, todayKey()) : made));
           void syncNow(true);
           return null;
         }
         const made = await askPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
         if (typeof made === "string") return made;
-        offered.current.clear();
         const now = todayKey();
         update((cur) => {
           const targets = targetsAfter(s.profile!, profile, cur.targets, made.targets);
@@ -1373,9 +1326,6 @@ function useAppStore(unused: boolean) {
         void syncNow(true);
         return null;
       },
-
-      updateNotifications: (notifications: NotificationPrefs) =>
-        update((s) => ({ ...s, settings: { ...s.settings, notifications } })),
 
       /**
        * Adds or changes a recipe. With My Recipes in the plan, a new one is planned at once, and the answer is its date.
@@ -1490,7 +1440,6 @@ function useAppStore(unused: boolean) {
         startDemoSession();
         mark.current = null;
         sample.current = null;
-        offered.current.clear();
         const next = bootDemoState(true);
         ref.current = next;
         stored.current = toEntries(next);
@@ -1514,7 +1463,6 @@ function useAppStore(unused: boolean) {
         startDemoSession();
         mark.current = null;
         sample.current = null;
-        offered.current.clear();
         const next = createQuickDemoState(todayKey());
         ref.current = next;
         stored.current = toEntries(next);
@@ -1540,7 +1488,6 @@ function useAppStore(unused: boolean) {
         show(swapOutDisliked({ ...s, ...pending }, todayKey()));
         return made;
       }
-      offered.current.clear();
       show(made);
       await syncNow(true);
       return null;
@@ -1568,7 +1515,6 @@ function useAppStore(unused: boolean) {
       return made;
     }
     rateLimitRetries.current = 0;
-    offered.current.clear();
     const now = todayKey();
     show(settlePlan({
       ...ref.current,

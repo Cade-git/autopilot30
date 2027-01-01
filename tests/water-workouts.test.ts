@@ -10,7 +10,6 @@ import {
   DEFAULT_WATER_TARGET_OZ,
   formatWaterAmount,
   hydrationSummary,
-  ozToCups,
   suggestWaterTargetOz,
   undoWaterIntake,
   waterOzFromLog,
@@ -45,8 +44,7 @@ describe("water target calculation", () => {
     expect(suggestWaterTargetOz(300)).toBe(120);
   });
 
-  it("converts ounces and cups both ways", () => {
-    expect(ozToCups(64)).toBe(8);
+  it("converts cups to ounces and writes amounts in either", () => {
     expect(cupsToOz(8)).toBe(64);
     expect(cupsToOz(1)).toBe(8);
     expect(formatWaterAmount(16, "cups")).toBe("2 cups");

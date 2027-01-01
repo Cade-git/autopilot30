@@ -82,7 +82,7 @@ function Progress({ state }: { state: ReadyState }) {
     startKg: profile.startWeightKg,
     goalKg: profile.goalWeightKg,
     followed: daysFollowed(state),
-    fresh: isFreshStartDay(plan, logs, today),
+    fresh: isFreshStartDay(plan, today),
   });
   const footerLink = "flex min-h-11 items-center text-sm font-medium text-muted underline underline-offset-4";
   const missed = missedDays(plan, logs, today).length > 0;

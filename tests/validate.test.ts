@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDemoState, createFilmingState } from "@/lib/demoSeed";
+import { hydrateState } from "@/lib/stateHydrate";
 import { isAppState } from "@/lib/storage/validate";
 
 const damaged = (change: (s: ReturnType<typeof createDemoState>) => unknown) => {
@@ -21,6 +22,16 @@ describe("saved data", () => {
     delete s.foodDislikes;
     delete s.foodLikes;
     expect(isAppState(s)).toBe(true);
+  });
+  it("still loads saved state from when reminders were kept in settings", () => {
+    const old = structuredClone(createDemoState("2027-01-07"));
+    Object.assign(old.settings, { installBannerDismissed: true, notifications: { morningPlan: { enabled: false, time: "07:30" } } });
+    expect(isAppState(old)).toBe(true);
+    const loaded = hydrateState(old);
+    expect(isAppState(loaded)).toBe(true);
+    expect(loaded.settings.installBannerDismissed).toBe(true);
+    expect(loaded.plan).toEqual(old.plan);
+    expect(loaded.logs).toEqual(old.logs);
   });
   it("rejects anything a screen would crash on", () => {
     const set = (path: string, value: unknown) => (s: object) => {

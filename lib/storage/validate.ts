@@ -11,7 +11,6 @@ import { isRecoverableProfile, missingRequiredQuizFields } from "../profile/requ
 import { isCustomRecipeId, isCustomRecipeList, normalizeCustomRecipes } from "../logic/customRecipes";
 import { isFoodPrefList } from "../logic/foodPrefs";
 import { isLoggedFoods } from "../logic/loggedFood";
-import { isNotificationPrefs } from "../logic/notifications";
 import { isWaterAdds, isWaterUnit, WATER_OZ_MAX, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "../logic/water";
 import { isWorkoutLogList, isWorkoutMode } from "../logic/workouts";
 import { normalizeReviewDismissCount, normalizeReviewTimestamp } from "../review/prompt";
@@ -125,7 +124,6 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.reviewPromptDismissCount, (n) => n === normalizeReviewDismissCount(n) && typeof n === "number") &&
     optional(v.reviewPromptLastDismissedAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
     optional(v.reviewSubmittedAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
-    isNotificationPrefs((v.settings as { notifications?: unknown }).notifications) &&
     // A profile is only usable together with its targets and plan.
     (v.profile === null || (isProfile(v.profile) && isTargets(v.targets) && v.plan.length === PLAN_DAYS))
   );

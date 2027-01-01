@@ -57,10 +57,6 @@ export function suggestWaterTargetFromKg(weightKg: number | null | undefined): n
   return suggestWaterTargetOz(kgToLb(weightKg));
 }
 
-export function ozToCups(oz: number): number {
-  return clampWaterOz(oz) / OZ_PER_CUP;
-}
-
 export function cupsToOz(cups: number): number {
   const n = typeof cups === "number" ? cups : Number(cups);
   if (!Number.isFinite(n)) return 0;

@@ -16,7 +16,6 @@ import {
   isClockTime,
   mergePushPreferences,
   mustResend,
-  normalizePushPreferences,
   pushSummary,
   readHeldPreferences,
   readLocalPushPreferences,

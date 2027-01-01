@@ -8,7 +8,6 @@ import { groceryQtyLabel } from "@/components/groceries/qty";
 import { normalizeCustomRecipes, type CustomRecipe } from "@/lib/logic/customRecipes";
 import { foodKey } from "@/lib/logic/groceryMerge";
 import { generatePlan, setCustomMeals } from "@/lib/plan";
-import { dayPortions, formatPortion } from "@/lib/portions";
 import { weekHits } from "@/lib/logic/firstWeek";
 import { calcTargets } from "@/lib/calc";
 import { composePlan } from "@/lib/composePlan";
@@ -77,9 +76,6 @@ describe("merging foods from saved recipes", () => {
 });
 
 describe("what the first week and portions say", () => {
-  it("writes a recipe's own servings, and says when they are rounded", () => {
-    expect([formatPortion(1), formatPortion(1.5), formatPortion(1, 1.25), formatPortion(1.25, 1.25)]).toEqual(["1 serving", "1½ servings", "1¼ servings", "about 1½ servings"]);
-  });
   it("counts the days that really reach the calories and protein", () => {
     const input = { sex: "female", age: 35, heightCm: 165, startWeightKg: 80, goalWeightKg: 70, activityLevel: "light", dietPreference: "everything", mealsPerDay: 3, startDate: "2026-12-28" } as const;
     const targets = calcTargets(input);

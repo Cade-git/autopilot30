@@ -30,7 +30,7 @@ describe("Day 1 progress copy", () => {
     const built = applyLocalQuiz(emptyState(), ANSWERS, "2027-01-01");
     expect(built).not.toBe("unhealthy");
     if (typeof built === "string") return;
-    expect(isFreshStartDay(built.plan, built.logs, "2027-01-01")).toBe(true);
+    expect(isFreshStartDay(built.plan, "2027-01-01")).toBe(true);
     expect(planPaceStatus(built.plan, built.logs, "2027-01-01")).toBe("Fresh start");
     expect(paceDetail(true, 0, 0)).toBe("Tick off your meals and steps");
     // Day 1 has no percentage and no zero anywhere: the adherence tile is gone and the rest wait for something to say.

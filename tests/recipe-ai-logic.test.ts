@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  customRecipeToMeal, emptyRecipeDraft, normalizeCustomRecipes, normalizeDraft, normalizeRecipeDraft, portionFitText,
+  customRecipeToMeal, emptyRecipeDraft, normalizeCustomRecipes, normalizeDraft, normalizeRecipeDraft,
   recommendPortionMultiplier, RECIPE_JSON_SCHEMA,
 } from "@/lib/logic/customRecipes";
 import { recipeWarnings } from "@/lib/logic/recipeFit";
@@ -277,9 +277,7 @@ describe("fit to plan", () => {
   const recipe = (names: string[], steps = ["Mix"]) => ({ title: "Dinner", slot: "dinner" as const, steps, ingredients: names.map((name) => ({ name, qty: 1, unit: "count", aisle: "produce" as const })) });
 
   it("says which portion fits the meal", () => {
-    const multiplier = recommendPortionMultiplier({ slot: "lunch", calories: 480, proteinG: 40 }, 2000, 130);
-    expect(portionFitText(multiplier, "lunch")).toBe("1.25 servings fits your lunch");
-    expect(portionFitText(1, "snack")).toBe("1 serving fits your snack");
+    expect(recommendPortionMultiplier({ slot: "lunch", calories: 480, proteinG: 40 }, 2000, 130)).toBe(1.25);
   });
 
   it("warns about dislikes and offers a swap the person does eat", () => {

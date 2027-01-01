@@ -13,7 +13,6 @@ export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1920;
 export const SHARE_CARD_FILENAME = "easylean-today.png";
 export const SHARE_CARD_HEADLINE = "I didn't count a single calorie.";
-export const SHARE_REF_URL_PATTERN = /^https:\/\/easylean\.app\/\?ref=[a-zA-Z0-9_-]{1,64}$/;
 
 export interface TodayShareMeal {
   slot: MealSlot;
@@ -218,20 +217,4 @@ export function shareOrDownloadBlob(blob: Blob, opts: ShareCardImageOptions = {}
   }
 
   return Promise.resolve(downloadResult(blob, filename));
-}
-
-/**
- * Rasterize the card in the browser and hand the PNG to the native share sheet,
- * or download it when file sharing is unavailable. Nothing is uploaded.
- * Prefer pre-rendering with `renderShareCardBlob` and sharing on tap via `shareOrDownloadBlob`.
- */
-export async function shareCardImage(node: HTMLElement, opts: ShareCardImageOptions = {}): Promise<ShareCardResult> {
-  try {
-    const blob = await renderShareCardBlob(node);
-    if (!blob) return "failed";
-    return shareOrDownloadBlob(blob, opts);
-  } catch (error) {
-    if (isAbortError(error)) return "cancelled";
-    return "failed";
-  }
 }

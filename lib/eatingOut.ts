@@ -46,18 +46,6 @@ export function fastFoodAllowedByPrefs(order: FastFoodOrder, foodDislikes: reado
   return mealAllowedByPrefs(orderAsMeal(order), foodDislikes);
 }
 
-export function remainingDayBudget(
-  calorieTarget: number,
-  proteinFloorG: number,
-  eatenCalories: number,
-  eatenProteinG: number,
-): EatingOutBudget {
-  return {
-    remainingCalories: Math.max(0, Math.round(calorieTarget - eatenCalories)),
-    remainingProteinG: Math.max(0, Math.round(proteinFloorG - eatenProteinG)),
-  };
-}
-
 export function orderFitsBudget(order: FastFoodOrder, budget: EatingOutBudget): boolean {
   return order.calories <= budget.remainingCalories;
 }
@@ -96,16 +84,4 @@ export function searchOrders(rows: readonly RankedEatingOutOrder[], query: strin
   if (!wanted) return [...rows];
   const byChain = rows.filter(({ order }) => plain(order.chain).includes(wanted));
   return byChain.length ? byChain : rows.filter(({ order }) => plain(order.order).includes(wanted));
-}
-
-export function topEatingOutPicks(
-  diet: DietPreference,
-  foodDislikes: readonly string[] | undefined,
-  budget: EatingOutBudget,
-  limit = 3,
-): FastFoodOrder[] {
-  return rankEatingOutOrders(diet, foodDislikes, budget)
-    .filter((row) => row.fitsBudget)
-    .slice(0, limit)
-    .map((row) => row.order);
 }

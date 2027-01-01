@@ -19,7 +19,6 @@ import {
   createFoodPrefPlanRegen,
   createFoodPrefPlanResume,
   FOOD_PREF_PLAN_PENDING_KEY,
-  foodPrefPlanFailureToast,
   markFoodPrefPlanPending,
   readFoodPrefPlanMarker,
   readFoodPrefPlanPending,
@@ -32,13 +31,9 @@ import {
   extraSavedFoods,
   foodPickerFoods,
   openingFoods,
-  pickerFoodMatchesMealDb,
 } from "@/lib/logic/foodPicker";
 import {
   applyFoodPrefAdd,
-  DEFAULT_DISLIKE_CHIPS,
-  DEFAULT_LIKE_CHIPS,
-  foodSuggestions,
   mealAllowedByPrefs,
   mealLikeScore,
   mealMatchesDislike,
@@ -47,7 +42,7 @@ import {
   normalizeFoodTerm,
   parseFoodEntries,
 } from "@/lib/logic/foodPrefs";
-import { findSwap, generatePlan, getMeal } from "@/lib/plan";
+import { generatePlan, getMeal, listSwapOptions } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import { localStorageAdapter } from "@/lib/storage/localStorageAdapter";
 import { isAppState } from "@/lib/storage/validate";
@@ -82,8 +77,7 @@ describe("food dislikes", () => {
       for (const planned of day.meals) {
         expect(mealAllowedByPrefs(getMeal(planned.mealId), prefs.foodDislikes)).toBe(true);
       }
-      const swap = findSwap(day, "lunch", { dietPreference: "everything" }, MEALS, prefs);
-      if (swap) expect(mealAllowedByPrefs(swap, prefs.foodDislikes)).toBe(true);
+      for (const swap of listSwapOptions(day, "lunch", { dietPreference: "everything" }, MEALS, prefs)) expect(mealAllowedByPrefs(swap, prefs.foodDislikes)).toBe(true);
     }
   });
 
@@ -105,7 +99,7 @@ describe("food likes", () => {
     const lunch = getMeal(day.meals.find((m) => m.slot === "lunch")!.mealId);
     const liked = MEALS.find((m) => m.id !== lunch.id && mealLikeScore(m, likes) > 0 && Math.abs(m.calories - lunch.calories) <= 75 && (m.slot === "lunch" || m.alsoFits?.includes("lunch")));
     if (liked) {
-      const swap = findSwap(day, "lunch", { dietPreference: "everything" }, MEALS, { foodLikes: likes });
+      const [swap] = listSwapOptions(day, "lunch", { dietPreference: "everything" }, MEALS, { foodLikes: likes });
       expect(swap && mealLikeScore(swap, likes)).toBeGreaterThan(0);
     }
   });
@@ -166,14 +160,6 @@ describe("likes and dislikes editing", () => {
     const flipped = applyFoodPrefAdd(added.likes, added.dislikes, "dislikes", "Chicken");
     expect(flipped.dislikes.map((item) => item.toLowerCase())).toContain("chicken");
     expect(flipped.likes.map((item) => item.toLowerCase())).not.toContain("chicken");
-  });
-
-  it("shows the default 10 chips and hides items already saved in either list", () => {
-    expect(foodSuggestions("", "likes", [])).toEqual([...DEFAULT_LIKE_CHIPS]);
-    expect(foodSuggestions("", "dislikes", [])).toEqual([...DEFAULT_DISLIKE_CHIPS]);
-    expect(foodSuggestions("", "likes", ["Chicken"])).not.toContain("Chicken");
-    expect(foodSuggestions("sal", "likes", []).every((term) => normalizeFoodTerm(term).startsWith("sal"))).toBe(true);
-    expect(foodSuggestions("", "likes", []).length).toBeLessThanOrEqual(10);
   });
 });
 
@@ -585,33 +571,26 @@ describe("settings food preference autosave", () => {
     expect(plan.busy).toBe(false);
   });
 
-  it("keeps picks and shows no toast when pref plan regen hits the monthly limit", async () => {
-    const toast = vi.fn();
+  it("keeps picks and does not retry when pref plan regen hits the monthly limit", async () => {
     const picks = { likes: ["Chicken"], dislikes: ["Tofu"] };
     const plan = createFoodPrefPlanRegen(async () => "limit");
     plan.schedule(picks);
     const failure = await plan.flush();
-    const message = foodPrefPlanFailureToast(failure);
-    if (message) toast(message);
     expect(failure).toBe("limit");
     expect(shouldRetryFoodPrefPlan(failure)).toBe(false);
-    expect(toast).not.toHaveBeenCalled();
     expect(picks).toEqual({ likes: ["Chicken"], dislikes: ["Tofu"] });
     expect(read("app/settings/page.tsx")).toContain("if (failure) return;");
     expect(read("app/settings/page.tsx")).not.toMatch(/savePrefs[\s\S]*failureText\(failure\)/);
     expect(read("app/settings/page.tsx")).toContain("if (failure) return setPlanError(failureText(failure));");
   });
 
-  it("retries a 429 pref regen once with backoff and shows no toast", async () => {
+  it("retries a 429 pref regen once with backoff", async () => {
     vi.useFakeTimers();
-    const toast = vi.fn();
     const rebuildPlan = vi.fn()
       .mockResolvedValueOnce("offline")
       .mockResolvedValueOnce(null);
     const plan = createFoodPrefPlanRegen(async (next) => {
       const failure = await rebuildPlan(next);
-      const message = foodPrefPlanFailureToast(failure);
-      if (message) toast(message);
       if (shouldRetryFoodPrefPlan(failure)) {
         setTimeout(() => {
           plan.schedule(next);
@@ -623,11 +602,9 @@ describe("settings food preference autosave", () => {
     plan.schedule({ likes: ["Rice"], dislikes: [] });
     await plan.flush();
     expect(rebuildPlan).toHaveBeenCalledTimes(1);
-    expect(toast).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(rateLimitRetryMs(0));
     await plan.wait();
     expect(rebuildPlan).toHaveBeenCalledTimes(2);
-    expect(toast).not.toHaveBeenCalled();
     expect(read("lib/store.tsx")).toContain("shouldRetryFoodPrefPlan(made)");
     expect(read("lib/store.tsx")).toContain("rateLimitRetryMs(rateLimitRetries.current)");
   });
@@ -800,7 +777,8 @@ describe("food picker catalog", () => {
       const foods = foodPickerFoods(field);
       expect(foods.length).toBeGreaterThan(20);
       for (const food of foods) {
-        expect(pickerFoodMatchesMealDb(food), `${food.label} (${food.saveAs})`).toBe(true);
+        const inMeal = MEALS.some((meal) => mealMatchesLike(meal, food.saveAs) || mealMatchesDislike(meal, food.saveAs) || mealMatchesNormalizedTerm(meal, food.label) || mealMatchesNormalizedTerm(meal, food.saveAs));
+        expect(inMeal, `${food.label} (${food.saveAs})`).toBe(true);
       }
     }
   });

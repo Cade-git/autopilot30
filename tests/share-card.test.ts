@@ -4,11 +4,9 @@ import { mealPhotoSrc } from "@/lib/data/meals";
 import { createDemoState } from "@/lib/demoSeed";
 import { getMeal } from "@/lib/plan";
 import {
-  SHARE_REF_URL_PATTERN,
   buildTodayShareData,
   isTodayShareHidden,
   renderShareCardBlob,
-  shareCardImage,
   shareOrDownloadBlob,
 } from "@/lib/shareCard";
 import type { AppState } from "@/lib/types";
@@ -69,7 +67,7 @@ describe("buildTodayShareData", () => {
     expect(data.dayNumber).toBe(day.dayNumber);
     expect(data.proteinG).toBe(targets.proteinFloorG);
     expect(data.steps).toBe(targets.stepTarget);
-    expect(data.refUrl).toMatch(SHARE_REF_URL_PATTERN);
+    expect(data.refUrl).toMatch(/^https:\/\/easylean\.app\/\?ref=[a-zA-Z0-9_-]{1,64}$/);
     expect(data.meals).toHaveLength(day.meals.length);
     expect(data.meals.map((meal) => meal.slot)).toEqual(day.meals.map((meal) => meal.slot));
     expect(data.meals.map((meal) => meal.name)).toEqual(day.meals.map((meal) => getMeal(meal.mealId).name));
@@ -141,7 +139,7 @@ describe("isTodayShareHidden", () => {
   });
 });
 
-describe("shareCardImage", () => {
+describe("sharing the picture", () => {
   const node = { querySelectorAll: () => [] } as unknown as HTMLElement;
   const blob = new Blob(["png"], { type: "image/png" });
 
@@ -170,7 +168,8 @@ describe("shareCardImage", () => {
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
 
-    await expect(shareCardImage(node, { text: "Today" })).resolves.toBe("downloaded");
+    const picture = (await renderShareCardBlob(node))!;
+    await expect(shareOrDownloadBlob(picture, { text: "Today" })).resolves.toBe("downloaded");
     expect(toBlob).toHaveBeenCalledTimes(2);
     expect(toBlob.mock.calls[0]?.[1]).toMatchObject({ pixelRatio: 1, cacheBust: true });
     expect(click).toHaveBeenCalledTimes(1);
@@ -183,7 +182,6 @@ describe("shareCardImage", () => {
   });
 
   it("returns cancelled when the user dismisses the share sheet", async () => {
-    toBlob.mockResolvedValue(blob);
     const share = vi.fn(async () => {
       throw new DOMException("Share canceled", "AbortError");
     });
@@ -192,7 +190,7 @@ describe("shareCardImage", () => {
       share,
     });
 
-    await expect(shareCardImage(node)).resolves.toBe("cancelled");
+    await expect(shareOrDownloadBlob(blob)).resolves.toBe("cancelled");
     expect(share).toHaveBeenCalledTimes(1);
   });
 

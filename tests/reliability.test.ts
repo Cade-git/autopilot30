@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listSwapOptions, findSwap, generatePlan, getMeal, mealsForPlan, passesDietFilter, setCustomMeals } from "@/lib/plan";
+import { listSwapOptions, generatePlan, getMeal, mealsForPlan, passesDietFilter, setCustomMeals } from "@/lib/plan";
 import { calcTargets } from "@/lib/calc";
 import { MEALS } from "@/lib/data/meals";
 import { STAPLES } from "@/lib/data/staples";
@@ -180,8 +180,6 @@ describe("disliked foods are never planned", () => {
       }
       for (const { slot } of plan[0].meals) {
         for (const option of listSwapOptions(plan[0], slot, person, meals, { foodDislikes })) expect(mealIsDisliked(option, foodDislikes), context).toBe(false);
-        const swap = findSwap(plan[0], slot, person, meals, { foodDislikes });
-        if (swap) expect(mealIsDisliked(swap, foodDislikes), context).toBe(false);
       }
     }
     expect(planned).toBeGreaterThan(100);

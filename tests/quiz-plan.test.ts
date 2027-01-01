@@ -6,7 +6,7 @@ import { applyLocalQuiz, buildPersonalizedPlan } from "@/lib/demoPlan";
 import { buildGroceryList } from "@/lib/groceries";
 import { mealAllowedByPrefs, mealMatchesDislike } from "@/lib/logic/foodPrefs";
 import { routineForDay } from "@/lib/logic/routines";
-import { findSwap, getMeal } from "@/lib/plan";
+import { getMeal, listSwapOptions } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import type { AppState, DailyLog, UserProfile } from "@/lib/types";
 import { inToCm, kgToLb, lbToKg } from "@/lib/units";
@@ -84,8 +84,7 @@ describe("quiz answers drive the plan", () => {
     expect(b.targets.stepTarget).toBe(10000);
 
     for (const day of a.plan) {
-      const swap = findSwap(day, "lunch", PROFILE_A, undefined, { foodDislikes: ["chicken"] });
-      if (swap) expect(mealAllowedByPrefs(swap, ["chicken"])).toBe(true);
+      for (const swap of listSwapOptions(day, "lunch", PROFILE_A, undefined, { foodDislikes: ["chicken"] })) expect(mealAllowedByPrefs(swap, ["chicken"])).toBe(true);
     }
   });
 
