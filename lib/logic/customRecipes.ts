@@ -15,6 +15,9 @@ export const RECIPE_SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"
 export const MAX_CUSTOM_RECIPES = 40;
 export const MAX_INGREDIENTS = 40;
 const MAX_STEPS = 30;
+/** The least a portion can be worked out from. */
+export const MIN_SERVINGS = 0.25;
+export const MIN_CALORIES = 20;
 /** The database refuses steps of 8,000 bytes or more. */
 const MAX_STEP_BYTES = 7000;
 
@@ -321,7 +324,7 @@ function splitInstructionLine(line: string): string[] {
   const cleaned = line.replace(/^\d+[.)]\s+/, "").trim();
   if (!cleaned) return [];
   const sentences = cleaned.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean);
-  return (sentences.length > 1 ? sentences : [cleaned]).flatMap(splitStep);
+  return sentences.length > 1 ? sentences : [cleaned];
 }
 
 function extractMacro(textBlock: string, labels: string[]): number | null {
@@ -473,9 +476,31 @@ export function parseRecipeText(raw: string): ParsedRecipeDraft {
 /** Slow cookers run for hours. */
 const MAX_MINUTES = 720;
 
+/** Joins neighbours that are at most `max` characters long together. */
+function joinShort(parts: string[], max: number): string[] {
+  const out: string[] = [];
+  for (const part of parts) {
+    const joined = out.length ? `${out[out.length - 1]} ${part}` : part;
+    if (out.length && joined.length <= max) out[out.length - 1] = joined;
+    else out.push(part);
+  }
+  return out;
+}
+
+/** Splits long steps, then keeps the list to what one recipe may hold. */
 function fitSteps(steps: string[]): string[] {
+  let fitted = steps.flatMap(splitStep);
+  if (fitted.length > MAX_STEPS) {
+    // The last steps hold the cooking temperature, so steps are joined, not dropped: the shortest first, then from
+    // sentence to sentence, and only when that is still too many, wherever the next word no longer fits.
+    const ended = steps.filter(Boolean).map((step) => (/[.!?:;,]$/.test(step) ? step : `${step}.`));
+    const parts = ended.flatMap(splitStep);
+    for (let max = 40; fitted.length > MAX_STEPS && max <= 240; max += 40) fitted = joinShort(parts, max);
+    if (fitted.length > MAX_STEPS) fitted = splitStep(ended.join(" "));
+    if (fitted.length > MAX_STEPS) fitted = joinShort(parts.join(" ").split(/\s+/), 240);
+  }
   let bytes = 0;
-  return steps.slice(0, MAX_STEPS).filter((step) => (bytes += new TextEncoder().encode(step).length + 8) <= MAX_STEP_BYTES);
+  return fitted.slice(0, MAX_STEPS).filter((step) => (bytes += new TextEncoder().encode(step).length + 8) <= MAX_STEP_BYTES);
 }
 
 export function normalizeDraft(input: unknown): ParsedRecipeDraft {
@@ -499,14 +524,14 @@ export function normalizeDraft(input: unknown): ParsedRecipeDraft {
   const macros = isRecord(src.macrosPerServing) ? src.macrosPerServing : src;
   const cook = num(src.cookMinutes, 0, 0, MAX_MINUTES);
   const steps = Array.isArray(src.steps)
-    ? fitSteps(src.steps.flatMap((s) => splitStep(text(s, MAX_STEP_BYTES))))
+    ? fitSteps(src.steps.map((s) => text(s, MAX_STEP_BYTES)))
     : fallback.steps;
   return {
     title: text(src.title ?? src.name, 80) || fallback.title,
     slot,
-    servings: num(src.servings, 1, 0.25, 48),
+    servings: num(src.servings, 1, MIN_SERVINGS, 48),
     prepMinutes: int(num(src.prepMinutes ?? src.prep_minutes, cook ? 0 : 20, 0, MAX_MINUTES) + cook, 20, 1, MAX_MINUTES),
-    calories: int(macros.calories, fallback.calories, 20, 2500),
+    calories: int(macros.calories, fallback.calories, MIN_CALORIES, 2500),
     proteinG: int(macros.proteinG ?? macros.protein_g ?? macros.protein, fallback.proteinG, 0, 250),
     carbs: int(macros.carbs ?? macros.carbs_g, fallback.carbs, 0, 400),
     fat: int(macros.fat ?? macros.fat_g, fallback.fat, 0, 200),

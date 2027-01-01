@@ -140,6 +140,22 @@ describe("recipes described on a page", () => {
     // An amount is never cut at its point.
     expect(splitStep(`${"a".repeat(228)} for about 1.5 hours.`).join("|")).toContain("1.5 hours.");
   });
+  it("joins steps when there are too many, so the last ones are kept", () => {
+    const ending = ["Cook the chicken to 165 F.", "Serve."];
+    const paragraph = (length: number) => `${"Stir the pot and let it rest ".repeat(20).slice(0, length - 2).trim()}.`;
+    const lists = {
+      paragraphs: [...Array(17).fill(`${paragraph(145)} ${paragraph(145)}`), ...ending],
+      sentences: [...Array(17).fill([60, 75, 80, 70].map(paragraph).join(" ")), ...ending],
+      lines: [...Array.from({ length: 40 }, (_, i) => `Add spice ${i + 1}`), ...ending],
+    };
+    for (const [name, steps] of Object.entries(lists)) {
+      const kept = normalizeDraft({ steps }).steps;
+      expect(kept.length, name).toBeLessThanOrEqual(30);
+      expect(kept.every((s) => s.length <= 240), name).toBe(true);
+      expect(kept.join(" "), name).toBe(steps.map((s) => (s.endsWith(".") ? s : `${s}.`)).join(" "));
+      expect(normalizeDraft({ steps: kept }).steps, name).toEqual(kept);
+    }
+  });
   it("gives the AI what a person would read, without menus or scripts", () => {
     const text = readableText(`<title>Stew</title><nav>Home</nav><script>evil()</script><main><p>${"Story. ".repeat(4000)}</p><h2>Ingredients</h2><ul><li>2 carrots</li></ul></main>`);
     expect(text.length).toBeLessThanOrEqual(15_000);

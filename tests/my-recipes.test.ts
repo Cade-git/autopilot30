@@ -3,12 +3,15 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/meals", useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams() }));
+/** The address as Next gives it out. A push lands at once, and the next draw shows that page. */
+const address = vi.hoisted(() => ({ path: "/meals", go: (path: string) => { address.path = path; window.history.pushState(null, "", path); } }));
+vi.mock("next/navigation", () => ({ usePathname: () => address.path, useRouter: () => ({ push: address.go }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/layout/AppScreen", async () => {
   const { useApp } = await import("@/lib/store");
   return { AppScreen: ({ children }: { children: (state: unknown) => ReactNode }) => { const { state } = useApp(); return state ? children(state) : null; } };
 });
 
+import ImportPage from "@/app/meals/import/page";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { MyRecipes } from "@/components/meals/MyRecipes";
 import { RecipeReview, type UnsavedReview } from "@/components/meals/RecipeImportReview";
@@ -78,6 +81,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/meals");
+  address.path = "/meals";
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -126,6 +130,49 @@ describe("My Recipes", () => {
     await tap("Close");
     await tap("Start a blank recipe");
     expect(fieldNamed("Title").value).toBe("");
+  });
+
+  it("goes on with a closed recipe after another view of Meals was opened", async () => {
+    window.history.replaceState(null, "", "/meals?tab=recipes");
+    await open(person(), () => createElement(MealsPage));
+    await tap("Type it in");
+    await tap("Start a blank recipe");
+    await type(fieldNamed("Title"), "Sunday stew");
+    await tap("Close");
+    await tap("Meal Library");
+    await tap("Keep editing");
+    expect(fieldNamed("Title").value).toBe("Sunday stew");
+    expect(window.location.search).toBe("?tab=recipes");
+    // Opened once: coming back to My Recipes later does not bring it up again.
+    await tap("Close");
+    await tap("Meal Library");
+    await tap("My Recipes");
+    expect(sheet()).toBeNull();
+  });
+
+  it("goes on with an imported recipe on its page, and in My Recipes once that page was left", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+      url.includes("ai-status") ? { link: { enabled: true }, photo: { enabled: false, remainingToday: 0, dailyLimit: 0 } } : { recipe: { ...chili, id: undefined, missingInfo: [] } },
+    )));
+    address.go("/meals/import");
+    await open(person(), () => (address.path === "/today" ? null : createElement(address.path === "/meals" ? MealsPage : ImportPage)));
+    const draw = () => act(async () => app.toggleStepsDone(START));
+    await type(document.querySelector<HTMLInputElement>('input[type="url"]')!, "https://example.com/chili");
+    await act(async () => document.querySelector("form")!.requestSubmit());
+    await settle();
+    await type(fieldNamed("Title"), "My chili");
+    await tap("Close");
+    await tap("Keep editing");
+    expect(address.path).toBe("/meals/import");
+    expect(fieldNamed("Title").value).toBe("My chili");
+
+    await tap("Close");
+    address.go("/today");
+    await draw();
+    await tap("Keep editing");
+    expect(address.path).toBe("/meals");
+    await draw();
+    expect(fieldNamed("Title").value).toBe("My chili");
   });
 
   it("brings the recipe that was just saved into view, once the sheet has closed", async () => {
@@ -181,8 +228,12 @@ describe("Review recipe", () => {
       expect(words()).not.toContain("Add a number to save.");
       await leave(field);
       expect(document.getElementById(field.getAttribute("aria-describedby")!)!.textContent).toBe("Add a number to save.");
+      await type(field, "0");
+      await leave(field);
+      expect(button("Save recipe")!.disabled).toBe(true);
+      expect(words()).toContain(name === "Calories" ? "Enter 20 or more to save." : "Enter 0.25 or more to save.");
       await type(field, was);
-      expect(words()).not.toContain("Add a number to save.");
+      expect(words()).not.toContain("to save.");
       expect(field.getAttribute("aria-invalid")).toBeNull();
     }
   });

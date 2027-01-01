@@ -14,6 +14,8 @@ import {
   looksLikeRecipeInstruction,
   MAX_CUSTOM_RECIPES,
   MAX_INGREDIENTS,
+  MIN_CALORIES,
+  MIN_SERVINGS,
   newCustomRecipeId,
   normalizeDraft,
   recommendPortionMultiplier,
@@ -62,8 +64,9 @@ function toForm(draft: ParsedRecipeDraft) {
 }
 type Form = ReturnType<typeof toForm>;
 
-/** The numbers a portion and the grocery list are made from. */
-const NUMBERS = ["servings", "calories", "proteinG", "carbs", "fat", "fiber"] as const;
+/** The numbers a portion and the grocery list are made from, and the least each can be. The clean-up before saving would raise anything lower. */
+const LEAST = { servings: MIN_SERVINGS, calories: MIN_CALORIES, proteinG: 0, carbs: 0, fat: 0, fiber: 0 };
+const NUMBERS = Object.keys(LEAST) as (keyof typeof LEAST)[];
 
 /** A review closed without saving, to open again just as it was left. */
 export interface UnsavedReview { form: Form; answered: boolean; ownMacros: boolean }
@@ -86,8 +89,8 @@ export function openingForm(draft: ParsedRecipeDraft, blank: boolean): Form {
  * come from. Without one of them the clean-up before saving would write in an example nobody saw. It also drops an
  * "ingredient" that reads as a step.
  */
-export function hasEnoughToSave(form: Pick<Form, "title" | "rows" | "steps" | (typeof NUMBERS)[number]>): boolean {
-  return !!form.title.trim() && !!form.steps.trim() && NUMBERS.every((key) => amount(form[key]) !== undefined) && form.rows.some((row) => row.name.trim() && !looksLikeRecipeInstruction(row.name.trim()));
+export function hasEnoughToSave(form: Pick<Form, "title" | "rows" | "steps" | keyof typeof LEAST>): boolean {
+  return !!form.title.trim() && !!form.steps.trim() && NUMBERS.every((key) => (amount(form[key]) ?? -1) >= LEAST[key]) && form.rows.some((row) => row.name.trim() && !looksLikeRecipeInstruction(row.name.trim()));
 }
 
 /** "1/2", "1 1/2" and "0,5" as numbers. Undefined for anything else. */
@@ -105,13 +108,14 @@ const fromForm = (form: Form): ParsedRecipeDraft => normalizeDraft({
   steps: form.steps.split("\n").map((s) => s.trim()).filter(Boolean),
 });
 
-/** A number the recipe can't be saved without. An empty one is marked at once, and the words wait until the field is left: clearing it to type another moves nothing. */
-function NumberInput({ label, value, inputMode = "numeric", describedBy, onChange, onLeave }: {
-  label: string; value: string; inputMode?: "numeric" | "decimal"; describedBy?: string; onChange: (value: string) => void; onLeave?: () => void;
+/** A number the recipe can't be saved without. An empty or too small one is marked at once, and the words wait until the field is left: clearing it to type another moves nothing. */
+function NumberInput({ label, value, least, inputMode = "numeric", describedBy, onChange, onLeave }: {
+  label: string; value: string; least: number; inputMode?: "numeric" | "decimal"; describedBy?: string; onChange: (value: string) => void; onLeave?: () => void;
 }) {
   const id = useId();
   const [left, setLeft] = useState(false);
-  const missing = amount(value) === undefined;
+  const number = amount(value);
+  const missing = number === undefined || number < least;
   const hint = missing && left ? id : undefined;
   return (
     <div>
@@ -126,7 +130,7 @@ function NumberInput({ label, value, inputMode = "numeric", describedBy, onChang
           onBlur={() => { setLeft(true); onLeave?.(); }}
         />
       </label>
-      {hint && <p id={hint} className="mt-0.5 text-caption text-streak-dark">Add a number to save.</p>}
+      {hint && <p id={hint} className="mt-0.5 text-caption text-streak-dark">{number === undefined ? "Add a number to save." : `Enter ${least} or more to save.`}</p>}
     </div>
   );
 }
@@ -167,7 +171,7 @@ export function RecipeReview({ state, draft, note, source, kept, onClose, onSave
   /** Nobody knew how many plates it makes, so the calories are worked out again for the number they give. Leaving the field as it is says our guess is right. */
   function setServings(raw: string) {
     const servings = amount(raw);
-    const known = !!servings && servings >= 0.25;
+    const known = !!servings && servings >= MIN_SERVINGS;
     if (noServings) setAnswered(known);
     if (!noServings || !known || ownMacros) return set("servings", raw);
     const { calories, proteinG, carbs, fat, fiber } = withServings(draft, servings);
@@ -257,7 +261,7 @@ export function RecipeReview({ state, draft, note, source, kept, onClose, onSave
           />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <NumberInput label="Servings it makes" inputMode="decimal" value={form.servings} describedBy={noServings && !answered ? "servings-nudge" : undefined} onChange={setServings} onLeave={() => setServings(form.servings)} />
+          <NumberInput label="Servings it makes" inputMode="decimal" value={form.servings} least={LEAST.servings} describedBy={noServings && !answered ? "servings-nudge" : undefined} onChange={setServings} onLeave={() => setServings(form.servings)} />
           <label className="block text-sm font-medium">Total minutes
             <input className={`${field} mt-1`} inputMode="numeric" value={form.prepMinutes} onChange={(e) => set("prepMinutes", e.target.value)} />
           </label>
@@ -306,7 +310,7 @@ export function RecipeReview({ state, draft, note, source, kept, onClose, onSave
           <legend className="text-sm font-medium">Nutrition per serving{estimated && <span className="ml-2 rounded-full bg-pale px-2 py-0.5 text-xs font-semibold text-link">Estimated</span>}</legend>
           <div className="mt-1 grid grid-cols-2 gap-2">
             {([["calories", "Calories"], ["proteinG", "Protein g"], ["carbs", "Carbs g"], ["fat", "Fat g"], ["fiber", "Fiber g"]] as const).map(([key, label]) => (
-              <NumberInput key={key} label={label} value={form[key]} onChange={(value) => { setOwnMacros(true); set(key, value); }} />
+              <NumberInput key={key} label={label} value={form[key]} least={LEAST[key]} onChange={(value) => { setOwnMacros(true); set(key, value); }} />
             ))}
           </div>
         </fieldset>

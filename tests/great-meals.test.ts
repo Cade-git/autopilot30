@@ -504,6 +504,9 @@ describe("My Recipes", () => {
     const typed = { ...blank, title: "Bean Chili", rows: [{ ...blank.rows[0], name: "Black beans" }] };
     for (const key of ["servings", "calories", "proteinG", "carbs", "fat", "fiber"] as const) expect(hasEnoughToSave({ ...typed, [key]: " " }), key).toBe(false);
     expect(hasEnoughToSave({ ...typed, servings: "1/2", fiber: "0" })).toBe(true);
+    // The clean-up would raise these to a number nobody typed.
+    for (const low of [{ servings: "0" }, { servings: "0.1" }, { calories: "0" }, { calories: "19" }]) expect(hasEnoughToSave({ ...typed, ...low }), JSON.stringify(low)).toBe(false);
+    expect(hasEnoughToSave({ ...typed, servings: "0.25", calories: "20" })).toBe(true);
   });
 
   it("draws a blank recipe with examples as placeholders, both save buttons off, and the meal as a four-way switch", () => {

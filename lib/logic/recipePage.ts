@@ -1,6 +1,6 @@
 import type { MealSlot } from "../types";
 import { isRecord } from "../guards";
-import { emptyRecipeDraft, estimateRecipeMacros, normalizeRecipeDraft, splitStep, type RecipeDraft } from "./customRecipes";
+import { emptyRecipeDraft, estimateRecipeMacros, normalizeRecipeDraft, type RecipeDraft } from "./customRecipes";
 import { guessAisle, readIngredientLine, splitIngredientList } from "./ingredientLine";
 import { readSiteName } from "../recipeLink";
 
@@ -138,7 +138,7 @@ function fromNode(node: Node, from: { url: string; siteName: string }): RecipeDr
   const nutrition = isRecord(node.nutrition) ? node.nutrition : {};
   const calories = amountOf(nutrition.calories);
   if (!calories) missingInfo.push("nutrition not listed on the page, so check the estimate");
-  const steps = readSteps(node.recipeInstructions).flatMap(splitStep);
+  const steps = readSteps(node.recipeInstructions);
   const total = isoMinutes(node.totalTime);
   const prep = isoMinutes(node.prepTime);
   const cook = isoMinutes(node.cookTime);

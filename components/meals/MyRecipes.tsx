@@ -1,7 +1,8 @@
 "use client";
 
 import { ClipboardPaste, Pencil, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -12,9 +13,10 @@ import { SlotIcon } from "./Dish";
 import { DotLine } from "./DotLine";
 import { RecipeDislikeNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
+import { heldReview, keepEditing, type HeldReview } from "./heldReview";
 import { ImportConsentPrompt } from "./ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
-import { RecipeCredit, RecipeReview, type UnsavedReview } from "./RecipeImportReview";
+import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
 import { RecipePlanControl, useRebuildOnTop } from "./RecipePlanControl";
 import { dayName, useAddToWeek } from "./useAddToWeek";
 import {
@@ -53,6 +55,7 @@ export function addCardMode(chosen: "paste" | "manual" | null): "paste" | "manua
 
 export function MyRecipes({ state }: { state: ReadyState }) {
   const app = useApp();
+  const router = useRouter();
   const toast = useToast();
   const { status, checked, refresh } = useImportStatus();
   const canImport = canImportRecipes(status);
@@ -71,8 +74,16 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   const [note, setNote] = useState("");
   const [draft, setDraft] = useState<ParsedRecipeDraft | RecipeDraft | CustomRecipe | null>(null);
   const [source, setSource] = useState<RecipeSource>("manual");
-  /** What was typed in a review that was closed without saving, once "Keep editing" opens it again. */
-  const [kept, setKept] = useState<UnsavedReview>();
+  /** A review that was closed without saving, once "Keep editing" opens it again. */
+  const [reopened, setReopened] = useState<HeldReview | null>(null);
+  const held = useSyncExternalStore(heldReview.subscribe, heldReview.get, () => null);
+  if (held && held !== reopened) {
+    setReopened(held);
+    setDraft(held.draft);
+    setSource(held.source);
+    setNote(held.note);
+  }
+  useEffect(() => { if (held) heldReview.set(null); }, [held]);
   const [consentPrompt, setConsentPrompt] = useState<"import" | "paste" | null>(null);
   const addToWeek = useAddToWeek();
   const recipes = state.customRecipes ?? [];
@@ -312,15 +323,11 @@ export function MyRecipes({ state }: { state: ReadyState }) {
           state={state}
           draft={draft}
           note={note}
-          kept={kept}
+          kept={reopened?.kept}
           onClose={(unsaved) => {
             setDraft(null);
-            setKept(undefined);
-            if (!unsaved) return;
-            toast("Recipe not saved.", {
-              actionLabel: "Keep editing",
-              onAction: () => { setKept(unsaved); setDraft(draft); setSource(source); setNote(note); },
-            });
+            setReopened(null);
+            if (unsaved) toast("Recipe not saved.", { actionLabel: "Keep editing", onAction: () => keepEditing({ draft, source, note, kept: unsaved }, router) });
           }}
           onSave={async (recipe, addNow) => {
             const planned = await app.saveCustomRecipe(recipe, { plan: !addNow });
@@ -328,7 +335,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
             // A new recipe's card is brought into view, unless the import sheet is about to open again over it.
             if (!("id" in draft) && (!imported || addNow)) added.current = recipe.id;
             setChosen(null);
-            setKept(undefined);
+            setReopened(null);
             // The next paste starts in an empty box. Editing a saved recipe leaves what is waiting there alone.
             if (source === "paste" && !("id" in draft)) setPaste("");
             const line = planned ? `Saved, and on your plan for ${dayName(planned, app.today)}. Your grocery list is updated.` : "";
