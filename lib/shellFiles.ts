@@ -32,13 +32,17 @@ export function shellFiles(distDir: string): string[] {
     if (!named.length) throw new Error(`The build names no files for /${page}`);
     for (const file of named) files.add(file);
   }
+  const named = files.size;
   // A Set also visits what is added while it is being walked.
   for (const file of files) {
     if (!file.endsWith(".js")) continue;
-    for (const part of fs.readFileSync(path.join(distDir, file), "utf8").match(/static\/chunks\/[\w.~()%@-]+\.(?:js|css)/g) ?? []) {
+    // Vercel keeps them in static/immutable/chunks, other builds in static/chunks.
+    for (const part of fs.readFileSync(path.join(distDir, file), "utf8").match(/static\/(?:[\w-]+\/)*chunks\/[\w.~()%@-]+\.(?:js|css)/g) ?? []) {
       if (fs.existsSync(path.join(distDir, part))) files.add(part);
     }
   }
+  // The app always has parts that load later. Finding none means the scripts name them in a way this does not know.
+  if (files.size === named) throw new Error("The scripts of the app pages name no parts that load later");
   return [...files].map((file) => `/_next/${file}`).sort();
 }
 

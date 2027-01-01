@@ -16,7 +16,7 @@ type Copies = Map<string, Response>;
 type Asked = { path: string; redirect?: string };
 
 /** Runs the real worker against a pretend server and cache. */
-function worker(server: (path: string) => Answer, boxes = new Map<string, Copies>()) {
+function worker(server: (path: string) => Answer, boxes = new Map<string, Copies>(), noRoomFor: (path: string) => boolean = () => false) {
   const listeners = new Map<string, (event: unknown) => void>();
   const asked: Asked[] = [];
   const messages: unknown[] = [];
@@ -28,7 +28,10 @@ function worker(server: (path: string) => Answer, boxes = new Map<string, Copies
   const box = (name: string) => boxes.get(name) ?? boxes.set(name, new Map()).get(name)!;
   const open = (name: string) => ({
     match: async (r: string | { url: string }) => box(name).get(pathOf(r))?.clone(),
-    put: async (r: string | { url: string }, response: Response) => void box(name).set(pathOf(r), response),
+    put: async (r: string | { url: string }, response: Response) => {
+      if (noRoomFor(pathOf(r))) throw new DOMException("full", "QuotaExceededError");
+      box(name).set(pathOf(r), response);
+    },
     keys: async () => [...box(name).keys()].map((path) => ({ url: HOST + path })),
     delete: async (r: string) => box(name).delete(pathOf(r)),
   });
@@ -425,6 +428,27 @@ describe("a first visit", () => {
     await worker(release("r2"), boxes).read("/today");
     expect(stored.has("/_next/static/chunks/r2-sheet.js")).toBe(true);
     expect(await worker(() => offline, boxes).read("/today")).toContain("/today r2");
+  });
+
+  it("keeps the files of the release on screen, also after going back to it or when newer ones never finished", async () => {
+    const back = new Map<string, Copies>();
+    for (const id of ["r2", "r3", "r4", "r2", "r5"]) await worker(release(id), back).read("/today");
+    expect(back.get(CACHE)!.has("/_next/static/chunks/r2-sheet.js")).toBe(true);
+    const weak = new Map<string, Copies>();
+    await worker(release("r1"), weak).read("/today");
+    for (const id of ["r2", "r3", "r4"]) await worker(release(id, offline), weak).read("/today");
+    await worker(release("r5"), weak).read("/today");
+    expect(weak.get(CACHE)!.has("/_next/static/chunks/r1-sheet.js")).toBe(true);
+    expect(await worker(() => offline, weak).read("/today")).toContain("/today r5");
+  });
+
+  it("does not stay on the old release when the phone has no room for the new one", async () => {
+    const boxes = new Map<string, Copies>();
+    await worker(release("r1"), boxes).read("/today");
+    const full = (path: string) => path.includes("/chunks/r2");
+    expect(await worker(release("r2"), boxes, full).read("/today")).toContain("r1");
+    expect(await worker(release("r2"), boxes, full).read("/today")).toContain("r2");
+    expect(await worker(() => offline, boxes).read("/today")).toContain("/today r1");
   });
 
   it("does not fetch a file it already has, and saves nothing but our own build files", async () => {

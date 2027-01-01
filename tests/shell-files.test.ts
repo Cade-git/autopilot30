@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -33,6 +33,20 @@ describe("the list of files the app pages need", () => {
   it("has what the manifests name and everything those files load later, and nothing else", () => {
     const names = ["react.js", "layout.js", "app.css", ...PAGES.map((page) => `${page}.js`), "sheet.js", "chart.js", "sheet.css"];
     expect(shellFiles(dist)).toEqual(names.map((name) => `/_next/static/chunks/${name}`).sort());
+  });
+
+  it("also finds them where Vercel puts them", () => {
+    const names = shellFiles(dist);
+    const move = (text: string) => text.replaceAll("static/chunks/", "static/immutable/chunks/");
+    for (const file of ["build-manifest.json", ...PAGES.map((page) => `server/app/${page}/page_client-reference-manifest.js`)]) put(file, move(readFileSync(path.join(dist, file), "utf8")));
+    for (const file of readdirSync(path.join(dist, "static/chunks"))) put(`static/immutable/chunks/${file}`, move(readFileSync(path.join(dist, "static/chunks", file), "utf8")));
+    rmSync(path.join(dist, "static/chunks"), { recursive: true });
+    expect(shellFiles(dist)).toEqual(names.map(move));
+  });
+
+  it("stops the build when no script names a part that loads later", () => {
+    chunk("today.js");
+    expect(() => shellFiles(dist)).toThrow("load later");
   });
 
   it("is written next to the files, under its release", () => {

@@ -160,7 +160,7 @@ const currentRelease = async () => (await (await caches.open(RELEASE)).match("/r
  */
 async function savePage(path, response) {
   const lost = (error) => {
-    cutOff = true;
+    if (error?.name !== "QuotaExceededError") cutOff = true; // a full disk is not a lost connection
     throw error;
   };
   const cache = await caches.open(CACHE);
@@ -183,7 +183,11 @@ async function savePage(path, response) {
     if (release && !cutOff) {
       const before = await currentRelease();
       await (await caches.open(RELEASE)).put("/release", new Response(release));
-      if (release !== before) await dropOldTabs(release);
+      if (release !== before) {
+        // The release on screen and the new one were used last, whatever else came by in between.
+        for (const used of [before, release]) if (used) await moveListLast(cache, used).catch(() => {});
+        await dropOldTabs(release);
+      }
     }
   }
 }
@@ -259,16 +263,27 @@ async function dropOldTabs(release) {
   }
 }
 
+const isListOf = (url, release) => new URL(url).pathname === `/_next/static/shell-${release}.json`;
+async function moveListLast(cache, release) {
+  const key = (await cache.keys()).find((request) => isListOf(request.url, release));
+  const list = key && (await cache.match(key.url));
+  if (!list) return;
+  await cache.delete(key.url);
+  await cache.put(key.url, list);
+}
+
 /** How many releases keep their files here. A tab that was left open still loads parts of the release it started with. */
 const RELEASES_KEPT = 3;
 /** Forgets build files that only older releases used, so they don't pile up. */
 async function dropOldFiles() {
   const cache = await caches.open(CACHE);
+  const [release, ...pages] = await Promise.all([currentRelease(), ...APP_PAGES.map((path) => cache.match(path))]);
+  if (!release) return; // after a Refresh or a sign-out: the next visit says which one counts
   const files = (await cache.keys()).map((request) => request.url).filter((url) => new URL(url).pathname.startsWith("/_next/static/"));
-  const lists = files.filter((url) => LIST.test(new URL(url).pathname)); // oldest first
+  const lists = files.filter((url) => LIST.test(new URL(url).pathname)); // used longest ago first
   if (lists.length <= RELEASES_KEPT) return;
-  const release = await currentRelease();
-  const kept = lists.filter((url, i) => i >= lists.length - RELEASES_KEPT || url.includes(`/shell-${release}.json`));
+  const open = [release, ...pages.map((page) => page && releaseOf(page))]; // never the files of a page that is saved here
+  const kept = lists.filter((url, i) => i >= lists.length - RELEASES_KEPT || open.some((one) => one && isListOf(url, one)));
   const used = new Set(kept.map((url) => new URL(url).pathname));
   for (const url of kept) for (const file of await (await cache.match(url)).json()) used.add(file);
   for (const path of SHELL) for (const file of filesOf((await (await cache.match(path))?.text()) ?? "")) used.add(new URL(file, location.origin).pathname);
