@@ -234,7 +234,7 @@ Servings: 2
     expect(draft.calories).toBeGreaterThan(100);
     expect(draft.proteinG).toBeGreaterThan(10);
     expect(draft.calories).not.toBe(400);
-    expect(ESTIMATED_MACROS_NOTE).toBe("Estimated macros — confirm or adjust before saving");
+    expect(ESTIMATED_MACROS_NOTE).toBe("Estimated macros. Confirm or adjust before saving.");
     expect(read("components/meals/MyRecipes.tsx")).toContain("ESTIMATED_MACROS_NOTE");
   });
 });

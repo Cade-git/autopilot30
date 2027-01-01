@@ -3,8 +3,8 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { guessAisle, readIngredientLine } from "@/lib/logic/ingredientLine";
-import { isoMinutes, readRecipePage, readSlot, readYield, readableText, siteNameOf, splitStep } from "@/lib/logic/recipePage";
-import { newCustomRecipeId, normalizeCustomRecipes, type RecipeDraft } from "@/lib/logic/customRecipes";
+import { isoMinutes, readRecipePage, readSlot, readYield, readableText, siteNameOf } from "@/lib/logic/recipePage";
+import { newCustomRecipeId, normalizeCustomRecipes, normalizeDraft, parseRecipeText, splitStep, type RecipeDraft } from "@/lib/logic/customRecipes";
 import { isVideoSite, linkInText, readPageLink, readSourceUrl } from "@/lib/recipeLink";
 import { isPublicAddress } from "@/lib/server/recipeWeb/address";
 import * as net from "@/lib/server/recipeWeb/http";
@@ -125,6 +125,20 @@ describe("recipes described on a page", () => {
     expect(long.length).toBeGreaterThan(1);
     expect(long.every((s) => s.length <= 240)).toBe(true);
     expect(long.join(" ")).toBe("Stir well for one minute. ".repeat(20).trim());
+  });
+  it("keeps every word of a long step that was typed or pasted", () => {
+    const sentence = `Turn the chicken ${"and spoon the sauce over it ".repeat(10)}then cook it for 1.5 hours to 165 F.`;
+    const step = `${"Keep the lid on for now. ".repeat(8)}${sentence}`;
+    const typed = normalizeDraft({ steps: [step, "Serve."] }).steps;
+    const pasted = parseRecipeText(`Chicken\nIngredients\n1 lb chicken breast\nSteps\n1. ${sentence}\n2. Serve.`).steps;
+    for (const [steps, whole] of [[typed, step], [pasted, sentence]] as const) {
+      expect(steps.every((s) => s.length <= 240)).toBe(true);
+      expect(steps.join(" ")).toBe(`${whole} Serve.`);
+    }
+    // Saved steps are short enough already, so they stay as they are.
+    expect(normalizeDraft({ steps: typed }).steps).toEqual(typed);
+    // An amount is never cut at its point.
+    expect(splitStep(`${"a".repeat(228)} for about 1.5 hours.`).join("|")).toContain("1.5 hours.");
   });
   it("gives the AI what a person would read, without menus or scripts", () => {
     const text = readableText(`<title>Stew</title><nav>Home</nav><script>evil()</script><main><p>${"Story. ".repeat(4000)}</p><h2>Ingredients</h2><ul><li>2 carrots</li></ul></main>`);

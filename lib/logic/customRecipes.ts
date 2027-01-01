@@ -279,8 +279,8 @@ export function estimateRecipeMacros(ingredients: readonly Ingredient[], serving
   };
 }
 
-export const ESTIMATED_MACROS_NOTE = "Estimated macros — confirm or adjust before saving";
-export const ESTIMATED_SERVINGS_NOTE = "Servings were estimated from the pot size — confirm before saving";
+export const ESTIMATED_MACROS_NOTE = "Estimated macros. Confirm or adjust before saving.";
+export const ESTIMATED_SERVINGS_NOTE = "Servings were estimated from the pot size. Confirm before saving.";
 
 const POT_TITLE = /\b(chili|soup|stew|curry|chowder|casserole|bake|pot)\b/i;
 
@@ -299,11 +299,29 @@ export function estimateServingsFromTotals(
   return servings;
 }
 
+/** Splits long steps between sentences, so none is cut off at the 240 characters a step may have. */
+export function splitStep(step: string): string[] {
+  if (step.length <= 240) return step ? [step] : [];
+  const out: string[] = [];
+  let part = "";
+  for (const sentence of step.split(/(?<=[.!?])(?=\s)/)) {
+    for (const piece of sentence.length > 240 ? sentence.match(/.{1,238}(?:\s|$)|.{1,238}/g) ?? [] : [sentence]) {
+      if (part && (part + piece).length > 240) {
+        out.push(part.trim());
+        part = "";
+      }
+      part += piece;
+    }
+  }
+  if (part.trim()) out.push(part.trim());
+  return out;
+}
+
 function splitInstructionLine(line: string): string[] {
   const cleaned = line.replace(/^\d+[.)]\s+/, "").trim();
   if (!cleaned) return [];
   const sentences = cleaned.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean);
-  return (sentences.length > 1 ? sentences : [cleaned]).map((step) => step.slice(0, 240));
+  return (sentences.length > 1 ? sentences : [cleaned]).flatMap(splitStep);
 }
 
 function extractMacro(textBlock: string, labels: string[]): number | null {
@@ -428,7 +446,7 @@ export function parseRecipeText(raw: string): ParsedRecipeDraft {
   }
   const estimated = labeledCalories === null ? estimateRecipeMacros(parsedIngredients, servings) : null;
   if (labeledCalories === null) reviewNotes.push(ESTIMATED_MACROS_NOTE);
-  if (!steps.length) reviewNotes.push("No cooking steps were found — add them before saving.");
+  if (!steps.length) reviewNotes.push("No cooking steps were found. Add them before saving.");
   // Kept as the first step too, so it stays with the recipe after it is saved.
   const check = checkRecipeNote(vague);
   if (check) reviewNotes.push(check);
@@ -481,7 +499,7 @@ export function normalizeDraft(input: unknown): ParsedRecipeDraft {
   const macros = isRecord(src.macrosPerServing) ? src.macrosPerServing : src;
   const cook = num(src.cookMinutes, 0, 0, MAX_MINUTES);
   const steps = Array.isArray(src.steps)
-    ? fitSteps(src.steps.map((s) => text(s, 240)).filter(Boolean))
+    ? fitSteps(src.steps.flatMap((s) => splitStep(text(s, MAX_STEP_BYTES))))
     : fallback.steps;
   return {
     title: text(src.title ?? src.name, 80) || fallback.title,
