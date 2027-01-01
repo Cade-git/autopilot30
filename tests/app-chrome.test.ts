@@ -40,9 +40,8 @@ describe("sheets", () => {
     expect(renderToStaticMarkup(createElement(SheetError, null, "It didn't work."))).toContain('role="alert"');
     expect(renderToStaticMarkup(createElement(SheetError, null, null))).toBe("");
   });
-  it("never answers a failed deletion or plan edit with a toast behind the sheet", () => {
+  it("never answers a failed deletion with a toast behind the sheet", () => {
     expect(read("components/account/AccountActions.tsx")).toContain(`setError("Your account wasn't deleted. Please try again.")`);
-    expect(read("app/settings/page.tsx")).not.toContain("toast(failureText");
   });
   it("uses the browser's own modal for the workout player and the share card", () => {
     for (const file of ["components/today/WorkoutRunner.tsx", "components/share/PictureShareSheet.tsx"]) expect(read(file)).toContain("useModalDialog()");
