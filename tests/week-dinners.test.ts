@@ -15,7 +15,8 @@ import { ShareDinnersButton } from "@/components/share/ShareDinnersButton";
 import { WeekDinnersCard } from "@/components/share/WeekDinnersCard";
 import { ToastProvider } from "@/components/ui/Toast";
 import { FILMING_PROFILE_ID } from "@/lib/demo";
-import { FAST_FOOD, MEALS } from "@/lib/data/library";
+import { FAST_FOOD, MEALS, setLibrary } from "@/lib/data/library";
+import { bundledLibrary } from "@/lib/server/library";
 import { mealPhotoSrc } from "@/lib/data/meals";
 import { getMeal } from "@/lib/plan";
 import { renderShareCardBlob, todayShareRefUrl } from "@/lib/shareCard";
@@ -79,11 +80,19 @@ describe("the picture", () => {
     expect(count(draw(weekDinners(plan, 29)), "<li ")).toBe(2);
   });
   it("draws the dinner icon, not an emoji, for a dinner without a photo", () => {
-    const meal = MEALS.find((m) => m.slot === "dinner" && !mealPhotoSrc(m.id))!;
+    // Every library meal has a photo now, so a dinner added under an id the photo list does not know stands in.
+    const base = MEALS.find((m) => m.slot === "dinner")!;
+    const meal = MEALS.find((m) => m.slot === "dinner" && !mealPhotoSrc(m.id)) ?? { ...base, id: "no-photo-stand-in" };
+    const library = bundledLibrary();
+    if (!MEALS.some((m) => m.id === meal.id)) setLibrary({ ...library, meals: [...library.meals, meal] });
+    try {
     const data = weekDinners(withDinner(plan, 1, { mealId: meal.id }), 1);
     expect(data.dinners[0]).toEqual({ weekday: "Monday", name: meal.name });
     expect(draw(data)).toContain("lucide-soup");
     expect(draw(data)).not.toMatch(/\p{Extended_Pictographic}/u);
+    } finally {
+      setLibrary(library);
+    }
   });
   it("shades a photo enough for white words, and fades out with no visible edge", () => {
     const html = draw({ dinners: [{ weekday: "Monday", name: "Soup", imageSrc: "/meals/x.webp" }] });
