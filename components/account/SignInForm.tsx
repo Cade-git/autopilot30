@@ -2,7 +2,7 @@
 
 import { CircleCheck } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GoogleButton } from "@/components/brand/GoogleButton";
 import { Clickwrap } from "@/components/legal/Clickwrap";
 import { Button } from "@/components/ui/Button";
@@ -25,8 +25,8 @@ import { TextField } from "./TextField";
 const PROBLEMS: Record<string, string> = {
   bad_email: "Check your email address.",
   bad_password: "That password is too short or too easy to guess. Use at least 8 characters.",
-  email_taken: "This email already has an account. Sign in instead.",
-  wrong_login: "That email and password don't match. If you've used Google with this email, continue with Google.",
+  email_taken: "You have an account. Sign in instead.",
+  wrong_login: "That email and password don't match. Used Google before? Continue with Google.",
   not_agreed: "Check the box to agree before you create an account.",
   consent_outdated: "The Terms of Service or Privacy Policy changed since this page loaded. Refresh this page, then try again.",
   slow_down: "Too many tries. Wait a while and try again.",
@@ -93,6 +93,8 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const [shortPassword, setShortPassword] = useState(false);
   const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(() => (googleFailed && google ? null : linkProblemText(problem)));
+  const problemId = useId();
+  const badEmail = error === PROBLEMS.bad_email;
   const [googleError, setGoogleError] = useState(() => (googleFailed && google ? linkProblemText("google") : null));
   /** True until the device is read, because most people sign up right after the quiz. */
   const [quizDone, setQuizDone] = useState(true);
@@ -118,7 +120,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const change = (m: Mode) => { setMode(m); setError(null); setGoogleError(null); setSent(false); setShortPassword(false); };
 
   async function submit(form: HTMLFormElement) {
-    if (!ready) return;
+    if (busy || !ready) return;
     if (mode === "signup") {
       // The browser's own check is off on this form (noValidate), so the same two rules are read here.
       const emailBox = form.elements.namedItem("email") as HTMLInputElement | null;
@@ -159,7 +161,9 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           ? "We'll email you a link to choose a new one."
           : mode === "signup" && !isPaywallEnabled()
             ? "Free account · No credit card. Your plan stays with you on every device you sign in on."
-            : "Your plan and progress are saved to your account, on every device you sign in on."}
+            : mode === "signin" && hydrated && quizDone
+              ? "If this account already has a plan, we'll open that one, not the new one."
+              : "Your plan and progress are saved to your account, on every device you sign in on."}
       </p>
       </div>
       <div>
@@ -204,7 +208,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
         </p>
       ) : (
         <form method="post" noValidate={mode === "signup"} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
-          <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={badEmail || undefined} aria-describedby={badEmail ? problemId : undefined} />
           {mode !== "forgot" && (
             <TextField
               label="Password" type="password" name="password" value={password}
@@ -215,10 +219,11 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
             />
           )}
           {/* Room for the message, so the button does not move when one shows: two lines, and one on sign-up, the long screen. The forgot form is short, so on a narrow phone it keeps a third. */}
-          <div className={`${mode === "signup" ? "!mt-1 min-h-5" : mode === "forgot" ? "!mt-1.5 min-h-10 max-[359px]:min-h-[60px]" : "!mt-1.5 min-h-10"}`}>
+          <div id={problemId} className={`${mode === "signup" ? "!mt-1 min-h-5" : mode === "forgot" ? "!mt-1.5 min-h-10 max-[359px]:min-h-[60px]" : "!mt-1.5 min-h-10"}`}>
             {error && <Problem>{error}</Problem>}
           </div>
-          <Button type={hydrated ? "submit" : "button"} disabled={busy || !ready} aria-disabled={busy || !ready} className={mode === "signup" ? "!mt-1" : "!mt-1.5"}>
+          {/* Busy is not `disabled`: that would drop the keyboard's place, and a failed try would start again from the top of the page. */}
+          <Button type={hydrated ? "submit" : "button"} disabled={!ready} aria-disabled={busy || !ready} className={mode === "signup" ? "!mt-1" : "!mt-1.5"}>
             {busy ? "One moment…" : ready ? (mode === "signup" ? signupCopy(quizDone).button : TEXT[mode].button) : "Agree to continue"}
           </Button>
         </form>

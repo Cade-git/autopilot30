@@ -9,6 +9,7 @@ import { Hero } from "@/components/site/Hero";
 import { PlanProvider } from "@/components/site/PlanChoice";
 import { Problem } from "@/components/site/Problem";
 import { GALLERY, SAMPLE_DAY } from "@/components/site/sampleDay";
+import { CloseCtas, PriceCtas } from "@/components/site/Ctas";
 import { SignedInProvider } from "@/components/site/SignedIn";
 import { SiteNav } from "@/components/site/SiteNav";
 import { Solution } from "@/components/site/Solution";
@@ -112,6 +113,16 @@ describe("landing page", () => {
     expect(top(true)).not.toMatch(/Log in|Get Started|No credit card/);
     expect(top(false)).toContain("Log in");
     expect(top(false)).not.toContain("Open my plan");
+  });
+
+  it("does the same under the price and at the end of the page", () => {
+    const low = (signedIn: boolean) =>
+      renderToStaticMarkup(createElement(SignedInProvider, { value: signedIn } as ComponentProps<typeof SignedInProvider>, createElement(ToastProvider, null, createElement(PlanProvider, null, createElement(PriceCtas), createElement(CloseCtas)))));
+    expect(low(true).match(/<a[^>]*href="\/today"[^>]*>Open my plan<\/a>/g)).toHaveLength(2);
+    expect(low(true)).not.toMatch(/Get Started|free account|No credit card|Already have an account/i);
+    expect(low(false).match(/Get Started/g)).toHaveLength(2);
+    expect(low(false)).toContain("Already have an account?");
+    expect(low(false)).not.toContain("Open my plan");
   });
 
   it("says what the quiz offers, and nothing about allergies", () => {
