@@ -14,7 +14,7 @@ import { addDays, daysBetween } from "@/lib/dates";
 import { swapOutDisliked } from "@/lib/dislikedPlan";
 import { swapOutSlow } from "@/lib/quickPlan";
 import { buildGroceryList } from "@/lib/groceries";
-import { ateSomethingElse, planEatingOut, putMeal, restoreDay, setEaten } from "@/lib/kitchen";
+import { ateSomethingElse, planEatingOut, putMeal, setEaten, undoChange } from "@/lib/kitchen";
 import { keepLivedDays } from "@/lib/livedPlan";
 import { customRecipeToMeal, emptyRecipeDraft, normalizeCustomRecipes, parseRecipeText, servingsUnclear, SLOT_SHARE, withServings, type RecipeDraft } from "@/lib/logic/customRecipes";
 import { foodAmount } from "@/lib/logic/storeFoods";
@@ -273,7 +273,7 @@ describe("cook once, eat twice", () => {
     const swapped = putMeal(s, tonight, "dinner", another("dinner"));
     expect(cooks(swapped.plan)).toHaveLength(cooks(s.plan).length - 1);
     expect(roles(setEaten(s, tonight, "dinner", true).plan, day)).toEqual(["cook", "leftover"]);
-    expect(roles(restoreDay(swapped, s.plan[day - 1], s.stock).plan, day)).toEqual(["cook", "leftover"]);
+    expect(roles(undoChange(swapped, s, swapped, tonight).plan, day)).toEqual(["cook", "leftover"]);
   });
   it("never plans a leftover more than 3 days after it was cooked, whatever is changed", () => {
     const fresh = (plan: DailyPlan[], label: string) => {
@@ -297,7 +297,7 @@ describe("cook once, eat twice", () => {
       const swapped = putMeal(s, d.date, slot, another(slot));
       fresh(swapped.plan, `${slot} swapped on ${d.date}`);
       fresh(ateSomethingElse(s, d.date, slot, { orderId: "est_medium" }).plan, `${slot} eaten out on ${d.date}`);
-      fresh(restoreDay(swapped, d, s.stock).plan, `${slot} put back on ${d.date}`);
+      fresh(undoChange(swapped, s, swapped, d.date).plan, `${slot} put back on ${d.date}`);
     }
     fresh(swapOutDisliked({ ...s, foodDislikes: ["rice", "beef"] }, START).plan, "dislikes");
     fresh(swapOutSlow({ ...s, profile: { ...s.profile!, quickMeals: true } }, START).plan, "quick meals");

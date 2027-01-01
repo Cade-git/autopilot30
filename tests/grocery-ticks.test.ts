@@ -16,7 +16,7 @@ import { addDays } from "@/lib/dates";
 import { applyLocalQuiz, buildPersonalizedPlan, rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { createStalledDemoState } from "@/lib/demoSeed";
 import { checkKey, isMoreKey } from "@/lib/groceries";
-import { ateSomethingElse, groceryItems, keepTicks, putMeal, restoreDay, setEaten, swapGroups, toggleGroceryItem, undoOffPlan } from "@/lib/kitchen";
+import { ateSomethingElse, groceryItems, keepTicks, putMeal, setEaten, swapGroups, toggleGroceryItem, undoChange, undoOffPlan } from "@/lib/kitchen";
 import { isStockItem } from "@/lib/logic/inventory";
 import { isStapleName } from "@/lib/logic/storeFoods";
 import { getMeal } from "@/lib/plan";
@@ -218,12 +218,55 @@ describe("one meal swapped", () => {
         // A food nobody needs now keeps its tick: the swap may be taken back.
         for (const row of rows(s)) if (!rows(next).some((r) => r.food.key === row.food.key)) expect(next.groceryChecks[checkKey(0, row.key)], row.key).toBe(true);
         cleared += ticks(s).length - ticks(next).length;
-        const back = restoreDay(next, day, s.stock, s.offPlan, s.groceryChecks);
+        const back = undoChange(next, s, next, day.date);
         expect(back.groceryChecks).toEqual(s.groceryChecks);
         expect(rows(back)).toEqual(rows(s));
       }
     }
     expect(cleared).toBeGreaterThan(0);
+  });
+
+  describe("taken back after something else was done", () => {
+    const s = tickAll(person(), [0]);
+    const swapsOf = (from: AppState) => from.plan.slice(0, 7).flatMap((day) => (["breakfast", "lunch", "dinner"] as const).map((slot) => {
+      const made = keepTicks(from, putMeal(from, day.date, slot, swapGroups(from, day.date, slot, START).rest[0].meal.id), START);
+      return { day, slot, made };
+    }));
+
+    it("leaves a food ticked since ticked, and at home", () => {
+      for (const { day, made } of swapsOf(person())) {
+        const row = rows(made)[0];
+        const bought = toggleGroceryItem(made, 0, row.key, START);
+        const back = undoChange(bought, person(), made, day.date);
+        expect(ticks(back)).toEqual(ticks(bought));
+        expect(back.stock).toEqual(bought.stock);
+        expect(back.plan).toEqual(person().plan);
+      }
+    });
+
+    it("leaves a food unticked since unticked, also once a sync has dropped the key", () => {
+      for (const { day, made } of swapsOf(s)) {
+        const key = checkKey(0, rows(made).find((row) => row.checked)!.key);
+        const { [key]: _gone, ...groceryChecks } = made.groceryChecks;
+        for (const checks of [groceryChecks, { ...groceryChecks, [key]: false }]) {
+          expect(ticks(undoChange({ ...made, groceryChecks: checks }, s, made, day.date))).not.toContain(key);
+        }
+      }
+    });
+
+    it("leaves a meal eaten since eaten, and its food used once", () => {
+      for (const { day, slot, made } of swapsOf(s)) {
+        const other = slot === "breakfast" ? "dinner" : "breakfast";
+        const back = undoChange(setEaten(made, day.date, other, true), s, made, day.date);
+        const straight = setEaten(s, day.date, other, true);
+        expect(back.plan, `${day.date} ${slot}`).toEqual(straight.plan);
+        for (const [key, qty] of Object.entries(amounts(straight))) expect(amounts(back)[key], `${day.date} ${slot} ${key}`).toBeCloseTo(qty, 5);
+        // The new meal was eaten, and is gone again with the swap: so is the food it took.
+        const ate = undoChange(setEaten(made, day.date, slot, true), s, made, day.date);
+        expect(ate.plan).toEqual(s.plan);
+        for (const [key, qty] of Object.entries(amounts(s))) expect(amounts(ate)[key], `${day.date} ${slot} ${key}`).toBeCloseTo(qty, 5);
+      }
+    });
   });
 
   it("something else eaten and taken back asks for nothing that is at home", () => {
@@ -367,5 +410,22 @@ describe("in the app", () => {
     await run(() => undo());
     expect(getMeal(app.state!.plan.find((d) => d.date === pick.date)!.meals.find((m) => m.slot === "dinner")!.mealId).id).not.toBe(pick.id);
     expect(ticks(app.state!).sort()).toEqual(ticks(s).sort());
+  });
+
+  it("Undo leaves a food ticked while its message was up", async () => {
+    const s = person();
+    await open(s, true);
+    let undo = () => {};
+    await run(() => {
+      undo = app.rememberDay(START);
+      app.chooseSwapMeal(START, "lunch", swapGroups(s, START, "lunch", START).rest[0].meal.id);
+    });
+    const { key } = rows(app.state!)[0];
+    await run(() => app.toggleGrocery(0, key));
+    const bought = amounts(app.state!);
+    await run(() => undo());
+    expect(app.state!.plan[0]).toEqual(s.plan[0]);
+    expect(ticks(app.state!)).toEqual([checkKey(0, key)]);
+    expect(amounts(app.state!)).toEqual(bought);
   });
 });

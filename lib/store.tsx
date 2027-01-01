@@ -39,7 +39,7 @@ import {
   stopFilmingSession,
   stripFilmingQuery,
 } from "./filming";
-import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, keepTicks, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, tidyKitchen, toggleGroceryItem, undoOffPlan, withoutLines } from "./kitchen";
+import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, keepTicks, planEatingOut, planNewRecipe, putMeal, setEaten, tidyKitchen, toggleGroceryItem, undoChange, undoOffPlan, withoutLines } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
 import { askServerNext, forgetShared } from "./savedPages";
 import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
@@ -1017,9 +1017,11 @@ function useAppStore(unused: boolean) {
 
       /** Call before a change to a day. What it returns puts the day back, with the food that belonged to it. */
       rememberDay: (date: string): (() => void) => {
-        const { plan, stock, offPlan, groceryChecks } = ref.current;
-        const day = plan.find((d) => d.date === date);
-        return () => { if (day) update((s) => restoreDay(s, day, stock, offPlan, groceryChecks)); };
+        const before = ref.current;
+        // The change is made right after this call, in the same tap.
+        let after = before;
+        queueMicrotask(() => { after = ref.current; });
+        return () => update((s) => undoChange(s, before, after, date));
       },
 
       /** "I ate something else": an order, a quick estimate or one of their recipes. The rest of the day is resized. */
