@@ -93,4 +93,40 @@ describe("a try that fails", () => {
     expect(input("email").getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(input("email").getAttribute("aria-describedby")!)?.textContent).toBe("Check your email address.");
   });
+
+  it("says what is missing in the form's own words, and sends nothing", async () => {
+    const fetch = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetch);
+    await show("signin");
+    expect(document.querySelector("form")!.noValidate).toBe(true);
+    await act(async () => submit().click());
+    expect(document.activeElement).toBe(input("email"));
+    expect(document.querySelector("[role=alert]")?.textContent).toBe("Check your email address.");
+
+    await fill(input("email"), "sam@example.com");
+    expect(document.querySelector("[role=alert]")).toBeNull();
+    await act(async () => submit().click());
+    expect(document.activeElement).toBe(input("password"));
+    expect(input("email").getAttribute("aria-invalid")).toBeNull();
+    expect(input("password").getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(input("password").getAttribute("aria-describedby")!)?.textContent).toBe("Enter your password.");
+    expect(fetch).not.toHaveBeenCalled();
+
+    // An older password may be short. Only the server can say it is wrong.
+    await fill(input("password"), "abc");
+    expect(document.querySelector("[role=alert]")).toBeNull();
+    await act(async () => submit().click());
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does the same for the email that gets a reset link", async () => {
+    const fetch = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetch);
+    await show("signin");
+    await act(async () => [...document.querySelectorAll("button")].find((el) => el.textContent === "Forgot password?")!.click());
+    await act(async () => submit().click());
+    expect(document.activeElement).toBe(input("email"));
+    expect(document.querySelector("[role=alert]")?.textContent).toBe("Check your email address.");
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

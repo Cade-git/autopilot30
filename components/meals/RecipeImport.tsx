@@ -67,6 +67,8 @@ export function RecipeImportPanel({
   const last = useRef<(() => void) | null>(null);
   /** The link came from the clipboard, so ask before using it. */
   const [offered, setOffered] = useState(false);
+  /** Paste link was tapped and there was nothing to paste, so the tap gets an answer. */
+  const [nothingToPaste, setNothingToPaste] = useState(false);
   useEffect(() => () => running.current?.abort(), []);
 
   const full = savedCount >= MAX_CUSTOM_RECIPES;
@@ -120,22 +122,25 @@ export function RecipeImportPanel({
   };
 
   /** Phones only let an app read the clipboard right after a tap, and may ask first. */
-  async function pasteLink() {
+  async function pasteLink(tapped: boolean) {
+    let usable = false;
     try {
       const copied = linkInText(await navigator.clipboard.readText());
-      const usable = !!copied && !!(readRecipeLink(copied) || readPageLink(copied));
-      if (usable) { setLink(copied); setProblem(null); }
-      else linkField.current?.focus();
+      usable = !!copied && !!(readRecipeLink(copied) || readPageLink(copied));
+      if (usable) { setLink(copied!); setProblem(null); }
       setOffered(usable);
     } catch {
-      linkField.current?.focus(); // no permission: they can paste by hand
+      // no permission: they can paste by hand
     }
+    if (!usable) linkField.current?.focus();
+    // The phone may ask first, so they can have typed or left by now.
+    setNothingToPaste(tapped && !usable && linkField.current?.value === link);
   }
 
   if (work) return <Working work={work} onCancel={cancel} />;
 
   const back = linkOnly ? null : (
-    <button type="button" onClick={() => { setStep("choose"); setProblem(null); }} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-sm font-semibold text-link">
+    <button type="button" onClick={() => { setStep("choose"); setProblem(null); setNothingToPaste(false); }} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-sm font-semibold text-link">
       <ChevronLeft size={18} aria-hidden />
       All options
     </button>
@@ -179,7 +184,7 @@ export function RecipeImportPanel({
               title="Paste a link"
               detail="Any recipe website"
               disabled={full}
-              onClick={() => { setStep("link"); if (!link) void pasteLink(); }}
+              onClick={() => { setStep("link"); if (!link) void pasteLink(false); }}
             />
           )}
           {status.photo.enabled && (
@@ -215,6 +220,7 @@ export function RecipeImportPanel({
             e.preventDefault();
             const url = link.trim();
             if (!linkReady) return;
+            setNothingToPaste(false);
             const wrong = linkProblem(url);
             if (wrong) {
               setProblem(wrong);
@@ -225,14 +231,15 @@ export function RecipeImportPanel({
           {back}
           <div>
           <label className="block text-sm font-medium">Link to the recipe
-            <input ref={linkField} className={`${field} mt-1 ${wrongLink ? "!border-streak" : ""}`} type="url" aria-invalid={wrongLink ? true : undefined} aria-describedby={wrongLink ? "recipe-link-problem" : undefined} inputMode="url" autoComplete="off" autoCapitalize="none" maxLength={1000} placeholder="https://" value={link} onChange={(e) => { setLink(e.target.value); setOffered(false); if (wrongLink) setProblem(null); }} />
+            <input ref={linkField} className={`${field} mt-1 ${wrongLink ? "!border-streak" : ""}`} type="url" aria-invalid={wrongLink ? true : undefined} aria-describedby={wrongLink ? "recipe-link-problem" : undefined} inputMode="url" autoComplete="off" autoCapitalize="none" maxLength={1000} placeholder="https://" value={link} onChange={(e) => { setLink(e.target.value); setOffered(false); setNothingToPaste(false); if (wrongLink) setProblem(null); }} />
           </label>
           {wrongLink && <p id="recipe-link-problem" role="alert" className="mt-1.5 text-sm text-streak-dark">{wrongLink}</p>}
           </div>
-          <Button size="md" variant="neutral" onClick={() => void pasteLink()}>
+          <Button size="md" variant="neutral" onClick={() => void pasteLink(true)}>
             <ClipboardPaste size={16} aria-hidden />
             Paste link
           </Button>
+          {nothingToPaste && <p role="status" className="text-sm text-muted">No recipe link found. Copy one, or touch and hold the box to paste.</p>}
           {offered && link && <p role="status" className="card-title">Import this recipe?</p>}
           {isVideo && <p className="text-sm text-muted">Paste a link from a recipe site or food blog.</p>}
           {!!link.trim() && !isVideo && !status.link.enabled && <p className="text-sm text-muted">Website links are off right now. You can still paste or type a recipe.</p>}
