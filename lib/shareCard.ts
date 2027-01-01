@@ -18,8 +18,7 @@ export interface TodayShareMeal {
   slot: MealSlot;
   name: string;
   imageSrc?: string;
-  /** Stands in for a meal without a photo. */
-  emoji?: string;
+  out?: true;
 }
 
 /** Public share payload. Never includes weight, age, name, email, or other personal fields. */
@@ -75,10 +74,10 @@ export function buildTodayShareData(state: AppState, today = todayKey()): TodayS
 
   const meals: TodayShareMeal[] = (day?.meals ?? []).map((planned) => {
     const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
-    if (order) return { slot: planned.slot, name: `${order.chain}: ${order.order}` };
+    if (order) return { slot: planned.slot, name: `${order.chain}: ${order.order}`, out: true };
     const meal = mealExists(planned.mealId) ? getMeal(planned.mealId) : null;
     const imageSrc = sameOriginPath(meal ? mealPhotoSrc(meal.id, "full") : null);
-    return { slot: planned.slot, name: meal?.name ?? "Meal", ...(imageSrc ? { imageSrc } : meal ? { emoji: meal.emoji } : {}) };
+    return { slot: planned.slot, name: meal?.name ?? "Meal", ...(imageSrc && { imageSrc }) };
   });
 
   return {

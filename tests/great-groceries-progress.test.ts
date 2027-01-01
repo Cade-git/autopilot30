@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const engine = vi.hoisted(() => ({ here: false }));
+vi.mock("@/components/ui/motion", async (original) => ({ ...(await original<typeof import("@/components/ui/motion")>()), useReducedMotion: () => !engine.here }));
+
 import { LIST_MEMORY_KEY } from "@/lib/config";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { FREEZE_TIP_MS, FREEZE_TIP_REST_MS, FreezeTip, freezeTipFood, freezeTipLeft, freezeTipText } from "@/components/groceries/FreezeTip";
@@ -18,9 +22,11 @@ import { PaceSummary, paceDetail } from "@/components/progress/PaceSummary";
 import { movesTowardGoal, planPaceStatus, progressTiles, trendLine } from "@/components/progress/pace";
 import { ProgressTiles } from "@/components/progress/ProgressTiles";
 import { ResetButton } from "@/components/progress/ResetButton";
+import { WaterWeightCard } from "@/components/progress/WaterWeightCard";
 import { WeightChart, weightChartSummary } from "@/components/progress/WeightChart";
 import { tooltipLines } from "@/components/progress/WeightChartPlot";
 import { WorkoutHistory } from "@/components/progress/WorkoutHistory";
+import { softSpring } from "@/components/ui/springs";
 import { weightSeries } from "@/lib/calc";
 import { addDays } from "@/lib/dates";
 import { DATES_NOTE } from "@/lib/freshness";
@@ -234,14 +240,23 @@ describe("the freezer tip", () => {
   const draw = (some: boolean, frozen = false) => renderToStaticMarkup(createElement(FreezeTip, { tip: { key: "chicken breast", name: NAME, some, raised: 0, until: 0, row: "chicken breast", frozen }, onFroze: () => {}, onDismiss: () => {} }));
 
   it("names the food it is about, with the food-date note word for word", () => {
-    expect(freezeTipText(NAME, true)).toBe("Freeze the chicken breasts you won't cook in 2 days, we'll remind you to thaw it the day before.");
-    expect(freezeTipText("Raw peeled shrimp", false)).toBe("Freeze the raw peeled shrimp, we'll remind you to thaw it the day before.");
+    expect(freezeTipText(NAME, true)).toBe("Freeze the chicken breasts you won't cook in 2 days. We'll remind you to thaw the day before.");
+    expect(freezeTipText("Raw peeled shrimp", false)).toBe("Freeze the raw peeled shrimp. We'll remind you to thaw the day before.");
     expect(DATES_NOTE).toBe("Dates are estimates. When in doubt, throw it out.");
     for (const some of [true, false]) {
       const words = text(draw(some));
       expect(words).toContain(`${freezeTipText(NAME, some)} ${DATES_NOTE}`);
       expect(words).not.toMatch(/[\u2013\u2014]|safe to eat|expire|spoil/i);
     }
+  });
+
+  it("opens on the spring the rows close on, so the rows below never go too far and slide back", () => {
+    let drawn: ReturnType<typeof FreezeTip> | undefined;
+    const Probe = () => (drawn = FreezeTip({ tip: { key: "x", name: NAME, some: false, raised: 0, until: 0, row: "x" }, onFroze: () => {}, onDismiss: () => {} }));
+    engine.here = true;
+    renderToStaticMarkup(createElement(Probe));
+    engine.here = false;
+    expect(drawn!.props.animate.transition).toEqual({ ...softSpring, delay: 0.24 });
   });
 
   it("calls a food by its short name, in the middle of a sentence", () => {
@@ -324,10 +339,22 @@ describe("the freezer tip", () => {
 
 describe("the top Progress card", () => {
   it("says what to do on Day 1, counts finished days after that, and never prints a row of zeros", () => {
-    expect(paceDetail(true, 0, 0)).toBe("Tick off your meals and steps");
-    expect(paceDetail(false, 0, 0)).toBeNull();
-    expect(paceDetail(false, 1, 17)).toBe("1 day complete · 17% adherence");
-    expect(paceDetail(false, 4, 80)).toBe("4 days complete · 80% adherence");
+    expect(paceDetail(true, 0)).toBe("Tick off your meals and steps");
+    expect(paceDetail(false, 0)).toBeNull();
+    expect(paceDetail(false, 1)).toBe("1 day complete");
+    expect(paceDetail(false, 4)).toBe("4 days complete");
+  });
+
+  it("never counts today as missed: after every day so far is done, a new morning is still On pace", () => {
+    const state = freshPlan();
+    for (const daysDone of [1, 2, 7]) {
+      const today = addDays(START, daysDone);
+      const plan = state.plan.map((day) => (day.date < today ? { ...day, meals: day.meals.map((meal) => ({ ...meal, eaten: true })) } : day));
+      const logs = Object.fromEntries(plan.slice(0, daysDone).map((day) => [day.date, { date: day.date, stepsDone: true }]));
+      const words = text(renderToStaticMarkup(createElement(PaceSummary, { plan, logs, startDate: START, today, units: "imperial" })));
+      expect(words).toMatch(new RegExp(`^On pace Day ${daysDone + 1} of 30 ${daysDone} days? complete This tracks`));
+      expect(words).not.toMatch(/%|adherence/);
+    }
   });
 
   it("opens Day 1 with no button, no weigh-in request and the results note word for word", () => {
@@ -513,7 +540,25 @@ describe("the day sheet", () => {
   });
 });
 
+describe("the water weight card", () => {
+  it("names no unit, so it is right in pounds and in kilograms", () => {
+    const words = text(renderToStaticMarkup(createElement(WaterWeightCard)));
+    expect(words).toBe("Scale jumped a little overnight? That's water/sodium, not fat. Trust the 7-day line.");
+  });
+});
+
 describe("the hydration and workout cards", () => {
+  it("leaves a workout count of nothing out, and writes each date the way the rest of Progress does", () => {
+    const today = "2027-01-20";
+    const card = (...dates: string[]) => text(renderToStaticMarkup(createElement(WorkoutHistory, {
+      logs: dates.map((date) => ({ id: date, date, mode: "home" as const, title: "Push day", durationSec: 600, completedSets: 3, estKcal: 50 })),
+      today,
+    })));
+    expect(card("2027-01-02")).toMatch(/^Workouts Bonus workouts are always optional\. Push day Jan 2 · At-Home/);
+    expect(card("2027-01-17")).toMatch(/^Workouts 1 this week Push day Jan 17 · /);
+    expect(card("2027-01-20", "2027-01-19")).toMatch(/^Workouts 2 this week · 2 days in a row /);
+  });
+
   it("leaves a count of nothing out of the week's line", () => {
     expect(hydrationLine({ daysMet: 0, streak: 0, averageOz: 16 }, "oz")).toBe("avg 16 oz");
     expect(hydrationLine({ daysMet: 3, streak: 0, averageOz: 60 }, "oz")).toBe("3 of 7 days at target · avg 60 oz");
@@ -591,6 +636,19 @@ describe("the 30-day grid", () => {
     // The key explains the marks on this grid. No day here is complete, so Complete is not in it, and no check is drawn.
     expect(text(legend)).toBe("Partial Missed Fresh start Today Coming up");
     expect(html.match(/<svg/g)).toBeNull();
+  });
+
+  it("keeps the ring and the name of today once something is ticked", () => {
+    const state = freshPlan();
+    const today = addDays(START, 1);
+    const grid = (eaten: number, stepsDone: boolean) => {
+      const plan = state.plan.map((day) => (day.date === today ? { ...day, meals: day.meals.map((meal, i) => ({ ...meal, eaten: i < eaten })) } : day));
+      const html = renderToStaticMarkup(createElement(AdherenceSummary, { plan, logs: { [today]: { date: today, stepsDone } }, today, targetsOn: () => state.targets!, units: "imperial" }));
+      return [...html.matchAll(/<button[^>]*aria-label="(Day \d+: [^"]+)".*?<\/button>/g)].filter((m) => m[0].includes("outline-offset-2")).map((m) => m[1]);
+    };
+    expect(grid(0, false)).toEqual(["Day 2: Today"]);
+    expect(grid(1, false)).toEqual(["Day 2: Partial, today"]);
+    expect(grid(9, true)).toEqual(["Day 2: Complete, today"]);
   });
 
   it("explains only the marks that are on the grid, and always Today and Coming up", () => {

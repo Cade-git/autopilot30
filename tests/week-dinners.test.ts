@@ -40,7 +40,7 @@ describe("the week's dinners", () => {
     const { dinners } = weekDinners(plan, 1);
     expect(dinners.map((d) => d.weekday)).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
     expect(dinners.map((d) => d.name)).toEqual(plan.slice(0, 7).map((day) => getMeal(dinnerId(day)).name));
-    for (const dinner of dinners) for (const key of Object.keys(dinner)) expect(["weekday", "name", "emoji", "imageSrc", "out"]).toContain(key);
+    for (const dinner of dinners) for (const key of Object.keys(dinner)) expect(["weekday", "name", "imageSrc", "out"]).toContain(key);
   });
   it("start with today on a later day, and stop with the plan", () => {
     expect(weekDinners(plan, 10).dinners.map((d) => d.name)).toEqual(plan.slice(9, 16).map((day) => getMeal(dinnerId(day)).name));
@@ -79,7 +79,7 @@ describe("the picture", () => {
     expect(count(draw(weekDinners(plan, 27)), "grid-column:1 / -1")).toBe(0);
     expect(count(draw(weekDinners(plan, 29)), "<li ")).toBe(2);
   });
-  it("draws an emoji for a dinner without a photo", () => {
+  it("draws the dinner icon, not an emoji, for a dinner without a photo", () => {
     // Every library meal has a photo now, so a dinner added under an id the photo list does not know stands in.
     const base = MEALS.find((m) => m.slot === "dinner")!;
     const meal = MEALS.find((m) => m.slot === "dinner" && !mealPhotoSrc(m.id)) ?? { ...base, id: "no-photo-stand-in" };
@@ -87,11 +87,27 @@ describe("the picture", () => {
     if (!MEALS.some((m) => m.id === meal.id)) setLibrary({ ...library, meals: [...library.meals, meal] });
     try {
     const data = weekDinners(withDinner(plan, 1, { mealId: meal.id }), 1);
-    expect(data.dinners[0]).toEqual({ weekday: "Monday", name: meal.name, emoji: meal.emoji });
-    expect(draw(data)).toContain(meal.emoji);
+    expect(data.dinners[0]).toEqual({ weekday: "Monday", name: meal.name });
+    expect(draw(data)).toContain("lucide-soup");
+    expect(draw(data)).not.toMatch(/\p{Extended_Pictographic}/u);
     } finally {
       setLibrary(library);
     }
+  });
+  it("shades a photo enough for white words, and fades out with no visible edge", () => {
+    const html = draw({ dinners: [{ weekday: "Monday", name: "Soup", imageSrc: "/meals/x.webp" }] });
+    const [, top, shade] = /padding:(\d+)px [^"]*?linear-gradient\(to top, ([^"]+?)\)(?=[";])/.exec(html)!;
+    const stops = [...shade.matchAll(/rgba\(0,0,0,([\d.]+)\) (?:0|calc\(100% - (\d+)px\))/g)].map((m) => ({ dark: Number(m[1]), above: m[2] === undefined ? null : Number(m[2]) }));
+    // White on a white photo, at the first line of words and everywhere under it.
+    const behindWords = stops.filter((s) => s.above === null || s.above >= Number(top));
+    expect(behindWords).toHaveLength(2);
+    for (const { dark } of behindWords) expect(1.05 / (((1 - dark + 0.055) / 1.055) ** 2.4 + 0.05)).toBeGreaterThanOrEqual(4.5);
+    const fade = stops.slice(1);
+    const steps = fade.slice(1).map((s, i) => (fade[i].dark - s.dark) / (fade[i].above! - s.above!));
+    expect(fade.at(-1)).toEqual({ dark: 0, above: 0 });
+    // It slows down before it ends, so the end cannot be seen.
+    expect(steps.at(-1)!).toBeLessThan(Math.max(...steps) / 2);
+    expect(Math.min(...steps)).toBeGreaterThan(0);
   });
   it("is made without a photo that fails, or that turns out to be a page", async () => {
     const data = weekDinners(plan, 1);
@@ -104,7 +120,7 @@ describe("the picture", () => {
     const ready = await withPhotosLoaded(data);
     data.dinners.forEach((dinner, i) => {
       if (!dinner.imageSrc) return;
-      if (dinner.imageSrc === first || dinner.imageSrc === second) expect(ready.dinners[i]).toEqual({ weekday: dinner.weekday, name: dinner.name, emoji: dinner.emoji });
+      if (dinner.imageSrc === first || dinner.imageSrc === second) expect(ready.dinners[i]).toEqual({ weekday: dinner.weekday, name: dinner.name });
       else expect(ready.dinners[i].imageSrc).toMatch(/^data:image\/webp/);
     });
     expect(draw(ready)).not.toContain("/meals/");

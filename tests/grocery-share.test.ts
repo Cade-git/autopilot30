@@ -18,6 +18,7 @@ vi.mock("@/components/ui/Toast", () => ({ useToast: () => (message: string) => s
 import { weekShareText } from "@/components/groceries/qty";
 import { saveSessionListMemory } from "@/components/groceries/listMemory";
 import Groceries from "@/components/screens/Groceries";
+import { addDays } from "@/lib/dates";
 import { checkKey } from "@/lib/groceries";
 import { groceryItems } from "@/lib/kitchen";
 import { shareOrCopy } from "@/lib/sharePlan";
@@ -36,6 +37,41 @@ describe("the text that is shared", () => {
     const text = weekShareText(0, [{ label: "Produce", items: [onions] }]);
     expect(text).toBe("Week 1 grocery list\n\nEverything is checked off, so there's nothing left to buy.");
     expect(text).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe("the list once the 30 days are over", () => {
+  let root: Root;
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+    document.body.innerHTML = "";
+    window.sessionStorage.clear();
+  });
+
+  async function openWeeks(today: string) {
+    window.history.replaceState(null, "", "/groceries");
+    shown.app = { state: person(), today };
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root.render(createElement(Groceries)));
+    const pills = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Grocery week"] button')];
+    return async (week: number) => {
+      await act(async () => pills[week - 1].click());
+      return document.body.textContent!;
+    };
+  }
+
+  it("says nothing is left to buy on every week, and offers no week to go on to", async () => {
+    const week = await openWeeks(addDays(START, 30));
+    for (const n of [5, 1]) {
+      const words = await week(n);
+      expect(words).toContain("Nothing left to buy");
+      expect(words).not.toMatch(/Your list builds itself|Open Week/);
+    }
+  });
+
+  it("still sends Day 30 on to Week 5", async () => {
+    const week = await openWeeks(addDays(START, 29));
+    expect(await week(1)).toContain("Open Week 5");
   });
 });
 

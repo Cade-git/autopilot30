@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
+import { keepEditing } from "@/components/meals/heldReview";
 import { ImportConsentPrompt } from "@/components/meals/ImportConsentPrompt";
 import { canImportRecipes, RecipeImportPanel, useImportStatus } from "@/components/meals/RecipeImport";
-import { RecipeReview } from "@/components/meals/RecipeImportReview";
+import { RecipeReview, type UnsavedReview } from "@/components/meals/RecipeImportReview";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { ESTIMATED_MACROS_NOTE, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
@@ -27,9 +28,14 @@ function Import({ state }: { state: ReadyState }) {
   const toast = useToast();
   const { status, checked, refresh } = useImportStatus();
   const [shared, setShared] = useState<SharedRecipe | null | "loading">("loading");
-  const [found, setFound] = useState<{ recipe: RecipeDraft; source: RecipeSource } | null>(null);
+  const [found, setFound] = useState<{ recipe: RecipeDraft; source: RecipeSource; kept?: UnsavedReview } | null>(null);
   const [consentDismissed, setConsentDismissed] = useState(false);
   const taken = useRef(false);
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
 
   useEffect(() => {
     if (taken.current) return; // the shared file is deleted when it is read, so read it once
@@ -98,7 +104,18 @@ function Import({ state }: { state: ReadyState }) {
           draft={found.recipe}
           source={found.source}
           note={ESTIMATED_MACROS_NOTE}
-          onClose={() => setFound(null)}
+          kept={found.kept}
+          onClose={(unsaved) => {
+            setFound(null);
+            if (!unsaved) return;
+            toast("Recipe not saved.", {
+              actionLabel: "Keep editing",
+              // The message outlives this page. Once the page is gone, the review opens in My Recipes.
+              onAction: () => (here.current
+                ? setFound({ ...found, kept: unsaved })
+                : keepEditing({ draft: found.recipe, source: found.source, note: ESTIMATED_MACROS_NOTE, kept: unsaved }, router)),
+            });
+          }}
           onSave={async (recipe, addToWeek) => {
             const planned = await app.saveCustomRecipe(recipe, { plan: !addToWeek });
             if (addToWeek) addToWeekNow(recipe.id);

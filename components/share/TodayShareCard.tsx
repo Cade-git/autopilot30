@@ -1,6 +1,7 @@
-import { Beef, Footprints } from "lucide-react";
+import { Beef, Footprints, Utensils } from "lucide-react";
+import { SLOT_ICON } from "@/components/meals/Dish";
 import { APP_NAME } from "@/lib/config";
-import { SHARE_CARD_HEADLINE, SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, type TodayShareData } from "@/lib/shareCard";
+import { SHARE_CARD_HEADLINE, SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, type TodayShareData, type TodayShareMeal } from "@/lib/shareCard";
 import { SLOT_LABEL } from "@/lib/plan";
 import { ACCENT, FRAUNCES_DISPLAY, FRAUNCES_HEADLINE, INK, LINE, MUTED, PAGE, PALE, SANS, SURFACE } from "./cardLook";
 
@@ -12,6 +13,12 @@ function displayRefUrl(url: string): string {
 
 function formatCount(value: number): string {
   return value.toLocaleString("en-US");
+}
+
+/** The same icons as on the picture of the week's dinners. */
+function MealIcon({ meal }: { meal: TodayShareMeal }) {
+  const Icon = meal.out ? Utensils : SLOT_ICON[meal.slot];
+  return <Icon size={72} strokeWidth={1.5} color={ACCENT} style={{ display: "block" }} />;
 }
 
 /**
@@ -139,11 +146,9 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
                   flexShrink: 0,
                   display: "grid",
                   placeItems: "center",
-                  fontSize: 72,
-                  lineHeight: 1,
                 }}
               >
-                {meal.emoji}
+                <MealIcon meal={meal} />
               </span>
             )}
             <span style={{ minWidth: 0, flex: 1 }}>

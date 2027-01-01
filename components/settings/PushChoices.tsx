@@ -31,15 +31,15 @@ export function MainPushChoices({ prefs, onChange }: { prefs: PushPreferences; o
   );
 }
 
-/** Off until they are saved, so what it says is always what happens. */
+/** Off until they are saved, so what it says is always what happens. A half-typed time is not saved: it would turn them off. */
 export function QuietHours({ prefs, onChange }: { prefs: PushPreferences; onChange: Change }) {
   const quietStart = isClockTime(prefs.quietStart) ? prefs.quietStart : QUIET_START;
   const quietEnd = isClockTime(prefs.quietEnd) ? prefs.quietEnd : QUIET_END;
   const on = isClockTime(prefs.quietStart) && isClockTime(prefs.quietEnd);
   return (
     <PushRow label="Quiet hours" hint={on ? "Nothing arrives between these times." : "Off. Reminders come at the times you chose."} checked={on} onToggle={(next) => onChange(next ? { quietStart, quietEnd } : { quietStart: undefined, quietEnd: undefined })}>
-      <TimeRow label="From" value={quietStart} onChange={(start) => onChange({ quietStart: start, quietEnd })} />
-      <TimeRow label="To" value={quietEnd} onChange={(end) => onChange({ quietStart, quietEnd: end })} />
+      <TimeRow label="From" value={quietStart} onChange={(start) => isClockTime(start) && onChange({ quietStart: start, quietEnd })} />
+      <TimeRow label="To" value={quietEnd} onChange={(end) => isClockTime(end) && onChange({ quietStart, quietEnd: end })} />
     </PushRow>
   );
 }

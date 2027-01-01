@@ -32,7 +32,7 @@ describe("Day 1 progress copy", () => {
     if (typeof built === "string") return;
     expect(isFreshStartDay(built.plan, "2027-01-01")).toBe(true);
     expect(planPaceStatus(built.plan, built.logs, "2027-01-01")).toBe("Fresh start");
-    expect(paceDetail(true, 0, 0)).toBe("Tick off your meals and steps");
+    expect(paceDetail(true, 0)).toBe("Tick off your meals and steps");
     // Day 1 has no percentage and no zero anywhere: the adherence tile is gone and the rest wait for something to say.
     expect(progressTiles({ averagesKg: [], weighIns: 0, units: "imperial", startKg: ANSWERS.startWeightKg, goalKg: ANSWERS.goalWeightKg, followed: 0, fresh: true })).toEqual([]);
   });

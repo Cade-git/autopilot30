@@ -2,6 +2,7 @@
 
 import { Check, X } from "lucide-react";
 import { motion, useReducedMotion } from "@/components/ui/motion";
+import { softSpring } from "@/components/ui/springs";
 import { DATES_NOTE } from "@/lib/freshness";
 
 /** How long the tip stays if nobody touches it. */
@@ -41,7 +42,7 @@ export function freezeTipFood(name: string): string {
 
 /** The tip names its food: the row it is about has already left the list. */
 export const freezeTipText = (name: string, some: boolean): string =>
-  `Freeze the ${freezeTipFood(name)}${some ? " you won't cook in 2 days" : ""}, we'll remind you to thaw it the day before.`;
+  `Freeze the ${freezeTipFood(name)}${some ? " you won't cook in 2 days" : ""}. We'll remind you to thaw the day before.`;
 
 /**
  * How long until the tip may close by itself, and never less than nothing. Closing moves the rows under it, so it
@@ -59,7 +60,8 @@ export function FreezeTip({ tip, onFroze, onDismiss }: { tip: FreezeTipState; on
   return (
     <motion.li
       initial={reduce ? false : { opacity: 0, height: 0 }}
-      animate={{ opacity: 1, height: "auto", transition: reduce ? { duration: 0 } : { delay: 0.24, duration: 0.24, ease: [0.22, 1, 0.36, 1] } }}
+      // The same spring as the rows closing the gap. Any faster, and the rows below are pushed too far and slide back.
+      animate={{ opacity: 1, height: "auto", transition: reduce ? { duration: 0 } : { ...softSpring, delay: 0.24 } }}
       exit={{ opacity: 0, height: 0, transition: { duration: reduce ? 0 : 0.18 } }}
       className="overflow-hidden"
     >

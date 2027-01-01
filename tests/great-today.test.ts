@@ -315,6 +315,17 @@ describe("Undo under the date on a short phone, right after a meal that was some
   });
 });
 
+describe("the time of a slow dish", () => {
+  it("goes to a new line after the comma only", () => {
+    const dish = (name: string) => card({ ...today.meals[0], mealId: MEALS.find((m) => m.name === name)!.id });
+    const parts = (html: string) => [...html.matchAll(/<span class="inline-block">([^<]*)<\/span>/g)].map((m) => m[1]);
+    const roast = dish("Pot Roast with Potatoes and Carrots");
+    expect(parts(roast)).toEqual(["30 min hands-on,", "3 hr 15 min in all"]);
+    expect(roast.replace(/<[^>]+>/g, "")).toContain("30 min hands-on, 3 hr 15 min in all");
+    expect(parts(dish("Overnight Oats"))).toEqual(["5 min,", "then overnight"]);
+  });
+});
+
 describe("the day header", () => {
   const header = (currentDay: number, followed = 0, viewing = currentDay) => draw(createElement(StreakHeader, { day: s.plan[viewing - 1], currentDay, finished: false, followed, onChangeDay: () => {} }));
   it("has no row of day pills on day 1, when there is no day to go back to", () => {
@@ -323,6 +334,13 @@ describe("the day header", () => {
     // The arrows are still there, and say what they do.
     expect(header(1)).toContain('aria-label="Previous day"');
     expect(header(1)).toContain('aria-label="Next day"');
+  });
+  it("says on day 30 that it is the last one, in the line that is there every day", () => {
+    const line = (currentDay: number, viewing?: number) => header(currentDay, 0, viewing).replace(/<[^>]+>/g, " ");
+    expect(line(29)).toContain("Today · ");
+    expect(line(30)).toContain("Last day · ");
+    expect(line(30)).not.toContain("Today · ");
+    expect(line(30, 29)).toContain("Looking back · ");
   });
   it("shows this week's seven days from day 2, with the days still to come switched off", () => {
     expect(showDayPills(2)).toBe(true);

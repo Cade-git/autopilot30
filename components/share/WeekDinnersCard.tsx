@@ -1,4 +1,4 @@
-import { Utensils } from "lucide-react";
+import { Soup, Utensils } from "lucide-react";
 import { APP_NAME, SITE_URL } from "@/lib/config";
 import { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH } from "@/lib/shareCard";
 import type { WeekDinner, WeekDinners } from "@/lib/weekDinners";
@@ -9,11 +9,17 @@ const GAP = 24;
 const RADIUS = 36;
 /** Every layer of a tile is in the same grid cell. WebKit misplaces positioned elements when it turns HTML into a picture. */
 const LAYER = { gridArea: "1 / 1" } as const;
-/** Dark enough behind the words on the brightest photo, and gone above them. */
-const SCRIM = "linear-gradient(to top, rgba(0,0,0,0.78) 0, rgba(0,0,0,0.62) calc(100% - 72px), rgba(0,0,0,0) 100%)";
+/** How far the shade fades out above the words. Any further and it greys the day on a tile with two lines. */
+const FADE = 140;
+/**
+ * Dark enough behind the words on the brightest photo. Above them it fades on a curve that is flat at both ends: a
+ * straight fade stops so suddenly that its upper edge shows as a line across the photo.
+ */
+const SCRIM = `linear-gradient(to top, rgba(0,0,0,0.74) 0, ${[0.58, 0.55, 0.46, 0.34, 0.21, 0.1, 0.025, 0].map((dark, i) => `rgba(0,0,0,${dark}) calc(100% - ${FADE - i * 20}px)`).join(", ")})`;
 
 function Tile({ dinner, wide }: { dinner: WeekDinner; wide: boolean }) {
   const photo = dinner.imageSrc;
+  const Icon = dinner.out ? Utensils : Soup;
   const size = (wide ? 46 : 34) - (dinner.name.length > 36 ? 6 : 0);
   return (
     <li
@@ -31,8 +37,8 @@ function Tile({ dinner, wide }: { dinner: WeekDinner; wide: boolean }) {
       {photo ? (
         <img src={photo} alt="" decoding="async" style={{ ...LAYER, display: "block", width: "100%", height: "100%", minHeight: 0, borderRadius: RADIUS, objectFit: "cover" }} />
       ) : (
-        <span aria-hidden style={{ ...LAYER, alignSelf: "center", justifySelf: "center", fontSize: wide ? 132 : 104, lineHeight: 1 }}>
-          {dinner.out ? <Utensils size={wide ? 104 : 80} strokeWidth={1.5} color={ACCENT} style={{ display: "block" }} /> : dinner.emoji}
+        <span aria-hidden style={{ ...LAYER, alignSelf: "center", justifySelf: "center" }}>
+          <Icon size={wide ? 104 : 80} strokeWidth={1.5} color={ACCENT} style={{ display: "block" }} />
         </span>
       )}
       <span
@@ -58,7 +64,7 @@ function Tile({ dinner, wide }: { dinner: WeekDinner; wide: boolean }) {
           ...LAYER,
           alignSelf: "end",
           minWidth: 0,
-          padding: `72px ${wide ? 32 : 26}px ${wide ? 28 : 24}px`,
+          padding: `${FADE}px ${wide ? 32 : 26}px ${wide ? 28 : 24}px`,
           borderRadius: `0 0 ${RADIUS}px ${RADIUS}px`,
           color: photo ? "#ffffff" : INK,
           ...(photo && { background: SCRIM }),

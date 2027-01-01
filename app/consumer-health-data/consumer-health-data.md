@@ -14,7 +14,7 @@ EasyLean collects consumer health data that you provide. The categories are:
 - food at home, including the foods you mark as bought, purchase dates, and freeze dates;
 - weigh-ins and plan targets calculated from the information above, including calorie, protein, step, and water targets.
 
-The source is you. When you ask to import a recipe from a link, we also retrieve recipe content from the website you link to, YouTube, or TikTok. EasyLean does not buy consumer health data, and it does not collect precise location.
+The source is you. When you ask to import a recipe from a link, we also retrieve recipe content from the website you link to. EasyLean does not buy consumer health data, and it does not collect precise location.
 
 ## Purposes and processing
 

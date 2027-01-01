@@ -4,7 +4,7 @@ import { FAST_FOOD } from "@/lib/data/library";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { fastFoodAllowed, passesDietFilter, getMeal } from "@/lib/plan";
 import { isMoreKey } from "@/lib/groceries";
-import { ateSomethingElse, groceryItems, planEatingOut, putMeal, restoreDay, setEaten, swapGroups, tidyKitchen, toggleGroceryItem, undoOffPlan } from "@/lib/kitchen";
+import { ateSomethingElse, groceryItems, planEatingOut, putMeal, setEaten, swapGroups, tidyKitchen, toggleGroceryItem, undoChange, undoOffPlan } from "@/lib/kitchen";
 import { dislikesOnPlate } from "@/lib/dislikedPlan";
 import { swapOutSlow } from "@/lib/quickPlan";
 import { readSaved } from "@/lib/storage/localStorageAdapter";
@@ -77,7 +77,7 @@ function play(style: DietPreference, seed: number, startLb: number) {
     const planned = mealOn(s, on, slot);
     /** The person chose something else for that lunch, so it may go. */
     let chose = false;
-    const keepUndo = () => { const { plan, stock, offPlan } = s; const d = plan[on - 1]; undo.last = (state) => restoreDay(state, d, stock, offPlan); };
+    const withUndo = (made: AppState) => { undo.last = (state) => undoChange(state, before, made, at(on)); s = made; };
     const action = pick(12);
     const orders = FAST_FOOD.filter((o) => fastFoodAllowed(o, s.profile!.dietPreference));
     const order = orders[pick(orders.length)];
@@ -87,14 +87,14 @@ function play(style: DietPreference, seed: number, startLb: number) {
       const { have, one, rest } = swapGroups(s, at(on), slot, today);
       const choice = [...have, ...one, ...rest][pick(12)];
       if (!choice) continue;
-      keepUndo(); chose = slot === "lunch" && on === day + 1; log.push(`day ${on} ${slot} swapped to ${choice.meal.id}`);
-      s = putMeal(s, at(on), slot, choice.meal.id);
+      chose = slot === "lunch" && on === day + 1; log.push(`day ${on} ${slot} swapped to ${choice.meal.id}`);
+      withUndo(putMeal(s, at(on), slot, choice.meal.id));
     }
     else if (action === 3) { log.push("the same dish picked for the lunch"); if (mealOn(s, day + 1, "lunch").mealId === dish || s.plan[day].meals.some((m) => m.mealId === dish)) continue; s = putMeal(s, at(day + 1), "lunch", dish); }
     else if (action === 4 && undo.last) { log.push("undo"); chose = true; s = undo.last(s); undo.last = undefined; }
-    else if (action === 5) { keepUndo(); log.push(`day ${on} ${slot} eating out ${order.id}`); if (planned.eaten) continue; s = planEatingOut(s, at(on), slot, order.id); }
+    else if (action === 5) { log.push(`day ${on} ${slot} eating out ${order.id}`); if (planned.eaten) continue; withUndo(planEatingOut(s, at(on), slot, order.id)); }
     else if (action === 6) { log.push(`day ${on} ${slot} not eating out`); if (!planned.fastFoodOrderId || planned.eaten) continue; s = planEatingOut(s, at(on), slot, undefined); }
-    else if (action === 7) { keepUndo(); const id = ["est_small", "est_medium", "est_large"][pick(3)]; log.push(`day ${on} ${slot} ate something else ${id}`); s = ateSomethingElse(s, at(on), slot, { orderId: id }, { today }); }
+    else if (action === 7) { const id = ["est_small", "est_medium", "est_large"][pick(3)]; log.push(`day ${on} ${slot} ate something else ${id}`); withUndo(ateSomethingElse(s, at(on), slot, { orderId: id }, { today })); }
     else if (action === 8) { log.push(`day ${on} ${slot} back to the plan`); s = undoOffPlan(s, at(on), slot, today); }
     else if (action === 9) { const quick = pick(2) === 1; log.push(`quick meals ${quick}`); rebuild({ quickMeals: quick || undefined }); }
     else if (action === 10) { const likes = [["shrimp"], ["salmon", "rice"], []][pick(3)]; log.push(`likes ${likes}`); rebuild({}, { foodLikes: likes }); }
@@ -211,8 +211,8 @@ describe("a dinner cooked for one", () => {
   it("stays for one when something else at breakfast is undone", () => {
     const s = person();
     const day = pairDay(s);
-    const swapped = setEaten(putMeal(s, at(day + 1), "lunch", anotherLunch(s, day + 1)), at(day), "dinner", true);
-    const back = restoreDay(swapped, s.plan[day], swapped.stock);
+    const swapped = putMeal(s, at(day + 1), "lunch", anotherLunch(s, day + 1));
+    const back = undoChange(setEaten(swapped, at(day), "dinner", true), s, swapped, at(day + 1));
     const undone = undoOffPlan(ateSomethingElse(back, at(day), "breakfast", { orderId: "est_medium" }, { today: at(day) }), at(day), "breakfast", at(day));
     expect(undone.cooked![at(day)].plates).toBe(1);
     expect(mealOn(undone, day, "dinner").batchRole).toBeUndefined();

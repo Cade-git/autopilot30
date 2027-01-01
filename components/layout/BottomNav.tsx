@@ -122,7 +122,7 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
                   router.push(href, pager ? { scroll: false } : undefined);
                 });
               }}
-              className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-micro font-semibold lg:min-h-12 lg:flex-none lg:text-body-sm ${active ? "text-link" : "text-ink/75 hover:text-link"}`}
+              className={`nav-tab flex min-h-[54px] flex-1 select-none rounded-full text-micro font-semibold lg:min-h-12 lg:flex-none lg:text-body-sm ${active ? "text-link" : "text-ink/75 [@media(hover:hover)]:hover:text-link"}`}
             >
               <span className="flex flex-1 flex-col items-center justify-center gap-0.5 lg:flex-row lg:justify-start lg:gap-3 lg:px-4">
                 <Icon size={22} strokeWidth={active ? 2.25 : 2} aria-hidden />

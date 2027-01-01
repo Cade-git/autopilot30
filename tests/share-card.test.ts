@@ -1,5 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TodayShareCard } from "@/components/share/TodayShareCard";
 import { targetsOn } from "@/lib/checkin";
+import { FAST_FOOD } from "@/lib/data/library";
 import { mealPhotoSrc } from "@/lib/data/meals";
 import { createDemoState } from "@/lib/demoSeed";
 import { getMeal } from "@/lib/plan";
@@ -81,7 +85,7 @@ describe("buildTodayShareData", () => {
     }
   });
 
-  it("shows the emoji of a meal that has no photo", () => {
+  it("draws the icon of the meal, not an emoji, for a meal that has no photo", () => {
     const state = readyState();
     const recipe = {
       id: "cr-nophoto1",
@@ -102,8 +106,22 @@ describe("buildTodayShareData", () => {
       updatedAt: "2026-12-01T00:00:00Z",
     };
     const plan = state.plan.map((d) => (d.date === TODAY ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, mealId: recipe.id } : m)) } : d));
-    const dinner = buildTodayShareData({ ...state, plan, customRecipes: [recipe] }, TODAY).meals.find((meal) => meal.slot === "dinner")!;
-    expect(dinner).toEqual({ slot: "dinner", name: recipe.title, emoji: "📝" });
+    const data = buildTodayShareData({ ...state, plan, customRecipes: [recipe] }, TODAY);
+    expect(data.meals.find((meal) => meal.slot === "dinner")).toEqual({ slot: "dinner", name: recipe.title });
+    const html = renderToStaticMarkup(createElement(TodayShareCard, { data }));
+    expect(html).toContain("lucide-soup");
+    expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it("draws a fork and knife for a meal eaten out, like the picture of the week's dinners", () => {
+    const state = readyState();
+    const order = FAST_FOOD[0];
+    const plan = state.plan.map((d) => (d.date === TODAY ? { ...d, meals: d.meals.map((m) => (m.slot === "dinner" ? { ...m, fastFoodOrderId: order.id } : m)) } : d));
+    const data = buildTodayShareData({ ...state, plan }, TODAY);
+    expect(data.meals.find((meal) => meal.slot === "dinner")).toEqual({ slot: "dinner", name: `${order.chain}: ${order.order}`, out: true });
+    const html = renderToStaticMarkup(createElement(TodayShareCard, { data }));
+    expect(html).toContain("lucide-utensils");
+    expect(html).not.toContain("lucide-soup");
   });
 
   it("omits weight and other personal keys from the share payload", () => {

@@ -9,8 +9,6 @@ export interface WeekDinner {
   weekday: string;
   name: string;
   imageSrc?: string;
-  /** Stands in for a meal without a photo, and for a photo that didn't load. */
-  emoji?: string;
   out?: true;
 }
 
@@ -31,7 +29,7 @@ export function weekDinners(plan: readonly DailyPlan[], fromDay: number): WeekDi
     if (!mealExists(dinner.mealId)) return [];
     const meal = getMeal(dinner.mealId);
     const imageSrc = sameOriginPath(mealPhotoSrc(meal.id, "full"));
-    return [{ weekday, name: meal.name, emoji: meal.emoji, ...(imageSrc && { imageSrc }) }];
+    return [{ weekday, name: meal.name, ...(imageSrc && { imageSrc }) }];
   });
   return { dinners, logoSrc: LOGO };
 }
@@ -63,7 +61,7 @@ async function asDataUrl(src: string | undefined): Promise<string | undefined> {
 
 /**
  * The same week with its photos in it. The picture library gives up on the whole picture when one photo is missing, so
- * they are fetched first, and a dinner whose photo doesn't come shows its emoji.
+ * they are fetched first, and a dinner whose photo doesn't come shows an icon.
  */
 export async function withPhotosLoaded(week: WeekDinners): Promise<WeekDinners> {
   const [logoSrc, ...photos] = await Promise.all([week.logoSrc, ...week.dinners.map((dinner) => dinner.imageSrc)].map(asDataUrl));

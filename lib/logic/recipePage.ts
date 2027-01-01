@@ -83,24 +83,6 @@ function amountOf(v: unknown): number | null {
   return /\bkj\b|kilojoule/i.test(text) && !/cal/i.test(text) ? Math.round(n / 4.184) : n;
 }
 
-/** Splits long steps between sentences, so none is cut off at the 240 characters a step may have. */
-export function splitStep(step: string): string[] {
-  if (step.length <= 240) return step ? [step] : [];
-  const out: string[] = [];
-  let part = "";
-  for (const sentence of step.match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+|$)/g) ?? [step]) {
-    for (const piece of sentence.length > 240 ? sentence.match(/.{1,238}(?:\s|$)|.{1,238}/g) ?? [] : [sentence]) {
-      if (part && (part + piece).length > 240) {
-        out.push(part.trim());
-        part = "";
-      }
-      part += piece;
-    }
-  }
-  if (part.trim()) out.push(part.trim());
-  return out;
-}
-
 function readSteps(v: unknown, depth = 0): string[] {
   if (depth > 5) return [];
   return list(v).flatMap((item): string[] => {
@@ -156,7 +138,7 @@ function fromNode(node: Node, from: { url: string; siteName: string }): RecipeDr
   const nutrition = isRecord(node.nutrition) ? node.nutrition : {};
   const calories = amountOf(nutrition.calories);
   if (!calories) missingInfo.push("nutrition not listed on the page, so check the estimate");
-  const steps = readSteps(node.recipeInstructions).flatMap(splitStep);
+  const steps = readSteps(node.recipeInstructions);
   const total = isoMinutes(node.totalTime);
   const prep = isoMinutes(node.prepTime);
   const cook = isoMinutes(node.cookTime);

@@ -59,8 +59,13 @@ function SettingsGroup({ title, className = "", children }: { title: string; cla
   );
 }
 
-/** Holds a row's place while the account loads, so nothing below it moves. */
-const RowHold = () => (
+/** Holds a row's place while the account loads, so nothing below it moves. With no answer from the server, online or not, it says which row it is. */
+const RowHold = ({ unanswered, label }: { unanswered: boolean; label: string }) => unanswered ? (
+  <div className={`${row} text-muted`}>
+    <span>{label}</span>
+    <span className="text-sm">Try later</span>
+  </div>
+) : (
   <div className={row} aria-hidden>
     <span className="h-4 w-36 animate-pulse rounded-full bg-line/70 motion-reduce:animate-none" />
   </div>
@@ -170,10 +175,15 @@ function Settings({ state }: { state: ReadyState }) {
   const [steps, setSteps] = useState(String(profile.dailyStepTarget ?? state.targets.stepTarget));
   const suggestedWater = resolveWaterTargetOz(null, latestWeightKg(state.logs, profile.startWeightKg, app.today));
   const [waterTarget, setWaterTarget] = useState(String(state.waterTargetOz ?? suggestedWater));
+  // The field shows what was typed, as it was typed: rebuilt from ounces, "9." would lose its point and 9.5 would become 95.
+  // It counts only in the unit it was typed in, because another device can change the unit.
+  const [waterTyped, setWaterTyped] = useState<{ text: string; unit: typeof state.waterUnit } | null>(null);
   const [dislikes, setDislikes] = useState(state.foodDislikes);
   const [likes, setLikes] = useState(state.foodLikes);
   const [busy, setBusy] = useState(false);
   const [planOpen, setPlanOpen] = useState<PlanField | null>(null);
+  const planShown = useRef(false);
+  useEffect(() => { planShown.current = planOpen !== null; }, [planOpen]);
   const [planError, setPlanError] = useState<string | null>(null);
   const [openFold, setOpenFold] = useState<"plan" | "food" | "water" | "notes" | null>(null);
   // Said next to the water buttons, where it covers nothing, instead of in a toast over the controls below.
@@ -274,7 +284,8 @@ function Settings({ state }: { state: ReadyState }) {
       dailyStepTarget: Math.min(STEP_TARGET_MAX, Math.max(STEP_TARGET_MIN, Math.round(stepTarget))),
     });
     setBusy(false);
-    if (failure) return setPlanError(failureText(failure));
+    // Closed before the answer came: a message inside the sheet would never be seen.
+    if (failure) return planShown.current ? setPlanError(failureText(failure)) : toast(failureText(failure));
     setPlanOpen(null);
     toast("Saved · Plan updated");
   }
@@ -308,8 +319,10 @@ function Settings({ state }: { state: ReadyState }) {
 
   // Until the session is known, the account card and its rows hold their places instead of guessing.
   const accountPending = !localOnly && !app.sessionKnown;
+  // Asked, and no usable answer came: no connection, or the server could not say. The store asks again later.
+  const accountUnanswered = accountPending && app.checked;
   const badge = accountBadge(app.accountEmail, localOnly, accountPending);
-  const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : app.accountEmail ? "Signed in" : "This device";
+  const status = filming ? "Filming mode" : demo || quizDemo ? "Demo mode" : accountUnanswered ? "Your account" : app.accountEmail ? "Signed in" : "This device";
   const [emailName, emailHost] = emailParts(app.accountEmail ?? "");
   const prefSummary = `${dislikes.length} to avoid · ${likes.length} liked`;
 
@@ -323,7 +336,7 @@ function Settings({ state }: { state: ReadyState }) {
           {badge === "person" ? <User size={22} strokeWidth={1.75} /> : badge}
         </span>
         <div className="min-w-0 flex-1">
-          {accountPending
+          {accountPending && !accountUnanswered
             ? <p className="py-1" aria-hidden><span className="block h-4 w-40 max-w-full animate-pulse rounded-full bg-line/70 motion-reduce:animate-none" /></p>
             : app.accountEmail && !localOnly
               ? <p className="line-clamp-2 font-semibold leading-snug [overflow-wrap:anywhere]">{emailName}<wbr />{emailHost}</p>
@@ -395,7 +408,7 @@ function Settings({ state }: { state: ReadyState }) {
             <div>
               <p className="font-semibold">Daily water target</p>
               <p className="mt-0.5 text-sm text-muted">
-                Suggested <span className="tabular-nums">{suggestedWater} oz</span> from your weight. Optional. Skipping is always fine.
+                Suggested <span className="tabular-nums">{state.waterUnit === "cups" ? `${suggestedWater / 8} cups` : `${suggestedWater} oz`}</span> from your weight. Optional. Skipping is always fine.
               </p>
             </div>
             <Segmented
@@ -407,14 +420,11 @@ function Settings({ state }: { state: ReadyState }) {
             <NumberField
               label="Daily target"
               unit={state.waterUnit === "cups" ? "cups" : "oz"}
-              value={state.waterUnit === "cups" ? String(Number(waterTarget) / 8) : waterTarget}
+              value={waterTyped?.unit === state.waterUnit ? waterTyped.text : waterTarget && state.waterUnit === "cups" ? String(Number(waterTarget) / 8) : waterTarget}
               onChange={(text) => {
-                const n = Number(text);
-                if (!Number.isFinite(n)) {
-                  setWaterTarget(text);
-                  return;
-                }
-                setWaterTarget(String(state.waterUnit === "cups" ? Math.round(n * 8) : Math.round(n)));
+                const n = parseNumber(text);
+                setWaterTyped({ text, unit: state.waterUnit });
+                setWaterTarget(n === null ? "" : String(Math.round(state.waterUnit === "cups" ? n * 8 : n)));
               }}
             />
             <div className="flex items-center gap-1">
@@ -425,6 +435,7 @@ function Settings({ state }: { state: ReadyState }) {
                 className="min-w-0 flex-1 whitespace-nowrap !px-2"
                 onClick={() => {
                   const next = roundWaterTargetOz(Number(waterTarget) || suggestedWater);
+                  setWaterTyped(null);
                   setWaterTarget(String(next));
                   app.setWaterPrefs({ waterTargetOz: next });
                   sayWater("Water target saved.");
@@ -436,6 +447,7 @@ function Settings({ state }: { state: ReadyState }) {
                 type="button"
                 className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-semibold text-action transition-colors duration-press active:bg-inset lg:hover:bg-inset"
                 onClick={() => {
+                  setWaterTyped(null);
                   setWaterTarget(String(suggestedWater));
                   app.setWaterPrefs({ waterTargetOz: null });
                   sayWater("Using the suggested target from your weight.");
@@ -529,8 +541,8 @@ function Settings({ state }: { state: ReadyState }) {
         </div>
         {/* Always here in a browser tab, also for somebody who closed the card on Today. Gone once it runs from the icon. */}
         {installed === false && <button type="button" className={actionRow} onPointerDown={warmGuide} onClick={() => openGuide()}>Add to Home Screen</button>}
-        {accountPending && <RowHold />}
-        {accountPending && <RowHold />}
+        {accountPending && <RowHold unanswered={accountUnanswered} label="Download my data" />}
+        {accountPending && <RowHold unanswered={accountUnanswered} label="Set or change password" />}
         {!localOnly && app.accountEmail && (
           <>
             <DownloadData className={actionRow} />
@@ -562,7 +574,7 @@ function Settings({ state }: { state: ReadyState }) {
 
       {!localOnly && (app.accountEmail || accountPending) && (
         <SettingsGroup title="Delete account">
-          {accountPending ? <RowHold /> : <div className={pressInside}><AccountActions showSignOut={false} /></div>}
+          {accountPending ? <RowHold unanswered={accountUnanswered} label="Delete my account" /> : <div className={pressInside}><AccountActions showSignOut={false} /></div>}
         </SettingsGroup>
       )}
 
@@ -577,7 +589,7 @@ function Settings({ state }: { state: ReadyState }) {
           footer={
             <>
               <SheetError>{planError}</SheetError>
-              <Button data-keyboard-action="" disabled={busy} onClick={savePlan}>Save plan</Button>
+              <Button data-keyboard-action="" disabled={busy} onClick={savePlan}>{busy ? "Saving…" : "Save plan"}</Button>
             </>
           }
         >
@@ -650,7 +662,10 @@ function Settings({ state }: { state: ReadyState }) {
               <p className="text-xs text-muted">Microwave, no-cook, or about 20 minutes</p>
             </div>
             <div data-plan-row="" data-plan-field="steps">
-              <NumberField label="Step goal" unit="steps" value={steps} onChange={setSteps} />
+              <NumberField whole label="Step goal" unit="steps" value={steps} onChange={(text) => setSteps(text.replace(/\D/g, "").slice(0, 6))} />
+              <p className="mt-1.5 text-xs text-muted">
+                Step goals stay between <span className="tabular-nums">{STEP_TARGET_MIN.toLocaleString("en-US")} and {STEP_TARGET_MAX.toLocaleString("en-US")}</span>.
+              </p>
             </div>
             <div data-plan-row="" className="rounded-inner bg-pale px-4 py-3">
               <p className="text-sm font-semibold text-link">Live preview</p>

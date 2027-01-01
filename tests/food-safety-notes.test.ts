@@ -8,7 +8,7 @@ import { FAST_FOOD } from "@/lib/data/library";
 import { dayDone } from "@/lib/dayDone";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { buildGroceryList, checkKey, foodsAhead, isMoreKey, WEEK_COUNT } from "@/lib/groceries";
-import { addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, groceryItems, planEatingOut, planNewRecipe, putMeal, restoreDay, setEaten, swapGroups, toggleGroceryItem, undoOffPlan } from "@/lib/kitchen";
+import { addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, groceryItems, planEatingOut, planNewRecipe, putMeal, setEaten, swapGroups, toggleGroceryItem, undoChange, undoOffPlan } from "@/lib/kitchen";
 import { normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { isStockItem } from "@/lib/logic/inventory";
 import { isStapleName } from "@/lib/logic/storeFoods";
@@ -98,9 +98,8 @@ describe("the notes on a saved plate", () => {
   });
   it("aren't put on a dinner that was cooked for one", () => {
     // Tomorrow's lunch was swapped before cooking, and the swap taken back after. This device knows there is one plate.
-    const lunchDay = s.plan[day];
-    const swapped = setEaten(putMeal(s, at(day + 1), "lunch", otherLunch(s)), date, "dinner", true);
-    const back = restoreDay(swapped, lunchDay, s.stock);
+    const swapped = putMeal(s, at(day + 1), "lunch", otherLunch(s));
+    const back = undoChange(setEaten(swapped, date, "dinner", true), s, swapped, at(day + 1));
     expect(lunchOf(back, day + 1).mealId).toBe(dinnerOf(back, day).mealId);
     for (const state of [back, synced(back), readSaved(JSON.stringify(synced(back)))!.state]) {
       expect(dinnerOf(state, day).batchRole).toBeUndefined();
@@ -126,8 +125,8 @@ describe("the notes on a saved plate", () => {
     const swapped = putMeal(ate, lunchDate, "lunch", otherLunch(ate));
     expect(lunchOf(swapped, day + 1).batchRole).toBeUndefined();
     const ways: Record<string, AppState> = {
-      undo: restoreDay(swapped, ate.plan[day], ate.stock),
-      "undo after a sync": restoreDay(synced(swapped), ate.plan[day], ate.stock),
+      undo: undoChange(swapped, ate, swapped, lunchDate),
+      "undo after a sync": undoChange(synced(swapped), ate, swapped, lunchDate),
       "the same dish picked again": putMeal(swapped, lunchDate, "lunch", dish),
       "eating out, then not": planEatingOut(planEatingOut(ate, lunchDate, "lunch", order), lunchDate, "lunch", undefined),
       "ate something else, then undo": undoOffPlan(ateSomethingElse(ate, lunchDate, "lunch", { orderId: order }), lunchDate, "lunch"),

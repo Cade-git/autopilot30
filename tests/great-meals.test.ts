@@ -484,7 +484,7 @@ describe("My Recipes", () => {
     expect(blank.steps).not.toBe("");
     expect(blank.rows).toHaveLength(1);
     expect(blank.rows[0].name).toBe("");
-    // The numbers keep their starting values: an empty number is not asked for again before saving.
+    // The numbers keep their starting values, which are on the screen.
     expect(blank.calories).toBe(String(emptyRecipeDraft().calories));
     expect(blank.servings).toBe("1");
     const pasted = openingForm(parseRecipeText("Bean Chili\n1 can black beans\n1 cup salsa\nSimmer for ten minutes."), false);
@@ -502,6 +502,13 @@ describe("My Recipes", () => {
     // Steps that were cleared would come back as example lines nobody saw, and so would an ingredient that reads as a step.
     expect(hasEnoughToSave({ ...blank, title: "Bean Chili", steps: " \n ", rows: [{ ...blank.rows[0], name: "Black beans" }] })).toBe(false);
     expect(hasEnoughToSave({ ...blank, title: "Bean Chili", rows: [{ ...blank.rows[0], name: "Simmer for ten minutes" }] })).toBe(false);
+    // An empty number would be saved as the starting one.
+    const typed = { ...blank, title: "Bean Chili", rows: [{ ...blank.rows[0], name: "Black beans" }] };
+    for (const key of ["servings", "calories", "proteinG", "carbs", "fat", "fiber"] as const) expect(hasEnoughToSave({ ...typed, [key]: " " }), key).toBe(false);
+    expect(hasEnoughToSave({ ...typed, servings: "1/2", fiber: "0" })).toBe(true);
+    // The clean-up would raise these to a number nobody typed.
+    for (const low of [{ servings: "0" }, { servings: "0.1" }, { calories: "0" }, { calories: "19" }]) expect(hasEnoughToSave({ ...typed, ...low }), JSON.stringify(low)).toBe(false);
+    expect(hasEnoughToSave({ ...typed, servings: "0.25", calories: "20" })).toBe(true);
   });
 
   it("draws a blank recipe with examples as placeholders, both save buttons off, and the meal as a four-way switch", () => {

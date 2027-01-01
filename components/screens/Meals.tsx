@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AllergenNote } from "@/components/legal/AllergenNote";
@@ -9,6 +9,7 @@ import { EatingOutRescue } from "@/components/meals/EatingOutRescue";
 import { FilterPills } from "@/components/meals/FilterPills";
 import type { MealFilter } from "@/components/meals/FilterPills";
 import { FoodSearch } from "@/components/meals/FoodSearch";
+import { heldReview } from "@/components/meals/heldReview";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
 import { MealSheet } from "@/components/meals/MealSheet";
 import { askedView, askForView, hrefForView, MEALS_VIEWS, mootTags, viewFromSearch, viewNamedBy, viewOnArrival, type MealsView } from "@/components/meals/mealsView";
@@ -22,7 +23,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Heart } from "lucide-react";
 import { MEALS } from "@/lib/data/meals";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
-import { currentDayNumber, fitsSlot, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
+import { currentDayNumber, eatenSlot, fitsSlot, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import type { Eater } from "@/lib/portionCues";
 import type { Meal, MealTag } from "@/lib/types";
@@ -38,12 +39,13 @@ function Meals({ state }: { state: ReadyState }) {
   // a link to a view opens on that view, with no flash of the plan first.
   const [view, setView] = useState<MealsView>(() => (typeof window === "undefined" ? "plan" : askedView() ?? viewFromSearch(window.location.search)));
   const pathname = usePathname();
+  const held = useSyncExternalStore(heldReview.subscribe, heldReview.get, () => null);
   const shownView = useRef(view);
   const toTop = useRef(false);
   useEffect(() => { shownView.current = view; });
   // The tab pager keeps this screen alive, so it is not made again when a link elsewhere names one of its views.
   // This runs each time the screen comes back into view and each time the address arrives here, before the paint,
-  // so the view that was left never flashes first.
+  // so the view that was left never flashes first. "Keep editing" asks for My Recipes while Meals may already be showing.
   useLayoutEffect(() => {
     if (pathname !== "/meals") return;
     const was = shownView.current;
@@ -59,7 +61,7 @@ function Meals({ state }: { state: ReadyState }) {
       // Back by the tab bar: the view is as it was left, so the address says so too and a reload lands here.
       window.history.replaceState(window.history.state, "", hrefForView(was));
     }
-  }, [pathname]);
+  }, [pathname, held]);
   // A view opened by a link starts at its top, not where the last view was left. After the pager has put the
   // screen back where it was, which it does before the paint.
   useEffect(() => {
@@ -130,6 +132,8 @@ function Library({ state }: { state: ReadyState }) {
   }, [nothing]);
 
   function handleUse(mealId: string) {
+    const eaten = eatenSlot(day, mealId);
+    if (eaten) return toast(`You already ate today's ${SLOT_LABEL[eaten].toLowerCase()}.`);
     const undo = app.rememberDay(day.date);
     const slot = app.placeMeal(day.date, mealId);
     if (!slot) {
@@ -187,10 +191,12 @@ function Library({ state }: { state: ReadyState }) {
 }
 
 const CARDS_AT_ONCE = 20;
+/** Enough to fill a phone or a tablet. The rest come after the tap is answered. */
+const FIRST_CARDS = 12;
 
 /** Draws the first cards, and the next ones well before the end of the list is reached. */
 function LibraryCards({ meals, eater, onUse }: { meals: Meal[]; eater: Eater; onUse: (mealId: string) => void }) {
-  const [count, setCount] = useState(CARDS_AT_ONCE);
+  const [count, setCount] = useState(FIRST_CARDS);
   const [openId, setOpenId] = useState<string | null>(null);
   const opened = openId ? meals.find((m) => m.id === openId) : undefined;
   const end = useRef<HTMLDivElement>(null);
