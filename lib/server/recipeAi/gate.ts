@@ -1,7 +1,7 @@
 import { checkAccess } from "../access";
 import type { Access } from "../access";
 import type { Account } from "../account";
-import { currentConsentDenied } from "../consent";
+import { currentConsentDenied, readConsent } from "../consent";
 import { recipeAiAllowed, recipeAiEnabled, recipeLinkEnabled, recipeProvider, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
 import { tooManyShared } from "../account";
 import { fail, overLimit } from "../request";
@@ -10,7 +10,7 @@ import { refuse } from "./quota";
 /** Who is asking, or null when nobody is signed in or the database is down. */
 export async function readAccess(): Promise<Access | "unreachable"> {
   try {
-    return await checkAccess();
+    return await checkAccess(readConsent);
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Could not read the account for recipe import");
     return "unreachable";

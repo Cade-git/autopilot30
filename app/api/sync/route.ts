@@ -12,6 +12,8 @@ import { isEntry } from "@/lib/storage/validate";
 const NO_SUCH_FUNCTION = "PGRST202";
 /** Postgres refuses a kind of value it doesn't know yet: the migration that adds it has not been applied. */
 const CHECK_FAILED = "23514";
+/** The only entries isEntry looks up in the meal library. */
+const namesMeals = (key: string) => key.startsWith("meal:") || key === "favorites";
 
 /**
  * Saves a device's changes to the signed-in account and returns what other devices changed.
@@ -30,8 +32,8 @@ export async function POST(req: Request) {
   const [denied, tooMany] = await Promise.all([
     consentDenied(account.user_id),
     mine && (tooFast("sync", account.user_id, 120) || tooManyShared("sync", account.user_id, 120)),
-    // Meal ids are checked against the library. Most syncs only ask what is new and bring none.
-    changes && typeof changes === "object" && Object.keys(changes).length ? loadLibrary() : null,
+    // Meal ids are checked against the library. A glass of water or a weigh-in must not wait for it.
+    changes && typeof changes === "object" && Object.keys(changes).some(namesMeals) ? loadLibrary() : null,
   ]);
   if (denied) return denied;
   // Another tab may have switched accounts. One person's log must never land in another's.
