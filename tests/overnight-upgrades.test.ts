@@ -73,8 +73,8 @@ describe("a week's shopping", () => {
     expect(tips.length).toBeGreaterThanOrEqual(3);
     expect(tips.length).toBeLessThanOrEqual(4);
     expect(tips.every((tip) => tip.length < 140)).toBe(true);
-    expect(read("app/groceries/page.tsx")).toContain("Copy / Share list");
-    expect(read("app/groceries/page.tsx")).toContain("Hide checked");
+    expect(read("components/screens/Groceries.tsx")).toContain("Copy / Share list");
+    expect(read("components/screens/Groceries.tsx")).toContain("Hide checked");
     expect(read("components/groceries/SundayPrepTips.tsx")).toContain("Sunday Prep Tips");
   });
 });
@@ -107,7 +107,7 @@ describe("Eating-Out Rescue filters", () => {
     expect(MEALS_VIEWS.at(-1)).toEqual({ id: "out", label: "Eating-Out Rescue" });
     expect(read("components/meals/EatingOutRescue.tsx")).toContain("I ate this");
     expect(read("components/meals/EatingOutRescue.tsx")).toContain("Plan it for");
-    expect(read("app/today/page.tsx")).toContain("Eating out?");
+    expect(read("components/screens/Today.tsx")).toContain("Eating out?");
   });
 });
 

@@ -67,7 +67,7 @@ describe("grocery units and pantry staples", () => {
     const { staples, mains } = splitPantryStaples(list);
     expect(staples.every(isPantryStaple)).toBe(true);
     expect(mains.some(isPantryStaple)).toBe(false);
-    expect(read("app/groceries/page.tsx")).toContain("Pantry staples");
+    expect(read("components/screens/Groceries.tsx")).toContain("Pantry staples");
     expect(read("components/groceries/PantryStaples.tsx")).toContain("Pantry staples");
   });
 });

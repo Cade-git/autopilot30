@@ -167,7 +167,7 @@ describe("favorite meals UI", () => {
   it("adds a Favorites filter chip and empty state in the meal library", () => {
     expect(read("components/meals/FilterPills.tsx")).toContain("Favorites");
     expect(read("components/meals/FilterPills.tsx")).toContain("flex-wrap");
-    expect(read("app/meals/page.tsx")).toContain("filter.favorites");
-    expect(read("app/meals/page.tsx")).toContain("No favorites yet");
+    expect(read("components/screens/Meals.tsx")).toContain("filter.favorites");
+    expect(read("components/screens/Meals.tsx")).toContain("No favorites yet");
   });
 });

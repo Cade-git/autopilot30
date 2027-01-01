@@ -68,7 +68,7 @@ describe("bonus workout UI", () => {
     expect(store).toContain("removeQuickWorkoutLog");
     expect(store).toContain("appendWorkoutLog");
     expect(history).toContain("workoutStats");
-    expect(read("app/progress/page.tsx")).toContain("state.workoutLogs");
+    expect(read("components/screens/Progress.tsx")).toContain("state.workoutLogs");
   });
 
   it("keeps the runner overlay flush and exposes Complete set for holds and reps", () => {

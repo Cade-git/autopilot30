@@ -202,7 +202,7 @@ describe("cycle N to N+1 persistence", () => {
   });
 
   it("tells people about new targets on Today, and has no early review that could replace a running month", () => {
-    expect(read("app/today/page.tsx")).toContain("NewTargetsCard");
+    expect(read("components/screens/Today.tsx")).toContain("NewTargetsCard");
     expect(read("app/settings/page.tsx")).not.toMatch(/Adapt Next Month|Month Complete/);
     expect(read("lib/store.tsx")).not.toContain("startNextCycle");
     expect(read("supabase/migrations/005_cycle_adaptation.sql")).toContain("cycle_number");

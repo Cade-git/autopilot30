@@ -29,7 +29,7 @@ import { SUPPORT_EMAIL } from "@/lib/config";
 import { isDemo, isFilming } from "@/lib/demo";
 import { isPaywallEnabled } from "@/lib/flags";
 import { demoSessionActive } from "@/lib/demoSession";
-import { useApp } from "@/lib/store";
+import { useApp, useSyncStatus } from "@/lib/store";
 import { formatSyncAge } from "@/lib/syncLabel";
 import { EATING_STYLES } from "@/lib/eatingStyle";
 import type { DietPreference, Pace } from "@/lib/types";
@@ -72,6 +72,11 @@ const subscriptionFit = "[&_p>a]:inline [&_p>a]:py-3.5 [&>a:active]:bg-inset [&>
 
 /** An open fold keeps its heading in reach under the top bar, however long it is. The line under it is drawn as a shadow so it travels along. */
 const heldHeading = "sticky top-[calc(57px+env(safe-area-inset-top))] z-10 bg-surface shadow-[0_1px_0_rgb(var(--line))]";
+
+function LastSynced({ localOnly }: { localOnly: boolean }) {
+  const { lastSyncedAt, syncPending } = useSyncStatus();
+  return syncPending ? "Not yet" : lastSyncedAt ? formatSyncAge(lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet";
+}
 
 function LinkRow({ href, children }: { href: string; children: ReactNode }) {
   const inner = <>{children}<ChevronRight size={18} className="shrink-0 text-muted" aria-hidden /></>;
@@ -517,7 +522,7 @@ function Settings({ state }: { state: ReadyState }) {
         <div className={row}>
           <span className="text-muted">Last synced</span>
           <span className="max-w-[58%] truncate text-right font-semibold">
-            {app.syncPending ? "Not yet" : app.lastSyncedAt ? formatSyncAge(app.lastSyncedAt) : localOnly ? "Stays on this device" : "Not yet"}
+            <LastSynced localOnly={localOnly} />
           </span>
         </div>
         {accountPending && <RowHold />}

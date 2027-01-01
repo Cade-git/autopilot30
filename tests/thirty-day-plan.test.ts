@@ -51,7 +51,7 @@ describe("30-day plan view helpers", () => {
 
 describe("30-day plan meals UI", () => {
   it("adds the 30-Day Plan toggle and keeps Fast Food reachable", () => {
-    const page = read("app/meals/page.tsx");
+    const page = read("components/screens/Meals.tsx");
     const view = read("components/meals/ThirtyDayPlan.tsx");
     expect(MEALS_VIEWS.map((view) => view.label)).toEqual(["30-Day Plan", "Meal Library", "Food Search", "My Recipes", "Eating-Out Rescue"]);
     expect(page).toContain("ThirtyDayPlan");

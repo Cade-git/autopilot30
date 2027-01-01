@@ -61,7 +61,7 @@ describe("a disliked food never stays in the plan quietly", () => {
     const store = read("lib/store.tsx");
     const run = store.slice(store.indexOf("runFoodPrefPlanRef.current = async"), store.indexOf("resumeFoodPrefPlanRef.current = async"));
     expect(run.match(/swapOutDisliked\(/g)).toHaveLength(2);
-    expect(read("app/today/page.tsx").match(/<DislikedMealNote/g)).toHaveLength(2);
+    expect(read("components/screens/Today.tsx").match(/<DislikedMealNote/g)).toHaveLength(2);
     expect(read("components/meals/ThirtyDayPlan.tsx")).toContain("<DislikedMealNote");
     const note = read("components/meals/DislikeNotes.tsx");
     for (const text of ["(in your foods to avoid)", "Swap it out", "{NEEDS_LIKES}", "Edit my foods"]) expect(note).toContain(text);

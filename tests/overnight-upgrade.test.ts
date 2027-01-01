@@ -114,10 +114,10 @@ describe("keepLivedDays", () => {
 describe("undo and sync resilience", () => {
   it("offers Undo after meal swaps, grocery resets, and a missed-day reset", () => {
     expect(read("components/meals/SwapMealSheet.tsx")).toContain('actionLabel: "Undo"');
-    expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
-    expect(read("app/groceries/page.tsx")).toContain("restoreGroceryChecks");
-    expect(read("app/progress/page.tsx")).toContain("restoreLogs");
-    expect(read("app/meals/page.tsx")).toContain("rememberDay");
+    expect(read("components/screens/Groceries.tsx")).toContain("Uncheck all");
+    expect(read("components/screens/Groceries.tsx")).toContain("restoreGroceryChecks");
+    expect(read("components/screens/Progress.tsx")).toContain("restoreLogs");
+    expect(read("components/screens/Meals.tsx")).toContain("rememberDay");
     expect(read("components/meals/EatingOutRescue.tsx")).toContain('actionLabel: "Undo"');
     expect(read("lib/store.tsx")).toContain("restoreGroceryChecks");
   });
@@ -182,7 +182,7 @@ describe("grocery and progress empty states", () => {
   it("explains Day 1 progress before the first weigh-in and keeps 16px inputs", () => {
     expect(read("components/progress/WeightChart.tsx")).toContain("Your trend starts with a weigh-in");
     expect(read("components/progress/WeightChart.tsx")).toContain("/today#weigh-in");
-    expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
+    expect(read("components/screens/Groceries.tsx")).toContain("Uncheck all");
     expect(read("components/onboarding/NumberField.tsx")).toContain("text-base");
     expect(read("components/onboarding/NumberField.tsx")).not.toContain("scrollIntoView");
   });

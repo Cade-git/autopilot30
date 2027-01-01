@@ -286,7 +286,7 @@ describe("persistence compatibility", () => {
     expect(read("app/settings/page.tsx")).toContain("Daily water target");
     expect(read("components/settings/PushNotifications.tsx")).toContain("Afternoon hydration nudge");
     expect(read("components/today/WaterCard.tsx")).toContain("Undo");
-    expect(read("app/progress/page.tsx")).toContain("HydrationSummary");
-    expect(read("app/progress/page.tsx")).toContain("WorkoutHistory");
+    expect(read("components/screens/Progress.tsx")).toContain("HydrationSummary");
+    expect(read("components/screens/Progress.tsx")).toContain("WorkoutHistory");
   });
 });

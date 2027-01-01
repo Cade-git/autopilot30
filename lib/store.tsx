@@ -848,7 +848,7 @@ function useAppStore(unused: boolean) {
       groceryChecks: {},
       recipesChanged: false,
     }, now));
-    await syncNow(true);
+    void syncNow(true); // the new week is on screen and saved here; sending it may take its time
     return null;
   }, [askPlan, ownAccount, syncNow, update]);
 
@@ -1341,7 +1341,7 @@ function useAppStore(unused: boolean) {
         if (change === "none") return null;
         if (change === "steps") {
           update((cur) => withStepGoal(cur, patch.dailyStepTarget!));
-          await syncNow(true);
+          void syncNow(true);
           return null;
         }
         const profile = { ...s.profile, ...patch };
@@ -1351,7 +1351,7 @@ function useAppStore(unused: boolean) {
           if (typeof made === "string") return made;
           offered.current.clear();
           update(() => (quickTurnedOn ? swapOutSlow(made, todayKey()) : made));
-          await syncNow(true);
+          void syncNow(true);
           return null;
         }
         const made = await askPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
@@ -1370,7 +1370,7 @@ function useAppStore(unused: boolean) {
           };
           return quickTurnedOn ? swapOutSlow(next, now) : settlePlan(next, now);
         });
-        await syncNow(true);
+        void syncNow(true);
         return null;
       },
 
@@ -1586,15 +1586,25 @@ function useAppStore(unused: boolean) {
     return (await resumeFoodPrefPlanRunRef.current?.()) ?? null;
   };
 
-  return useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, ownerCheckSlow, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, lastSyncedAt, syncPending, holdingOwner, ownerCheckFailed, ownerCheckSlow, actions]);
+  const app = useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, holdingOwner, ownerCheckFailed, ownerCheckSlow, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, holdingOwner, ownerCheckFailed, ownerCheckSlow, actions]);
+  const syncStatus = useMemo(() => ({ lastSyncedAt, syncPending }), [lastSyncedAt, syncPending]);
+  return { app, syncStatus };
 }
 
-type AppStore = ReturnType<typeof useAppStore>;
+type AppStore = ReturnType<typeof useAppStore>["app"];
 const AppContext = createContext<AppStore | null>(null);
+/** Changes twice after every tap. On its own, so only the line in Settings that shows it is drawn again. */
+const SyncStatusContext = createContext<{ lastSyncedAt: string | null; syncPending: boolean }>({ lastSyncedAt: null, syncPending: false });
+export const useSyncStatus = () => useContext(SyncStatusContext);
 
 /** `unused`: nothing of the app is needed yet, so the meal library isn't downloaded and nothing is loaded or saved. */
 export function AppProvider({ children, unused = false }: { children: ReactNode; unused?: boolean }) {
-  return <AppContext.Provider value={useAppStore(unused)}>{children}</AppContext.Provider>;
+  const { app, syncStatus } = useAppStore(unused);
+  return (
+    <AppContext.Provider value={app}>
+      <SyncStatusContext.Provider value={syncStatus}>{children}</SyncStatusContext.Provider>
+    </AppContext.Provider>
+  );
 }
 
 /** `state` is null until saved data has loaded. */

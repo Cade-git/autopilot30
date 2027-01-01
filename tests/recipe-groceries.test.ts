@@ -110,7 +110,7 @@ describe("groceries page after the recipe import merge", () => {
   });
 
   it("renders the empty-week and all-checked empty states", () => {
-    const page = read("app/groceries/page.tsx");
+    const page = read("components/screens/Groceries.tsx");
     expect(page).toContain('title="Your list builds itself"');
     expect(page).toContain("Meals from this week write the grocery list.");
     expect(page).toContain("See this week’s meals");

@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/today", useRouter: () =
 // The workout runner draws into the page's body. Here it is drawn in place.
 vi.mock("react-dom", async (original) => ({ ...(await original<typeof import("react-dom")>()), createPortal: (node: unknown) => node }));
 
-import TodayPage from "@/app/today/page";
+import TodayPage from "@/components/screens/Today";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { tabStop } from "@/components/review/ReviewPrompt";
 import { TodayShareCard } from "@/components/share/TodayShareCard";

@@ -18,7 +18,7 @@ import { markFoodPrefPlanPending } from "@/lib/logic/foodPrefPlan";
 import { getMeal } from "@/lib/plan";
 import { readSaved } from "@/lib/storage/localStorageAdapter";
 import { emptyState } from "@/lib/state";
-import { AppProvider, useApp } from "@/lib/store";
+import { AppProvider, useApp, useSyncStatus } from "@/lib/store";
 import { toEntries } from "@/lib/sync";
 import type { AppState } from "@/lib/types";
 import { person } from "./foodState";
@@ -32,15 +32,17 @@ const signedOut: Answer = async () => Response.json({ paid: false, user: null, e
 const never: Answer = () => new Promise(() => {});
 const noNetwork: Answer = async () => { throw new Error("no connection"); };
 
-let app: ReturnType<typeof useApp>;
+type Seen = ReturnType<typeof useApp> & ReturnType<typeof useSyncStatus>;
+let app: Seen;
 /** Every time the app drew somebody's plan, in order. */
 let drawn: string[] = [];
-const see = (now: ReturnType<typeof useApp>, meal: string | null) => {
+const see = (now: Seen, meal: string | null) => {
   app = now;
   if (meal) drawn.push(meal);
 };
 function Probe({ seen }: { seen: typeof see }) {
-  const now = useApp();
+  const store = useApp();
+  const now = { ...store, ...useSyncStatus() };
   const first = now.state?.plan[0];
   seen(now, first ? getMeal(first.meals[0].mealId).name : null);
   return createElement("div", null, first ? "plan-open" : "plan-hidden");

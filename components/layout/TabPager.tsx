@@ -1,10 +1,9 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { askForView } from "@/components/meals/mealsView";
 import { Activity, Component, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ComponentType, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import ErrorScreen from "@/app/error";
 import { afterIdle } from "@/lib/idle";
@@ -24,19 +23,8 @@ import {
   tabHeading,
 } from "@/lib/ui/tabSwipe";
 import type { TabPath } from "@/lib/ui/tabSwipe";
-import { ScreenSkeleton } from "./ScreenSkeleton";
 import { TabPaneContext } from "./tabPane";
-
-const loading = (pathname: TabPath) => function Loading() {
-  return <ScreenSkeleton pathname={pathname} />;
-};
-/** The page files stay where they are, so the address of each tab still works by itself. */
-const PAGES: Record<TabPath, ComponentType> = {
-  "/today": dynamic(() => import("@/app/today/page"), { loading: loading("/today") }),
-  "/meals": dynamic(() => import("@/app/meals/page"), { loading: loading("/meals") }),
-  "/groceries": dynamic(() => import("@/app/groceries/page"), { loading: loading("/groceries") }),
-  "/progress": dynamic(() => import("@/app/progress/page"), { loading: loading("/progress") }),
-};
+import { TAB_SCREENS } from "./tabScreens";
 
 /** How long the screen takes to settle after the finger lets go. */
 const SETTLE_MS = 240;
@@ -53,6 +41,18 @@ class PaneBoundary extends Component<{ children: ReactNode }, { failed: boolean 
     return this.state.failed ? <ErrorScreen reset={() => this.setState({ failed: false })} /> : this.props.children;
   }
 }
+
+/** Made once. React leaves a screen alone when it gets the very same element, so a swipe or a switch only moves the panes. */
+const PANES = Object.fromEntries(TAB_PATHS.map((tab) => {
+  const Screen = TAB_SCREENS[tab];
+  return [tab, (
+    <TabPaneContext.Provider key={tab} value={tab}>
+      <PaneBoundary>
+        <Screen />
+      </PaneBoundary>
+    </TabPaneContext.Provider>
+  )];
+})) as Record<TabPath, ReactNode>;
 
 interface Drag {
   id: number;
@@ -287,7 +287,6 @@ export function TabPager({ children }: { children: ReactNode }) {
           const here = tab === shown;
           const beside = tab === peek && !here;
           if (!here && !beside && !alive) return null;
-          const Page = PAGES[tab];
           return (
             <Activity key={`${epoch}:${tab}:${tab === "/today" ? todayVisit : 0}`} mode={here || beside ? "visible" : "hidden"}>
               <div
@@ -299,11 +298,7 @@ export function TabPager({ children }: { children: ReactNode }) {
                 aria-hidden={beside || undefined}
                 inert={beside}
               >
-                <TabPaneContext.Provider value={tab}>
-                  <PaneBoundary>
-                    <Page />
-                  </PaneBoundary>
-                </TabPaneContext.Provider>
+                {PANES[tab]}
               </div>
             </Activity>
           );
