@@ -11,6 +11,7 @@ import { FinePrint } from "./FinePrint";
 import { usePlanChoice } from "./PlanChoice";
 import { PLANS } from "./plans";
 import { useSignedIn } from "./SignedIn";
+import { StartLink } from "./StartLink";
 
 export function useCheckout() {
   const toast = useToast();
@@ -61,9 +62,9 @@ export function HeroCtas({ className = "" }: { className?: string }) {
   }
   return (
     <div className={className}>
-      <Link href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
+      <StartLink href={GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
         Get Started
-      </Link>
+      </StartLink>
       <FinePrint className="mt-3 text-muted" />
       <p className="mt-1.5 text-[15px] font-semibold">
         {isPaywallEnabled()
@@ -95,9 +96,9 @@ export function PriceCtas({ className = "" }: { className?: string }) {
     return (
       <div className={`flex flex-col gap-3 ${className}`}>
         {/* On a tablet this block is one wide column: the button keeps a button's width instead of running edge to edge. */}
-        <Link href={GET_STARTED_PATH} className={`${base} btn-action mt-1 w-full md:max-lg:max-w-[20rem]`}>
+        <StartLink href={GET_STARTED_PATH} className={`${base} btn-action mt-1 w-full md:max-lg:max-w-[20rem]`}>
           Get Started
-        </Link>
+        </StartLink>
         <FinePrint />
         <p className="text-sm leading-snug text-muted">
           {FREE_ACCOUNT_NOTE}. Take the quiz, then create a free account with Google or email so your plan saves across devices.
@@ -144,11 +145,12 @@ export function PriceCtas({ className = "" }: { className?: string }) {
 /** Final closer: same quiz-first Get Started path as the hero. */
 export function CloseCtas({ className = "" }: { className?: string }) {
   const signedIn = useSignedIn();
+  const Go = signedIn ? Link : StartLink;
   return (
     <div className={className}>
-      <Link href={signedIn ? "/today" : GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
+      <Go href={signedIn ? "/today" : GET_STARTED_PATH} className={`${base} btn-action w-full sm:w-auto sm:min-w-56`}>
         {signedIn ? "Open my plan" : "Get Started"}
-      </Link>
+      </Go>
       <FinePrint className="mt-3 text-white/80" />
       {!isPaywallEnabled() && !signedIn && <p className="mt-1.5 text-[15px] font-semibold">{FREE_ACCOUNT_NOTE}</p>}
     </div>
