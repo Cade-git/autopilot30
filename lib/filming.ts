@@ -1,15 +1,13 @@
 import { isFilming } from "./demo";
 import { createFilmingState } from "./demoSeed";
+import { FILMING_SESSION_KEY, FILMING_STORAGE_KEY, stopFilmingSession } from "./hiddenSessions";
 import { currentDayNumber } from "./plan";
 import { emptyState } from "./state";
 import { hydrateState } from "./stateHydrate";
 import { isAppState } from "./storage/validate";
 import type { AppState } from "./types";
 
-/** Tab-only flag so filming stays on after `?film=1` is stripped from the URL. */
-export const FILMING_SESSION_KEY = "autopilot30:filming";
-/** Isolated from the real account copy in `STORAGE_KEY`. */
-export const FILMING_STORAGE_KEY = "autopilot30:filming-state";
+export { FILMING_SESSION_KEY, FILMING_STORAGE_KEY, stopFilmingSession };
 
 export function filmingQueryOpen(search = typeof window === "undefined" ? "" : window.location.search): boolean {
   return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("film") === "1";
@@ -35,16 +33,6 @@ export function startFilmingSession(): void {
     sessionStorage.setItem(FILMING_SESSION_KEY, "1");
   } catch {
     // Private mode: the query string still opens filming for this load.
-  }
-}
-
-export function stopFilmingSession(): void {
-  if (typeof window === "undefined") return;
-  try {
-    sessionStorage.removeItem(FILMING_SESSION_KEY);
-    localStorage.removeItem(FILMING_STORAGE_KEY);
-  } catch {
-    // Storage blocked: nothing to clear.
   }
 }
 

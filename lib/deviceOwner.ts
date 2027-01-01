@@ -1,4 +1,4 @@
-import { LIST_MEMORY_KEY, STORAGE_KEY } from "./config";
+import { STORAGE_KEY } from "./config";
 import { hasPendingQuiz } from "./onboardingGate";
 import { readSaved } from "./storage/localStorageAdapter";
 import { changesSince, toEntries } from "./sync";
@@ -8,22 +8,38 @@ export const KEPT_PREFIX = `${STORAGE_KEY}:kept:`;
 const KEPT_MAX = 3;
 const KEPT_DAYS = 30;
 
+const HOLD_KEY = "easylean:who";
+
 /**
- * Small choices one person made on this device. The next person must not inherit them: a saved "yes" to
- * reminders, for one, would switch reminders on for whoever signs in next. tests/critical-bugs.test.ts keeps
- * these in step with the modules that own them.
+ * What stays when somebody leaves: it says something about this phone or this visit, not about a person. Everything else
+ * the app ever wrote is one person's and goes, so a new key is private until it is listed here. A saved "yes" to
+ * reminders, for one, would switch reminders on for whoever signs in next.
  */
-export const PERSONAL_KEYS = [
-  "autopilot30:notification_preferences",
-  "easylean:push-held",
-  "easylean:push-asked",
-  "easyLean.remindersAsked",
-  "easyLean.remindersWanted",
-  "easylean:food-pref-plan-pending",
-  "easylean:opening",
-  "easylean:unreadable",
-  "easylean:week-card",
-] as const;
+export const DEVICE_KEYS: readonly string[] = [
+  STORAGE_KEY, // moved out of the way by park(), or removed by the store
+  "autopilot30:library", // the same meals for everybody
+  HOLD_KEY,
+  "easylean:account-deleted",
+  "easylean:onboarding-draft", // has an owner of its own: lib/onboardingDraft.ts
+  "easylean:ref", // the link this visitor came from
+  "easylean:utm_source",
+  "easylean:prompt-slot", // one question a day on one phone, whoever holds it
+  "easylean:prompt-session",
+  "easylean:prompt-install-day",
+  "easyLean.installBannerDismissed",
+  "easylean:a2hs:card", // the Home Screen belongs to the phone
+  "easylean:a2hs:installed",
+  "easyLean.updateSeenBuildId",
+  "easyLean.updateBannerSessionDismissed",
+  "easyLean.reloadedForBuildId",
+  "autopilot30:demo",
+  "autopilot30:demo-state",
+  "autopilot30:filming",
+  "autopilot30:filming-state",
+];
+
+const OURS = /^(?:autopilot30:|easylean:|easyLean\.)/;
+const isPersonal = (key: string) => OURS.test(key) && !key.startsWith(KEPT_PREFIX) && !DEVICE_KEYS.includes(key);
 
 type Box = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
@@ -46,10 +62,10 @@ export function deviceOwner(box: Box | null = browserBox()): string | null {
   }
 }
 
-/** Somebody is signing in from this tab, on a phone that holds an account's plan. Whose it will be is not known yet. */
-const HOLD_KEY = "easylean:who";
-
-/** Called as the Google button is pressed. The copy here, and the photo Today would open on, wait for the answer. */
+/**
+ * Somebody is signing in from this tab, on a phone that holds an account's plan. Whose it will be is not known yet.
+ * Called as the Google button is pressed. The copy here, and the photo Today would open on, wait for the answer.
+ */
 export function hideUntilKnown(): void {
   if (!deviceOwner()) return;
   try {
@@ -102,19 +118,33 @@ function keptCopies(box: Box): { key: string; at: number }[] {
   return found.sort((a, b) => b.at - a.at);
 }
 
-export function clearPersonalKeys(box: Box | null = browserBox()): void {
-  for (const key of PERSONAL_KEYS) {
-    try {
-      box?.removeItem(key);
-    } catch {
-      // Blocked storage holds nothing of ours.
-    }
-  }
+function sweep(box: Box | null): void {
   try {
-    window.sessionStorage.removeItem(LIST_MEMORY_KEY); // Their place in the grocery list, and "Hide checked".
+    if (!box) return;
+    const keys = Array.from({ length: box.length }, (_, i) => box.key(i));
+    for (const key of keys) if (key && isPersonal(key)) box.removeItem(key);
+  } catch {
+    // Blocked storage holds nothing of ours.
+  }
+}
+
+/** Forgets every small thing one person left on this device, such as their place in the grocery list. */
+export function clearPersonalKeys(box: Box | null = browserBox()): void {
+  sweep(box);
+  try {
+    sweep(window.sessionStorage);
   } catch {
     // Blocked: nothing was kept.
   }
+}
+
+/**
+ * For a page that is about to go. Screens save where somebody was as the page closes, which would put back what was just
+ * cleared, so this clears once more after them.
+ */
+export function clearPersonalKeysForGood(): void {
+  clearPersonalKeys();
+  window.addEventListener("pagehide", () => clearPersonalKeys());
 }
 
 /**

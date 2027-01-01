@@ -9,11 +9,6 @@ export function formatKcal(value: number): string {
   return `${roundMacro(value).toLocaleString("en-US")} kcal`;
 }
 
-/** Compact eaten summary for the collapsed Today totals pill. */
-export function formatEatenSummary(eaten: MacroTotals): string {
-  return `${formatKcal(eaten.calories)} · ${roundMacro(eaten.proteinG)}g protein`;
-}
-
 /** Every figure of a plate, in the same words as the rest of the recipe. */
 export function formatMealMacroLine(macros: MacroTotals): string {
   return `${roundMacro(macros.proteinG)} g protein · ${roundMacro(macros.carbs)} g carbs · ${roundMacro(macros.fat)} g fat · ${roundMacro(macros.fiber)} g fiber`;

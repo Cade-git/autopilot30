@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,8 +19,9 @@ import { POST as review } from "@/app/api/reviews/route";
 import { LIST_MEMORY_KEY, STORAGE_KEY } from "@/lib/config";
 import { WEEK_CARD_KEY } from "@/lib/ui/weekCard";
 import { OPENING_KEY } from "@/lib/ui/openingScript";
-import { hideUntilKnown, ownerKnown, waitingForOwner, claimDevice, deviceOwner, hasKeptCopies, KEPT_PREFIX, PERSONAL_KEYS, releaseDevice } from "@/lib/deviceOwner";
+import { hideUntilKnown, ownerKnown, waitingForOwner, claimDevice, clearPersonalKeys, deviceOwner, hasKeptCopies, KEPT_PREFIX, DEVICE_KEYS, releaseDevice } from "@/lib/deviceOwner";
 import { loadedBuildFiles } from "@/lib/loadedFiles";
+import { SHARE_REF_STORAGE_KEY } from "@/lib/sharePlan";
 import { FOOD_PREF_PLAN_PENDING_KEY } from "@/lib/logic/foodPrefPlan";
 import { PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY } from "@/lib/logic/pushSchedule";
 import { hasPendingQuiz } from "@/lib/onboardingGate";
@@ -65,15 +67,21 @@ function copyOf(user: string, unsaved: boolean): string {
   return JSON.stringify({ ...state, sync: { user, rev: 4, saved: toEntries(synced) } });
 }
 
+/** What the other modules keep on the phone for one person. */
+const THEIRS = [
+  FOOD_PREF_PLAN_PENDING_KEY, OPENING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY, UNREADABLE_KEY, WEEK_CARD_KEY,
+  SHARE_REF_STORAGE_KEY, "easylean:saved-tabs", "easylean:meals-view", "easylean:plan-reveal-quiz", "easylean:plan-reveal-seen:x", "autopilot30:hide_link_offer",
+];
+
 describe("a shared phone never hands one person's data to the next", () => {
   it("takes the first person's copy out of view the moment somebody else signs in", () => {
-    const phone = box({ [STORAGE_KEY]: copyOf(A, true), ...Object.fromEntries(PERSONAL_KEYS.map((k) => [k, "1"])) });
+    const phone = box({ [STORAGE_KEY]: copyOf(A, true), ...Object.fromEntries(THEIRS.map((k) => [k, "1"])) });
     expect(claimDevice(B, phone)).toBe("fresh");
     // Nothing is left where the app looks for its data, so nothing of A can be shown, merged or uploaded for B.
     expect(phone.getItem(STORAGE_KEY)).toBeNull();
     expect(deviceOwner(phone)).toBeNull();
     expect(hasPendingQuiz(phone)).toBe(false);
-    for (const key of PERSONAL_KEYS) expect(phone.getItem(key)).toBeNull();
+    for (const key of THEIRS) expect(phone.getItem(key)).toBeNull();
   });
 
   it("keeps an account's plan and its photo off the screen from the Google button until the server has answered", () => {
@@ -215,7 +223,17 @@ describe("a shared phone never hands one person's data to the next", () => {
   });
 
   it("clears every small per-person choice the other modules keep on the phone", () => {
-    expect([...PERSONAL_KEYS].sort()).toEqual([FOOD_PREF_PLAN_PENDING_KEY, OPENING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY, UNREADABLE_KEY, WEEK_CARD_KEY].sort());
+    const kept = { ...Object.fromEntries(DEVICE_KEYS.map((k) => [k, "this phone's"])), [`${KEPT_PREFIX}${B}`]: "waiting for B", "another-app": "not ours" };
+    const phone = box({ ...kept, ...Object.fromEntries(THEIRS.map((k) => [k, "1"])), "easylean:something-new": "1" });
+    clearPersonalKeys(phone);
+    expect(Object.fromEntries(phone.items)).toEqual(kept);
+  });
+
+  it("has decided for every key in the code whether it stays, so a new one is never kept by accident", () => {
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${dir}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${dir}/${f.name}`] : []));
+    const found = new Set(["app", "components", "lib"].flatMap(files).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/_(?:KEY|PREFIX) = "((?:autopilot30:|easylean:|easyLean\.)[^"]+)"/g)].map((m) => m[1])));
+    const notKeys = ["easylean:grocery-list", "easylean:finishSetupThisOpen"]; // session only, and theirs
+    for (const key of found) expect([...DEVICE_KEYS, ...THEIRS, ...notKeys, "easylean:plan-reveal-seen:"], key).toContain(key);
   });
 });
 

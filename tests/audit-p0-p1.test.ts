@@ -6,11 +6,7 @@ import { MEALS } from "@/lib/data/meals";
 import { buildPersonalizedPlan } from "@/lib/demoPlan";
 import { buildGroceryList, isShopableGroceryName } from "@/lib/groceries";
 import { keepLivedDays } from "@/lib/livedPlan";
-import {
-  formatRecipeIngredient,
-  parseRecipeMetadataLine,
-  parseRecipeText,
-} from "@/lib/logic/customRecipes";
+import { parseRecipeMetadataLine, parseRecipeText } from "@/lib/logic/customRecipes";
 import { generatePlan, getMeal, setCustomMeals } from "@/lib/plan";
 import { dayPortions } from "@/lib/portions";
 import { raiseProtein } from "@/lib/protein";
@@ -59,7 +55,6 @@ describe("P0-F1 turkey chili paste", () => {
     ]);
     expect(draft.ingredients.some((row) => /brown turkey|simmer|add beans/i.test(row.name))).toBe(false);
     expect(draft.ingredients.find((row) => /onion/i.test(row.name))).toMatchObject({ qty: 1, name: "onion" });
-    expect(formatRecipeIngredient(draft.ingredients.find((row) => /onion/i.test(row.name))!)).toBe("1 onion");
     expect(draft.steps.join(" ")).toMatch(/Brown turkey with onion/i);
     expect(draft.steps.join(" ")).toMatch(/Simmer 20 minutes/i);
     expect(draft.steps).not.toEqual(["Prepare the ingredients.", "Cook and serve."]);

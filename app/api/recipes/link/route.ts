@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ESTIMATED_MACROS_NOTE } from "@/lib/logic/customRecipes";
 import { readableText, readRecipePage, siteNameOf } from "@/lib/logic/recipePage";
 import { isVideoSite, readPageLink } from "@/lib/recipeLink";
-import { PHOTO_TIMEOUT_MS, recipeAiEnabled } from "@/lib/server/recipeAiConfig";
+import { PHOTO_TIMEOUT_MS } from "@/lib/server/recipeAiConfig";
 import { importGate, linkGate, readAccess } from "@/lib/server/recipeAi/gate";
 import { extractWithinQuota, refuse, refuseExtract } from "@/lib/server/recipeAi/quota";
 import { openPage, type PageProblem } from "@/lib/server/recipeWeb/page";
@@ -28,11 +28,7 @@ export async function POST(req: Request) {
   if (person instanceof Response) return person;
   const body = await readFields(req, 4_000);
   if (body instanceof Response) return body;
-  if (isVideoSite(body.url)) {
-    return refuse(400, "video_link", recipeAiEnabled("video")
-      ? "That looks like a video site. Paste the link to one video."
-      : "Paste the full address of a recipe page.");
-  }
+  if (isVideoSite(body.url)) return refuse(400, "video_link", "Paste the full address of a recipe page.");
   const link = readPageLink(body.url);
   if (!link) return refuse(400, "bad_link", "Paste the full address of a recipe page.");
 

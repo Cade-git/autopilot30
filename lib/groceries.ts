@@ -144,23 +144,35 @@ export interface Kitchen {
   today: string;
 }
 
-/** What the other weeks' uneaten meals will use: the earlier weeks, and any week with the food ticked. */
-function otherWeeks(plan: DailyPlan[], weekIndex: number, checks: Record<string, boolean>, kcalOn: TargetOn, today: string) {
+/** Food bought for a week: its line is ticked, or only a new plan took that tick away. */
+export const boughtFor = (checks: Record<string, boolean>, stock: Stock, week: number, key: string): boolean =>
+  !!checks[checkKey(week, key)] || !!stock[key]?.lists?.[week]?.cleared;
+
+/** Whether anything was bought for a week. */
+export const anyBoughtFor = (checks: Record<string, boolean>, stock: Stock, week: number): boolean =>
+  Object.keys(checks).some((key) => checks[key] && key.startsWith(`${week}:`)) || Object.values(stock).some((item) => item.lists?.[week]?.cleared);
+
+/** How much of each food a week's meals take, eaten ones too. */
+export const weekAmounts = (plan: DailyPlan[], weekIndex: number, kcalOn: TargetOn, today: string): Map<string, number> =>
+  new Map([...weekNeeds(plan, weekIndex, kcalOn, today)].map(([key, need]) => [key, need.qty]));
+
+/** What the other weeks' uneaten meals will use: the earlier weeks, and any week the food was bought for. */
+function otherWeeks(plan: DailyPlan[], weekIndex: number, checks: Record<string, boolean>, kcalOn: TargetOn, { stock, today }: Kitchen) {
   const weeks: { week: number; needs: Map<string, Need> }[] = [];
   for (let week = 0; week < WEEK_COUNT; week++) {
     if (week === weekIndex) continue;
-    const ticked = Object.keys(checks).some((key) => checks[key] && key.startsWith(`${week}:`));
-    if (week < weekIndex || ticked) weeks.push({ week, needs: weekNeeds(plan, week, kcalOn, today) });
+    if (week < weekIndex || anyBoughtFor(checks, stock, week)) weeks.push({ week, needs: weekNeeds(plan, week, kcalOn, today) });
   }
-  return (key: string, which: "ticked" | "earlierTicked" | "both") => weeks.reduce((sum, { week, needs }) => {
-    const ticked = checks[checkKey(week, key)];
-    const counts = which === "ticked" ? ticked : which === "both" ? ticked || week < weekIndex : ticked && week < weekIndex;
+  return (key: string, which: "bought" | "earlierBought" | "both") => weeks.reduce((sum, { week, needs }) => {
+    const bought = boughtFor(checks, stock, week, key);
+    const counts = which === "bought" ? bought : which === "both" ? bought || week < weekIndex : bought && week < weekIndex;
     return sum + (counts ? needs.get(key)?.ahead ?? 0 : 0);
   }, 0);
 }
 
 /** Ends the key of a second line for a food already bought, when a swap needs more of it. */
 const MORE = "+more";
+export const moreKey = (key: string) => key + MORE;
 export const isMoreKey = (key: string) => key.endsWith(MORE);
 
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -179,7 +191,7 @@ export function buildGroceryList(
   kitchen?: Kitchen,
 ): GroceryItem[] {
   const needs = weekNeeds(plan, weekIndex, kcalOn, kitchen?.today);
-  const reserved = kitchen ? otherWeeks(plan, weekIndex, checks, kcalOn, kitchen.today) : () => 0;
+  const reserved = kitchen ? otherWeeks(plan, weekIndex, checks, kcalOn, kitchen) : () => 0;
   const items: GroceryItem[] = [];
   for (const need of needs.values()) {
     const row = (key: string, qty: number, checked: boolean): GroceryItem => {
@@ -200,24 +212,28 @@ export function buildGroceryList(
       else if (need.ahead > 0) items.push(row(need.key, need.ahead, false));
       continue;
     }
-    const line = checked ? atHome.lists?.[weekIndex] : undefined;
-    // Food bought for this week is trusted all week. For a later week only what is still at its best counts.
-    const have = Math.max(0, (checked ? atHome.qty : onHand(kitchen.stock, need.key, kitchen.today)) - reserved(need.key, line ? "ticked" : checked ? "earlierTicked" : "both"));
+    const bought = boughtFor(checks, kitchen.stock, weekIndex, need.key);
+    const line = bought ? atHome.lists?.[weekIndex] : undefined;
+    // Food bought for this week is trusted all week, also when a new plan took its tick. Otherwise only what is still at its
+    // best counts. A line that bought nothing comes from an older app's tick.
+    const have = Math.max(0, (bought ? atHome.qty : onHand(kitchen.stock, need.key, kitchen.today)) - reserved(need.key, line?.bought ? "bought" : bought ? "earlierBought" : "both"));
     if (checked) items.push(row(need.key, need.qty, true));
     if (need.ahead <= 0 || enough(have, need.ahead)) continue;
-    if (!checked) {
+    if (!bought) {
       items.push(row(need.key, need.ahead - have, false));
       continue;
     }
-    // Ticked: only what a swap has asked for since. Whatever happened to the food in between, the line stands for it.
+    // While the line is ticked, the rest is a line of its own.
+    const rest = checked ? moreKey(need.key) : need.key;
+    // Bought: only what a swap has asked for since. Whatever happened to the food in between, the line stands for it.
     if (!line) {
       // Ticked before the app wrote down what a line stands for. Later weeks have rows of their own.
-      items.push(row(need.key + MORE, need.ahead - have, false));
+      items.push(row(rest, need.ahead - have, false));
       continue;
     }
     // Held against the meals to come, not the whole week: late in a week a small part of it can be all of a meal.
     const short = need.qty - line.covers;
-    if (!enough(need.ahead - short, need.ahead)) items.push(row(need.key + MORE, Math.min(short, need.ahead - have), false));
+    if (!enough(need.ahead - short, need.ahead)) items.push(row(rest, Math.min(short, need.ahead - have), false));
   }
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }

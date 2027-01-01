@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 /** Gap between layout and visual viewports that usually means the software keyboard is up. */
 export const KEYBOARD_VIEWPORT_GAP = 150;
-const FIELD_GAP = 8;
 export const KEYBOARD_REVEAL_MARGIN = 16;
 
 /**
@@ -67,11 +66,6 @@ export interface KeyboardFieldLike {
   isContentEditable?: boolean;
 }
 
-export interface VisibleBand {
-  top: number;
-  bottom: number;
-}
-
 /** True for fields that open a software keyboard or picker and can sit under the tab bar. */
 export function isKeyboardFieldLike(node: KeyboardFieldLike | null | undefined): boolean {
   if (!node) return false;
@@ -118,31 +112,6 @@ export function shouldApplyKeyboardChrome(
   if (width >= 1024) return false;
   if (!coarsePointer && !visualViewportKeyboardOpen(innerHeight, viewportHeight)) return false;
   return true;
-}
-
-export function visibleBand(
-  topBarBottom: number,
-  viewportOffsetTop: number,
-  viewportHeight: number,
-): VisibleBand {
-  return {
-    top: Math.max(0, topBarBottom, viewportOffsetTop),
-    bottom: viewportOffsetTop + viewportHeight,
-  };
-}
-
-/** Positive delta scrolls content up so a rect below the band comes into view. */
-export function scrollDeltaToFit(top: number, bottom: number, band: VisibleBand, gap = FIELD_GAP): number {
-  const minTop = band.top + gap;
-  const maxBottom = band.bottom - gap;
-  if (bottom - top > maxBottom - minTop) {
-    if (top < minTop) return top - minTop;
-    if (bottom > maxBottom) return Math.min(bottom - maxBottom, top - minTop);
-    return 0;
-  }
-  if (top < minTop) return top - minTop;
-  if (bottom > maxBottom) return bottom - maxBottom;
-  return 0;
 }
 
 function focusedKeyboardField(): HTMLElement | null {

@@ -78,7 +78,8 @@ describe("signed-out app routes", () => {
     expect(joined.status).toBe(200);
     const res = await proxy(new NextRequest("https://real.example/today", { headers: { cookie: cookieHeader() } }));
     expect(locationOf(res)).toBeNull();
-    expect(res.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    // Nothing in the browser talks to Supabase or any other server.
+    expect(res.headers.get("content-security-policy")).toContain("connect-src 'self';");
     expect(res.headers.get("content-security-policy")).toContain("base-uri 'self'");
     expect(res.headers.get("content-security-policy")).not.toContain("base-uri 'none'");
     expect(jar.get(SESSION_COOKIE) || cookieHeader()).toBeTruthy();

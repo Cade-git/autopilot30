@@ -9,7 +9,7 @@ import { MEALS } from "@/lib/data/meals";
 import { isDemo } from "@/lib/demo";
 import { createQuickDemoState } from "@/lib/demoSeed";
 import { DEMO_STORAGE_KEY } from "@/lib/demoSession";
-import { rankEatingOutOrders, remainingDayBudget, topEatingOutPicks } from "@/lib/eatingOut";
+import { rankEatingOutOrders } from "@/lib/eatingOut";
 import { buildGroceryList } from "@/lib/groceries";
 import { hasCompletedQuiz, isPlaceholderProfile } from "@/lib/onboardingGate";
 import { generatePlan, getMeal } from "@/lib/plan";
@@ -73,33 +73,30 @@ describe("a week's shopping", () => {
     expect(tips.length).toBeGreaterThanOrEqual(3);
     expect(tips.length).toBeLessThanOrEqual(4);
     expect(tips.every((tip) => tip.length < 140)).toBe(true);
-    expect(read("app/groceries/page.tsx")).toContain("Copy / Share list");
-    expect(read("app/groceries/page.tsx")).toContain("Hide checked");
+    expect(read("components/screens/Groceries.tsx")).toContain("Copy / Share list");
+    expect(read("components/screens/Groceries.tsx")).toContain("Hide checked");
     expect(read("components/groceries/SundayPrepTips.tsx")).toContain("Sunday Prep Tips");
   });
 });
 
 describe("Eating-Out Rescue filters", () => {
   it("filters by remaining calories, diet, and foodDislikes", () => {
-    const budget = remainingDayBudget(1630, 130, 1200, 80);
-    expect(budget.remainingCalories).toBe(430);
-    const ranked = rankEatingOutOrders("everything", [], budget);
+    const wholeDay = { remainingCalories: 1800, remainingProteinG: 120 };
+    const ranked = rankEatingOutOrders("everything", [], { remainingCalories: 430, remainingProteinG: 50 });
     expect(ranked.some((row) => row.fitsBudget)).toBe(true);
     expect(ranked.filter((row) => row.fitsBudget).every((row) => row.order.calories <= 430)).toBe(true);
     expect(ranked[0].fitsBudget).toBe(true);
 
-    const vegetarian = rankEatingOutOrders("vegetarian", [], remainingDayBudget(1800, 120, 0, 0));
+    const vegetarian = rankEatingOutOrders("vegetarian", [], wholeDay);
     expect(vegetarian.length).toBeGreaterThan(0);
     expect(vegetarian.every((row) => row.order.vegetarian)).toBe(true);
 
-    const noPork = rankEatingOutOrders("everything", ["pork"], remainingDayBudget(1800, 120, 0, 0));
+    const noPork = rankEatingOutOrders("everything", ["pork"], wholeDay);
     expect(noPork.every((row) => !row.order.containsPork)).toBe(true);
 
-    const noChicken = rankEatingOutOrders("everything", ["chicken"], remainingDayBudget(1800, 120, 0, 0));
+    const noChicken = rankEatingOutOrders("everything", ["chicken"], wholeDay);
     expect(noChicken.every((row) => !/chicken/i.test(`${row.order.order} ${row.order.tip ?? ""}`))).toBe(true);
 
-    const picks = topEatingOutPicks("everything", [], remainingDayBudget(1630, 130, 1400, 100));
-    expect(picks.every((order) => order.calories <= 230)).toBe(true);
     expect(FAST_FOOD.filter((order) => order.tip).length).toBeGreaterThan(40);
   });
 
@@ -107,7 +104,7 @@ describe("Eating-Out Rescue filters", () => {
     expect(MEALS_VIEWS.at(-1)).toEqual({ id: "out", label: "Eating-Out Rescue" });
     expect(read("components/meals/EatingOutRescue.tsx")).toContain("I ate this");
     expect(read("components/meals/EatingOutRescue.tsx")).toContain("Plan it for");
-    expect(read("app/today/page.tsx")).toContain("Eating out?");
+    expect(read("components/screens/Today.tsx")).toContain("Eating out?");
   });
 });
 
@@ -132,7 +129,7 @@ describe("share text and referral capture", () => {
   });
 
   it("validates head-script ref and utm_source with the RefCapture allowlist", async () => {
-    const { captureHeadParams, REF_HEAD_CAPTURE_SCRIPT, sanitizeHeadParam, UTM_SOURCE_STORAGE_KEY } = await import("@/lib/refHeadCapture");
+    const { REF_HEAD_CAPTURE_SCRIPT, sanitizeHeadParam, UTM_SOURCE_STORAGE_KEY } = await import("@/lib/refHeadCapture");
     expect(sanitizeHeadParam("tiktok")).toBe("tiktok");
     expect(sanitizeHeadParam(" friend_01 ")).toBe("friend_01");
     expect(sanitizeHeadParam("bad code")).toBeNull();
@@ -140,11 +137,14 @@ describe("share text and referral capture", () => {
     expect(sanitizeHeadParam("a".repeat(64))).toBe("a".repeat(64));
     expect(sanitizeHeadParam("a".repeat(65))).toBeNull();
     const storage = memoryStorage();
-    expect(captureHeadParams("?ref=friend_01&utm_source=tiktok", storage)).toEqual({ ref: "friend_01", utmSource: "tiktok" });
+    const runHeadScript = (search: string) => new Function("location", "localStorage", REF_HEAD_CAPTURE_SCRIPT)({ search }, storage);
+    runHeadScript("?ref=friend_01&utm_source=tiktok");
     expect(storage.data["easylean:ref"]).toBe("friend_01");
     expect(storage.data[UTM_SOURCE_STORAGE_KEY]).toBe("tiktok");
-    expect(captureHeadParams("?ref=bad code&utm_source=<x>", storage)).toEqual({ ref: null, utmSource: null });
+    runHeadScript("?ref=bad code&utm_source=<x>");
+    runHeadScript("");
     expect(storage.data["easylean:ref"]).toBe("friend_01");
+    expect(storage.data[UTM_SOURCE_STORAGE_KEY]).toBe("tiktok");
     expect(REF_HEAD_CAPTURE_SCRIPT.length).toBeLessThan(400);
     expect(REF_HEAD_CAPTURE_SCRIPT).toContain("easylean:ref");
     expect(REF_HEAD_CAPTURE_SCRIPT).toContain("easylean:utm_source");

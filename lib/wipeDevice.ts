@@ -1,7 +1,7 @@
+import { DELETED_NOTICE_KEY, takeDeletedNotice } from "./deletedNotice";
 import { KEPT_PREFIX } from "./deviceOwner";
 
-/** Set for this tab only after a wipe, so the landing page can say what happened. */
-export const DELETED_NOTICE_KEY = "easylean:account-deleted";
+export { takeDeletedNotice, DELETED_NOTICE_KEY };
 
 const quietly = async (work: () => Promise<unknown>) => {
   try {
@@ -67,15 +67,4 @@ export async function wipeDevice(): Promise<void> {
   ]);
   // A stuck browser service must not keep somebody on a page of an account that is gone.
   await Promise.race([work, new Promise((done) => setTimeout(done, 2_000))]);
-}
-
-/** True once after a wipe. */
-export function takeDeletedNotice(storage: Pick<Storage, "getItem" | "removeItem">): boolean {
-  try {
-    if (storage.getItem(DELETED_NOTICE_KEY) !== "1") return false;
-    storage.removeItem(DELETED_NOTICE_KEY);
-    return true;
-  } catch {
-    return false;
-  }
 }

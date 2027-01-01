@@ -3,7 +3,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyCycleAdaptation, previewCycleAdaptation } from "@/lib/adaptation";
 import { calcTargets, CALORIE_FLOOR, lowestCalories } from "@/lib/calc";
-import { isCycleComplete } from "@/lib/cycle";
 import { addDays } from "@/lib/dates";
 import { applyLocalQuiz } from "@/lib/demoPlan";
 import { emptyState } from "@/lib/state";
@@ -48,7 +47,6 @@ function fillLogs(
   today: string,
   opts: { startLb: number; endLb: number; checkIn: boolean; steps: number; weighIns?: boolean },
 ) {
-  const start = state.cycleStartDate;
   const span = Math.max(1, state.plan.filter((day) => day.date <= today).length - 1);
   for (const day of state.plan.filter((d) => d.date <= today)) {
     const t = span === 0 ? 1 : (day.dayNumber - 1) / span;
@@ -77,8 +75,6 @@ describe("cycle progress analysis", () => {
     expect(preview.progress.lbPerWeek).toBeGreaterThan(0.5);
     expect(preview.progress.favoriteMealIds).toEqual(["m01", "m07"]);
     expect(preview.summary).toMatch(/checked in/i);
-    expect(isCycleComplete(state, today)).toBe(true);
-    expect(isCycleComplete(state, "2027-01-12")).toBe(false);
   });
 });
 
@@ -202,7 +198,7 @@ describe("cycle N to N+1 persistence", () => {
   });
 
   it("tells people about new targets on Today, and has no early review that could replace a running month", () => {
-    expect(read("app/today/page.tsx")).toContain("NewTargetsCard");
+    expect(read("components/screens/Today.tsx")).toContain("NewTargetsCard");
     expect(read("app/settings/page.tsx")).not.toMatch(/Adapt Next Month|Month Complete/);
     expect(read("lib/store.tsx")).not.toContain("startNextCycle");
     expect(read("supabase/migrations/005_cycle_adaptation.sql")).toContain("cycle_number");

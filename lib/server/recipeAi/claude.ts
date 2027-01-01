@@ -24,7 +24,7 @@ function asker(content: Anthropic.ContentBlockParam[], usage: AiUsage, signal: A
   };
 }
 
-/** Reads images and text. Claude takes no video or audio, so there is no fromVideo. */
+/** Reads images and text. */
 export const claudeExtractor: RecipeExtractor = {
   async fromImage({ images, caption, credit, usage, signal }) {
     const content: Anthropic.ContentBlockParam[] = [

@@ -1,4 +1,4 @@
-// Small app-shell cache. Bump CACHE to drop everything stored by older versions.
+// Small app-shell cache. Files of older releases are dropped by themselves. Bump CACHE only to drop everything at once.
 const CACHE = "autopilot30-v11";
 // Meal photos are cached as they are viewed, not precached. Oldest entries drop first.
 const MEALS = "autopilot30-meals-v1";
@@ -72,6 +72,24 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "KEEP_FILES") event.waitUntil(keepFiles(event.data.files).catch(() => {}));
 });
 
+/** A build file that is being fetched right now: the app pages are saved side by side and share nearly all of theirs. */
+const fetching = new Map();
+
+/** Saves a build file unless it is here already. Gives false when the server no longer has it, and throws without a connection. */
+function keepFile(cache, file) {
+  if (!fetching.has(file)) {
+    const work = (async () => {
+      if (await cache.match(file)) return true;
+      const answer = await fetch(file);
+      if (answer.ok && !answer.redirected) await cache.put(file, answer);
+      else await answer.body?.cancel();
+      return answer.ok;
+    })().finally(() => fetching.delete(file));
+    fetching.set(file, work);
+  }
+  return fetching.get(file);
+}
+
 const BUILD_FILE = /^\/_next\/static\/[\w./~()%@-]+\.(?:js|css|woff2)(?:\?[\w=.-]+)?$/;
 /**
  * Saves build files a page loaded before this worker was in charge of it. On a first visit the worker starts after
@@ -81,18 +99,7 @@ const BUILD_FILE = /^\/_next\/static\/[\w./~()%@-]+\.(?:js|css|woff2)(?:\?[\w=.-
 async function keepFiles(files) {
   const wanted = [...new Set((Array.isArray(files) ? files : []).filter((file) => typeof file === "string" && BUILD_FILE.test(file) && !file.includes("..")))].slice(0, 150);
   const cache = await caches.open(CACHE);
-  await Promise.all(
-    wanted.map(async (file) => {
-      if (await cache.match(file)) return;
-      try {
-        const answer = await fetch(file);
-        if (answer.ok && !answer.redirected) await cache.put(file, answer);
-        else await answer.body?.cancel();
-      } catch {
-        // No connection. The file is saved the next time the page asks for it.
-      }
-    }),
-  );
+  await Promise.all(wanted.map((file) => keepFile(cache, file).catch(() => {}))); // without a connection: the next time the page asks for it
 }
 
 self.addEventListener("activate", (event) => {
@@ -131,11 +138,18 @@ async function store(request, response) {
  */
 const filesOf = (html) => [...new Set(html.replace(/<script\b[^>]*\snomodule\b[^>]*>/gi, "").match(/\/_next\/static\/[\w./~()%@-]+\.(?:js|css|woff2)(?:\?[\w=.-]+)?/g))];
 
+const LIST = /^\/_next\/static\/shell-[\w-]+\.json$/;
 /**
- * The parts a script loads only when they are needed, such as a sheet. No page names them, and after a new release the
- * new page is saved while the old one is open, so without this they would be missing on the next visit offline.
+ * Everything the app pages of a release can ask for, also what they only load when it is needed, such as a sheet. No
+ * page names those, and a first visit may never have loaded them. The build writes the list (lib/shellFiles.ts).
  */
-const partsOf = (code, file) => (code.match(/static\/chunks\/[\w.~()%@-]+\.(?:js|css)/g) || []).map((part) => `/_next/${part}${/\?.*$/.exec(file)?.[0] ?? ""}`);
+async function partsOf(cache, release, named) {
+  const query = /\?.*$/.exec(named.find((file) => /\.js\b/.test(file)) ?? "")?.[0] ?? ""; // some hosts mark the files of a release
+  const list = `/_next/static/shell-${release}.json${query}`;
+  if (!(await keepFile(cache, list))) return [];
+  const files = await (await cache.match(list)).json().catch(() => []);
+  return files.map((file) => file + query).filter((file) => BUILD_FILE.test(file));
+}
 
 const releaseOf = (response) => response.headers.get("X-Release");
 const currentRelease = async () => (await (await caches.open(RELEASE)).match("/release"))?.text();
@@ -145,32 +159,35 @@ const currentRelease = async () => (await (await caches.open(RELEASE)).match("/r
  * The page goes last: when a file is missing, the good copy from before stays.
  */
 async function savePage(path, response) {
+  const lost = (error) => {
+    if (error?.name !== "QuotaExceededError") cutOff = true; // a full disk is not a lost connection
+    throw error;
+  };
   const cache = await caches.open(CACHE);
   const release = APP_PAGES.includes(path) && releaseOf(response);
   let cutOff = false;
-  const inside = [];
   try {
-    await Promise.all(
-      filesOf(await response.clone().text()).map(async (file) => {
-        if (await cache.match(file)) return;
-        const answer = await fetch(file).catch((error) => {
-          cutOff = true;
-          throw error;
-        });
-        if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
-        if (release && /\.js\b/.test(file)) inside.push(...partsOf(await answer.clone().text(), file));
-        await cache.put(file, answer);
+    const named = filesOf(await response.clone().text());
+    const parts = release ? await partsOf(cache, release, named).catch(lost) : [];
+    await Promise.all([
+      ...named.map(async (file) => {
+        if (!(await keepFile(cache, file).catch(lost))) throw new Error(`${file} is gone`);
       }),
-    );
+      // One that is gone breaks only what needs it. Without a connection the page waits, so it never opens half.
+      ...parts.map((file) => keepFile(cache, file).catch(lost)),
+    ]);
     await cache.put(path, response);
-    await keepFiles(inside);
   } finally {
     // Also when a file is gone or the disk is full: the next visit then asks the server first, so nobody stays on an old
     // copy. When only the connection dropped, the copy keeps opening at once and the next visit tries again.
     if (release && !cutOff) {
       const before = await currentRelease();
       await (await caches.open(RELEASE)).put("/release", new Response(release));
-      if (release !== before) await dropOldTabs(release);
+      if (release !== before) {
+        // The release on screen and the new one were used last, whatever else came by in between.
+        for (const used of [before, release]) if (used) await moveListLast(cache, used).catch(() => {});
+        await dropOldTabs(release);
+      }
     }
   }
 }
@@ -194,12 +211,13 @@ async function saveShell(paths) {
 }
 
 let filling = null;
-/** Once somebody is signed in, saves the app pages that are still missing. */
+/** Once somebody is signed in, saves the app pages that are missing or of an older release. */
 function fillShell() {
   filling ??= (async () => {
     const cache = await caches.open(CACHE);
-    const saved = await Promise.all(APP_PAGES.map((path) => cache.match(path)));
-    await saveShell(APP_PAGES.filter((_, i) => !saved[i]));
+    const [release, ...saved] = await Promise.all([currentRelease(), ...APP_PAGES.map((path) => cache.match(path))]);
+    await saveShell(APP_PAGES.filter((_, i) => !saved[i] || (release && releaseOf(saved[i]) !== release)));
+    await dropOldFiles();
   })().finally(() => {
     filling = null;
   });
@@ -243,6 +261,34 @@ async function dropOldTabs(release) {
   for (const request of await cache.keys()) {
     if (isTab(new URL(request.url)) && releaseOf(await cache.match(request.url)) !== release) await cache.delete(request.url);
   }
+}
+
+const isListOf = (url, release) => new URL(url).pathname === `/_next/static/shell-${release}.json`;
+async function moveListLast(cache, release) {
+  const key = (await cache.keys()).find((request) => isListOf(request.url, release));
+  const list = key && (await cache.match(key.url));
+  if (!list) return;
+  await cache.delete(key.url);
+  await cache.put(key.url, list);
+}
+
+/** How many releases keep their files here. A tab that was left open still loads parts of the release it started with. */
+const RELEASES_KEPT = 3;
+/** Forgets build files that only older releases used, so they don't pile up. */
+async function dropOldFiles() {
+  const cache = await caches.open(CACHE);
+  const [release, ...pages] = await Promise.all([currentRelease(), ...APP_PAGES.map((path) => cache.match(path))]);
+  if (!release) return; // after a Refresh or a sign-out: the next visit says which one counts
+  const files = (await cache.keys()).map((request) => request.url).filter((url) => new URL(url).pathname.startsWith("/_next/static/"));
+  const lists = files.filter((url) => LIST.test(new URL(url).pathname)); // used longest ago first
+  if (lists.length <= RELEASES_KEPT) return;
+  const open = [release, ...pages.map((page) => page && releaseOf(page))]; // never the files of a page that is saved here
+  const kept = lists.filter((url, i) => i >= lists.length - RELEASES_KEPT || open.some((one) => one && isListOf(url, one)));
+  const used = new Set(kept.map((url) => new URL(url).pathname));
+  for (const url of kept) for (const file of await (await cache.match(url)).json()) used.add(file);
+  for (const path of SHELL) for (const file of filesOf((await (await cache.match(path))?.text()) ?? "")) used.add(new URL(file, location.origin).pathname);
+  // Fonts stay the same from release to release, and no list names them.
+  await Promise.all(files.filter((url) => !used.has(new URL(url).pathname) && !/\.woff2\b/.test(url)).map((url) => cache.delete(url)));
 }
 
 /** The saved copy of an app page, when it may open before the server has answered. */

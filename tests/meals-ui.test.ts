@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { Dish } from "@/components/meals/Dish";
-import { formatEatenSummary, formatMacroPair, formatMealMacroLine, roundMacro } from "@/components/meals/macroFormat";
+import { formatMacroPair, formatMealMacroLine, roundMacro } from "@/components/meals/macroFormat";
 import { libraryMeal, setLibrary } from "@/lib/data/library";
 import { MEAL_PHOTO_IDS, MEAL_PHOTO_WANTED } from "@/lib/data/mealPhotoIds";
 import { MEALS, mealPhotoSrc } from "@/lib/data/meals";
@@ -122,9 +122,6 @@ describe("macro UI rounding", () => {
     const eatenDay = { ...day, meals: day.meals.map((mealPlan, i) => ({ ...mealPlan, eaten: i === 0 })) };
     const eaten = computeEatenMacros(eatenDay, target);
     const planned = computeDayMacros(day, target);
-    expect(formatEatenSummary(eaten)).toBe(
-      `${Math.round(eaten.calories).toLocaleString("en-US")} kcal · ${Math.round(eaten.proteinG)}g protein`,
-    );
     expect(formatMacroPair(eaten.calories, planned.calories, "kcal")).toBe(
       `${Math.round(eaten.calories).toLocaleString("en-US")} / ${Math.round(planned.calories).toLocaleString("en-US")} kcal`,
     );
@@ -167,7 +164,7 @@ describe("favorite meals UI", () => {
   it("adds a Favorites filter chip and empty state in the meal library", () => {
     expect(read("components/meals/FilterPills.tsx")).toContain("Favorites");
     expect(read("components/meals/FilterPills.tsx")).toContain("flex-wrap");
-    expect(read("app/meals/page.tsx")).toContain("filter.favorites");
-    expect(read("app/meals/page.tsx")).toContain("No favorites yet");
+    expect(read("components/screens/Meals.tsx")).toContain("filter.favorites");
+    expect(read("components/screens/Meals.tsx")).toContain("No favorites yet");
   });
 });

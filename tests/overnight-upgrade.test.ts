@@ -9,7 +9,6 @@ import {
   isIosDevice,
   isStandaloneDisplay,
   readInstallDismissed,
-  writeInstallDismissed,
 } from "@/lib/pwa";
 import { isTransientSyncFailure, SYNC_RETRY_MS } from "@/lib/syncRetry";
 import { fromEntries, toEntries } from "@/lib/sync";
@@ -114,10 +113,10 @@ describe("keepLivedDays", () => {
 describe("undo and sync resilience", () => {
   it("offers Undo after meal swaps, grocery resets, and a missed-day reset", () => {
     expect(read("components/meals/SwapMealSheet.tsx")).toContain('actionLabel: "Undo"');
-    expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
-    expect(read("app/groceries/page.tsx")).toContain("restoreGroceryChecks");
-    expect(read("app/progress/page.tsx")).toContain("restoreLogs");
-    expect(read("app/meals/page.tsx")).toContain("rememberDay");
+    expect(read("components/screens/Groceries.tsx")).toContain("Uncheck all");
+    expect(read("components/screens/Groceries.tsx")).toContain("restoreGroceryChecks");
+    expect(read("components/screens/Progress.tsx")).toContain("restoreLogs");
+    expect(read("components/screens/Meals.tsx")).toContain("rememberDay");
     expect(read("components/meals/EatingOutRescue.tsx")).toContain('actionLabel: "Undo"');
     expect(read("lib/store.tsx")).toContain("restoreGroceryChecks");
   });
@@ -164,17 +163,15 @@ describe("iPhone PWA polish", () => {
     expect(existsSync(path.join(root, "public/apple-touch-icon.png"))).toBe(true);
   });
 
-  it("detects iOS home-screen mode and persists a dismissed install hint", () => {
+  it("detects iOS home-screen mode and still knows a dismissed install hint", () => {
     expect(isIosDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", "iPhone", 5)).toBe(true);
     expect(isIosDevice("Mozilla/5.0 (Linux; Android 14)", "Linux armv8l", 5)).toBe(false);
     expect(isStandaloneDisplay(false, true)).toBe(true);
     expect(isStandaloneDisplay(true, false)).toBe(true);
     const storage = memoryStorage();
     expect(readInstallDismissed(storage)).toBe(false);
-    writeInstallDismissed(storage);
-    expect(storage.data[INSTALL_DISMISS_KEY]).toBe("1");
+    storage.setItem(INSTALL_DISMISS_KEY, "1");
     expect(readInstallDismissed(storage)).toBe(true);
-    expect(read("components/today/NextStepCard.tsx")).toContain("writeInstallDismissed");
   });
 });
 
@@ -182,7 +179,7 @@ describe("grocery and progress empty states", () => {
   it("explains Day 1 progress before the first weigh-in and keeps 16px inputs", () => {
     expect(read("components/progress/WeightChart.tsx")).toContain("Your trend starts with a weigh-in");
     expect(read("components/progress/WeightChart.tsx")).toContain("/today#weigh-in");
-    expect(read("app/groceries/page.tsx")).toContain("Uncheck all");
+    expect(read("components/screens/Groceries.tsx")).toContain("Uncheck all");
     expect(read("components/onboarding/NumberField.tsx")).toContain("text-base");
     expect(read("components/onboarding/NumberField.tsx")).not.toContain("scrollIntoView");
   });

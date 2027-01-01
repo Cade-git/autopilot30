@@ -75,9 +75,6 @@ export const CURATED_FOOD_STAPLES = [
   "Pumpkin", "Lemon", "Kiwi", "Lime",
 ] as const;
 
-export const DEFAULT_LIKE_CHIPS = ["Chicken", "Pasta", "Salmon", "Tacos", "Fruit", "Rice", "Pizza", "Soup", "Eggs", "Beans"] as const;
-export const DEFAULT_DISLIKE_CHIPS = ["Mushrooms", "Onion", "Fish", "Spicy", "Tomato", "Beef", "Cilantro", "Tofu", "Shrimp", "Broccoli"] as const;
-
 export const MAX_PREFS = 40;
 export const MAX_PREF_LEN = 64;
 
@@ -193,20 +190,6 @@ function catalogTerms(meals: readonly Meal[] = MEALS): string[] {
 }
 
 export const foodPrefCatalog: () => readonly string[] = fromLibrary(() => catalogTerms());
-
-/** Up to 10 prefix-matched suggestions, excluding anything already saved in likes or dislikes. */
-export function foodSuggestions(
-  query: string,
-  field: "likes" | "dislikes",
-  saved: readonly string[],
-): string[] {
-  const defaults = field === "likes" ? DEFAULT_LIKE_CHIPS : DEFAULT_DISLIKE_CHIPS;
-  const pool = [...new Set([...defaults, ...foodPrefCatalog()])].filter(
-    (term) => !saved.some((item) => sameFoodTerm(item, term)),
-  );
-  const needle = normalizeFoodTerm(query);
-  return (needle ? pool.filter((term) => normalizeFoodTerm(term).startsWith(needle)) : pool).slice(0, 10);
-}
 
 export function canonicalFoodTerm(raw: string, catalog: readonly string[] = foodPrefCatalog()): string {
   const trimmed = raw.trim().slice(0, MAX_PREF_LEN);

@@ -1,4 +1,4 @@
-/** Which recipe links we accept. Shared by the import screen and the server. */
+/** Links to video sites. They can't be imported, but older recipes were, and keep their link. Shared by the import screen and the server. */
 export type RecipeLink =
   | { site: "youtube"; url: string }
   | { site: "tiktok"; url: string }

@@ -6,6 +6,8 @@ export interface SyncMark {
   user: string;
   rev: number;
   saved: Entries;
+  /** When a sync last finished with nothing left to send (ISO time). */
+  lastSyncedAt?: string;
 }
 
 export interface Saved {

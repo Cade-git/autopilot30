@@ -13,7 +13,6 @@ export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1920;
 export const SHARE_CARD_FILENAME = "easylean-today.png";
 export const SHARE_CARD_HEADLINE = "I didn't count a single calorie.";
-export const SHARE_REF_URL_PATTERN = /^https:\/\/easylean\.app\/\?ref=[a-zA-Z0-9_-]{1,64}$/;
 
 export interface TodayShareMeal {
   slot: MealSlot;
@@ -47,7 +46,7 @@ export interface TodayShareHiddenInput {
   workoutActive: boolean;
 }
 
-function sameOriginPath(src: string | null | undefined): string | undefined {
+export function sameOriginPath(src: string | null | undefined): string | undefined {
   if (!src) return undefined;
   if (src.startsWith("/") && !src.startsWith("//")) return src;
   return undefined;
@@ -117,6 +116,8 @@ function includeSameOriginNode(node: HTMLElement): boolean {
   if (typeof HTMLImageElement === "undefined" || !(node instanceof HTMLImageElement)) return true;
   const src = node.currentSrc || node.src;
   if (!src) return true;
+  // Already in the page, and a data URL has no origin to compare.
+  if (/^data:/i.test(src)) return true;
   try {
     return new URL(src, window.location.href).origin === window.location.origin;
   } catch {
@@ -146,6 +147,11 @@ const pictureLibrary = () =>
   import("html-to-image").catch((cause: unknown) => {
     throw new PictureLibraryError("The picture library did not load", { cause });
   });
+
+/** Fetches the library ahead of time. A failure is for the picture itself to report. */
+export function warmPictureLibrary(): void {
+  pictureLibrary().catch(() => {});
+}
 
 /** Rasterize the card node to a PNG Blob. Call this before the share tap so iOS keeps transient activation. */
 export async function renderShareCardBlob(node: HTMLElement): Promise<Blob | null> {
@@ -218,20 +224,4 @@ export function shareOrDownloadBlob(blob: Blob, opts: ShareCardImageOptions = {}
   }
 
   return Promise.resolve(downloadResult(blob, filename));
-}
-
-/**
- * Rasterize the card in the browser and hand the PNG to the native share sheet,
- * or download it when file sharing is unavailable. Nothing is uploaded.
- * Prefer pre-rendering with `renderShareCardBlob` and sharing on tap via `shareOrDownloadBlob`.
- */
-export async function shareCardImage(node: HTMLElement, opts: ShareCardImageOptions = {}): Promise<ShareCardResult> {
-  try {
-    const blob = await renderShareCardBlob(node);
-    if (!blob) return "failed";
-    return shareOrDownloadBlob(blob, opts);
-  } catch (error) {
-    if (isAbortError(error)) return "cancelled";
-    return "failed";
-  }
 }

@@ -7,9 +7,10 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * Imports delete their own video. This removes what an interrupted one left behind. The job runs once a day, so the
- * age limit is 30 minutes (an import takes two at most), not 24 hours: a leftover is then gone within about a day,
- * where a 24-hour limit could keep it for almost two.
+ * Video import is gone, but this job stays: it is the only thing that deletes a video an interrupted import left
+ * behind, also for people who deleted their account. The storage policy in migration 094 still lets a signed-in
+ * person add a file to their own folder. Remove this job, its entry in vercel.json, and lib/server/recipeAi/storage.ts
+ * together, once that policy is dropped and the bucket is empty.
  */
 const MAX_AGE_MS = 30 * 60 * 1000;
 

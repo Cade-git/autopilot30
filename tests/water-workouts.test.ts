@@ -10,7 +10,6 @@ import {
   DEFAULT_WATER_TARGET_OZ,
   formatWaterAmount,
   hydrationSummary,
-  ozToCups,
   suggestWaterTargetOz,
   undoWaterIntake,
   waterOzFromLog,
@@ -45,8 +44,7 @@ describe("water target calculation", () => {
     expect(suggestWaterTargetOz(300)).toBe(120);
   });
 
-  it("converts ounces and cups both ways", () => {
-    expect(ozToCups(64)).toBe(8);
+  it("converts cups to ounces and writes amounts in either", () => {
     expect(cupsToOz(8)).toBe(64);
     expect(cupsToOz(1)).toBe(8);
     expect(formatWaterAmount(16, "cups")).toBe("2 cups");
@@ -286,7 +284,7 @@ describe("persistence compatibility", () => {
     expect(read("app/settings/page.tsx")).toContain("Daily water target");
     expect(read("components/settings/PushNotifications.tsx")).toContain("Afternoon hydration nudge");
     expect(read("components/today/WaterCard.tsx")).toContain("Undo");
-    expect(read("app/progress/page.tsx")).toContain("HydrationSummary");
-    expect(read("app/progress/page.tsx")).toContain("WorkoutHistory");
+    expect(read("components/screens/Progress.tsx")).toContain("HydrationSummary");
+    expect(read("components/screens/Progress.tsx")).toContain("WorkoutHistory");
   });
 });

@@ -1,25 +1,4 @@
 import { WEEK_COUNT, weekIndexFor, weekRange } from "./groceries";
-import type { DailyPlan } from "./types";
-
-export interface PlanWeek {
-  week: number;
-  from: number;
-  to: number;
-  days: DailyPlan[];
-}
-
-/** Group the 30-day plan into grocery-aligned weeks 1–5. */
-export function planWeeks(plan: DailyPlan[]): PlanWeek[] {
-  return Array.from({ length: WEEK_COUNT }, (_, index) => {
-    const { from, to } = weekRange(index);
-    return {
-      week: index + 1,
-      from,
-      to,
-      days: plan.filter((day) => day.dayNumber >= from && day.dayNumber <= to),
-    };
-  });
-}
 
 /** The next grocery week, in the last two days of the one before it. Null the rest of the time. */
 export function nextShopWeek(dayNumber: number): number | null {
@@ -43,10 +22,6 @@ export function weekFromParam(value: string | null): number | null {
 
 export function defaultPlanDay(currentDay: number): number {
   return Math.min(30, Math.max(1, currentDay));
-}
-
-export function weekForDay(dayNumber: number): number {
-  return weekIndexFor(dayNumber);
 }
 
 /** Today and later days can still be swapped; past days stay view-only. */

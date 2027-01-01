@@ -7,13 +7,13 @@ import { createDemoState } from "@/lib/demoSeed";
 import { buildGroceryList, WEEK_COUNT } from "@/lib/groceries";
 import { computeDayMacros, computeEatenMacros } from "@/lib/logic";
 import { normalizeFavoriteMealIds, toggleFavoriteMealIds } from "@/lib/logic/favorites";
-import { currentDayNumber, fastFoodAllowed, findSwap, fitsSlot, generatePlan, getMeal, passesDietFilter } from "@/lib/plan";
-import { dayPortions, scaleIngredient, swapDayNote } from "@/lib/portions";
+import { currentDayNumber, fastFoodAllowed, fitsSlot, generatePlan, getMeal, listSwapOptions, passesDietFilter } from "@/lib/plan";
+import { dayPortions, swapDayNote } from "@/lib/portions";
 import { emptyState } from "@/lib/state";
 import { isAppState } from "@/lib/storage/validate";
 import { adherence, missedDays, streak } from "@/lib/progress";
 import type { DailyLog, DailyPlan, DietPreference } from "@/lib/types";
-import { formatQty, inToCm, lbToKg } from "@/lib/units";
+import { inToCm, lbToKg } from "@/lib/units";
 
 const TODAY = "2027-01-07";
 const FAVS = ["el178", "el001", "el121"];
@@ -106,8 +106,7 @@ describe.each(DIETS)("30-day plan: %s", (dietPreference) => {
         const meal = getMeal(pm.mealId);
         expect(passesDietFilter(meal, dietPreference) && fitsSlot(meal, pm.slot)).toBe(true);
         if (i > 0) expect(plan[i - 1].meals[s].mealId).not.toBe(pm.mealId);
-        const swap = findSwap(day, pm.slot, { dietPreference });
-        if (swap) {
+        for (const swap of listSwapOptions(day, pm.slot, { dietPreference })) {
           expect(passesDietFilter(swap, dietPreference) && fitsSlot(swap, pm.slot)).toBe(true);
           expect(ids).not.toContain(swap.id);
         }
@@ -117,24 +116,21 @@ describe.each(DIETS)("30-day plan: %s", (dietPreference) => {
 });
 
 describe("swap order", () => {
-  it("prefers meals not used recently, then highest protein, and cycles", () => {
+  it("prefers meals not used recently, then highest protein", () => {
     const [day] = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" });
     const dinner = MEALS.find((m) => m.slot === "dinner" && m.protein === "chicken" && m.calories > 400)!;
     day.meals[2].mealId = dinner.id;
     const [top] = MEALS.filter((m) => m.id !== dinner.id && fitsSlot(m, "dinner") && Math.abs(m.calories - dinner.calories) <= 75).sort((a, b) => b.proteinG - a.proteinG);
     const profile = { dietPreference: "everything" as const };
-    const first = findSwap(day, "dinner", profile)!;
-    expect(first.id).toBe(top.id);
-    expect(findSwap(day, "dinner", profile, MEALS, { recentMealIds: new Set([top.id]) })!.id).not.toBe(top.id);
-    expect(findSwap(day, "dinner", profile, MEALS, { offeredMealIds: new Set([top.id]) })!.id).not.toBe(top.id);
-    expect(findSwap(day, "dinner", profile, MEALS, { offeredMealIds: new Set(MEALS.map((m) => m.id)) })!.id).toBe(top.id);
+    expect(listSwapOptions(day, "dinner", profile)[0].id).toBe(top.id);
+    expect(listSwapOptions(day, "dinner", profile, MEALS, { recentMealIds: new Set([top.id]) })[0].id).not.toBe(top.id);
   });
   it("ranks a compatible favorite first", () => {
     const [day] = generatePlan({ dietPreference: "everything", mealsPerDay: 3, startDate: "2027-01-01" });
     const dinner = getMeal(day.meals.find((m) => m.slot === "dinner")!.mealId);
     const favorite = MEALS.find((m) => m.id !== dinner.id && fitsSlot(m, "dinner") && Math.abs(m.calories - dinner.calories) <= 75 && !day.meals.some((p) => p.mealId === m.id));
     expect(favorite).toBeDefined();
-    const swap = findSwap(day, "dinner", { dietPreference: "everything" }, MEALS, { favoriteMealIds: [favorite!.id] });
+    const [swap] = listSwapOptions(day, "dinner", { dietPreference: "everything" }, MEALS, { favoriteMealIds: [favorite!.id] });
     expect(swap?.id).toBe(favorite!.id);
   });
 });
@@ -303,7 +299,7 @@ describe("portions", () => {
     for (const target of [1350, 1630, 2400])
       for (const day of generatePlan({ dietPreference, mealsPerDay: 3, startDate: "2027-01-01" }))
         for (const { slot } of day.meals) {
-          const next = findSwap(day, slot, { dietPreference });
+          const next = listSwapOptions(day, slot, { dietPreference })[0];
           if (!next) continue;
           const swapped = { ...day, meals: day.meals.map((m) => (m.slot === slot ? { ...m, mealId: next.id } : m)) };
           const gap = Math.abs(kcal(swapped, target) - target);
@@ -319,11 +315,4 @@ describe("portions", () => {
     expect(dayPortions(out, 2400).lunch.shortfallKcal).toBe(Math.max(0, Math.round(lunch - getFastFood("est_small")!.calories)));
   });
 
-  it("rounds ingredients to measurable amounts", () => {
-    const ing = (qty: number, unit: string) => ({ name: "x", qty, unit, aisle: "produce" as const });
-    expect(scaleIngredient(ing(1 / 3, "cup"), 1)).toBe(1 / 3);
-    expect(scaleIngredient(ing(1 / 3, "cup"), 1.5)).toBe(0.5);
-    expect(scaleIngredient(ing(5, "oz"), 1.25)).toBe(6.5);
-    expect(scaleIngredient(ing(10, "count"), 1.25)).toBe(13);
-  });
 });

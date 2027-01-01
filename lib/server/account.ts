@@ -50,21 +50,47 @@ export interface SignedIn {
   token: string;
 }
 
+/** The account a sign-in token says it is for. Nobody has checked that token yet, so this only decides what to read early. */
+function claimedUser(token: string | undefined): string | null {
+  try {
+    const { sub } = JSON.parse(Buffer.from((token ?? "").split(".")[1] ?? "", "base64url").toString()) as { sub?: unknown };
+    return typeof sub === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sub) ? sub : null;
+  } catch {
+    return null;
+  }
+}
+/** Supabase has answered that there is no sign-in. Anything else, such as "too many requests", says nothing about the person. */
+const noSession = (error: { name: string; status?: number }) => error.name === "AuthSessionMissingError" || [400, 401, 403, 404].includes(error.status ?? 0);
+const readAccount = (id: string) => db<Account | null>("get_subscription", { p_user: id });
+
 /**
  * Who is signed in, or null. Supabase is asked each time, so a session that was ended stops working at once.
  * "unreachable" when it can't answer, which is not the same as signed out.
+ *
+ * The account is read while Supabase checks the sign-in, and only used when the check names the same person. `also` can
+ * start another read at that moment. Only ever a read: until the check is done, anybody could have written that token.
  */
-export async function currentSession(): Promise<SignedIn | null | "unreachable"> {
+export async function currentSession(also?: (user: string) => unknown): Promise<SignedIn | null | "unreachable"> {
   if (!(await cookies()).getAll().some((c) => c.name.startsWith(SESSION_COOKIE))) return null;
   try {
     const client = await auth();
+    // This may renew the sign-in. When that fails the client forgets it, so the reason has to be looked at here.
+    const held = await client.getSession();
+    if (held.error) {
+      if (noSession(held.error)) return null;
+      throw held.error;
+    }
+    const claimed = claimedUser(held.data.session?.access_token);
+    const early = claimed ? readAccount(claimed).then((account) => ({ account }), () => null) : null;
+    if (claimed) also?.(claimed);
     const { data, error } = await client.getUser();
     if (error) {
-      if (error.name === "AuthSessionMissingError" || [400, 401, 403, 404].includes(error.status ?? 0)) return null;
+      if (noSession(error)) return null;
       throw error;
     }
     const token = (await client.getSession()).data.session?.access_token;
-    const account = await db<Account | null>("get_subscription", { p_user: data.user.id });
+    const read = data.user.id === claimed ? await early : null;
+    const account = read ? read.account : await readAccount(data.user.id);
     return token && account ? { account, token } : null;
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Could not read the account");

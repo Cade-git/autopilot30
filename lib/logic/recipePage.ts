@@ -1,4 +1,5 @@
 import type { MealSlot } from "../types";
+import { isRecord } from "../guards";
 import { emptyRecipeDraft, estimateRecipeMacros, normalizeRecipeDraft, type RecipeDraft } from "./customRecipes";
 import { guessAisle, readIngredientLine, splitIngredientList } from "./ingredientLine";
 import { readSiteName } from "../recipeLink";
@@ -6,7 +7,6 @@ import { readSiteName } from "../recipeLink";
 /** Reads the recipe a web page describes for search engines (schema.org/Recipe). No AI, no cost, no pictures. */
 
 type Node = Record<string, unknown>;
-const isNode = (v: unknown): v is Node => typeof v === "object" && v !== null && !Array.isArray(v);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
 const ENTITIES: Record<string, string> = {
@@ -38,7 +38,7 @@ const hasType = (node: Node, type: string) =>
 function walk(v: unknown, visit: (node: Node) => void, budget = { left: 20_000 }, depth = 0): void {
   if (depth > 12 || budget.left-- <= 0) return;
   if (Array.isArray(v)) for (const item of v) walk(item, visit, budget, depth + 1);
-  else if (isNode(v)) {
+  else if (isRecord(v)) {
     visit(v);
     for (const child of Object.values(v)) if (typeof child === "object") walk(child, visit, budget, depth + 1);
   }
@@ -69,7 +69,7 @@ export function isoMinutes(v: unknown): number | null {
 /** "4 servings", ["4", "4 bowls"], "Serves 4-6", 4. The first number is the smaller, safer one. */
 export function readYield(v: unknown): number | null {
   for (const item of list(v)) {
-    const n = Number(/\d+(?:\.\d+)?/.exec(plain(isNode(item) ? item.value : item))?.[0]);
+    const n = Number(/\d+(?:\.\d+)?/.exec(plain(isRecord(item) ? item.value : item))?.[0]);
     if (n > 0 && n <= 200) return n;
   }
   return null;
@@ -108,12 +108,12 @@ function readSteps(v: unknown, depth = 0): string[] {
       const lines = linesOf(item);
       return lines.map((line) => line.replace(/^(?:step\s*)?\d{1,2}\s*[.):]\s+/i, ""));
     }
-    if (!isNode(item)) return [];
+    if (!isRecord(item)) return [];
     if (item.itemListElement !== undefined) {
       const inner = readSteps(item.itemListElement, depth + 1);
       if (inner.length) return inner;
     }
-    if (isNode(item.item)) return readSteps(item.item, depth + 1);
+    if (isRecord(item.item)) return readSteps(item.item, depth + 1);
     const text = plain(item.text) || plain(item.description) || plain(item.name);
     return text ? [text] : [];
   });
@@ -136,7 +136,7 @@ export function readSlot(category: string, title: string, keywords: string): Mea
   return "dinner";
 }
 
-const names = (v: unknown) => list(v).map((x) => plain(isNode(x) ? x.name : x)).filter(Boolean).join(", ");
+const names = (v: unknown) => list(v).map((x) => plain(isRecord(x) ? x.name : x)).filter(Boolean).join(", ");
 
 function fromNode(node: Node, from: { url: string; siteName: string }): RecipeDraft | null {
   const lines = [...new Set(list(node.recipeIngredient ?? node.ingredients).flatMap((v) => (typeof v === "string" ? linesOf(v) : [])))].slice(0, 200);
@@ -153,7 +153,7 @@ function fromNode(node: Node, from: { url: string; siteName: string }): RecipeDr
 
   const servings = readYield(node.recipeYield ?? node.yield);
   if (servings === null) missingInfo.push("number of servings not stated");
-  const nutrition = isNode(node.nutrition) ? node.nutrition : {};
+  const nutrition = isRecord(node.nutrition) ? node.nutrition : {};
   const calories = amountOf(nutrition.calories);
   if (!calories) missingInfo.push("nutrition not listed on the page, so check the estimate");
   const steps = readSteps(node.recipeInstructions).flatMap(splitStep);

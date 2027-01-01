@@ -1,7 +1,6 @@
 import type { CustomRecipe } from "./logic/customRecipes";
 import type { RecipePlanMode } from "./logic/recipePlan";
 import type { LoggedFood } from "./logic/loggedFood";
-import type { NotificationPrefs } from "./logic/notifications";
 import type { WaterUnit } from "./logic/water";
 import type { WorkoutLog, WorkoutMode } from "./logic/workouts";
 
@@ -187,7 +186,16 @@ export interface StockItem {
    * What each ticked grocery line stands for, by week of the plan. `covers`: how much of that week's need is taken care
    * of. `bought`: what the line added, so taking it back is exact.
    */
-  lists?: Record<string, { covers: number; bought: number }>;
+  lists?: Record<string, StockLine>;
+}
+
+export interface StockLine {
+  covers: number;
+  bought: number;
+  /** A new plan took the tick, not the person: the food is still at home for that week, and only what is missing is asked for. */
+  cleared?: true;
+  /** What a cleared line stood for when it was ticked again, so taking that tick back only returns the second purchase. */
+  kept?: { covers: number; bought: number };
 }
 
 /** One answered plan check-in. */
@@ -240,7 +248,6 @@ export interface AppState {
   settings: {
     installBannerDismissed: boolean;
     demoPillDismissed: boolean;
-    notifications: NotificationPrefs;
     /** The latest automatic change of targets, shown on Today until they tap "Got it". */
     newTargets?: NewTargets | null;
     /** Complete days in a row up to the end of the last 30 days. */

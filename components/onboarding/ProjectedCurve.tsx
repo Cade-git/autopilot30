@@ -37,14 +37,12 @@ export function ProjectedCurve({
   units,
   targets,
   animate = true,
-  onLanded,
 }: {
   startKg: number;
   goalKg: number;
   units: UnitSystem;
   targets: Pick<Targets, "tdee" | "calorieTarget">;
   animate?: boolean;
-  onLanded?: () => void;
 }) {
   const reduce = useReducedMotionAtStart();
   const id = useId();
@@ -84,16 +82,14 @@ export function ProjectedCurve({
     if (!chartReady) return;
     if (!play) {
       setDrawn(true);
-      onLanded?.();
       return;
     }
     const t = window.setTimeout(() => {
       setDrawn(true);
       setBurst(true);
-      onLanded?.();
     }, 1600);
     return () => window.clearTimeout(t);
-  }, [chartReady, onLanded, play]);
+  }, [chartReady, play]);
 
   return (
     <div className="surface-card mt-6 rounded-card p-4">

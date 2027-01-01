@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { spring } from "@/components/ui/springs";
 import type { CheckIn } from "@/lib/checkin";
 import { isProposal } from "@/lib/checkin";
-
-const num = (v: number) => v.toLocaleString("en-US");
+import { num } from "@/lib/wording";
 
 function copy(c: CheckIn): { title: string; body: string } {
   const { current, proposed } = c;

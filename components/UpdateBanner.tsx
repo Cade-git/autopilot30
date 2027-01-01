@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { AnimatePresence, motion, motionEngine, useReducedMotion } from "@/components/ui/motion";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { resolveBuildId } from "@/lib/buildId";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
@@ -12,7 +13,6 @@ import { askServerNext } from "@/lib/savedPages";
 import { useApp } from "@/lib/store";
 import {
   VERSION_POLL_MS,
-  clientBuildId,
   deployIdForUpdate,
   fetchRemoteBuildId,
   hasBottomNav,
@@ -41,7 +41,7 @@ export function UpdateBanner() {
   const pathname = usePathname() ?? "";
   const app = useApp();
   const reduce = useReducedMotion();
-  const loadedId = clientBuildId();
+  const loadedId = resolveBuildId();
   const [remoteId, setRemoteId] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [heldTick, setHeldTick] = useState(0);
@@ -64,11 +64,20 @@ export function UpdateBanner() {
     }
   }, []);
 
-  const checkVersion = useCallback(async () => {
-    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-    const id = await fetchRemoteBuildId();
-    if (id) setRemoteId(id);
-    await refreshWaiting();
+  /** Coming back to the app fires several events at once. They share one question. */
+  const asking = useRef<Promise<void> | null>(null);
+  const checkVersion = useCallback((again = false): Promise<void> => {
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return Promise.resolve();
+    if (asking.current && !again) return asking.current;
+    const ask = (async () => {
+      const id = await fetchRemoteBuildId();
+      if (id) setRemoteId(id);
+      await refreshWaiting();
+    })().finally(() => {
+      if (asking.current === ask) asking.current = null;
+    });
+    asking.current = ask;
+    return ask;
   }, [refreshWaiting]);
 
   useEffect(() => afterIdle(() => {
@@ -88,7 +97,7 @@ export function UpdateBanner() {
     window.addEventListener("online", onFocus);
     // The worker refreshed the page behind the saved copy and got a newer release (public/sw.js).
     const onWorker = (event: MessageEvent) => {
-      if ((event.data as { type?: string } | null)?.type === "NEW_RELEASE") void checkVersion();
+      if ((event.data as { type?: string } | null)?.type === "NEW_RELEASE") void checkVersion(true);
     };
     const workers = "serviceWorker" in navigator ? navigator.serviceWorker : null;
     workers?.addEventListener("message", onWorker);
@@ -150,13 +159,17 @@ export function UpdateBanner() {
     };
   }, []);
 
+  const available = updateAvailable({ clientBuildId: loadedId, remoteBuildId: remoteId, waitingWorker: waiting });
+  // Only while there is something to offer: watching the whole page would otherwise cost a little on every tap.
   useEffect(() => {
+    if (!available) return;
     const bump = () => setHeldTick((n) => n + 1);
     const stopWorkout = subscribeGuidedWorkout(bump);
     let observer: MutationObserver | undefined;
     const stopIdle = afterIdle(() => {
       observer = new MutationObserver(bump);
       observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "aria-modal"] });
+      bump(); // a sheet may have opened or closed while this was waiting
     });
     window.addEventListener("popstate", bump);
     return () => {
@@ -165,7 +178,7 @@ export function UpdateBanner() {
       observer?.disconnect();
       window.removeEventListener("popstate", bump);
     };
-  }, []);
+  }, [available]);
 
   const search = typeof window === "undefined" ? "" : window.location.search;
   const held = shouldHoldUpdateBanner({
@@ -178,7 +191,6 @@ export function UpdateBanner() {
   });
   void heldTick;
 
-  const available = updateAvailable({ clientBuildId: loadedId, remoteBuildId: remoteId, waitingWorker: waiting });
   const deployId = deployIdForUpdate({ clientBuildId: loadedId, remoteBuildId: remoteId, waitingWorker: waiting });
   const seen = typeof window === "undefined" ? null : readSeenBuildId(window.localStorage);
   const sessionDismissed = typeof window === "undefined" ? false : readSessionDismissed(window.sessionStorage, deployId);

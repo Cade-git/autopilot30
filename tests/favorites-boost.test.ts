@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { MEALS } from "@/lib/data/meals";
 import { applyLocalQuiz, rebuildUpcomingPlan } from "@/lib/demoPlan";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
-import { findSwap, fitsSlot, generatePlan, getMeal, listSwapOptions } from "@/lib/plan";
+import { fitsSlot, generatePlan, getMeal, listSwapOptions } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import { lbToKg } from "@/lib/units";
 
@@ -89,7 +89,6 @@ describe("swap meal favorite sorting", () => {
     expect(favorite).toBeDefined();
     const options = listSwapOptions(day, "dinner", { dietPreference: "everything" }, MEALS, { favoriteMealIds: [favorite!.id] });
     expect(options[0]?.id).toBe(favorite!.id);
-    expect(findSwap(day, "dinner", { dietPreference: "everything" }, MEALS, { favoriteMealIds: [favorite!.id] })?.id).toBe(favorite!.id);
     expect(read("components/meals/SwapMealSheet.tsx")).toContain("FavoriteBadge");
     expect(read("components/meals/FavoriteBadge.tsx")).toContain("Favorite");
     expect(read("components/meals/SwapMealSheet.tsx")).toContain("swapGroups");

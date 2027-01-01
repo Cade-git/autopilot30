@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { afterIdle } from "../idle";
-import { clientBuildId } from "../update";
+import { resolveBuildId } from "../buildId";
 
 /** Where people usually go next, likeliest first. */
 const NEXT: Record<string, string[]> = {
@@ -38,7 +38,7 @@ const chosen = new Map<string, string[]>();
 function choose(from: string): string[] {
   const before = chosen.get(from);
   if (before) return before;
-  const build = clientBuildId();
+  const build = resolveBuildId();
   const saved = readSavedSwitches(build, window.localStorage);
   const tabs = tabsToWarm(from, saved);
   chosen.set(from, tabs);

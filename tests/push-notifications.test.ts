@@ -2,12 +2,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  alreadySent,
   duePushSlots,
-  inTimeWindow,
   localClock,
   normalizePushPreferences,
-  sendKey,
 } from "@/lib/logic/pushSchedule";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -15,10 +12,12 @@ const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
 describe("notification time windows", () => {
   it("matches a 15-minute window and ignores times outside it", () => {
-    expect(inTimeWindow("07:30", "07:30")).toBe(true);
-    expect(inTimeWindow("07:44", "07:30")).toBe(true);
-    expect(inTimeWindow("07:45", "07:30")).toBe(false);
-    expect(inTimeWindow("07:29", "07:30")).toBe(false);
+    const prefs = normalizePushPreferences({ timezone: "UTC", tonightDinner: false, morningSummary: true, morningTime: "07:30" });
+    const dueAt = (time: string) => duePushSlots(prefs, { date: "2027-01-04", time, weekday: "Mon" }).includes("morning_summary");
+    expect(dueAt("07:30")).toBe(true);
+    expect(dueAt("07:44")).toBe(true);
+    expect(dueAt("07:45")).toBe(false);
+    expect(dueAt("07:29")).toBe(false);
   });
 
   it("returns due slots for local time, including the week on Sundays", () => {
@@ -28,13 +27,6 @@ describe("notification time windows", () => {
     expect(duePushSlots(prefs, { date: "2027-01-03", time: "18:05", weekday: "Sun" })).toContain("week_ready");
     expect(duePushSlots(prefs, { date: "2027-01-04", time: "18:05", weekday: "Mon" })).not.toContain("week_ready");
     expect(duePushSlots({ ...prefs, enabled: false }, { date: "2027-01-03", time: "07:30", weekday: "Sun" })).toEqual([]);
-  });
-
-  it("deduplicates sends by user, slot, and local date", () => {
-    const sent = new Set([sendKey("user-1", "lunch", "2027-01-03")]);
-    expect(alreadySent(sent, "user-1", "lunch", "2027-01-03")).toBe(true);
-    expect(alreadySent(sent, "user-1", "dinner", "2027-01-03")).toBe(false);
-    expect(alreadySent(sent, "user-1", "lunch", "2027-01-04")).toBe(false);
   });
 
   it("reads a local clock in the stored timezone", () => {

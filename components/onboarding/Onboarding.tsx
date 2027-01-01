@@ -12,6 +12,7 @@ import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
 import { FillList } from "@/components/onboarding/FillList";
 import { FieldError, NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
+import { ACTIVITIES, heightText } from "@/components/onboarding/quizAnswers";
 import { PacePicker } from "@/components/plan/PacePicker";
 import { markBuildTap, PlanBuildingShell } from "@/components/onboarding/PlanBuilding";
 import { bringIntoView, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
@@ -53,20 +54,13 @@ import { hasCompletedQuiz, hasIncompleteQuizPlan } from "@/lib/onboardingGate";
 import { FINISH_SETUP_PATH } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import { EATING_STYLES } from "@/lib/eatingStyle";
-import type { ActivityLevel, DietPreference, Pace, UnitSystem, UserProfile } from "@/lib/types";
+import type { Pace, UnitSystem, UserProfile } from "@/lib/types";
 import {
-  cmToIn,
   parseNumber,
   toDisplayWeight,
   weightUnit,
 } from "@/lib/units";
 
-const ACTIVITIES: { id: ActivityLevel; label: string; description: string }[] = [
-  { id: "sedentary", label: "Mostly sitting", description: "Desk job, little walking" },
-  { id: "light", label: "Lightly active", description: "Walks some days, light activity 1–3 days/week" },
-  { id: "moderate", label: "Moderately active", description: "Active most days, exercise 3–5 days/week" },
-  { id: "very", label: "Very active", description: "Physical job or hard exercise 6–7 days/week" },
-];
 const TITLES = [
   "Tell us your stats",
   "What's your goal weight?",
@@ -85,11 +79,6 @@ const EMPTY: Draft = {
 
 /** One decimal in either unit. A switch back without typing returns what was there before (see switchedText). */
 const weightText = (kg: number, units: UnitSystem) => String(Number(toDisplayWeight(kg, units).toFixed(1)));
-
-function heightText(cm: number) {
-  const total = Math.round(cmToIn(cm));
-  return { feet: String(Math.floor(total / 12)), inches: String(total % 12), cm: String(Math.round(cm)) };
-}
 
 function draftFrom(p: UserProfile, foodDislikes: string[] = [], foodLikes: string[] = []): Draft {
   return {

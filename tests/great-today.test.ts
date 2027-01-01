@@ -12,7 +12,7 @@ vi.mock("@/lib/store", () => ({
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/today", useRouter: () => ({ replace: () => {}, push: () => {}, prefetch: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
-import TodayPage from "@/app/today/page";
+import TodayPage from "@/components/screens/Today";
 import { BonusWorkoutSheet } from "@/components/today/BonusWorkoutSheet";
 import { DayDoneBanner } from "@/components/today/DayDoneBanner";
 import { DinnerPreview, UndoLine } from "@/components/today/DinnerPreview";
@@ -472,7 +472,7 @@ describe("a double tap on Mark Eaten", () => {
     expect(guard.tap("d1-lunch", true)).toBe(true);
   });
   it("is still what the screen puts in front of the store", () => {
-    expect(read("app/today/page.tsx")).toContain("sameSpot.current.tap(");
+    expect(read("components/screens/Today.tsx")).toContain("sameSpot.current.tap(");
   });
 });
 

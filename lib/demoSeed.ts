@@ -1,12 +1,10 @@
 import { DEMO_PROFILE_ID, FILMING_PROFILE_ID } from "./demo";
 import { calcTargets } from "./calc";
 import { addDays } from "./dates";
-import { DEFAULT_NOTIFICATIONS } from "./logic/notifications";
 import { generatePlan } from "./plan";
 import { emptyState } from "./state";
 import type { AppState, DailyLog, UserProfile } from "./types";
 import { inToCm, lbToKg } from "./units";
-
 
 const WEIGH_INS_LB = [180.0, 179.2, 179.8, 178.9, 179.4, 178.6];
 const STEPS = [7200, 8450, 6100, 9030, 8100, 8800];
@@ -141,6 +139,6 @@ export function createFilmingState(today: string): AppState {
     favoriteMealIds: ["m01", "m07", "m21"],
     cycleNumber: 1,
     cycleStartDate: profile.startDate,
-    settings: { installBannerDismissed: true, demoPillDismissed: true, notifications: { ...DEFAULT_NOTIFICATIONS } },
+    settings: { installBannerDismissed: true, demoPillDismissed: true },
   };
 }

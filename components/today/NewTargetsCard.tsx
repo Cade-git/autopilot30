@@ -4,9 +4,8 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { whyNewTargets } from "@/lib/recheck";
 import type { NewTargets, UserProfile } from "@/lib/types";
+import { num } from "@/lib/wording";
 import { CARD_PAD } from "./todayLayout";
-
-const num = (n: number) => n.toLocaleString("en-US");
 
 /** Targets that changed by themselves, and why. */
 export function NewTargetsCard({ targets, units, onDone }: { targets: NewTargets; units: UserProfile["units"]; onDone: () => void }) {

@@ -2,6 +2,7 @@ import { STORAGE_KEY } from "./config";
 import { demoSessionActive } from "./demoSession";
 import { EATING_STYLE_IDS, fromSavedDiet, isOldDiet } from "./eatingStyle";
 import { filmingSessionActive } from "./filming";
+import { ACTIVITIES, SEXES } from "./profile/required";
 import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem } from "./types";
 
 /** Namespaced so it never collides with the account copy, demo, or filming keys. */
@@ -12,8 +13,6 @@ export const ONBOARDING_STEP_COUNT = 5;
 const STEPS_OF_V1: Record<number, number> = { 4: 4, 5: 4, 6: 4, 7: 5 };
 
 const UNITS: UnitSystem[] = ["imperial", "metric"];
-const SEXES: Sex[] = ["female", "male"];
-const ACTIVITIES: ActivityLevel[] = ["sedentary", "light", "moderate", "very"];
 const DIETS: DietPreference[] = EATING_STYLE_IDS;
 const PACES: Pace[] = ["gentle", "steady", "faster"];
 

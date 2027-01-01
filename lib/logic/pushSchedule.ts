@@ -1,6 +1,7 @@
 import { addDays, isDateKey, parseDateKey } from "../dates";
 import { SLOT_LABEL } from "../plan";
 import type { MealSlot } from "../types";
+import { listed } from "../wording";
 
 export const PUSH_SLOTS = [
   "morning_summary",
@@ -105,14 +106,6 @@ export function inQuietHours(localHHmm: string, start: string = QUIET_START, end
   if (!isClockTime(localHHmm)) return false;
   const [now, from, to] = [localHHmm, start, end].map(minutesOf);
   return from <= to ? now >= from && now < to : now >= from || now < to;
-}
-
-/** True when `localHHmm` falls in [scheduled, scheduled + windowMinutes). */
-export function inTimeWindow(localHHmm: string, scheduled: string, windowMinutes = 15): boolean {
-  if (!isClockTime(localHHmm) || !isClockTime(scheduled)) return false;
-  const now = minutesOf(localHHmm);
-  const start = minutesOf(scheduled);
-  return now >= start && now < start + windowMinutes;
 }
 
 export function normalizePushPreferences(v: unknown): PushPreferences {
@@ -306,14 +299,6 @@ export function startEarlyDue(prefs: PushPreferences, now: Date, latest: number)
   return wanted && at >= 0 && at < latest && !heldBack(prefs, clock.time) && !isPaused(prefs, clock.date) ? clock.date : null;
 }
 
-export function sendKey(userId: string, slot: PushSlot, localDate: string): string {
-  return `${userId}|${slot}|${localDate}`;
-}
-
-export function alreadySent(sent: ReadonlySet<string>, userId: string, slot: PushSlot, localDate: string): boolean {
-  return sent.has(sendKey(userId, slot, localDate));
-}
-
 export interface PushMessage {
   title: string;
   body: string;
@@ -370,8 +355,6 @@ export interface TonightKitchen {
   thaw?: { foods: string[]; meal: string };
 }
 
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-
 /** Tonight's dinner in one line. `early`: the morning chance, only for what has to cook for hours. */
 export function tonightMessage(day: PushDay | null, kitchen: TonightKitchen | null = null, early = false): PushMessage | null {
   const dinner = day?.meals.find((m) => m.slot === "dinner");
@@ -415,18 +398,6 @@ export interface PrefsStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
-
-const TIME_KEYS = [
-  "morningTime",
-  "breakfastTime",
-  "lunchTime",
-  "dinnerTime",
-  "afternoonTime",
-  "hydrationTime",
-  "eveningTime",
-  "tonightTime",
-  "weekReadyTime",
-] as const;
 
 function browserStorage(): PrefsStorage | null {
   try {

@@ -7,6 +7,7 @@ const world = vi.hoisted(() => ({ state: null as unknown }));
 
 vi.mock("@/lib/store", () => ({
   useApp: () => ({ state: world.state, today: "2027-01-07", sessionKnown: true, toggleFavoriteMeal() {}, toggleRecipePin() {} }),
+  useSyncStatus: () => ({ lastSyncedAt: null, syncPending: false }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/settings", useRouter: () => ({ push() {}, replace() {} }) }));
 vi.mock("@/lib/server/business", () => ({ business: () => null }));

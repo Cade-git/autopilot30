@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
 import { accountIsGone } from "@/lib/server/account";
-import { hasConsent, hasCurrentConsent } from "@/lib/server/consent";
+import { hasConsent, hasCurrentConsent, readConsent } from "@/lib/server/consent";
 import { fail, flooded, limited, tooFast } from "@/lib/server/request";
 
 const USER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -12,7 +12,7 @@ const USER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
  */
 export async function GET(req: Request) {
   if (flooded(req, "access", 120)) return fail(429, "slow_down");
-  const access = await checkAccess();
+  const access = await checkAccess(readConsent);
   if (access === "unreachable") return fail(503, "try_again");
   const user = access.account?.user_id ?? null;
   if (tooFast("access", user, 120)) return fail(429, "slow_down");

@@ -52,7 +52,7 @@ describe("clickwrap", () => {
   it("keeps grocery week chips, price anchor, and closed-checkout notice usable on a phone", () => {
     expect(read("components/ui/SlidingPills.tsx")).toContain("shrink-0");
     expect(read("components/ui/SlidingPills.tsx")).toContain("overflow-x-auto");
-    expect(read("app/groceries/page.tsx")).toContain("itemClassName");
+    expect(read("components/screens/Groceries.tsx")).toContain("itemClassName");
     expect(read("components/site/Close.tsx")).toContain('id="price"');
     expect(read("components/site/Close.tsx")).toContain("scroll-mt-0");
     expect(read("components/site/Close.tsx")).toContain("safe-area-inset-top");
@@ -110,7 +110,7 @@ describe("public launch routes", () => {
   });
 
   it("shows the refund promise on the paywall, account, progress, and terms", () => {
-    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "components/site/PublicPaywall.tsx", "components/account/SubscriptionCard.tsx", "app/progress/page.tsx", "components/site/Close.tsx"]) {
+    for (const file of ["components/site/Ctas.tsx", "components/site/Pricing.tsx", "components/site/PublicPaywall.tsx", "components/account/SubscriptionCard.tsx", "components/screens/Progress.tsx", "components/site/Close.tsx"]) {
       expect(read(file)).toContain("REFUND_PROMISE");
     }
   });

@@ -1,5 +1,4 @@
 import { STORAGE_VERSION } from "./config";
-import { DEFAULT_NOTIFICATIONS } from "./logic/notifications";
 import type { AppState } from "./types";
 
 export function emptyState(): AppState {
@@ -28,6 +27,6 @@ export function emptyState(): AppState {
     reviewPromptDismissCount: 0,
     reviewPromptLastDismissedAt: null,
     reviewSubmittedAt: null,
-    settings: { installBannerDismissed: false, demoPillDismissed: false, notifications: { ...DEFAULT_NOTIFICATIONS } },
+    settings: { installBannerDismissed: false, demoPillDismissed: false },
   };
 }

@@ -1,5 +1,6 @@
 import { MAX_PLAUSIBLE_AGE } from "../config";
 import { isEatingStyle, isOldDiet } from "../eatingStyle";
+import { isNumber, isRecord } from "../guards";
 import { isPlausibleWeightKg } from "../units";
 import type { ActivityLevel, Sex } from "../types";
 
@@ -17,11 +18,8 @@ export const REQUIRED_QUIZ_FIELDS = [
 
 export type RequiredQuizField = (typeof REQUIRED_QUIZ_FIELDS)[number];
 
-const SEXES: readonly Sex[] = ["female", "male"];
-const ACTIVITIES: readonly ActivityLevel[] = ["sedentary", "light", "moderate", "very"];
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+export const SEXES: readonly Sex[] = ["female", "male"];
+export const ACTIVITIES: readonly ActivityLevel[] = ["sedentary", "light", "moderate", "very"];
 
 function fieldMissing(profile: Record<string, unknown>, field: RequiredQuizField): boolean {
   const value = profile[field];

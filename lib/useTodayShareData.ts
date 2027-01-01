@@ -1,25 +1,19 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { isDemo, isFilming } from "./demo";
 import { demoSessionActive } from "./demoSession";
 import { filmingSessionActive } from "./filming";
-import { guidedWorkoutActive, subscribeGuidedWorkout } from "./review/workoutGate";
 import { buildTodayShareData, isTodayShareHidden, type TodayShareData } from "./shareCard";
 import { useApp } from "./store";
+import { useGuidedWorkoutActive } from "./ui/useGuidedWorkoutActive";
 
 /** Today's share-card payload plus whether the Share control should stay hidden. */
 export function useTodayShareData(): { data: TodayShareData | null; isShareHidden: boolean } {
   const app = useApp();
   const pathname = usePathname() ?? "";
-  const [workoutActive, setWorkoutActive] = useState(false);
-
-  useEffect(() => {
-    const sync = () => setWorkoutActive(guidedWorkoutActive());
-    sync();
-    return subscribeGuidedWorkout(sync);
-  }, []);
+  const workoutActive = useGuidedWorkoutActive();
 
   const demo =
     (typeof window !== "undefined" && demoSessionActive()) || isDemo(app.state) || app.state?.access === "demo";

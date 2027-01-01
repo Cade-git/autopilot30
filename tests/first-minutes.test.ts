@@ -30,7 +30,7 @@ describe("Day 1 progress copy", () => {
     const built = applyLocalQuiz(emptyState(), ANSWERS, "2027-01-01");
     expect(built).not.toBe("unhealthy");
     if (typeof built === "string") return;
-    expect(isFreshStartDay(built.plan, built.logs, "2027-01-01")).toBe(true);
+    expect(isFreshStartDay(built.plan, "2027-01-01")).toBe(true);
     expect(planPaceStatus(built.plan, built.logs, "2027-01-01")).toBe("Fresh start");
     expect(paceDetail(true, 0, 0)).toBe("Tick off your meals and steps");
     // Day 1 has no percentage and no zero anywhere: the adherence tile is gone and the rest wait for something to say.
@@ -67,7 +67,7 @@ describe("grocery units and pantry staples", () => {
     const { staples, mains } = splitPantryStaples(list);
     expect(staples.every(isPantryStaple)).toBe(true);
     expect(mains.some(isPantryStaple)).toBe(false);
-    expect(read("app/groceries/page.tsx")).toContain("Pantry staples");
+    expect(read("components/screens/Groceries.tsx")).toContain("Pantry staples");
     expect(read("components/groceries/PantryStaples.tsx")).toContain("Pantry staples");
   });
 });

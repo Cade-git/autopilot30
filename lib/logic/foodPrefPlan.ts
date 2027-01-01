@@ -204,11 +204,6 @@ export function createFoodPrefPlanResume(
   };
 }
 
-/** Pref-driven plan regen never shows an error toast. Explicit plan actions still do. */
-export function foodPrefPlanFailureToast(_failure: Failure | null): string | null {
-  return null;
-}
-
 /** Limit is terminal for a pref regen. Offline/429 uses the existing backoff retry. */
 export function shouldRetryFoodPrefPlan(failure: Failure | null): boolean {
   return failure === "offline";

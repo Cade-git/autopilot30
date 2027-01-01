@@ -53,7 +53,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" className={`${dmSans.variable} ${fraunces.variable}`}>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: REF_HEAD_CAPTURE_SCRIPT }} />
-        {signedIn && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: OPENING_SCRIPT + EARLY_SCRIPT }} />}
+        {signedIn && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_SCRIPT + OPENING_SCRIPT }} />}
       </head>
       <body>
         <SignedInProvider value={signedIn}>

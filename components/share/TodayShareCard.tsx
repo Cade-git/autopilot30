@@ -2,31 +2,9 @@ import { Beef, Footprints } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
 import { SHARE_CARD_HEADLINE, SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, type TodayShareData } from "@/lib/shareCard";
 import { SLOT_LABEL } from "@/lib/plan";
+import { ACCENT, FRAUNCES_DISPLAY, FRAUNCES_HEADLINE, INK, LINE, MUTED, PAGE, PALE, SANS, SURFACE } from "./cardLook";
 
-const PAGE = "#f5f5f7";
-const SURFACE = "#ffffff";
-const INK = "#1d1d1f";
-const MUTED = "#606066";
-const LINE = "#dedee3";
-const ACCENT = "#007aff";
-const PALE = "#e6f1ff";
-const SANS = "var(--font-dm), Arial, sans-serif";
-const SERIF = "var(--font-fraunces), Georgia, serif";
 const SIDE = 88;
-/** Pin Fraunces to a display optical size so html-to-image does not fall back to a tight text cut. */
-const FRAUNCES_DISPLAY = {
-  fontFamily: SERIF,
-  fontWeight: 500,
-  fontOpticalSizing: "none" as const,
-  fontVariationSettings: '"opsz" 144, "wght" 500',
-};
-/** Lower optical size keeps Fraunces hairlines, especially the "e" crossbar, visible in the PNG. */
-const FRAUNCES_HEADLINE = {
-  fontFamily: SERIF,
-  fontWeight: 600,
-  fontOpticalSizing: "none" as const,
-  fontVariationSettings: '"opsz" 36, "wght" 600',
-};
 
 function displayRefUrl(url: string): string {
   return url.replace(/^https?:\/\//i, "");
@@ -46,7 +24,7 @@ export function TodayShareCard({ data }: { data: TodayShareData }) {
 
   return (
     <article
-      data-today-share-card=""
+      data-share-card=""
       style={{
         boxSizing: "border-box",
         width: SHARE_CARD_WIDTH,

@@ -5,12 +5,12 @@ import { weekIndexFor } from "@/lib/groceries";
 import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import type { PushDay, WeekAhead } from "@/lib/logic/pushSchedule";
 import { nextShopWeek } from "@/lib/planView";
+import { MEAL_SLOTS } from "@/lib/slots";
 import { totalMinutes } from "@/lib/mealTime";
 import type { MealSlot, PlannedMeal } from "@/lib/types";
 import { loadLibrary } from "./library";
 import { asServer } from "./supabase";
 
-const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
 /** A dish that takes the afternoon was started long ago, so its minutes say nothing useful. */
 const LONG_COOK = 90;
 /** Told about at five, this would be a late dinner. */
@@ -37,7 +37,7 @@ export async function pushDayFor(userId: string, date: string): Promise<PushDay 
   if (!profile?.start_date) return null;
   const dayNumber = daysBetween(profile.start_date.slice(0, 10), date) + 1;
   const planned = dayNumber >= 1 && dayNumber <= PLAN_DAYS ? profile.plan?.[dayNumber] : undefined;
-  const slots = SLOTS.filter((slot) => planned?.[slot]);
+  const slots = MEAL_SLOTS.filter((slot) => planned?.[slot]);
   if (!planned || !slots.length) return null;
 
   // A row of an earlier plan says nothing about this plan's meals.

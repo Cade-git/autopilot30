@@ -1,11 +1,11 @@
 "use client";
 
-import { Camera, ChevronLeft, ClipboardPaste, Link2, Video } from "lucide-react";
+import { Camera, ChevronLeft, ClipboardPaste, Link2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { MAX_CUSTOM_RECIPES, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
-import { fetchImportStatus, ImportError, importLink, importPage, importPhotos, importVideo, minutesText, type ImportStatus, type SharedRecipe } from "@/lib/recipeImport";
+import { fetchImportStatus, ImportError, importPage, importPhotos, type ImportStatus, type SharedRecipe } from "@/lib/recipeImport";
 import { isVideoSite, linkInText, readPageLink, readRecipeLink } from "@/lib/recipeLink";
 import { useApp } from "@/lib/store";
 
@@ -48,17 +48,16 @@ export function useImportStatus(): { status: ImportStatus | null; checked: boole
   return { status, checked, refresh };
 }
 
-type Step = "choose" | "video" | "link";
-type Work = { kind: "photo" | "video" | "link" | "website"; uploaded: number | null };
+type Step = "choose" | "link";
+type Work = "photo" | "website";
 
-export const canImportRecipes = (status: ImportStatus | null) => !!status && (status.link.enabled || status.photo.enabled || status.video.enabled);
+export const canImportRecipes = (status: ImportStatus | null) => !!status && (status.link.enabled || status.photo.enabled);
 
 /** A link is the only way in, so there is nothing to choose between. */
-export const onlyLinks = (status: ImportStatus) => status.link.enabled && !status.photo.enabled && !status.video.enabled;
+export const onlyLinks = (status: ImportStatus) => status.link.enabled && !status.photo.enabled;
 
 /** Where the panel opens: on what was shared, straight on the link field when that is the only way in, or on the choices. */
-export function firstStep(status: ImportStatus, at: { sharedVideo: boolean; sharedLink: boolean; sharedPhotos: boolean; justSaved: boolean }): Step {
-  if (at.sharedVideo) return "video";
+export function firstStep(status: ImportStatus, at: { sharedLink: boolean; sharedPhotos: boolean; justSaved: boolean }): Step {
   if (at.sharedLink && !at.sharedPhotos) return "link";
   if (at.justSaved && status.link.enabled) return "link";
   return onlyLinks(status) ? "link" : "choose";
@@ -71,13 +70,14 @@ export function firstStep(status: ImportStatus, at: { sharedVideo: boolean; shar
 export const linkProblem = (link: string) => (readPageLink(link) ? null : { code: "bad_link", message: "Paste the full address of a recipe page." });
 
 /** Worth another try as it is, without changing anything. */
-const RETRY = new Set(["try_again", "offline", "slow_down", "page_failed", "upload_failed"]);
+const RETRY = new Set(["try_again", "offline", "slow_down", "page_failed"]);
 
-const spent = (kind: "photo" | "video", limit: number) => `You've used today's ${limit} ${kind} import${limit === 1 ? "" : "s"}. They reset at midnight.`;
-const left = (kind: "photo" | "video", s: { remainingToday: number; dailyLimit: number }) =>
-  s.remainingToday > 0 ? `${s.remainingToday} of ${s.dailyLimit} ${kind} import${s.dailyLimit === 1 ? "" : "s"} left today` : spent(kind, s.dailyLimit);
+const photosLeft = ({ remainingToday: left, dailyLimit: limit }: ImportStatus["photo"]) => {
+  const imports = `${limit} photo import${limit === 1 ? "" : "s"}`;
+  return left > 0 ? `${left} of ${imports} left today` : `You've used today's ${imports}. They reset at midnight.`;
+};
 
-/** The three ways in, the progress view, and what went wrong. Used in the My Recipes sheet and on /meals/import. */
+/** The ways in, the progress view, and what went wrong. Used in the My Recipes sheet and on /meals/import. */
 export function RecipeImportPanel({
   status, savedCount, shared, justSaved = false, onDraft, onChecked, onDone,
 }: {
@@ -92,14 +92,10 @@ export function RecipeImportPanel({
   onChecked: () => void;
   onDone?: () => void;
 }) {
-  const videoOn = status.video.enabled;
-  const sharedVideo = videoOn ? shared?.files.find((f) => f.type.startsWith("video/")) ?? null : null;
   const sharedPhotos = shared?.files.filter((f) => f.type.startsWith("image/")) ?? [];
   const linkOnly = onlyLinks(status);
-  const [step, setStep] = useState<Step>(() => firstStep(status, { sharedVideo: !!sharedVideo, sharedLink: !!shared?.link, sharedPhotos: sharedPhotos.length > 0, justSaved }));
+  const [step, setStep] = useState<Step>(() => firstStep(status, { sharedLink: !!shared?.link, sharedPhotos: sharedPhotos.length > 0, justSaved }));
   const [link, setLink] = useState(shared?.link ?? "");
-  const [caption, setCaption] = useState(shared?.caption ?? "");
-  const [video, setVideo] = useState<File | null>(sharedVideo);
   const [photos, setPhotos] = useState<File[]>(sharedPhotos.slice(0, MAX_PHOTOS));
   const [work, setWork] = useState<Work | null>(null);
   const [problem, setProblem] = useState<{ code: string; message: string } | null>(null);
@@ -111,19 +107,19 @@ export function RecipeImportPanel({
   useEffect(() => () => running.current?.abort(), []);
 
   const full = savedCount >= MAX_CUSTOM_RECIPES;
-  const videoLeft = status.video.remainingToday > 0;
   const photoLeft = status.photo.remainingToday > 0;
-  const isVideo = !!readRecipeLink(link.trim()) || isVideoSite(link.trim());
+  /** A link to a video site is never sent. The field says what to paste instead. */
+  const isVideo = isVideoSite(link.trim());
   /** An address that cannot be used is said under its field, tied to it. Every other problem has the box at the top. */
   const wrongLink = step === "link" && problem?.code === "bad_link" ? problem.message : null;
-  const linkReady = !!link.trim() && !full && (isVideo ? videoOn && videoLeft : status.link.enabled);
+  const linkReady = !!link.trim() && !full && !isVideo && status.link.enabled;
 
-  async function run(kind: Work["kind"], read: (signal: AbortSignal) => Promise<unknown>) {
+  async function run(kind: Work, read: (signal: AbortSignal) => Promise<unknown>) {
     last.current = () => void run(kind, read);
     const controller = new AbortController();
     running.current = controller;
     setProblem(null);
-    setWork({ kind, uploaded: kind === "video" ? 0 : null });
+    setWork(kind);
     try {
       const recipe = (await read(controller.signal)) as RecipeDraft;
       if (!controller.signal.aborted) onDraft(recipe, kind);
@@ -143,8 +139,8 @@ export function RecipeImportPanel({
 
   const started = useRef(false);
   useEffect(() => {
-    // They already said yes to this link. A video asks once more, because it uses up one of the day's imports.
-    if (!shared?.start || started.current || isVideo || !linkReady) return;
+    // They already said yes to this link.
+    if (!shared?.start || started.current || !linkReady) return;
     started.current = true;
     void run("website", (signal) => importPage(link.trim(), signal));
   });
@@ -159,8 +155,6 @@ export function RecipeImportPanel({
   const readPhotos = (files: File[]) => {
     if (files.length) void run("photo", (signal) => importPhotos(files.slice(0, MAX_PHOTOS), signal));
   };
-  const readVideo = (file: File) => run("video", (signal) =>
-    importVideo(file, caption, status.video, (uploaded) => setWork((cur) => cur && { ...cur, uploaded }), signal));
 
   /** Phones only let an app read the clipboard right after a tap, and may ask first. */
   async function pasteLink() {
@@ -183,32 +177,15 @@ export function RecipeImportPanel({
       All options
     </button>
   );
-  const captionField = (
-    <label className="block text-sm font-medium">Paste the caption (optional)
-      <textarea
-        value={caption}
-        maxLength={8000}
-        onChange={(e) => setCaption(e.target.value)}
-        placeholder="Captions often list the exact amounts"
-        className="mt-1 min-h-[88px] w-full rounded-inner border border-line bg-surface px-3 py-3 text-base placeholder:text-muted"
-      />
-    </label>
-  );
-
   return (
     <div className="space-y-3">
-      {!videoOn && shared?.files.some((f) => f.type.startsWith("video/")) && (
-        <p role="status" className="rounded-inner bg-pale px-4 py-3 text-sm text-link">We can&apos;t read videos right now. Choose another way below.</p>
+      {shared?.files.some((f) => f.type.startsWith("video/")) && (
+        <p role="status" className="rounded-inner bg-pale px-4 py-3 text-sm text-link">We can&apos;t read videos. Choose another way below.</p>
       )}
-      {videoOn && problem && problem.message === "We couldn't read this TikTok. Paste the caption or save the video and upload it." ? (
-        <p role="status" className="text-sm text-muted">{problem.message}</p>
-      ) : problem && !wrongLink && (
+      {problem && !wrongLink && (
         <div role="alert" className="space-y-2 rounded-inner border border-streak bg-streak-tint px-4 py-3 text-sm text-ink">
           <p>{problem.message}</p>
           {RETRY.has(problem.code) && last.current && <Button size="md" variant="neutral" onClick={() => last.current?.()}>Try again</Button>}
-          {problem.code === "needs_upload" && step === "link" && videoOn && (
-            <Button size="md" variant="neutral" onClick={() => { setStep("video"); setProblem(null); }}>Upload the video</Button>
-          )}
         </div>
       )}
       {justSaved && (
@@ -226,24 +203,21 @@ export function RecipeImportPanel({
         </p>
       )}
 
-      {(step === "choose" || (step === "video" && !videoOn)) && (
+      {step === "choose" && (
         <div className="space-y-2">
           {photos.length > 0 && status.photo.enabled && (
             <Button disabled={full || !photoLeft} onClick={() => readPhotos(photos)}>
               Read the {photos.length === 1 ? "photo" : `${photos.length} photos`} you shared
             </Button>
           )}
-          {(status.link.enabled || status.video.enabled) && (
+          {status.link.enabled && (
             <Choice
               icon={<Link2 size={20} />}
               title="Paste a link"
-              detail={!videoOn ? "Any recipe website" : status.link.enabled ? "Recipe site, YouTube, TikTok, Instagram" : "YouTube, TikTok, or Instagram"}
-              disabled={full || (!status.link.enabled && !videoLeft)}
+              detail="Any recipe website"
+              disabled={full}
               onClick={() => { setStep("link"); if (!link) void pasteLink(); }}
             />
-          )}
-          {videoOn && (
-              <Choice icon={<Video size={20} />} title="Upload video" detail={`MP4, MOV, or WebM, up to ${minutesText(status.video.maxSeconds)}`} disabled={full || !videoLeft} onClick={() => setStep("video")} />
           )}
           {status.photo.enabled && (
             <Choice icon={<Camera size={20} />} title="Take or upload photo" detail="Up to 4 photos of one recipe" disabled={full || !photoLeft}>
@@ -263,32 +237,9 @@ export function RecipeImportPanel({
               />
             </Choice>
           )}
-          <div className="space-y-0.5 pt-1 text-caption text-muted">
-            {videoOn && <p>{left("video", status.video)}</p>}
-            {status.photo.enabled && <p>{left("photo", status.photo)}</p>}
+          <div className="pt-1 text-caption text-muted">
+            {status.photo.enabled && <p>{photosLeft(status.photo)}</p>}
           </div>
-        </div>
-      )}
-
-      {step === "video" && videoOn && (
-        <div className="space-y-3">
-          {back}
-          <Choice icon={<Video size={20} />} title={video ? "Choose another video" : "Choose a video"} detail={video ? `Ready: ${video.name === "shared" ? "the video you shared" : video.name}` : `Up to ${minutesText(status.video.maxSeconds)} and ${status.video.maxMb} MB`}>
-            <input
-              type="file"
-              accept="video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm"
-              aria-label="Choose a video"
-              className="absolute inset-0 size-full cursor-pointer opacity-0"
-              onChange={(e) => {
-                setVideo(e.target.files?.[0] ?? null);
-                setProblem(null);
-                e.target.value = "";
-              }}
-            />
-          </Choice>
-          {captionField}
-          <Button data-keyboard-action="" disabled={!video || full || !videoLeft} onClick={() => video && void readVideo(video)}>Get the recipe</Button>
-          <p className="text-caption text-muted">{left("video", status.video)}</p>
         </div>
       )}
 
@@ -301,8 +252,6 @@ export function RecipeImportPanel({
             e.preventDefault();
             const url = link.trim();
             if (!linkReady) return;
-            if (isVideo && videoOn) void run("link", (signal) => importLink(url, caption, signal));
-            if (isVideo) return;
             const wrong = linkProblem(url);
             if (wrong) {
               setProblem(wrong);
@@ -322,24 +271,21 @@ export function RecipeImportPanel({
             Paste link
           </Button>
           {offered && link && <p role="status" className="card-title">Import this recipe?</p>}
-          {isVideo && videoOn && captionField}
-          {isVideo && !videoOn && <p className="text-sm text-muted">Paste a link from a recipe site or food blog.</p>}
-          {!!link.trim() && !isVideo && !status.link.enabled && <p className="text-sm text-muted">{videoOn ? "Website links are off right now. A YouTube, TikTok, or Instagram link still works." : "Website links are off right now. You can still paste or type a recipe."}</p>}
+          {isVideo && <p className="text-sm text-muted">Paste a link from a recipe site or food blog.</p>}
+          {!!link.trim() && !isVideo && !status.link.enabled && <p className="text-sm text-muted">Website links are off right now. You can still paste or type a recipe.</p>}
           <Button type="submit" data-keyboard-action="" disabled={!linkReady}>{offered ? "Import this recipe" : "Get the recipe"}</Button>
-          <p className="text-caption text-muted">{isVideo && videoOn ? left("video", status.video) : "Works with most recipe sites and food blogs."}</p>
+          <p className="text-caption text-muted">Works with most recipe sites and food blogs.</p>
         </form>
       )}
 
       <div className="space-y-1.5 border-t border-line pt-3 text-caption text-muted">
-        <p>{videoOn ? "Only import recipes you're allowed to use. We save the recipe, not the video." : "Only import recipes you're allowed to use."}</p>
+        <p>{"Only import recipes you're allowed to use."}</p>
         <p>
           We send your photos and any caption you add to them to Anthropic (Claude).
           {" "}
           For a website, our server opens the page, and sends its text to Anthropic (Claude) only when the page has no recipe details we can read.
           {" "}
-          {videoOn
-            ? "We do not store your photos. Uploaded videos are deleted from our storage right after they are read, or normally within 24 hours if that is interrupted."
-            : "We do not store your photos."}
+          We do not store your photos.
         </p>
         <a href="/privacy" target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">Privacy Policy</a>
       </div>
@@ -366,36 +312,26 @@ function Choice({ icon, title, detail, disabled, onClick, children }: {
 }
 
 /** Shown in turn while the server works. The answer arrives in one piece, so these follow the clock, not real progress. */
-const STAGES: Record<Work["kind"], [number, string][]> = {
+const STAGES: Record<Work, [number, string][]> = {
   photo: [[0, "Reading the recipe…"], [6, "Building your recipe…"]],
   website: [[0, "Reading the recipe…"], [5, "Building your recipe…"]],
-  video: [[0, "Watching the video…"], [8, "Listening for amounts…"], [22, "Building your recipe…"]],
-  link: [[0, "Watching the video…"], [8, "Listening for amounts…"], [22, "Building your recipe…"]],
 };
 
 function Working({ work, onCancel }: { work: Work; onCancel: () => void }) {
   const [seconds, setSeconds] = useState(0);
-  const uploading = work.uploaded !== null && work.uploaded < 1;
   useEffect(() => {
-    if (uploading) return;
     const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
-  }, [uploading]);
-  const stage = STAGES[work.kind].findLast(([from]) => seconds >= from)?.[1];
-  const percent = Math.round((work.uploaded ?? 0) * 100);
+  }, []);
+  const stage = STAGES[work].findLast(([from]) => seconds >= from)?.[1];
   return (
     <div className="flex min-h-[300px] flex-col items-center justify-center gap-5 px-2 text-center">
       <span className="glass grid size-20 place-items-center rounded-full text-link" aria-hidden>
         <span className="size-9 animate-spin rounded-full border-[3px] border-line border-t-accent" />
       </span>
       <div className="space-y-1">
-        <p role="status" className="card-title">{uploading ? "Uploading your video…" : stage}</p>
-        <p className="text-sm tabular-nums text-muted">
-          {uploading ? `${percent}% uploaded. Keep this screen open.` : work.kind === "photo" || work.kind === "website" ? "This usually takes a few seconds." : "This can take up to a minute and a half."}
-        </p>
-      </div>
-      <div className={`h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-line ${uploading ? "" : "invisible"}`} aria-hidden>
-        <div className="h-full origin-left rounded-full bg-accent transition-transform duration-fast" style={{ transform: `scaleX(${percent / 100})` }} />
+        <p role="status" className="card-title">{stage}</p>
+        <p className="text-sm text-muted">This usually takes a few seconds.</p>
       </div>
       <Button size="md" variant="neutral" onClick={onCancel}>Cancel</Button>
     </div>

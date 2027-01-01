@@ -1,4 +1,5 @@
 import { readCreatorHandle, readSiteName, readSourceUrl } from "../recipeLink";
+import { isRecord } from "../guards";
 import { formatQty } from "../units";
 import { canonicalRecipeUnit, guessAisle, isVagueFood, splitIngredientList, toIngredient } from "./ingredientLine";
 import type { Aisle, Ingredient, Meal, MealSlot } from "../types";
@@ -6,6 +7,7 @@ import type { Aisle, Ingredient, Meal, MealSlot } from "../types";
 export const CUSTOM_RECIPE_ID = /^cr-[A-Za-z0-9-]{8,60}$/;
 export const PORTION_MULTIPLIERS = [0.75, 1, 1.25, 1.5] as const;
 export type PortionMultiplier = (typeof PORTION_MULTIPLIERS)[number];
+/** "video" and "link" are recipes saved while videos could be imported. Without them a saved recipe, and the whole state it is in, would not load. */
 export const RECIPE_SOURCES = ["photo", "paste", "manual", "video", "link", "website"] as const;
 export type RecipeSource = (typeof RECIPE_SOURCES)[number];
 
@@ -62,10 +64,10 @@ export interface ParsedRecipeDraft {
   reviewNotes?: string[];
 }
 
-/** What a photo, video, or caption was read into. The extra fields are for the review screen. */
+/** What a photo, web page, or pasted text was read into. The extra fields are for the review screen. */
 export interface RecipeDraft extends ParsedRecipeDraft {
   tags: string[];
-  sourceType: "photo" | "video" | "link" | "website";
+  sourceType: "photo" | "website";
   sourceUrl?: string;
   creatorHandle?: string;
   siteName?: string;
@@ -82,7 +84,6 @@ export interface ParseRecipeResult {
   note?: string;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown, fallback: number, min: number, max: number) => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   if (!Number.isFinite(n)) return fallback;
@@ -166,41 +167,6 @@ export function looksLikeRecipeInstruction(line: string): boolean {
   if (cleaned.length >= 48 && words.length >= (/^[\d¼½¾⅓⅔⅛]/.test(cleaned) ? 14 : 11)) return true;
   if ((cleaned.match(/[.!?](?:\s|$)/g) ?? []).length >= 2) return true;
   return false;
-}
-
-/** Review-sheet line: "1 onion", not "1 count onion". */
-export function formatRecipeIngredient(ingredient: Pick<Ingredient, "qty" | "unit" | "name">): string {
-  const unit = canonicalRecipeUnit(ingredient.unit);
-  if (!unit || unit === "count") return `${ingredient.qty} ${ingredient.name}`.trim();
-  return `${ingredient.qty} ${unit} ${ingredient.name}`.trim();
-}
-
-const VULGAR_FRACTIONS: Record<string, number> = {
-  "¼": 0.25,
-  "½": 0.5,
-  "¾": 0.75,
-  "⅓": 1 / 3,
-  "⅔": 2 / 3,
-  "⅛": 0.125,
-  "⅜": 0.375,
-  "⅝": 0.625,
-  "⅞": 0.875,
-};
-const VULGAR_CLASS = "¼½¾⅓⅔⅛⅜⅝⅞";
-
-/** Mixed numbers, slash fractions, and unicode vulgar fractions at the start of a line. */
-export function parseQuantityPrefix(text: string): { qty: number; rest: string } | null {
-  const mixedUnicode = text.match(new RegExp(`^(\\d+)\\s*([${VULGAR_CLASS}])\\s*(.*)$`));
-  if (mixedUnicode) return { qty: Number(mixedUnicode[1]) + VULGAR_FRACTIONS[mixedUnicode[2]], rest: mixedUnicode[3] };
-  const unicode = text.match(new RegExp(`^([${VULGAR_CLASS}])\\s*(.*)$`));
-  if (unicode) return { qty: VULGAR_FRACTIONS[unicode[1]], rest: unicode[2] };
-  const mixed = text.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s*(.*)$/);
-  if (mixed && Number(mixed[3])) return { qty: Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]), rest: mixed[4] };
-  const slash = text.match(/^(\d+)\s*\/\s*(\d+)\s*(.*)$/);
-  if (slash && Number(slash[2])) return { qty: Number(slash[1]) / Number(slash[2]), rest: slash[3] };
-  const decimal = text.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
-  if (decimal) return { qty: Number(decimal[1]), rest: decimal[2] };
-  return null;
 }
 
 export function parseIngredientLine(line: string): Ingredient | null {
@@ -704,11 +670,6 @@ export function withServings(draft: ParsedRecipeDraft & { missingInfo?: string[]
   if (again) return { ...draft, servings, ...again };
   const share = (n: number) => Math.round((n * draft.servings) / servings);
   return { ...draft, servings, calories: share(draft.calories), proteinG: share(draft.proteinG), carbs: share(draft.carbs), fat: share(draft.fat), fiber: share(draft.fiber) };
-}
-
-/** "1.25 servings fits your lunch". */
-export function portionFitText(multiplier: PortionMultiplier, slot: MealSlot): string {
-  return `${multiplier} serving${multiplier === 1 ? "" : "s"} fits your ${slot}`;
 }
 
 /**

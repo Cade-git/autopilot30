@@ -116,6 +116,11 @@
   text-wrap: balance;
 }
 
+.share-today-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .share-today-spinner {
   width: 16px;
   height: 16px;

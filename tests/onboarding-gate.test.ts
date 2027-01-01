@@ -127,7 +127,7 @@ describe("Case A — signed-in user without a quiz", () => {
   it("keeps app tabs and the signed-in plan CTA from skipping the quiz or asking to sign up again", () => {
     expect(read("components/layout/AppScreen.tsx")).toContain('router.replace("/onboarding")');
     expect(read("components/layout/AppScreen.tsx")).toContain("hasCompletedQuiz");
-    for (const file of ["app/today/page.tsx", "app/meals/page.tsx", "app/groceries/page.tsx", "app/progress/page.tsx", "app/settings/page.tsx"]) {
+    for (const file of ["components/screens/Today.tsx", "components/screens/Meals.tsx", "components/screens/Groceries.tsx", "components/screens/Progress.tsx", "app/settings/page.tsx"]) {
       expect(read(file)).toContain("AppScreen");
     }
     expect(read("components/onboarding/PublicPlanPreview.tsx")).toContain("signedIn");

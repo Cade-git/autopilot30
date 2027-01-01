@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { accountsReady, supabaseUrl } from "@/lib/server/env";
+import { accountsReady } from "@/lib/server/env";
 import {
   ACCESS_COOKIE_OPTIONS,
   cookieMatches,
@@ -137,16 +137,13 @@ export async function proxy(request: NextRequest) {
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
-  const storage = supabaseUrl();
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev}`,
     "style-src 'self' 'unsafe-inline'", // React and the chart set style attributes
     "img-src 'self' data:",
-    "media-src 'self' blob:", // reads the length of a chosen video before it is uploaded
     "font-src 'self'",
-    // Only for uploading a recipe video to a one-time address. Everything else goes through our own server.
-    `connect-src 'self'${storage ? ` ${storage}` : ""}`,
+    "connect-src 'self'", // the browser only talks to our own server
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -162,5 +159,5 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-// next.config.ts sets a policy for the skipped paths.
-export const config = { matcher: ["/((?!_next/static/|_next/image).*)"] };
+// Nothing is decided here about files that are the same for everybody. next.config.ts sets a policy for the skipped paths.
+export const config = { matcher: ["/((?!_next/static/|_next/image|meals/(?:thumbs/)?[\\w-]+\\.webp$|icons/[\\w-]+\\.png$).*)"] };

@@ -10,7 +10,6 @@ export interface RecipeWarning {
 
 const MEAT = foods(`chicken|turkey|${BEEF_FOODS}|${PORK_FOODS}|${SEAFOOD}|lamb|veal|venison|bison|mutton|rabbit|quail|duck|goose|poultry|meat|meatball|meatloaf|spare ?rib|short rib|back rib|gelatin|tallow`);
 const PLANT_BASED = /\b(vegan|vegetarian|plant[- ]based|meatless|meat[- ]free|tofu|impossible|beyond)\b/i;
-const OVEN_OR_STOVE = /\b(oven|bake|roast|broil|grill|skillet|frying pan|saucepan|saut[eé]|simmer|stovetop|air fryer)\b/i;
 
 /** First word that fits is offered, unless the person avoids that too. */
 const SWAPS: [RegExp, string[]][] = [

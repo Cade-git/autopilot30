@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
-import { consentDenied } from "@/lib/server/consent";
+import { consentDenied, readConsent } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, fromOurSite, logFailure, readFields, tooFast } from "@/lib/server/request";
 import { asPerson, db } from "@/lib/server/supabase";
@@ -24,7 +24,7 @@ function readSubscription(body: Record<string, unknown>) {
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
   if (flooded(req, "push-sub", 30)) return fail(429, "slow_down");
-  const access = await checkAccess();
+  const access = await checkAccess(readConsent);
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
   if (tooFast("push-sub", access.account.user_id, 30) || (await tooManyShared("push-sub", access.account.user_id, 30))) return fail(429, "slow_down");
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
-  const access = await checkAccess();
+  const access = await checkAccess(readConsent);
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
   const denied = await consentDenied(access.account.user_id);

@@ -3,6 +3,7 @@ import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
 import { buildPersonalizedPlan, recipePlanOf } from "./demoPlan";
 import { cycleNumberOf, cycleStartDateOf } from "./cycle";
+import { withoutLines } from "./kitchen";
 import { dayChecklist, daysFollowed, streakToCarry } from "./progress";
 import type { AppState, DailyLog, Targets, UserProfile } from "./types";
 import { kgToLb } from "./units";
@@ -21,10 +22,8 @@ export type StepDecision = "raise" | "lower" | "hold";
 export interface CycleProgress {
   cycleNumber: number;
   cycleStartDate: string;
-  daysElapsed: number;
   startWeightKg: number;
   latestWeightKg: number | null;
-  latestWeightDate: string | null;
   weightChangeLb: number | null;
   lbPerWeek: number | null;
   checkInPct: number;
@@ -32,7 +31,6 @@ export interface CycleProgress {
   stepTarget: number;
   stepHitPct: number;
   favoriteMealIds: string[];
-  customRecipeIds: string[];
   customRecipeTitles: string[];
   goalReached: boolean;
 }
@@ -100,10 +98,8 @@ export function analyzeCycleProgress(state: AppState, today: string): CycleProgr
   return {
     cycleNumber: cycleNumberOf(state),
     cycleStartDate: start,
-    daysElapsed: elapsed,
     startWeightKg,
     latestWeightKg,
-    latestWeightDate: weighIn?.date ?? null,
     weightChangeLb,
     lbPerWeek,
     checkInPct,
@@ -111,7 +107,6 @@ export function analyzeCycleProgress(state: AppState, today: string): CycleProgr
     stepTarget: state.targets.stepTarget,
     stepHitPct: days.length ? Math.round((stepHits / days.length) * 100) : 0,
     favoriteMealIds: [...state.favoriteMealIds],
-    customRecipeIds: (state.customRecipes ?? []).map((recipe) => recipe.id),
     customRecipeTitles: (state.customRecipes ?? []).map((recipe) => recipe.title),
     goalReached,
   };
@@ -257,7 +252,9 @@ export function applyCycleAdaptation(state: AppState, today: string, preview = p
     profile: preview.nextProfile,
     targets: preview.after,
     plan,
+    // Week 1 is another week now: a tick from the last month would say that food is bought.
     groceryChecks: {},
+    ...(state.stock && { stock: withoutLines(state.stock) }),
     adjustments: [],
     settings: { ...state.settings, streak: streakToCarry(state) },
     followedBefore: daysFollowed(state),

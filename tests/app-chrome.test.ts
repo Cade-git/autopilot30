@@ -45,7 +45,7 @@ describe("sheets", () => {
     expect(read("app/settings/page.tsx")).not.toContain("toast(failureText");
   });
   it("uses the browser's own modal for the workout player and the share card", () => {
-    for (const file of ["components/today/WorkoutRunner.tsx", "components/share/ShareTodayButton.tsx"]) expect(read(file)).toContain("useModalDialog()");
+    for (const file of ["components/today/WorkoutRunner.tsx", "components/share/PictureShareSheet.tsx"]) expect(read(file)).toContain("useModalDialog()");
     expect(ShareTodayButton).toBeTypeOf("function");
   });
 });
@@ -70,8 +70,8 @@ describe("contrast of small text", () => {
     ["future days", "muted", "inset", "components/progress/AdherenceSummary.tsx", "bg-inset text-muted"],
     ["missed days", "ink", "surface", "components/progress/AdherenceSummary.tsx", "bg-surface text-ink"],
     ["the cook-twice pill", "link", "pale", "components/meals/BatchPill.tsx", "text-link"],
-    ["install steps", "link", "pale", "components/pwa/InstallGuideModal.tsx", "bg-brand-tint text-sm font-bold text-link"],
-    ["the drawn Add to Home Screen row", "link", "pale", "components/pwa/InstallGuideModal.tsx", "font-semibold text-link"],
+    ["install steps", "link", "pale", "components/pwa/HomeScreenGuide.tsx", "bg-brand-tint text-sm font-bold text-link"],
+    ["the drawn Add to Home Screen row", "link", "pale", "components/pwa/GuidePictures.tsx", "font-semibold text-link"],
     ["liked foods", "link", "pale", "components/food/food-pref.css", "color: rgb(var(--link))"],
     ["the avoided food note", "streak-dark", "surface", "components/meals/DislikeNotes.tsx", "text-sm text-streak-dark"],
     ["edit my foods", "link", "inset", "components/meals/DislikeNotes.tsx", "font-semibold text-link"],

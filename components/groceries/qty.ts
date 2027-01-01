@@ -27,3 +27,9 @@ export function groceryShareText(groups: { label: string; items: Amount[] }[]): 
     .map(({ label, items }) => [label, ...items.map((item) => `- ${item.name}: ${groceryQtyLabel(item)}`)].join("\n"))
     .join("\n\n");
 }
+
+/** What somebody sends to the shopper: the week, then only what is still to buy, whatever the screen shows or hides. */
+export function weekShareText(week: number, groups: { label: string; items: (Amount & Pick<GroceryItem, "checked">)[] }[]): string {
+  const left = groceryShareText(groups.map(({ label, items }) => ({ label, items: items.filter((item) => !item.checked) })));
+  return `Week ${week + 1} grocery list\n\n${left || "Everything is checked off, so there's nothing left to buy."}`;
+}

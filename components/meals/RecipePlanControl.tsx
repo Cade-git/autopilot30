@@ -2,7 +2,6 @@
 
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
@@ -43,7 +42,7 @@ export function useRebuildOnTop(state: Pick<ReadyState, "customRecipes" | "recip
 }
 
 /** "Use My Recipes in my plan": the choice, what is still missing, and the one button that makes the week again. */
-export function RecipePlanControl({ state, children }: { state: ReadyState; children?: ReactNode }) {
+export function RecipePlanControl({ state }: { state: ReadyState }) {
   const app = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<"mode" | "week" | null>(null);
@@ -83,7 +82,6 @@ export function RecipePlanControl({ state, children }: { state: ReadyState; chil
         )}
         {mode !== "off" && state.recipesChanged && <p className="text-ink">Your recipes changed. Rebuild your week to use them.</p>}
       </div>
-      {children}
       {mode !== "off" && (
         <Button variant={state.recipesChanged ? "primary" : "neutral"} size="md" className="w-full" disabled={!!busy} onClick={() => void run("week", app.rebuildWeek)}>
           <RefreshCw size={16} className={busy ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />

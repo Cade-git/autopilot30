@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/today", useRouter: () =
 // The workout runner draws into the page's body. Here it is drawn in place.
 vi.mock("react-dom", async (original) => ({ ...(await original<typeof import("react-dom")>()), createPortal: (node: unknown) => node }));
 
-import TodayPage from "@/app/today/page";
+import TodayPage from "@/components/screens/Today";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { tabStop } from "@/components/review/ReviewPrompt";
 import { TodayShareCard } from "@/components/share/TodayShareCard";
@@ -84,7 +84,7 @@ describe("words and marks on Today", () => {
   });
   it("puts no page title in the picture to share, which is shown in a sheet with a title of its own", () => {
     const html = draw(createElement(TodayShareCard, { data: buildTodayShareData(s, START)! }));
-    expect(html).toContain("data-today-share-card");
+    expect(html).toContain("data-share-card");
     expect(html).not.toMatch(/<h[1-6]/);
   });
   it("lets focus land on Steps done, which takes the place of Hit goal", () => {
