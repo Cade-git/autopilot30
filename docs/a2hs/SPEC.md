@@ -10,9 +10,9 @@ Implementation spec for Claude’s daily-habit work. Based on `mvp-app` at `0617
 
 These lines win over the sections below.
 
-- **One card, one answer.** At most one automatic card, for one day. Closing it, or closing the guide opened from it, is final, on the device and on the account (`settings.installBannerDismissed`, because Safari clears a site's storage after a week away). An answer to the old banner counts too: no fresh offer. Settings and Progress always open the guide in a browser tab.
+- **One card, one answer.** At most one automatic card, for one day. Closing it, or closing the guide opened from it, is final on that device. So is going through the guide to Done, or copying its link, wherever it was opened from; closing a guide opened from Settings or Progress early answers nothing, but no card follows it that day. The answer is not on the account: settings never sync (`lib/sync.ts`), and that would need a database change. A second phone or browser makes its own offer, and the card can come back after Safari clears the site's storage, which it may do after about a week away. An answer to the old banner counts too: no fresh offer. Settings and Progress always open the guide in a browser tab.
 - **The shared `Sheet`** instead of a separate dialog, so its Close button says "Close" and Back sits beside Next.
-- **No 2-second wait.** The card is inline, never over anything, and appears with the other Today cards, so nothing moves later.
+- **No 2-second wait.** The card is inline, never over anything, and appears with the other Today cards, so nothing moves later. On Android the browser's install question comes a moment after the page, so the cards wait for it, at most 3 seconds from the start of the app; otherwise another card would take the day's one place every time.
 - **More browsers.** Chrome and other browsers on iPhone and iPad have their own steps and get the card too: onboarding promises iPhone owners to show them how. Samsung Internet, other Android browsers and computers have steps from Settings and Progress.
 - **Not built:** the first-launch toast, the on-device counters, and the manifest's `source=homescreen` and portrait lock.
 

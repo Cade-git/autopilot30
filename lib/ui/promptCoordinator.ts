@@ -2,10 +2,11 @@
  * One question at a time. The Home Screen card, the reminder card, the review question, the first-launch welcome and
  * the weekly "Your week is ready" share a single slot: one per session and one per day on the person's own calendar. It is claimed before anything is
  * drawn, and it stays taken after an answer. Whoever doesn't get it hasn't been shown, so it uses up no try.
+ * "guide" is the Home Screen guide opened by hand: no card follows it that day, its own included.
  */
-export type PromptKind = "install" | "reminders" | "review" | "welcome" | "week";
+export type PromptKind = "install" | "reminders" | "review" | "welcome" | "week" | "guide";
 /** Who would like to ask something now. */
-export type PromptsDue = Partial<Record<Exclude<PromptKind, "welcome">, boolean>>;
+export type PromptsDue = Partial<Record<Exclude<PromptKind, "welcome" | "guide">, boolean>>;
 
 export const PROMPT_SLOT_KEY = "easylean:prompt-slot";
 export const PROMPT_SESSION_KEY = "easylean:prompt-session";

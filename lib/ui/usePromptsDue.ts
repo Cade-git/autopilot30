@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useInstall } from "@/components/pwa/InstallProvider";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { isDemo, isFilming } from "@/lib/demo";
@@ -49,11 +49,12 @@ export function useReviewDue() {
 
 /**
  * Whether the Home Screen card is due: after the first day, until it is installed or answered. Null until the device has
- * said. Only for somebody signed in: an iPhone's Home Screen app starts with its own empty storage.
+ * said, and on Android until the browser had a moment to bring its install question: whoever asks first takes the day.
+ * Only for somebody signed in: an iPhone's Home Screen app starts with its own empty storage.
  */
 export function useInstallDue(): boolean | null {
   const { state, today, accountUser, consented } = useApp();
-  const { installed, place, native, cardOver } = useInstall();
+  const { installed, place, native, nativeComing, cardOver } = useInstall();
   const firstDayDone = useMemo(() => {
     if (!state?.profile || !state.plan.length || isDemo(state) || isFilming(state)) return false;
     return currentDayNumber(cycleStartDateOf(state) || state.profile.startDate, today) > 1 ||
@@ -61,5 +62,7 @@ export function useInstallDue(): boolean | null {
   }, [state, today]);
   if (installed === null || place === null || cardOver === null) return null;
   if (installed || cardOver || state?.settings.installBannerDismissed || demoSessionActive()) return false;
-  return firstDayDone && !!accountUser && consented === true && installCardFits(place, native);
+  if (!firstDayDone || !accountUser || consented !== true) return false;
+  if (installCardFits(place, native)) return true;
+  return nativeComing && installCardFits(place, true) ? null : false;
 }

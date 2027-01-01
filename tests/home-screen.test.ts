@@ -6,17 +6,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const app = vi.hoisted(() => ({
   state: null as unknown, today: "2027-01-05", checked: true, accountUser: "user-1" as string | null, consented: true as boolean | null, updateSettings: vi.fn(),
 }));
+const push = vi.hoisted(() => ({ iosHint: true }));
 const nav = vi.hoisted(() => ({ pathname: "/today" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/store", () => ({ useApp: () => app, useSyncStatus: () => ({}) }));
 vi.mock("@/components/settings/PushNotifications", () => ({
-  usePush: () => ({ localOnly: false, chosen: false, prefs: { enabled: false, weekReady: false, weekReadyDay: 0 }, iosHint: true, busy: false, subscribed: false, enablePush: async () => false }),
+  usePush: () => ({ localOnly: false, chosen: false, prefs: { enabled: false, weekReady: false, weekReadyDay: 0 }, iosHint: push.iosHint, busy: false, subscribed: false, enablePush: async () => false }),
 }));
 
 import { HomeScreenGuide } from "@/components/pwa/HomeScreenGuide";
 import { InstallProvider, useInstall } from "@/components/pwa/InstallProvider";
 import { NextStepCard } from "@/components/today/NextStepCard";
 import { INSTALL_ADDED_KEY, INSTALL_CARD_KEY, INSTALL_DISMISS_KEY, installCardFits, installCardOver, installPlace, type InstallPlace } from "@/lib/pwa";
+import { emptyState } from "@/lib/state";
+import { fromEntries, toEntries } from "@/lib/sync";
+import type { AppState } from "@/lib/types";
+import { PROMPT_SLOT_KEY } from "@/lib/ui/promptCoordinator";
 import { person } from "./foodState";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ";
@@ -115,6 +120,7 @@ beforeEach(() => {
   Object.assign(app, { state, today: state.plan[3].date, accountUser: "user-1", consented: true });
   app.updateSettings.mockReset();
   nav.pathname = "/today";
+  push.iosHint = true;
   standalone = false;
   displayChanged = [];
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -139,6 +145,8 @@ function Manual() {
   return installed === false ? createElement("button", { onClick: () => openGuide() }, "Add to Home Screen") : null;
 }
 const page = () => createElement(InstallProvider, null, createElement(NextStepCard, { firstDayDone: true, onSeeWeek: undefined }), createElement(Manual));
+/** Another page: the way in, and no card. */
+const settings = () => createElement(InstallProvider, null, createElement(Manual));
 const androidQuestion = (outcome: "accepted" | "dismissed") =>
   Object.assign(new Event("beforeinstallprompt"), { prompt: vi.fn(async () => {}), userChoice: Promise.resolve({ outcome }) });
 
@@ -157,7 +165,7 @@ describe("the card on Today", () => {
 
   it.each<[string, () => void]>([
     ["the old banner on this phone", () => localStorage.setItem(INSTALL_DISMISS_KEY, "1")],
-    ["the old banner on another device", () => { app.state = { ...person(), settings: { ...person().settings, installBannerDismissed: true } }; }],
+    ["an earlier card, which kept it in the saved settings", () => { app.state = { ...person(), settings: { ...person().settings, installBannerDismissed: true } }; }],
     ["the card", () => localStorage.setItem(INSTALL_CARD_KEY, "closed")],
   ])("never asks somebody who closed %s, and still opens from Settings", async (_, closed) => {
     closed();
@@ -167,6 +175,20 @@ describe("the card on Today", () => {
     await tap("Add to Home Screen");
     await opened();
     expect(sheet()!.textContent).toContain("Open Share");
+  });
+
+  it("keeps the no on this device: the account never has it, so a second phone asks once itself", async () => {
+    onPhone(SAFARI);
+    const answered = person();
+    answered.settings.installBannerDismissed = true;
+    const account = toEntries(answered);
+    app.state = fromEntries(account, answered); // this phone, after a sync
+    await show(page());
+    expect(words()).not.toContain("Keep EasyLean close");
+    app.state = fromEntries(account, emptyState());
+    expect((app.state as AppState).settings.installBannerDismissed).toBe(false);
+    await show(page());
+    expect(words()).toContain("Keep EasyLean close");
   });
 
   it("waits for a first day, an account and an answer to the consent question", async () => {
@@ -200,6 +222,42 @@ describe("the card on Today", () => {
     expect(sheet()).toBeNull();
     expect(words()).not.toContain("Keep EasyLean close");
     expect(localStorage.getItem(INSTALL_CARD_KEY)).toBe("closed");
+  });
+
+  it("is over after Done, wherever the guide was opened", async () => {
+    onPhone(SAFARI);
+    nav.pathname = "/settings";
+    await show(settings());
+    await tap("Add to Home Screen");
+    await opened();
+    for (const next of ["Next", "Next", "Done"]) await tap(next);
+    expect(sheet()).toBeNull();
+    expect(localStorage.getItem(INSTALL_CARD_KEY)).toBe("closed");
+    nav.pathname = "/today";
+    sessionStorage.clear();
+    localStorage.removeItem(PROMPT_SLOT_KEY); // another day
+    await show(page());
+    expect(words()).not.toContain("Keep EasyLean close");
+  });
+
+  it("does not follow a guide that was opened by hand and closed early, until another day", async () => {
+    onPhone(SAFARI);
+    nav.pathname = "/settings";
+    await show(settings());
+    await tap("Add to Home Screen");
+    await opened();
+    await tap("Not now");
+    expect(localStorage.getItem(INSTALL_CARD_KEY)).toBeNull();
+    nav.pathname = "/today";
+    await show(page());
+    expect(words()).not.toContain("Keep EasyLean close");
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    sessionStorage.clear();
+    app.today = person().plan[4].date;
+    await show(page());
+    expect(words()).toContain("Keep EasyLean close");
   });
 
   it("sends an in-app browser to Safari first", async () => {
@@ -270,6 +328,63 @@ describe("Android's own question", () => {
   });
 });
 
+describe("Android's question comes after the page, with reminders due too", () => {
+  const REMINDERS = "Want to know what's for dinner before you're hungry?";
+  const start = async () => {
+    vi.useFakeTimers();
+    await act(async () => root.render(page()));
+    await later(0);
+  };
+  const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  beforeEach(() => {
+    onPhone(CHROME_ANDROID);
+    push.iosHint = false;
+    app.state = { ...person(), reviewSubmittedAt: "2027-01-05T08:00:00.000Z" }; // or the review question would go first
+    vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "key");
+    vi.stubGlobal("Notification", { permission: "default" });
+    vi.stubGlobal("PushManager", class {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("waits for it, so the Home Screen card still goes first on its first day", async () => {
+    await start();
+    await later(1000);
+    expect(words()).not.toContain(REMINDERS);
+    await act(async () => void window.dispatchEvent(androidQuestion("accepted")));
+    await later(0);
+    expect(words()).toContain("Keep EasyLean close");
+    expect(words()).not.toContain(REMINDERS);
+  });
+  it("stops waiting when it does not come", async () => {
+    await start();
+    await later(2900);
+    expect(words()).not.toContain(REMINDERS);
+    await later(200);
+    expect(words()).toContain(REMINDERS);
+  });
+  it("does not hold up the others once the card is over", async () => {
+    localStorage.setItem(INSTALL_CARD_KEY, "closed");
+    await start();
+    expect(words()).toContain(REMINDERS);
+  });
+  it("does not wait in a browser that never asks, like Firefox", async () => {
+    let owner: object = window;
+    while (!Object.hasOwn(owner, "onbeforeinstallprompt")) owner = Object.getPrototypeOf(owner);
+    const property = Object.getOwnPropertyDescriptor(owner, "onbeforeinstallprompt")!;
+    Reflect.deleteProperty(owner, "onbeforeinstallprompt");
+    try {
+      expect("onbeforeinstallprompt" in window).toBe(false);
+      await start();
+      expect(words()).toContain(REMINDERS);
+    } finally {
+      Object.defineProperty(owner, "onbeforeinstallprompt", property);
+    }
+  });
+});
+
 describe("the guide", () => {
   const Guide = HomeScreenGuide as ComponentType<{ place: InstallPlace; onClose: () => void }>;
   const open = async (place: InstallPlace) => {
@@ -333,10 +448,22 @@ describe("the guide", () => {
     const onClose = await open("ios_in_app");
     expect(words()).toContain("Finish adding EasyLean from Safari.");
     expect(words()).toContain("Open in external browser");
+    expect(words()).toContain("You may need to sign in again with the same email. Your plan is in your account. Then choose Add to Home Screen in Settings.");
     await tap("Copy link");
     expect(writeText).toHaveBeenCalledWith("https://easylean.app/today");
     expect(button("Link copied")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("is done once the link is copied, and only closed before that", async () => {
+    vi.spyOn(navigator, "clipboard", "get").mockReturnValue({ writeText: async () => {} } as unknown as Clipboard);
+    const onClose = vi.fn(), onDone = vi.fn();
+    await show(createElement(HomeScreenGuide, { place: "ios_in_app", onClose, onDone }));
+    await tap("Not now");
+    expect([onClose.mock.calls.length, onDone.mock.calls.length]).toEqual([1, 0]);
+    await tap("Copy link");
+    await tap("Close");
+    expect([onClose.mock.calls.length, onDone.mock.calls.length]).toEqual([1, 1]);
   });
 
   it("says what to type when the app blocks the clipboard", async () => {

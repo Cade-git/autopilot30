@@ -11,22 +11,25 @@ import { AddPicture, HOST, MenuPicture, SharePicture, ShareMenuPicture } from ".
 interface GuideProps {
   place: InstallPlace;
   onClose: () => void;
+  /** Closed after the last step, or with the link copied. */
+  onDone?: () => void;
   /** It is on screen, and not still loading. */
   onShown?: () => void;
 }
 
 /** The way to the Home Screen in the browser this page is open in. Opened by the person, from the card, Progress or Settings. */
-export function HomeScreenGuide({ place, onClose, onShown }: GuideProps) {
+export function HomeScreenGuide({ place, onClose, onDone = onClose, onShown }: GuideProps) {
   const first = useRef(onShown);
   useEffect(() => first.current?.(), []);
-  if (place === "ios_in_app" || place === "android_in_app") return <OpenElsewhere web={place === "ios_in_app" ? "Safari" : "your browser"} onClose={onClose} />;
-  if (place === "android" || place === "samsung") return <AndroidSteps samsung={place === "samsung"} onClose={onClose} />;
-  if (place === "desktop") return <ComputerSteps onClose={onClose} />;
-  return <IosSteps place={place} onClose={onClose} />;
+  if (place === "ios_in_app" || place === "android_in_app") return <OpenElsewhere web={place === "ios_in_app" ? "Safari" : "your browser"} onClose={onClose} onDone={onDone} />;
+  if (place === "android" || place === "samsung") return <AndroidSteps samsung={place === "samsung"} onClose={onClose} onDone={onDone} />;
+  if (place === "desktop") return <ComputerSteps onClose={onClose} onDone={onDone} />;
+  return <IosSteps place={place} onClose={onClose} onDone={onDone} />;
 }
 
 type IosPlace = Exclude<InstallPlace, "ios_in_app" | "android_in_app" | "android" | "samsung" | "desktop">;
 type Step = 1 | 2 | 3;
+interface Closing { onClose: () => void; onDone: () => void }
 
 /** Said in words, or a screen reader reads three bullets. */
 const Dots = () => <b><span aria-hidden="true">•••</span><span className="sr-only">the three dots</span></b>;
@@ -47,7 +50,7 @@ const SHARE: Record<"safari" | "chrome" | "other", { text: ReactNode; help: stri
   },
 };
 
-function IosSteps({ place, onClose }: { place: IosPlace; onClose: () => void }) {
+function IosSteps({ place, onClose, onDone }: { place: IosPlace } & Closing) {
   const [step, setStep] = useState<Step>(1);
   const heading = useRef<HTMLHeadingElement>(null);
   const safari = place === "iphone_safari" || place === "ipad_safari";
@@ -94,7 +97,7 @@ function IosSteps({ place, onClose }: { place: IosPlace; onClose: () => void }) 
                 <ChevronLeft size={22} aria-hidden />
               </button>
             )}
-            <Button onClick={() => (step === 3 ? onClose() : go((step + 1) as Step))}>{step === 3 ? "Done" : "Next"}</Button>
+            <Button onClick={() => (step === 3 ? onDone() : go((step + 1) as Step))}>{step === 3 ? "Done" : "Next"}</Button>
           </div>
           <NotNow onClick={onClose} />
         </>
@@ -126,34 +129,38 @@ function IosSteps({ place, onClose }: { place: IosPlace; onClose: () => void }) 
 }
 
 /** Inside Instagram, TikTok, Facebook and the like there is no Add to Home Screen: the page has to move first. */
-function OpenElsewhere({ web, onClose }: { web: "Safari" | "your browser"; onClose: () => void }) {
+function OpenElsewhere({ web, onClose, onDone }: { web: "Safari" | "your browser" } & Closing) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const copy = async () => setCopied((await copyLink(box.current)) ? "yes" : "failed");
   const safari = web === "Safari";
+  const close = copied === "yes" ? onDone : onClose;
   return (
     <Sheet
       title={`Open in ${web}`}
-      onClose={onClose}
+      onClose={close}
       footer={
         <>
           <p role="status" className={copied === "failed" ? "text-center text-sm" : "sr-only"}>
             {copied === "yes" ? "Link copied" : copied === "failed" ? `Couldn't copy. Type ${HOST} into ${web}.` : ""}
           </p>
           <Button onClick={() => void copy()}><Copy size={18} aria-hidden />{copied === "yes" ? "Link copied" : "Copy link"}</Button>
-          <NotNow onClick={onClose} />
+          <NotNow onClick={close} />
         </>
       }
     >
       <div ref={box}>
         <p className="mb-3 text-body-sm text-muted">Finish adding {APP_NAME} from {web}.</p>
-        <MenuPicture row={safari ? "Open in Safari" : "Open in browser"} leaves />
-        <ol className="mt-4 space-y-3 [@media(max-height:600px)]:mt-3 [@media(max-height:600px)]:space-y-2">
+        {/* The shortest screens need the room for the words. */}
+        <div className="mb-4 [@media(max-height:600px)]:hidden"><MenuPicture row={safari ? "Open in Safari" : "Open in browser"} leaves /></div>
+        <ol className="space-y-3 [@media(max-height:600px)]:space-y-2">
           <Line n={1}>Open this app&apos;s menu using <Dots /> or <b>Share</b>.</Line>
           {/* Instagram and Facebook say "external browser". */}
           <Line n={2}>Choose {safari && <><b>Open in Safari</b>, </>}<b>Open in browser</b> or <b>Open in external browser</b>.</Line>
         </ol>
         <p className="mt-3 text-sm text-muted">Can&apos;t find that option? Copy the link into {web}.</p>
+        {/* The real browser does not share the sign-in of the app this page is open in. */}
+        <p className="mt-2 text-sm text-muted">You may need to sign in again with the same email. Your plan is in your account. Then choose Add to Home Screen in Settings.</p>
       </div>
     </Sheet>
   );
@@ -187,9 +194,9 @@ async function copyLink(inside: HTMLElement | null): Promise<boolean> {
 }
 
 /** Android without an install question from the browser, for instance in Firefox. */
-function AndroidSteps({ samsung, onClose }: { samsung: boolean; onClose: () => void }) {
+function AndroidSteps({ samsung, onClose, onDone }: { samsung: boolean } & Closing) {
   return (
-    <Sheet title="Add to Home Screen" onClose={onClose} footer={<Button onClick={onClose}>Got it</Button>}>
+    <Sheet title="Add to Home Screen" onClose={onClose} footer={<Button onClick={onDone}>Got it</Button>}>
       <p className="mb-3 text-body-sm text-muted">Your day&apos;s plan is one tap away.</p>
       <MenuPicture row={samsung ? "Home screen" : "Add to Home screen"} lines={samsung} />
       <ol className="mt-4 space-y-3">
@@ -210,9 +217,9 @@ function AndroidSteps({ samsung, onClose }: { samsung: boolean; onClose: () => v
   );
 }
 
-function ComputerSteps({ onClose }: { onClose: () => void }) {
+function ComputerSteps({ onClose, onDone }: Closing) {
   return (
-    <Sheet title="Add to your computer" onClose={onClose} footer={<Button onClick={onClose}>Got it</Button>}>
+    <Sheet title="Add to your computer" onClose={onClose} footer={<Button onClick={onDone}>Got it</Button>}>
       <dl className="space-y-3 text-callout">
         <div>
           <dt className="font-semibold">Chrome or Edge</dt>
