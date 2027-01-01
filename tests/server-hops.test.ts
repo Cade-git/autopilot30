@@ -91,6 +91,23 @@ describe("waiting on the database", () => {
     expect(await who()).toMatchObject({ user: null, email: null });
   });
 
+  it("says try again, not signed out, when renewing an old sign-in is refused for now", async () => {
+    await join("slow@example.com");
+    for (const [name, value] of jar) {
+      if (!value.startsWith("base64-")) continue;
+      const session = JSON.parse(Buffer.from(value.slice(7), "base64url").toString()) as Record<string, unknown>;
+      jar.set(name, `base64-${Buffer.from(JSON.stringify({ ...session, expires_at: 1 })).toString("base64url")}`);
+    }
+    for (const [status, answer] of [[429, 503], [503, 503], [400, 200]] as const) {
+      const before = new Map(jar);
+      vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => (String(url).includes("/auth/v1/token") ? Promise.resolve(Response.json({ code: "x", msg: "no" }, { status })) : supabase.fetch(url, init))));
+      const res = await access(new Request("http://site.test/api/access"));
+      expect(res.status, String(status)).toBe(answer);
+      if (answer === 200) expect(((await res.json()) as { user: unknown }).user).toBeNull();
+      jar = before;
+    }
+  }, 40_000);
+
   async function fetchUser(from: Map<string, string>): Promise<Response> {
     let kept: Response | null = null;
     const mine = jar;

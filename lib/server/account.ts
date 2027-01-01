@@ -59,6 +59,8 @@ function claimedUser(token: string | undefined): string | null {
     return null;
   }
 }
+/** Supabase has answered that there is no sign-in. Anything else, such as "too many requests", says nothing about the person. */
+const noSession = (error: { name: string; status?: number }) => error.name === "AuthSessionMissingError" || [400, 401, 403, 404].includes(error.status ?? 0);
 const readAccount = (id: string) => db<Account | null>("get_subscription", { p_user: id });
 
 /**
@@ -72,12 +74,18 @@ export async function currentSession(also?: (user: string) => unknown): Promise<
   if (!(await cookies()).getAll().some((c) => c.name.startsWith(SESSION_COOKIE))) return null;
   try {
     const client = await auth();
-    const claimed = claimedUser((await client.getSession()).data.session?.access_token);
+    // This may renew the sign-in. When that fails the client forgets it, so the reason has to be looked at here.
+    const held = await client.getSession();
+    if (held.error) {
+      if (noSession(held.error)) return null;
+      throw held.error;
+    }
+    const claimed = claimedUser(held.data.session?.access_token);
     const early = claimed ? readAccount(claimed).then((account) => ({ account }), () => null) : null;
     if (claimed) also?.(claimed);
     const { data, error } = await client.getUser();
     if (error) {
-      if (error.name === "AuthSessionMissingError" || [400, 401, 403, 404].includes(error.status ?? 0)) return null;
+      if (noSession(error)) return null;
       throw error;
     }
     const token = (await client.getSession()).data.session?.access_token;
