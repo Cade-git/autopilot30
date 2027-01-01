@@ -106,7 +106,7 @@ describe("ingredients without a real name", () => {
       isRecipe: true, title: "Smoothie", slot: "breakfast", servings: 1, steps: ["Blend."], missingInfo: [],
       ingredients: [{ name: "Liquid", quantity: 2, unit: "cups", note: "milk or water" }, { name: "Almond milk", quantity: 1, unit: "cup" }],
       macrosPerServing: { calories: 300, protein_g: 20, carbs_g: 30, fat_g: 8 },
-    }, { sourceType: "video" });
+    }, { sourceType: "photo" });
     expect(draft.ingredients.map((i) => i.name)).toEqual(["Almond milk"]);
     expect(draft.missingInfo).toEqual(["Check recipe: it doesn't say which liquid (2 cups, milk or water)."]);
     expect(draft.steps).toEqual([draft.missingInfo[0], "Blend."]);

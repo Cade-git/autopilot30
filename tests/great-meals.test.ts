@@ -23,7 +23,7 @@ import { libraryMeal } from "@/lib/data/library";
 import { MEAL_PHOTO_WANTED } from "@/lib/data/mealPhotoIds";
 import { MEALS } from "@/lib/data/meals";
 import { FAST_FOOD } from "@/lib/data/fastFood";
-import type { ImportStatus } from "@/lib/recipeImport";
+import type { ImportStatus, SharedRecipe } from "@/lib/recipeImport";
 
 // The heart reads the saved favorites. Here one meal is a favorite and nothing is saved anywhere.
 vi.mock("@/lib/store", () => ({
@@ -365,33 +365,46 @@ describe("a recipe, wherever it is read", () => {
 });
 
 describe("recipe import", () => {
-  const status = (link: boolean, photo: boolean, video: boolean): ImportStatus => ({
+  const status = (link: boolean, photo: boolean): ImportStatus => ({
     link: { enabled: link },
     photo: { enabled: photo, remainingToday: 3, dailyLimit: 3 },
-    video: { enabled: video, remainingToday: 1, dailyLimit: 1, maxSeconds: 90, maxMb: 50 },
   });
-  const nothing = { sharedVideo: false, sharedLink: false, sharedPhotos: false, justSaved: false };
+  const nothing = { sharedLink: false, sharedPhotos: false, justSaved: false };
 
   it("goes straight to the link field when a link is the only way in", () => {
-    expect(onlyLinks(status(true, false, false))).toBe(true);
-    expect(firstStep(status(true, false, false), nothing)).toBe("link");
+    expect(onlyLinks(status(true, false))).toBe(true);
+    expect(firstStep(status(true, false), nothing)).toBe("link");
     // With a second way in there is a choice to make, so the choices are shown.
-    expect(onlyLinks(status(true, true, false))).toBe(false);
-    expect(firstStep(status(true, true, false), nothing)).toBe("choose");
-    expect(firstStep(status(true, false, true), nothing)).toBe("choose");
-    expect(firstStep(status(false, true, false), nothing)).toBe("choose");
+    expect(onlyLinks(status(true, true))).toBe(false);
+    expect(firstStep(status(true, true), nothing)).toBe("choose");
+    expect(firstStep(status(false, true), nothing)).toBe("choose");
   });
 
   it("still opens on whatever was shared from the phone", () => {
-    expect(firstStep(status(true, true, true), { ...nothing, sharedVideo: true })).toBe("video");
-    expect(firstStep(status(true, true, false), { ...nothing, sharedLink: true })).toBe("link");
-    expect(firstStep(status(true, true, false), { ...nothing, sharedLink: true, sharedPhotos: true })).toBe("choose");
-    expect(firstStep(status(true, true, false), { ...nothing, justSaved: true })).toBe("link");
-    expect(firstStep(status(false, true, false), { ...nothing, justSaved: true })).toBe("choose");
+    expect(firstStep(status(true, true), { ...nothing, sharedLink: true })).toBe("link");
+    expect(firstStep(status(true, true), { ...nothing, sharedLink: true, sharedPhotos: true })).toBe("choose");
+    expect(firstStep(status(true, true), { ...nothing, justSaved: true })).toBe("link");
+    expect(firstStep(status(false, true), { ...nothing, justSaved: true })).toBe("choose");
+  });
+
+  it("says what to do instead with a video link or a shared video, and sends neither", () => {
+    const open = (shared: SharedRecipe) => draw(createElement(RecipeImportPanel, { status: status(true, true), savedCount: 0, shared, onDraft: () => {}, onChecked: () => {} }));
+    const submit = (html: string) => /<button[^>]*type="submit"[^>]*>/.exec(html)![0];
+    for (const link of ["https://www.tiktok.com/@cook/video/123", "https://vm.tiktok.com/ZM123/", "https://youtu.be/dQw4w9WgXcQ", "https://www.instagram.com/reel/abc/"]) {
+      const html = open({ files: [], link, start: true });
+      expect(words(html), link).toContain("Paste a link from a recipe site or food blog.");
+      expect(submit(html), link).toContain(` disabled=""`);
+    }
+    const page = open({ files: [], link: "https://example.com/soup" });
+    expect(words(page)).not.toContain("Paste a link from a recipe site or food blog.");
+    expect(submit(page)).not.toContain(` disabled=""`);
+    const clip = open({ files: [new File(["x"], "shared", { type: "video/mp4" })], link: "" });
+    expect(words(clip)).toContain("We can't read videos. Choose another way below.");
+    expect(words(clip)).toContain("Take or upload photo");
   });
 
   it("shows the last answer about importing only to the person it was for", () => {
-    const answer = status(true, false, false);
+    const answer = status(true, false);
     expect(rememberedStatus(null, "a")).toBeUndefined();
     expect(rememberedStatus({ who: "a", status: answer }, "a")).toBe(answer);
     // "Nothing can be imported" is an answer too, and is remembered as one.
@@ -515,8 +528,7 @@ describe("My Recipes", () => {
     expect(linkProblem("notalink")).toEqual({ code: "bad_link", message: "Paste the full address of a recipe page." });
     expect(linkProblem("not a link")).not.toBeNull();
     for (const good of ["https://www.budgetbytes.com/lentil-soup/", "budgetbytes.com/lentil-soup"]) expect(linkProblem(good)).toBeNull();
-    const off = { enabled: false, remainingToday: 0, dailyLimit: 0 };
-    const status = { link: { enabled: true }, photo: off, video: { ...off, maxSeconds: 60, maxMb: 50 } } as unknown as ImportStatus;
+    const status: ImportStatus = { link: { enabled: true }, photo: { enabled: false, remainingToday: 0, dailyLimit: 0 } };
     const html = draw(createElement(RecipeImportPanel, { status, savedCount: 0, onDraft: () => {}, onChecked: () => {} }));
     expect(html).toMatch(/<form[^>]*\snovalidate/i);
     expect(html).not.toContain('role="alert"');

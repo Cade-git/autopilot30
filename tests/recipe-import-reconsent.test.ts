@@ -17,8 +17,6 @@ import { POST as agree } from "@/app/api/auth/agree/route";
 import { POST as link } from "@/app/api/recipes/link/route";
 import { POST as parse } from "@/app/api/recipes/parse/route";
 import { POST as saveRecipe } from "@/app/api/recipes/route";
-import { POST as video } from "@/app/api/recipes/video/route";
-import { POST as uploadUrl } from "@/app/api/recipes/video/upload-url/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as sync } from "@/app/api/sync/route";
 import robots from "@/app/robots";
@@ -34,7 +32,6 @@ const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 const post = (pathName: string, body: unknown = {}) =>
   new Request(`http://site.test${pathName}`, { method: "POST", body: JSON.stringify(body), headers: { host: "site.test", "Content-Type": "application/json" } });
 const PHOTO = { images: [{ base64: "QUJD", mimeType: "image/jpeg" }] };
-const YOUTUBE = "https://www.youtube.com/shorts/dQw4w9WgXcQ";
 const SITE = "https://www.example-kitchen.com/soup";
 const DATA = `<script type="application/ld+json">${JSON.stringify({ "@type": "Recipe", name: "Tomato soup", recipeYield: "4", recipeIngredient: ["2 cans tomatoes"], recipeInstructions: "Simmer." })}</script>`;
 const MANUAL = {
@@ -55,12 +52,6 @@ describe("recipe import re-consent", () => {
     await supabase.clear();
     vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => {
       const href = String(url);
-      if (href.startsWith(SUPABASE) && href.includes("/storage/v1/")) {
-        const path = decodeURIComponent(new URL(href).pathname);
-        const name = path.split("/recipe-imports/")[1] ?? "file";
-        if (path.includes("/upload/sign/")) return Promise.resolve(Response.json({ url: `/object/upload/sign/recipe-imports/${name}?token=t` }));
-        return Promise.resolve(Response.json({}));
-      }
       if (href.startsWith(SUPABASE)) return supabase.fetch(url, init);
       if (href.startsWith("https://api.anthropic.com/")) {
         return Promise.resolve(Response.json({
@@ -80,7 +71,6 @@ describe("recipe import re-consent", () => {
     for (const [k, v] of Object.entries({
       SUPABASE_URL: SUPABASE, SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x", SITE_URL: "https://real.example",
       NEXT_PUBLIC_PAYWALL_ENABLED: "false", ANTHROPIC_API_KEY: "claude-key", GEMINI_API_KEY: "gemini-key", CLIENT_IP_HEADER: "x-ip",
-      RECIPE_VIDEO_ENABLED: "true",
     })) vi.stubEnv(k, v);
     vi.mocked(addressesOf).mockReset().mockResolvedValue(["93.184.216.34"]);
     vi.mocked(getPage).mockReset().mockResolvedValue({ status: 200, location: null, type: "text/html", body: DATA });
@@ -108,8 +98,6 @@ describe("recipe import re-consent", () => {
       await link(post("/api/recipes/link", { url: SITE })),
       await parse(post("/api/recipes/parse", PHOTO)),
       await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" })),
-      await uploadUrl(post("/api/recipes/video/upload-url", { mimeType: "video/mp4", size: 1000 })),
-      await video(post("/api/recipes/video", { url: YOUTUBE })),
     ]) {
       expect([res.status, await res.json()]).toEqual([403, { error: "consent_required" }]);
     }
@@ -121,8 +109,6 @@ describe("recipe import re-consent", () => {
     expect((await link(post("/api/recipes/link", { url: SITE }))).status).toBe(200);
     expect((await parse(post("/api/recipes/parse", PHOTO))).status).toBe(200);
     expect((await parse(post("/api/recipes/parse", { text: "Soup\n1 cup broth" }))).status).toBe(200);
-    expect((await uploadUrl(post("/api/recipes/video/upload-url", { mimeType: "video/mp4", size: 1000 }))).status).toBe(503);
-    expect((await video(post("/api/recipes/video", { url: YOUTUBE }))).status).toBe(503);
   });
 
   it("inserts a new consent row when agree is called with older versions, and stays idempotent for the current versions", async () => {

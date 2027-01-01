@@ -40,8 +40,8 @@ function Import({ state }: { state: ReadyState }) {
     const sent = recipeLinkIn(query.get("url") ?? "");
     // The link is in the field now, so it doesn't stay in the address or the history.
     if (sent) window.history.replaceState(window.history.state, "", "/meals/import");
-    if (sent && !link) return setShared({ files: [], link: sent, caption: "" });
-    if (link) return setShared({ files: [], link, caption: "", start: true });
+    if (sent && !link) return setShared({ files: [], link: sent });
+    if (link) return setShared({ files: [], link, start: true });
     void (how === "1" ? takeSharedRecipe() : Promise.resolve(null)).then((next) => {
       setShared(next);
       if (how === "missed") toast("That didn't come through. Choose it here instead.");

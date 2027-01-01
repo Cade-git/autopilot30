@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { RecipeDraft } from "@/lib/logic/customRecipes";
-import { estimateCostUsd, modelFor, recipeAiEnabled, recipeAiLimits, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
+import { estimateCostUsd, modelFor, recipeAiLimits, type RecipeAiKind, type RecipeProviderName } from "../recipeAiConfig";
 import { db } from "../supabase";
 import { claudeExtractor } from "./claude";
 import { RecipeAiError, type AiUsage, type RecipeExtractor } from "./types";
@@ -13,7 +13,7 @@ type Place =
 export const refuse = (status: number, error: string, message: string) =>
   NextResponse.json({ error, message }, { status, headers: { "Cache-Control": "no-store" } });
 
-const KIND_LABEL: Record<RecipeAiKind, string> = { photo: "Photo", video: "Video" };
+const KIND_LABEL: Record<RecipeAiKind, string> = { photo: "Photo" };
 
 export function capMessage(kind: RecipeAiKind, reason: "user" | "global" | "tries", limit: number): string {
   if (reason === "user") return `You've used today's ${limit} ${kind} import${limit === 1 ? "" : "s"}. They reset at midnight.`;
@@ -28,12 +28,9 @@ export async function takePlace(userId: string, kind: RecipeAiKind): Promise<Pla
 
 /** How many imports are left today, for the import screen. */
 export async function placesLeft(userId: string): Promise<Record<RecipeAiKind, number>> {
-  const used = await db<{ photo: number; video: number; photo_all: number; video_all: number }>("recipe_ai_usage_today", { p_user: userId });
-  const left = (kind: RecipeAiKind) => {
-    const { perUser, global } = recipeAiLimits(kind);
-    return used[`${kind}_all`] >= global ? 0 : Math.max(0, perUser - used[kind]);
-  };
-  return { photo: left("photo"), video: left("video") };
+  const used = await db<{ photo: number; photo_all: number }>("recipe_ai_usage_today", { p_user: userId });
+  const { perUser, global } = recipeAiLimits("photo");
+  return { photo: used.photo_all >= global ? 0 : Math.max(0, perUser - used.photo) };
 }
 
 export type ExtractResult =
@@ -43,7 +40,7 @@ export type ExtractResult =
 
 /**
  * Takes a place, runs the import, and writes down what it cost. "Not a recipe" uses the place up; a failure on our
- * side or the provider's gives it back. Logs never hold the photo, video, caption, or link.
+ * side or the provider's gives it back. Logs never hold the photo, caption, or link.
  */
 export async function extractWithinQuota(
   userId: string,
@@ -80,16 +77,11 @@ export async function extractWithinQuota(
 }
 
 /** The answer for an import that did not lead to a recipe. */
-export function refuseExtract(kind: RecipeAiKind, result: Exclude<ExtractResult, { recipe: RecipeDraft }>, what: "photo" | "video" | "page" = kind): Response {
+export function refuseExtract(kind: RecipeAiKind, result: Exclude<ExtractResult, { recipe: RecipeDraft }>, what: "photo" | "page" = kind): Response {
   if ("blocked" in result) {
     return refuse(429, result.blocked === "global" ? "busy_today" : "daily_limit", capMessage(kind, result.blocked, recipeAiLimits(kind).perUser));
-  }
-  if (result.failed.code === "video_unreadable") {
-    return refuse(422, "video_unreadable", "We couldn't open that video. Check that it's public, or upload the video instead. This one didn't count.");
   }
   return refuse(502, "try_again", `We couldn't read that ${what} just now. Try again in a minute. This one didn't count.`);
 }
 
-export const notARecipeMessage = () => recipeAiEnabled("video")
-  ? "We couldn't find a recipe in that. Try another link, video, or photo."
-  : "We couldn't find a recipe in that. Try another link or photo.";
+export const NOT_A_RECIPE = "We couldn't find a recipe in that. Try another link or photo.";

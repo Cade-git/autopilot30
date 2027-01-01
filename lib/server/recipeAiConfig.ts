@@ -1,17 +1,15 @@
 /**
- * Every switch and limit for recipe photo and video import. Server only: the browser is told the result by
+ * Every switch and limit for reading recipes with AI. Server only: the browser is told the result by
  * GET /api/recipes/ai-status and is never trusted to decide.
  */
-export type RecipeAiKind = "photo" | "video";
+/** What an AI import counts as. Pasted text and web pages count as photos. */
+export type RecipeAiKind = "photo";
 export type RecipeProviderName = "claude";
 
 const text = (name: string) => process.env[name]?.trim() || null;
 
 /** On unless the value is exactly "false". */
 const onByDefault = (name: string) => text(name) !== "false";
-
-/** Off unless the value is exactly "true". Unset counts as off. */
-const onWhenTrue = (name: string) => text(name) === "true";
 
 /** Whole numbers from 0 up. Anything else falls back, so a typo cannot remove a cap. */
 function wholeNumber(name: string, fallback: number): number {
@@ -26,20 +24,12 @@ export const modelFor = (_provider: RecipeProviderName) => claudeModel();
 export const recipeAiKilled = () => text("RECIPE_AI_KILL_SWITCH") === "true";
 
 /** The switches alone. Says nothing about one person, their caps, or whether a provider key exists. */
-export function recipeAiEnabled(kind: RecipeAiKind): boolean {
-  if (recipeAiKilled()) return false;
-  // Turning video import back on needs a new provider plus a Privacy Policy update first (Legal condition).
-  return kind === "photo" ? onByDefault("RECIPE_PHOTO_ENABLED") : onWhenTrue("RECIPE_VIDEO_ENABLED");
+export function recipeAiEnabled(_kind: RecipeAiKind): boolean {
+  return !recipeAiKilled() && onByDefault("RECIPE_PHOTO_ENABLED");
 }
 
 /** Recipes from web pages. The kill switch leaves this on, because reading a page's own recipe data uses no AI. */
 export const recipeLinkEnabled = () => onByDefault("RECIPE_LINK_ENABLED");
-
-/** Shown when a video route is asked to run while video import is off. It names only what is on right now. */
-export function videoNotAvailable(): string {
-  const open = [recipeLinkEnabled() && "a website", recipeAiEnabled("photo") && !!recipeProvider("photo") && "a photo"].filter(Boolean);
-  return `Video import is not available right now. You can still ${open.length ? `import from ${open.join(" or ")}` : "paste or type a recipe"}.`;
-}
 
 /** An empty list lets everyone in. */
 export function recipeAiAllowed(email: string | null | undefined): boolean {
@@ -47,27 +37,19 @@ export function recipeAiAllowed(email: string | null | undefined): boolean {
   return !list.length || (!!email && list.includes(email.trim().toLowerCase()));
 }
 
-export function recipeAiLimits(kind: RecipeAiKind): { perUser: number; global: number } {
-  return kind === "photo"
-    ? { perUser: wholeNumber("RECIPE_PHOTO_DAILY_LIMIT_PER_USER", 10), global: wholeNumber("RECIPE_PHOTO_GLOBAL_DAILY_LIMIT", 3000) }
-    : { perUser: wholeNumber("RECIPE_VIDEO_DAILY_LIMIT_PER_USER", 3), global: wholeNumber("RECIPE_VIDEO_GLOBAL_DAILY_LIMIT", 1000) };
+export function recipeAiLimits(_kind: RecipeAiKind): { perUser: number; global: number } {
+  return { perUser: wholeNumber("RECIPE_PHOTO_DAILY_LIMIT_PER_USER", 10), global: wholeNumber("RECIPE_PHOTO_GLOBAL_DAILY_LIMIT", 3000) };
 }
-
-/** Never zero: that would switch the video length and size checks off or refuse every video. */
-export const videoMaxSeconds = () => wholeNumber("RECIPE_VIDEO_MAX_SECONDS", 180) || 180;
-export const videoMaxMb = () => wholeNumber("RECIPE_VIDEO_MAX_MB", 50) || 50;
 
 /**
  * Photo, pasted text, and website text use Claude when ANTHROPIC_API_KEY is set, otherwise none.
- * RECIPE_PHOTO_PROVIDER and GEMINI_API_KEY are ignored. Video import has no provider and cannot run.
+ * RECIPE_PHOTO_PROVIDER and GEMINI_API_KEY are ignored.
  */
-export function recipeProvider(kind: RecipeAiKind): RecipeProviderName | null {
-  if (kind === "video") return null;
+export function recipeProvider(_kind: RecipeAiKind): RecipeProviderName | null {
   return claudeKey() ? "claude" : null;
 }
 
 export const PHOTO_TIMEOUT_MS = 25_000;
-export const VIDEO_TIMEOUT_MS = 90_000;
 
 /** US dollars per million tokens, from the providers' price pages on 2026-12-28. Thinking is billed as output. */
 const PRICES: Record<string, { input: number; output: number }> = {

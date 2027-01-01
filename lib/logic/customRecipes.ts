@@ -7,6 +7,7 @@ import type { Aisle, Ingredient, Meal, MealSlot } from "../types";
 export const CUSTOM_RECIPE_ID = /^cr-[A-Za-z0-9-]{8,60}$/;
 export const PORTION_MULTIPLIERS = [0.75, 1, 1.25, 1.5] as const;
 export type PortionMultiplier = (typeof PORTION_MULTIPLIERS)[number];
+/** "video" and "link" are recipes saved while videos could be imported. Without them a saved recipe, and the whole state it is in, would not load. */
 export const RECIPE_SOURCES = ["photo", "paste", "manual", "video", "link", "website"] as const;
 export type RecipeSource = (typeof RECIPE_SOURCES)[number];
 
@@ -63,10 +64,10 @@ export interface ParsedRecipeDraft {
   reviewNotes?: string[];
 }
 
-/** What a photo, video, or caption was read into. The extra fields are for the review screen. */
+/** What a photo, web page, or pasted text was read into. The extra fields are for the review screen. */
 export interface RecipeDraft extends ParsedRecipeDraft {
   tags: string[];
-  sourceType: "photo" | "video" | "link" | "website";
+  sourceType: "photo" | "website";
   sourceUrl?: string;
   creatorHandle?: string;
   siteName?: string;

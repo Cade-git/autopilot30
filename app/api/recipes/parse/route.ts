@@ -4,7 +4,7 @@ import type { Access } from "@/lib/server/access";
 import { currentConsentDenied } from "@/lib/server/consent";
 import { PHOTO_TIMEOUT_MS, recipeAiKilled, recipeProvider } from "@/lib/server/recipeAiConfig";
 import { importGate, readAccess } from "@/lib/server/recipeAi/gate";
-import { extractWithinQuota, notARecipeMessage, refuse, refuseExtract } from "@/lib/server/recipeAi/quota";
+import { extractWithinQuota, NOT_A_RECIPE, refuse, refuseExtract } from "@/lib/server/recipeAi/quota";
 import type { RecipeImage } from "@/lib/server/recipeAi/types";
 import { fail, flooded, fromOurSite, overLimit, readFields, tooFast, tooFastDevice } from "@/lib/server/request";
 
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
       return fail(503, "try_again");
     }
     if (!("recipe" in result)) return refuseExtract("photo", result);
-    if (!result.recipe.isRecipe) return refuse(422, "not_a_recipe", notARecipeMessage());
+    if (!result.recipe.isRecipe) return refuse(422, "not_a_recipe", NOT_A_RECIPE);
     return answer({ recipe: result.recipe, source: gate.provider, note: ESTIMATED_MACROS_NOTE, remainingToday: result.remaining });
   }
 
