@@ -17,6 +17,7 @@ import { NumberField } from "@/components/onboarding/NumberField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Collapse } from "@/components/ui/Collapse";
+import { InsightsSwitch } from "@/components/insights/lazy";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { SwitchRow } from "@/components/ui/Switch";
 import { Segmented } from "@/components/ui/Segmented";
@@ -572,6 +573,7 @@ function Settings({ state }: { state: ReadyState }) {
       <SettingsGroup title="Legal & Support">
         <LinkRow href="/privacy">Privacy</LinkRow>
         <LinkRow href="/consumer-health-data">Consumer Health Data Privacy Policy</LinkRow>
+        <InsightsSwitch className="px-4" />
         <LinkRow href="/terms">Terms</LinkRow>
         <LinkRow href="/refunds">Refunds</LinkRow>
         <LinkRow href="/support">Support</LinkRow>

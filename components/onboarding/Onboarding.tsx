@@ -33,6 +33,7 @@ import {
   showCommittedError,
 } from "@/lib/logic/quizFieldErrors";
 import { furthestQuizStep, heightAllowed, missingAnswer, paceToSave, QUIZ_TOPICS, readHeightCm, readWeightKg } from "@/lib/logic/quizSteps";
+import { countStep } from "@/lib/insights/count";
 import { leaveQuizHistory, leavingQuiz, openQuizAt, pushQuizStep, quizEntryStep } from "@/lib/ui/quizHistory";
 import { goalOf } from "@/lib/calc";
 import { startNewPlanRevealQuiz } from "@/lib/ui/planRevealSeen";
@@ -70,6 +71,8 @@ const TITLES = [
   "How do you like to eat?",
   "Foods you like or avoid",
 ];
+
+const QUIZ_STEPS = ["Quiz Step 1", "Quiz Step 2", "Quiz Step 3", "Quiz Step 4", "Quiz Step 5"] as const;
 
 /** Text fields stay as typed text until they are read. */
 type Draft = OnboardingDraftAnswers;
@@ -194,6 +197,12 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     if (progressed) setResumed(true);
   }, [accountUser, checked, persistDraft, sessionKnown]);
 
+  // Somebody new, not a person changing their answers and not the team's demo.
+  const counts = !existing && !demo && !changing;
+  useEffect(() => {
+    if (counts) void countStep("Quiz Start");
+  }, [counts]);
+
   const show = useRef(showStep);
   show.current = showStep;
   useEffect(() => {
@@ -234,6 +243,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
 
   async function next() {
     if (step < TITLES.length) {
+      if (counts) void countStep(QUIZ_STEPS[step - 1]);
       pushQuizStep(step + 1);
       return showStep(step + 1);
     }
@@ -245,6 +255,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     if (!canBuild) return setWaiting(true);
     setBusy(true);
     onLeaving?.(true);
+    if (counts) void countStep(QUIZ_STEPS[TITLES.length - 1]);
     const failure = await completeQuiz(
       {
         units: d.units, sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg,

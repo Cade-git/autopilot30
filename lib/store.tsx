@@ -6,6 +6,8 @@ import { claimDevice, clearPersonalKeysForGood, hasKeptCopies, ownerKnown, relea
 import { stopRemindersHere, thisDeviceEndpoint } from "./pushDevice";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes } from "./recipeOutbox";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
+import { countStep } from "./insights/count";
+import { forgetInsights } from "./insights/forget";
 import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
@@ -262,6 +264,7 @@ function useAppStore(unused: boolean) {
     foodPrefPlanRef.current?.cancel();
     dropInvite();
     forgetTable();
+    forgetInsights();
     await wipeDevice();
   }, [forgetTable]);
   const show = useCallback((next: AppState) => {
@@ -1079,9 +1082,11 @@ function useAppStore(unused: boolean) {
         }
         // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
         if (ref.current.access !== "paid") {
+          const first = !ref.current.profile && !demoSession.current && !filming.current;
           const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
           if (typeof made === "string") return made;
           rebuild(() => made);
+          if (first) void countStep("First Plan");
           return null;
         }
         // A new device must first learn whether the account already has a plan, or this one would replace it.
@@ -1132,6 +1137,7 @@ function useAppStore(unused: boolean) {
           adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
           ...householdFrom(s, prefs),
         }, now));
+        if (!keep) void countStep("First Plan");
         return null;
       },
 
@@ -1411,6 +1417,7 @@ function useAppStore(unused: boolean) {
         clearOnboardingDraft();
         dropInvite();
         clearPersonalKeysForGood();
+        forgetInsights();
         forgetTable();
         return "done";
       },

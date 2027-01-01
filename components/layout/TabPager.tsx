@@ -32,13 +32,13 @@ const SETTLE_MS = 240;
 const AHEAD_MS = 5000;
 
 /** A crash in one tab shows the recovery screen there, as the route's own boundary would. */
-class PaneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+class PaneBoundary extends Component<{ children: ReactNode }, { failed: boolean; error?: unknown }> {
+  state: { failed: boolean; error?: unknown } = { failed: false };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, error };
   }
   render() {
-    return this.state.failed ? <ErrorScreen reset={() => this.setState({ failed: false })} /> : this.props.children;
+    return this.state.failed ? <ErrorScreen error={this.state.error} reset={() => this.setState({ failed: false })} /> : this.props.children;
   }
 }
 

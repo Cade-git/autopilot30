@@ -70,7 +70,7 @@ function copyOf(user: string, unsaved: boolean): string {
 /** What the other modules keep on the phone for one person. */
 const THEIRS = [
   FOOD_PREF_PLAN_PENDING_KEY, OPENING_KEY, PUSH_ASKED_KEY, PUSH_HELD_KEY, PUSH_PREFS_STORAGE_KEY, REMINDERS_ASKED_KEY, REMINDERS_WANTED_KEY, UNREADABLE_KEY, WEEK_CARD_KEY,
-  SHARE_REF_STORAGE_KEY, "easylean:saved-tabs", "easylean:meals-view", "easylean:plan-reveal-quiz", "easylean:plan-reveal-seen:x", "autopilot30:hide_link_offer",
+  SHARE_REF_STORAGE_KEY, "easylean:saved-tabs", "easylean:meals-view", "easylean:plan-reveal-quiz", "easylean:plan-reveal-seen:x", "autopilot30:hide_link_offer", "easylean:insights", "easylean:steps",
 ];
 
 describe("a shared phone never hands one person's data to the next", () => {

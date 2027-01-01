@@ -148,17 +148,18 @@ export async function recipeImportConsentDenied(userId: string): Promise<Respons
 const missingColumn = (error: { code?: string; message?: string }) =>
   error.code === "PGRST204" || error.code === "42703" || /column .* does not exist/i.test(error.message ?? "");
 
+/** True when this was written now, false when it was there already. */
 async function writeConsent(
   userId: string,
   method: ConsentMethod,
   proof: ConsentProof,
   options?: { skipIfPresent?: boolean; skipIfCurrent?: boolean },
-): Promise<void> {
+): Promise<boolean> {
   if (options?.skipIfCurrent || options?.skipIfPresent) {
     const had = await recordedConsent(userId);
     if ((options.skipIfCurrent && had.current) || (options.skipIfPresent && had.any)) {
       remember(userId, had);
-      return;
+      return false;
     }
   }
   const row = { user_id: userId, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, method };
@@ -170,6 +171,7 @@ async function writeConsent(
   if (error) throw new Error(`Could not record consent: ${error.message}`);
   asking.delete(userId);
   remember(userId, { any: true, current: true, recipeImport: coversRecipeImport(TERMS_VERSION, PRIVACY_VERSION) });
+  return true;
 }
 
 /**
@@ -195,8 +197,8 @@ export async function recordConsentEventRequired(
   method: ConsentMethod,
   proof: ConsentProof,
   options?: { skipIfPresent?: boolean; skipIfCurrent?: boolean },
-): Promise<void> {
-  await writeConsent(userId, method, proof, options);
+): Promise<boolean> {
+  return writeConsent(userId, method, proof, options);
 }
 
 export async function consentMethodFor(userId: string): Promise<ConsentMethod> {
