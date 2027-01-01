@@ -1,3 +1,6 @@
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
 /** Local (not UTC) YYYY-MM-DD helpers. */
 export function toDateKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, "0");

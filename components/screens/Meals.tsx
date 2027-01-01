@@ -11,10 +11,11 @@ import type { MealFilter } from "@/components/meals/FilterPills";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { heldReview } from "@/components/meals/heldReview";
 import { MealLibraryCard } from "@/components/meals/MealLibraryCard";
-import { MealSheet } from "@/components/meals/MealSheet";
+import { warmMealParts } from "@/components/meals/mealParts";
 import { askedView, askForView, hrefForView, MEALS_VIEWS, mootTags, viewFromSearch, viewNamedBy, viewOnArrival, type MealsView } from "@/components/meals/mealsView";
 import { MyRecipes } from "@/components/meals/MyRecipes";
 import { PillFade } from "@/components/meals/PillFade";
+import { warmRecipeParts } from "@/components/meals/recipeParts";
 import { ThirtyDayPlan } from "@/components/meals/ThirtyDayPlan";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -22,11 +23,15 @@ import { SlidingPills } from "@/components/ui/SlidingPills";
 import { useToast } from "@/components/ui/Toast";
 import { Heart } from "lucide-react";
 import { MEALS } from "@/lib/data/meals";
+import { afterIdle } from "@/lib/idle";
 import { mealAllowedByPrefs } from "@/lib/logic/foodPrefs";
 import { currentDayNumber, eatenSlot, fitsSlot, passesDietFilter, SLOT_LABEL } from "@/lib/plan";
 import { useApp } from "@/lib/store";
 import type { Eater } from "@/lib/portionCues";
+import { onDemand } from "@/lib/ui/onDemand";
 import type { Meal, MealTag } from "@/lib/types";
+
+const { OnDemand: MealSheet, warm: warmMealSheet } = onDemand(() => import("@/components/meals/MealSheet").then((mod) => mod.MealSheet));
 
 const TAG_FILTERS: MealTag[] = ["microwave_only", "vegetarian"];
 
@@ -42,6 +47,7 @@ function Meals({ state }: { state: ReadyState }) {
   const held = useSyncExternalStore(heldReview.subscribe, heldReview.get, () => null);
   const shownView = useRef(view);
   const toTop = useRef(false);
+  useEffect(() => afterIdle(() => { warmMealParts(); warmMealSheet(); warmRecipeParts(); }), []);
   useEffect(() => { shownView.current = view; });
   // The tab pager keeps this screen alive, so it is not made again when a link elsewhere names one of its views.
   // This runs each time the screen comes back into view and each time the address arrives here, before the paint,

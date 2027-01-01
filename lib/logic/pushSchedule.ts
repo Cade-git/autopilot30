@@ -1,4 +1,4 @@
-import { addDays, isDateKey, parseDateKey } from "../dates";
+import { addDays, isDateKey, parseDateKey, WEEKDAYS, type Weekday } from "../dates";
 import { SLOT_LABEL } from "../plan";
 import type { MealSlot } from "../types";
 import { listed } from "../wording";
@@ -18,8 +18,7 @@ export const PUSH_SLOTS = [
 
 export type PushSlot = (typeof PUSH_SLOTS)[number];
 
-export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
+export { WEEKDAYS, type Weekday };
 const isWeekday = (v: unknown): v is Weekday => WEEKDAYS.includes(v as Weekday);
 
 export interface PushPreferences {

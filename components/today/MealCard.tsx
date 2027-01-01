@@ -6,8 +6,8 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { Dish } from "@/components/meals/Dish";
 import { BatchPill } from "@/components/meals/BatchPill";
 import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
-import { MealDetails } from "@/components/meals/MealDetails";
-import { YourRecipeBadge } from "@/components/meals/RecipePlanControl";
+import { MealDetails, useMealDetails, warmMealDetails } from "@/components/meals/mealParts";
+import { YourRecipeBadge } from "@/components/meals/YourRecipeBadge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CheckCircle } from "@/components/ui/CheckCircle";
@@ -65,6 +65,7 @@ export const MEAL_HEADING_ID = "meal-now";
 /** The meal to act on now: one big action, two quiet ones. */
 export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note, dayAdjusted = false }: Props) {
   const [open, setOpen] = useState(false);
+  const recipeHere = useMealDetails(open, () => setOpen(false));
   const reduce = useReducedMotion();
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
@@ -155,11 +156,11 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
       {note && <div className="mt-2 empty:hidden">{note}</div>}
       {!order && (
         <>
-          <button type="button" data-recipe-toggle="" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 shrink-0 items-center gap-1 self-start text-body-sm font-semibold text-action min-[360px]:mt-1">
+          <button type="button" data-recipe-toggle="" aria-expanded={open} onPointerDown={warmMealDetails} onClick={() => setOpen(!open)} className="flex min-h-11 shrink-0 items-center gap-1 self-start text-body-sm font-semibold text-action min-[360px]:mt-1">
             {open ? "Hide recipe" : "How to make it"}
             <ChevronDown size={18} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
           </button>
-          <Collapse open={open}>
+          <Collapse open={recipeHere}>
             <div><MealDetails key={planned.batchRole ?? "single"} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
             {/* After cooking, the reader is at the end of the recipe: one tap puts it away and brings Mark Eaten back. */}
             <button type="button" data-recipe-end="" onClick={hideFromEnd} className="mb-1 mt-1 flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action">

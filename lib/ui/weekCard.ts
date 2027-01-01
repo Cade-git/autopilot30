@@ -1,5 +1,4 @@
-import { parseDateKey } from "@/lib/dates";
-import { WEEKDAYS, type Weekday } from "@/lib/logic/pushSchedule";
+import { parseDateKey, WEEKDAYS, type Weekday } from "@/lib/dates";
 
 /** The last day the "Your week is ready" card was answered on this phone. */
 export const WEEK_CARD_KEY = "easylean:week-card";
