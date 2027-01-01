@@ -36,6 +36,7 @@ const APP_PATHS = [
   "/success",
   "/app",
   "/restore",
+  "/household",
   "/onboarding/finish",
 ] as const;
 
@@ -57,7 +58,7 @@ export function readReturnPath(v: unknown): string | null {
   if (!v.startsWith("/") || v.startsWith("//") || v.includes("\\") || v.includes("://")) return null;
   const path = v.split("?")[0] ?? v;
   if (path === "/signin" || path === "/login" || path === "/demo" || path.startsWith("/demo/") || path === "/film") return null;
-  if (isAppPath(path) || path === "/onboarding" || path === "/onboarding/plan" || path === "/paywall") return path;
+  if (isAppPath(path) || path === "/onboarding" || path === "/onboarding/plan" || path === "/paywall" || path === "/join") return path;
   return null;
 }
 

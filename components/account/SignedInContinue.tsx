@@ -26,7 +26,7 @@ export function SignedInContinue({ returnTo = null }: { returnTo?: string | null
       void commitOnboarding().finally(() => router.replace(returnTo ?? "/today"));
       return;
     }
-    router.replace("/onboarding");
+    router.replace(returnTo === "/join" ? returnTo : state?.sharedDinners ? "/household" : "/onboarding");
   }, [accountUser, checked, commitOnboarding, consented, holdingOwner, returnTo, router, state]);
 
   return <Skeleton />;

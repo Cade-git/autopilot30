@@ -31,6 +31,8 @@ export interface AccessAnswer {
   email?: string | null;
   consented?: boolean;
   currentConsent?: boolean;
+  /** Agreed to recipe import as it works now. */
+  importConsent?: boolean;
   /** The account whose data is on this device no longer exists. */
   deleted?: boolean;
 }

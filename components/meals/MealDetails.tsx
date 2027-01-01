@@ -8,8 +8,10 @@ import { DotLine } from "./DotLine";
 import { Collapse } from "@/components/ui/Collapse";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import type { PairSplit } from "@/lib/batch";
+import type { MealTable } from "@/lib/household";
 import { scaleMealMacros } from "@/lib/logic";
 import { bestSplitCount, formatScaleFreeQty, portionStepText, VISUAL_GUIDE, type Eater, type PortionMode } from "@/lib/portionCues";
+import { formatPortion } from "@/lib/portions";
 import type { Meal, PlannedMeal } from "@/lib/types";
 import { useAwake } from "@/lib/ui/useAwake";
 
@@ -30,6 +32,8 @@ interface Props {
   hero?: boolean;
   /** One level under the meal's own name: h4 in a plan or on Today, h3 in a sheet, whose title is the name. */
   heading?: "h3" | "h4";
+  /** Everybody who eats this meal. The recipe then opens at the amount for all of them. */
+  table?: MealTable | null;
 }
 
 /** Ingredients and steps, shared by the Today card, the 30-day plan and the meal library. */
@@ -48,10 +52,10 @@ export function MealDetails(props: Props) {
   );
 }
 
-function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, pair, eater, hero = false, heading: Heading = "h4" }: Props) {
+function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, pair, eater, hero = false, heading: Heading = "h4", table }: Props) {
   useAwake(true); // Drawn only while the recipe is open.
   const cook = batchRole === "cook";
-  const [mode, setMode] = useState<PortionMode>(cook ? "two" : "one");
+  const [mode, setMode] = useState<PortionMode | "table">(table ? "table" : cook ? "two" : "one");
   const [guide, setGuide] = useState(false);
 
   const servings = meal.recipeServings ?? 1;
@@ -60,9 +64,13 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
   const batch = bestSplitCount(whole, portion, meal.calories, slotBudgetKcal ?? portion * meal.calories, eater);
   const shares = cook && pair ? pair.shares : ([1, 1] as [number, number]);
   const two = cook && pair ? portion + pair.savedPortion : portion * 2;
-  const cooked = { one: portion, two, batch: whole }[mode];
-  const eaten = { one: portion, two: (two * shares[0]) / (shares[0] + shares[1]), batch: whole / batch.splits }[mode];
-  const modes = [
+  const cooked = { one: portion, two, batch: whole, table: table?.total ?? portion }[mode];
+  const eaten = { one: portion, two: (two * shares[0]) / (shares[0] + shares[1]), batch: whole / batch.splits, table: portion }[mode];
+  const eatersOf = table ? 1 + table.plates.filter((p) => !p.meal).length : 1;
+  const modes = table ? [
+    { id: "table" as const, label: `For ${eatersOf}${table.saved ? " + lunch" : ""}` },
+    { id: "one" as const, label: "Just my plate" },
+  ] : [
     { id: "one" as const, label: "1 plate" },
     { id: "two" as const, label: "2 (save 1)" },
     ...(servings >= 3 ? [{ id: "batch" as const, label: `Full batch (${Math.round(servings)})` }] : []),
@@ -73,7 +81,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
     <div className="animate-fade space-y-4 border-t border-line pt-3 text-body-sm">
       {/* Square and no wider than 264px: the photos are overhead plates, and wider than that they would be cropped or soft. */}
       {hero && <Dish meal={meal} size="full" eager photoOnly className="mx-auto !block w-full max-w-[264px] !rounded-card [@media(max-height:600px)]:max-w-[200px]" />}
-      {(servings > 1 || cook) && (
+      {(servings > 1 || cook || table) && (
         <SlidingPills
           items={modes}
           value={mode}
@@ -86,7 +94,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
         />
       )}
       <div>
-        <Heading className="mb-1 text-sm font-semibold">Ingredients for {{ one: "1 plate", two: "2 plates", batch: "the full batch" }[mode]}</Heading>
+        <Heading className="mb-1 text-sm font-semibold">Ingredients for {{ one: "1 plate", two: "2 plates", batch: "the full batch", table: `${eatersOf} ${eatersOf === 1 ? "plate" : "plates"}${table?.saved ? " and tomorrow's lunch" : ""}` }[mode]}</Heading>
         <ul className="divide-y divide-line">
           {meal.ingredients.map((i, n) => (
             <li key={n} className="flex justify-between gap-4 py-2.5">
@@ -111,7 +119,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
       </div>
       <div className="rounded-inner bg-pale px-4 py-3" aria-live="polite">
         <Heading className="text-sm font-semibold text-link">How to portion</Heading>
-        <p className="mt-0.5">{portionStepText(meal, mode, batch.splits, leftoverLabel ?? (cook ? "tomorrow's lunch" : "tomorrow"), shares)}</p>
+        <p className="mt-0.5">{mode === "table" ? tableText(table!, portion) : portionStepText(meal, mode, batch.splits, leftoverLabel ?? (cook ? "tomorrow's lunch" : "tomorrow"), shares)}</p>
         {mode === "batch" && batch.addOnHint && <p className="mt-1 text-sm text-muted">{batch.addOnHint}</p>}
         <p className="mt-1 text-xs text-muted">Hand and cup sizes are estimates. Use a scale or measuring cups if you want exact amounts.</p>
       </div>
@@ -132,4 +140,11 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
       </div>
     </div>
   );
+}
+
+/** Who gets how much, when everybody eats from one pan. */
+function tableText(table: MealTable, portion: number): string {
+  const shares = [`you get ${formatPortion(portion)}`, ...table.plates.filter((p) => !p.meal).map((p) => `${p.name} gets ${formatPortion(p.portion)}`)];
+  const text = shares.length > 1 ? `${shares.slice(0, -1).join(", ")} and ${shares.at(-1)}` : shares[0];
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.${table.saved ? ` Save ${formatPortion(table.saved)} in the fridge for tomorrow's lunch.` : ""}`;
 }

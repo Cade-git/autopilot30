@@ -90,7 +90,7 @@ function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: () => voi
             {size && <span className="block text-micro font-medium leading-[14px] text-muted"> {size}</span>}
           </span>
         </button>
-        <button
+        {item.mealIds.length > 0 && <button
           type="button"
           aria-label={`Meals using ${item.name}`}
           aria-expanded={open}
@@ -99,7 +99,7 @@ function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: () => voi
           className="grid min-h-11 w-11 shrink-0 place-items-center rounded-control text-muted active:bg-inset"
         >
           <ChevronDown size={18} strokeWidth={1.75} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
-        </button>
+        </button>}
       </div>
       <p id={detailsId} hidden={!open} className="pb-4 pl-11 text-body-sm text-muted max-[399px]:pl-10">
         Used in: {open && item.mealIds.map((id) => getMeal(id).name).join(", ")}

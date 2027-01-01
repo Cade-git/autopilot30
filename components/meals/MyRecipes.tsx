@@ -109,7 +109,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   }
 
   async function parsePaste(text: string) {
-    if (app.accountUser && app.currentConsent === false) {
+    if (app.accountUser && app.importConsent === false) {
       setConsentPrompt("paste");
       return;
     }
@@ -143,7 +143,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   }
 
   const openImport = () => {
-    if (app.accountUser && app.currentConsent === false) {
+    if (app.accountUser && app.importConsent === false) {
       setConsentPrompt("import");
       return;
     }

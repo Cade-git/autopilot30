@@ -15,8 +15,8 @@ import type { DailyPlan, PlannedMeal, Targets } from "@/lib/types";
 
 const weekday = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
 
-/** One meal of the plan: the photo first, then when it is and what it is. `rise` is its place in the first play, or null. */
-export function PlanMealRow({ planned, rise = null }: { planned: PlannedMeal; rise?: number | null }) {
+/** One meal of the plan: the photo first, then when it is and what it is. `rise` is its place in the first play, or null. `size`: how many eat dinner. */
+export function PlanMealRow({ planned, rise = null, size = 1 }: { planned: PlannedMeal; rise?: number | null; size?: number }) {
   const meal = getMeal(planned.mealId);
   return (
     <motion.div
@@ -28,7 +28,7 @@ export function PlanMealRow({ planned, rise = null }: { planned: PlannedMeal; ri
       <Card className="flex items-center gap-3.5 !p-2.5">
         <Dish meal={meal} priority className="size-16 !rounded-control min-[360px]:size-20 md:size-24" />
         <div className="min-w-0">
-          <p className="text-caption text-muted">{SLOT_LABEL[planned.slot]} · {shortTime(meal)} · 1 plate</p>
+          <p className="text-caption text-muted">{SLOT_LABEL[planned.slot]} · {shortTime(meal)} · {planned.slot === "dinner" && size > 1 ? `for ${size}` : "1 plate"}</p>
           <p className="text-base font-semibold leading-snug min-[360px]:text-callout">{meal.name}</p>
         </div>
       </Card>
@@ -37,7 +37,7 @@ export function PlanMealRow({ planned, rise = null }: { planned: PlannedMeal; ri
 }
 
 /** The first seven days, one tap each: the day's meals first, then what every day adds up to. */
-export function FirstWeek({ plan, targets, animate = false }: { plan: DailyPlan[]; targets: Targets; animate?: boolean }) {
+export function FirstWeek({ plan, targets, animate = false, size = 1 }: { plan: DailyPlan[]; targets: Targets; animate?: boolean; size?: number }) {
   const week = plan.slice(0, 7);
   const [picked, setPicked] = useState("1");
   const day = week.find((d) => String(d.dayNumber) === picked) ?? week[0];
@@ -66,7 +66,7 @@ export function FirstWeek({ plan, targets, animate = false }: { plan: DailyPlan[
         <p className="text-caption tabular-nums text-muted">{Math.round(macros.calories).toLocaleString("en-US")} kcal, {Math.round(macros.proteinG)} g protein</p>
       </div>
       <div className="space-y-2">
-        {day.meals.map((pm, i) => <PlanMealRow key={pm.slot} planned={pm} rise={animate ? i : null} />)}
+        {day.meals.map((pm, i) => <PlanMealRow key={pm.slot} planned={pm} rise={animate ? i : null} size={size} />)}
       </div>
       <ul className="mt-4 space-y-1.5">
         {checks.map(({ met, text }) => (

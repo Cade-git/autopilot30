@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { CONSENT_VERSION } from "@/lib/consentVersion";
+import { CONSENT_VERSION, coversRecipeImport } from "@/lib/consentVersion";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legalVersions";
 import { supabaseKey } from "./env";
 import { fail, visitorIp } from "./request";
@@ -46,6 +46,8 @@ export function consentCookieValid(value: string | undefined, now = Date.now()):
 interface Consent {
   any: boolean;
   current: boolean;
+  /** They agreed to the current recipe import text, whatever else changed in the Terms or Privacy Policy since. */
+  recipeImport: boolean;
 }
 const CONSENT_CACHE_MS = 15_000;
 const agreed = new Map<string, Consent & { until: number }>();
@@ -66,7 +68,11 @@ async function recordedConsent(userId: string): Promise<Consent> {
   const { data, error } = await asServer().from("consent_events").select("terms_version, privacy_version").eq("user_id", userId);
   if (error) throw error;
   const rows = Array.isArray(data) ? data : [];
-  return { any: rows.length > 0, current: rows.some((row) => row.terms_version === TERMS_VERSION && row.privacy_version === PRIVACY_VERSION) };
+  return {
+    any: rows.length > 0,
+    current: rows.some((row) => row.terms_version === TERMS_VERSION && row.privacy_version === PRIVACY_VERSION),
+    recipeImport: rows.some((row) => coversRecipeImport(row.terms_version, row.privacy_version)),
+  };
 }
 
 /**
@@ -86,7 +92,7 @@ export function readConsent(userId: string): Promise<Consent> {
     },
     (error: unknown) => {
       console.error(error instanceof Error ? error.message : "Could not read consent");
-      return { any: false, current: false };
+      return { any: false, current: false, recipeImport: false };
     },
   ).finally(() => {
     if (asking.get(userId) === answer) asking.delete(userId);
@@ -127,6 +133,17 @@ export async function currentConsentDenied(userId: string): Promise<Response | n
   return (await hasCurrentConsent(userId)) ? null : fail(403, "consent_required");
 }
 
+/** True when they agreed to the current recipe import text, whatever else changed in the Terms or Privacy Policy since. */
+export async function hasRecipeImportConsent(userId: string): Promise<boolean> {
+  const known = agreed.get(userId);
+  return (known && known.until > Date.now() && known.recipeImport) || (await readConsent(userId)).recipeImport;
+}
+
+/** 403 consent_required when this signed-in user hasn't agreed to recipe import as it works now. */
+export async function recipeImportConsentDenied(userId: string): Promise<Response | null> {
+  return (await hasRecipeImportConsent(userId)) ? null : fail(403, "consent_required");
+}
+
 /** What the database says when migration 096 has not been applied yet. */
 const missingColumn = (error: { code?: string; message?: string }) =>
   error.code === "PGRST204" || error.code === "42703" || /column .* does not exist/i.test(error.message ?? "");
@@ -152,7 +169,7 @@ async function writeConsent(
   }
   if (error) throw new Error(`Could not record consent: ${error.message}`);
   asking.delete(userId);
-  remember(userId, { any: true, current: true });
+  remember(userId, { any: true, current: true, recipeImport: coversRecipeImport(TERMS_VERSION, PRIVACY_VERSION) });
 }
 
 /**

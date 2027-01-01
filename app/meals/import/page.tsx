@@ -56,7 +56,7 @@ function Import({ state }: { state: ReadyState }) {
 
   const ready = checked && shared !== "loading";
   const open = canImportRecipes(status);
-  const needsConsent = !!app.accountUser && app.currentConsent === false;
+  const needsConsent = !!app.accountUser && app.importConsent === false;
   const consentPrompt = needsConsent && !consentDismissed;
   const addToWeekNow = useAddToWeek();
   const [saves, setSaves] = useState(0);
