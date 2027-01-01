@@ -1,3 +1,4 @@
+import { resolveBuildId } from "./buildId";
 import { askServerNext } from "./savedPages";
 
 /** Remembers the deploy the banner already offered, so it never comes back for that id. */
@@ -6,13 +7,6 @@ export const UPDATE_SEEN_KEY = "easyLean.updateSeenBuildId";
 export const UPDATE_SESSION_DISMISS_KEY = "easyLean.updateBannerSessionDismissed";
 export const VERSION_POLL_MS = 5 * 60 * 1000;
 export const NAV_PATHS = ["/today", "/meals", "/groceries", "/progress", "/settings"] as const;
-
-export function clientBuildId(env?: Record<string, string | undefined>): string {
-  if (env) {
-    return env.NEXT_PUBLIC_BUILD_ID || env.VERCEL_GIT_COMMIT_SHA || env.VERCEL_DEPLOYMENT_ID || "dev";
-  }
-  return process.env.NEXT_PUBLIC_BUILD_ID || process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || "dev";
-}
 
 /** True when the live deploy is a different id from the one this page loaded with. */
 export function buildsDiffer(clientId: string, remoteId: string | null | undefined): boolean {
@@ -171,7 +165,7 @@ export const UPDATE_RELOADED_KEY = "easyLean.reloadedForBuildId";
  */
 export async function reloadIfOutdated(): Promise<boolean> {
   const live = await fetchRemoteBuildId();
-  if (!live || !buildsDiffer(clientBuildId(), live)) return false;
+  if (!live || !buildsDiffer(resolveBuildId(), live)) return false;
   try {
     if (window.sessionStorage.getItem(UPDATE_RELOADED_KEY) === live) return false;
     window.sessionStorage.setItem(UPDATE_RELOADED_KEY, live);

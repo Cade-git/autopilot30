@@ -73,13 +73,13 @@ export function Close({ legal }: { legal: boolean }) {
         </Reveal>
       </section>
 
-      <section className="bg-pine px-5 py-16 text-center text-white lg:py-28">
+      <section className="bg-ink px-5 py-16 text-center text-white lg:py-28">
         <Reveal>
           <h2 className="mx-auto landing-h2 max-w-[15ch]">Put the food diary down. Dinner's planned.</h2>
           <CloseCtas className="mx-auto mt-8 flex w-full max-w-lg flex-col items-center" />
         </Reveal>
       </section>
-      <footer className="bg-pine px-5 pb-[calc(40px+env(safe-area-inset-bottom))] lg:pb-[calc(32px+env(safe-area-inset-bottom))]">
+      <footer className="bg-ink px-5 pb-[calc(40px+env(safe-area-inset-bottom))] lg:pb-[calc(32px+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[1120px] border-t border-white/15 pt-8 text-white">
           <p className="mb-3 flex items-center gap-2 font-serif text-lg font-medium tracking-[-0.04em]">
             <BrandMark className="size-7" />

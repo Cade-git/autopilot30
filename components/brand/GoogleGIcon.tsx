@@ -1,8 +1,8 @@
 /** Official four-color Google "G". Inline SVG only — no Google image hosts (strict CSP). */
-export function GoogleGIcon({ className = "size-[18px]" }: { className?: string }) {
+export function GoogleGIcon() {
   return (
     <svg
-      className={`shrink-0 ${className}`}
+      className="size-[18px] shrink-0"
       width={18}
       height={18}
       viewBox="0 0 48 48"

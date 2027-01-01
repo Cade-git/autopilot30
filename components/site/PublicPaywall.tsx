@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { clickwrapReady, REFUND_PROMISE } from "@/lib/clickwrap";
 import { useApp } from "@/lib/store";
 import { PLANS, type PlanInterval } from "./plans";
-import { pressSpring, tap } from "./springs";
+import { pressSpring, tap } from "@/components/ui/springs";
 
 const TIERS: PlanInterval[] = ["yearly", "monthly"];
 const base = "inline-flex min-h-14 items-center justify-center rounded-full px-7 text-[17px] font-bold tracking-[-0.01em]";

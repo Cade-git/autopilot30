@@ -10,7 +10,7 @@ import { mealIsPlannable, mealLikeScore } from "./logic/foodPrefs";
 import { fitsSlot } from "./mealPool";
 import { isMuchSlower } from "./mealTime";
 
-export { generatePlan, type PlanPrefs } from "./planner";
+export { generatePlan } from "./planner";
 export { fitsSlot };
 
 /** Each matched like adds this many ranking points. */

@@ -8,15 +8,14 @@ interface Props<T extends string> {
   options: readonly (readonly [T, string])[];
   value: T;
   onChange: (value: T) => void;
-  className?: string;
   disabled?: readonly T[];
 }
 
 /** Two or more choices in one track, with a glass highlight that slides to the chosen one. */
-export function Segmented<T extends string>({ label, options, value, onChange, className = "", disabled = [] }: Props<T>) {
+export function Segmented<T extends string>({ label, options, value, onChange, disabled = [] }: Props<T>) {
   const track = useSlidingPill<HTMLDivElement>("[aria-checked=true]", value);
   return (
-    <div ref={track} role="radiogroup" aria-label={label} onKeyDown={moveRadioFocus} className={`relative flex rounded-full bg-inset p-1 shadow-[inset_0_1px_3px_rgba(29,29,31,0.08)] ${className}`}>
+    <div ref={track} role="radiogroup" aria-label={label} onKeyDown={moveRadioFocus} className="relative flex rounded-full bg-inset p-1 shadow-[inset_0_1px_3px_rgba(29,29,31,0.08)]">
       <span className="sled sled-white" aria-hidden />
       {options.map(([id, text]) => {
         const blocked = disabled.includes(id);

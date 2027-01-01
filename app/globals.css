@@ -16,14 +16,10 @@
   --inset: 237 237 241;
   --accent: 0 122 255;
   --action: 0 107 224;
-  --action-dark: 0 89 188;
   --link: 0 89 188;
   --pale: 230 241 255;
-  --white: 255 255 255;
   --tab-ink: 56 56 60;
 
-  --canvas: var(--page);
-  --pine: var(--ink);
   --dot: var(--detail);
   --disabled: 201 201 208;
   --brand: var(--accent);
@@ -32,7 +28,6 @@
   --streak: 245 158 11;
   --streak-dark: 180 83 9;
   --streak-tint: 255 251 235;
-  --danger: 215 0 21; /* small red text only */
 
   --card-shadow: 0 8px 24px -12px #1d1d1f1a, 0 2px 5px #1d1d1f04;
   --pill-fill: #007aff20;
@@ -46,8 +41,6 @@
   --glass-rim-top: inset 0 1px 0 rgb(255 255 255 / 0.90);
   --glass-rim-bottom: inset 0 -1px 0 rgb(15 23 42 / 0.06);
   --glass-lift: 0 8px 24px rgb(15 23 42 / 0.10);
-  --buy-clearance: 0px;
-  --bottom-nav-height: 74px;
 
   /*
     Layout of the floating chrome, measured once. Everything fixed to the bottom of a tab screen takes its place
@@ -67,21 +60,15 @@
   --radius-inner: 18px;
   --radius-card: 24px;
   --radius-sheet: 28px;
-  --elev-card: var(--card-shadow);
   --elev-control: inset 0 1px 1px #ffffffae, inset 0 -1px 2px #1d1d1f0a, 0 3px 10px #1d1d1f08;
-  --elev-action: inset 0 1px 1px #ffffffae, 0 8px 18px rgb(var(--action) / 0.28);
   --elev-float: 0 9px 30px rgb(29 29 31 / 0.11), 0 2px 6px rgb(0 0 0 / 0.07), var(--glass-rim-top), var(--glass-rim-bottom);
   --elev-sheet: 0 -12px 40px -8px rgb(29 29 31 / 0.18), 0 -1px 0 rgb(29 29 31 / 0.04);
   --dur-press: 120ms;
   --dur-fast: 180ms;
-  --dur-base: 240ms;
   --dur-sheet: 320ms;
-  --dur-slow: 480ms;
   --ease-out: cubic-bezier(0.2, 0.9, 0.25, 1);
-  --z-topbar: 20;
   --z-nav: 30;
   --z-toast: 40;
-  --z-banner: 45;
 }
 @media (min-width: 1024px) {
   :root {
@@ -109,7 +96,7 @@
     font-optical-sizing: auto;
     font-variant-numeric: tabular-nums;
   }
-  h1, h2, h3, .screen-title, .display {
+  h1, h2, h3, .screen-title {
     font-family: var(--font-fraunces), Georgia, serif;
     letter-spacing: -0.04em;
   }
@@ -187,8 +174,7 @@
   }
 
   .glass,
-  .glass-nav,
-  .glass-strong {
+  .glass-nav {
     position: relative;
     isolation: isolate;
     background: var(--glass-bg);
@@ -196,9 +182,6 @@
     box-shadow: var(--glass-lift), var(--glass-rim-top), var(--glass-rim-bottom);
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  }
-  .glass-strong {
-    background: rgb(255 255 255 / 0.88);
   }
   .glass-nav {
     border-radius: 999px;
@@ -285,7 +268,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .glass, .glass-nav, .glass-strong, .float-surface, .landing-nav, .app-topbar {
+  .glass, .glass-nav, .float-surface, .landing-nav, .app-topbar {
     background: rgb(255 255 255 / 0.98);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -303,7 +286,6 @@
   /* No blur means no glass: without it a see-through bar shows the text behind it. Solid, with the rims kept. */
   .glass,
   .glass-nav,
-  .glass-strong,
   .float-surface {
     background: rgb(255 255 255);
   }
@@ -313,7 +295,7 @@
 }
 
 @media (prefers-contrast: more) {
-  .glass, .glass-nav, .glass-strong, .float-surface {
+  .glass, .glass-nav, .float-surface {
     background: #fff;
     border-color: #1d1d1f;
   }

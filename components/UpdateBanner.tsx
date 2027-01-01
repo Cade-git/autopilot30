@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { AnimatePresence, motion, motionEngine, useReducedMotion } from "@/components/ui/motion";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { resolveBuildId } from "@/lib/buildId";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
@@ -12,7 +13,6 @@ import { askServerNext } from "@/lib/savedPages";
 import { useApp } from "@/lib/store";
 import {
   VERSION_POLL_MS,
-  clientBuildId,
   deployIdForUpdate,
   fetchRemoteBuildId,
   hasBottomNav,
@@ -41,7 +41,7 @@ export function UpdateBanner() {
   const pathname = usePathname() ?? "";
   const app = useApp();
   const reduce = useReducedMotion();
-  const loadedId = clientBuildId();
+  const loadedId = resolveBuildId();
   const [remoteId, setRemoteId] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [heldTick, setHeldTick] = useState(0);

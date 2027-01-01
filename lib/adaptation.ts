@@ -21,10 +21,8 @@ export type StepDecision = "raise" | "lower" | "hold";
 export interface CycleProgress {
   cycleNumber: number;
   cycleStartDate: string;
-  daysElapsed: number;
   startWeightKg: number;
   latestWeightKg: number | null;
-  latestWeightDate: string | null;
   weightChangeLb: number | null;
   lbPerWeek: number | null;
   checkInPct: number;
@@ -32,7 +30,6 @@ export interface CycleProgress {
   stepTarget: number;
   stepHitPct: number;
   favoriteMealIds: string[];
-  customRecipeIds: string[];
   customRecipeTitles: string[];
   goalReached: boolean;
 }
@@ -100,10 +97,8 @@ export function analyzeCycleProgress(state: AppState, today: string): CycleProgr
   return {
     cycleNumber: cycleNumberOf(state),
     cycleStartDate: start,
-    daysElapsed: elapsed,
     startWeightKg,
     latestWeightKg,
-    latestWeightDate: weighIn?.date ?? null,
     weightChangeLb,
     lbPerWeek,
     checkInPct,
@@ -111,7 +106,6 @@ export function analyzeCycleProgress(state: AppState, today: string): CycleProgr
     stepTarget: state.targets.stepTarget,
     stepHitPct: days.length ? Math.round((stepHits / days.length) * 100) : 0,
     favoriteMealIds: [...state.favoriteMealIds],
-    customRecipeIds: (state.customRecipes ?? []).map((recipe) => recipe.id),
     customRecipeTitles: (state.customRecipes ?? []).map((recipe) => recipe.title),
     goalReached,
   };
