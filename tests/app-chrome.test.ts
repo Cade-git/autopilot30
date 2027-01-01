@@ -45,7 +45,7 @@ describe("sheets", () => {
     expect(read("app/settings/page.tsx")).not.toContain("toast(failureText");
   });
   it("uses the browser's own modal for the workout player and the share card", () => {
-    for (const file of ["components/today/WorkoutRunner.tsx", "components/share/ShareTodayButton.tsx"]) expect(read(file)).toContain("useModalDialog()");
+    for (const file of ["components/today/WorkoutRunner.tsx", "components/share/PictureShareSheet.tsx"]) expect(read(file)).toContain("useModalDialog()");
     expect(ShareTodayButton).toBeTypeOf("function");
   });
 });

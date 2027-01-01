@@ -46,7 +46,7 @@ export interface TodayShareHiddenInput {
   workoutActive: boolean;
 }
 
-function sameOriginPath(src: string | null | undefined): string | undefined {
+export function sameOriginPath(src: string | null | undefined): string | undefined {
   if (!src) return undefined;
   if (src.startsWith("/") && !src.startsWith("//")) return src;
   return undefined;
@@ -145,6 +145,11 @@ const pictureLibrary = () =>
   import("html-to-image").catch((cause: unknown) => {
     throw new PictureLibraryError("The picture library did not load", { cause });
   });
+
+/** Fetches the library ahead of time. A failure is for the picture itself to report. */
+export function warmPictureLibrary(): void {
+  pictureLibrary().catch(() => {});
+}
 
 /** Rasterize the card node to a PNG Blob. Call this before the share tap so iOS keeps transient activation. */
 export async function renderShareCardBlob(node: HTMLElement): Promise<Blob | null> {

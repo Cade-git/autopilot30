@@ -5,6 +5,7 @@ import { motion, motionEngine, usePrefersReducedMotion } from "@/components/ui/m
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ShareDinnersButton } from "@/components/share/ShareDinnersButton";
 import { buttonClass } from "@/components/ui/Button";
 import { Disclaimer } from "@/components/ui/Disclaimer";
 import { failureText, useToast } from "@/components/ui/Toast";
@@ -225,6 +226,7 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       {!preview && !demo && dayNumber === 1 && (
         <Link href="/meals?tab=recipes" className={`${buttonClass("neutral")} mb-3`}>Add your favorite recipes</Link>
       )}
+      {!demo && <ShareDinnersButton plan={plan} fromDay={dayNumber} />}
       </div>
       {/* Under both columns on a wide screen, so the meals are not left beside a long empty space. */}
       <div className="md:col-span-2 md:row-start-4"><Disclaimer /></div>
