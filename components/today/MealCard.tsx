@@ -133,7 +133,14 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
               <div className="min-w-0">
                 <h3 id={MEAL_HEADING_ID} tabIndex={-1} className={`text-balance break-words font-serif font-medium leading-[1.12] tracking-[-0.035em] outline-none min-[360px]:leading-[1.12] sm:leading-[1.12] ${HERO_NAME_CLASS[heroNameSize(meal.name)]}`}>{meal.name}</h3>
                 {/* A leftover is cooked already: only the reheating line under it applies. */}
-                {planned.batchRole !== "leftover" && <p className="mt-1 text-sm text-ink/80 min-[360px]:mt-2">{timeToMake(meal)}</p>}
+                {planned.batchRole !== "leftover" && (
+                  <p className="mt-1 text-sm text-ink/80 min-[360px]:mt-2">
+                    {/* A new line starts after the comma, never inside "3 hr 15 min". */}
+                    {timeToMake(meal).split(", ").map((part, i, all) => (
+                      <span key={part}>{i > 0 && " "}<span className="inline-block">{part}{i < all.length - 1 && ","}</span></span>
+                    ))}
+                  </p>
+                )}
                 <p className="text-caption tabular-nums text-muted"><span className="whitespace-nowrap">{Math.round(meal.calories * size.portion)} kcal</span> <span className="whitespace-nowrap">· {Math.round(meal.proteinG * size.portion)} g protein</span></p>
               </div>
             </div>

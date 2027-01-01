@@ -50,7 +50,7 @@ export function ClipboardOffer() {
 
   return (
     <div className="flex items-center gap-1 rounded-card border border-line pl-4 pr-1">
-      <button type="button" onClick={() => void add()} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-left">
+      <button type="button" onClick={() => void add()} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 py-1.5 text-left">
         <Link2 size={20} className="shrink-0 text-link" aria-hidden />
         <span className="min-w-0">
           <span className="block text-body-sm font-semibold">Add recipe from link?</span>
