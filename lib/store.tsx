@@ -647,6 +647,7 @@ function useAppStore(unused: boolean) {
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
+        refused.current = false;
         const before = ref.current;
         /** Their own recipes, when they were asked for together with the plan `opened`, and whether they are in already. */
         let early: Promise<AccountRecipes | null> | null = null;
@@ -711,7 +712,8 @@ function useAppStore(unused: boolean) {
             if (user) await syncNow();
           }
         }
-        if (user && paid) {
+        // Refused: another tab may have signed somebody else in by now, and recipes don't say whose they are.
+        if (user && paid && !refused.current) {
           if (ref.current.recipePlanUnsent && ref.current.recipePlanMode) {
             const mode = ref.current.recipePlanMode;
             if (await saveRecipePlanMode(mode)) show({ ...ref.current, recipePlanUnsent: ref.current.recipePlanMode !== mode });

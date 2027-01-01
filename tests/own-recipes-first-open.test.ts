@@ -57,6 +57,8 @@ function Probe({ seen }: { seen: typeof see }) {
 }
 
 let who = A;
+/** Somebody another tab signs in as soon as this one has asked who is here. */
+let afterCheck: string | null = null;
 let accounts: Record<string, AppState> = {};
 /** Every request in order, as "GET /api/recipes". */
 let asked: string[] = [];
@@ -70,8 +72,13 @@ const server = async (url: string, init?: RequestInit) => {
   const method = init?.method ?? "GET";
   asked.push(`${method} ${url}`);
   const body = (init?.body ? JSON.parse(String(init.body)) : {}) as { user: string; since: number; id: string };
-  if (url.includes("/api/access")) return access(who);
+  if (url.includes("/api/access")) {
+    const answer = access(who);
+    who = afterCheck ?? who;
+    return answer;
+  }
   if (url.includes("/api/sync") && planTakes(body.user)) await new Promise((done) => setTimeout(done, planTakes(body.user)));
+  if (url.includes("/api/sync") && body.user !== who) return Response.json({ error: "other_account" }, { status: 409 });
   if (url.includes("/api/sync")) return Response.json({ rev: 1, entries: body.since === 0 ? toEntries(accounts[body.user]) : {} });
   if (url.endsWith("/api/recipes") && method === "GET") return recipes();
   if (url.endsWith("/api/recipes")) uploaded.push(body.id);
@@ -96,6 +103,7 @@ beforeEach(() => {
   asked = [];
   uploaded = [];
   who = A;
+  afterCheck = null;
   planTakes = () => 0;
   accounts = { [A]: planOf(CHILI.id), [B]: planOf() };
   vi.stubGlobal("fetch", vi.fn((url: string | URL | Request, init?: RequestInit) => server(String(url), init)));
@@ -220,6 +228,18 @@ describe("an answer about somebody who is no longer here", () => {
     await flush(5_000);
     expect(app.state?.customRecipes.map((r) => r.id)).toEqual([SOUP.id]);
     expect(stored()).not.toContain(CHILI.id);
+  });
+
+  it.each([["has never held a plan", false], ["holds the first person's plan", true]])("takes in nothing of, and sends nothing to, somebody another tab signs in right after the check, on a phone that %s", async (_name, held) => {
+    const mine = { ...planOf(), customRecipes: [CHILI], recipesUnsent: [CHILI.id] };
+    if (held) window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...mine, sync: { user: A, rev: 1, saved: toEntries(mine) } }));
+    afterCheck = B;
+    recipes = async () => list(who === A ? CHILI : SOUP);
+    await open();
+    await flush(3_000);
+    expect(app.state?.customRecipes.map((r) => r.id)).toEqual(held ? [CHILI.id] : []);
+    expect(uploaded).toEqual([]);
+    expect(stored()).not.toContain(SOUP.id);
   });
 
   it("leaves nothing behind after a sign-out during the wait", async () => {
