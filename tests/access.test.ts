@@ -113,6 +113,25 @@ describe("accounts", () => {
     expect((await who()).user).toBe(user);
   });
 
+  it("names the signed-in person in a header, nobody else, and never in an answer that can be kept", async () => {
+    await join();
+    const mine = new Map(jar);
+    const { user } = await who();
+    const ask = async () => {
+      const res = await access(get("/api/access"));
+      expect(res.headers.get("cache-control"), String(res.status)).toBe("no-store");
+      return [res.status, res.headers.get("x-user")];
+    };
+    expect(await ask()).toEqual([200, user]);
+    supabase.down = true;
+    expect(await ask()).toEqual([503, null]);
+    supabase.down = false;
+    jar = new Map();
+    expect(await ask()).toEqual([200, null]);
+    jar = new Map([[SESSION_COOKIE, mine.get(SESSION_COOKIE)!.slice(0, 80)]]);
+    expect(await ask()).toEqual([200, null]);
+  });
+
   it("refuses taken addresses, weak passwords and wrong passwords", async () => {
     await join();
     jar.clear();
