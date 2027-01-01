@@ -68,7 +68,7 @@ export function SwapMealSheet({
 
   return (
     <Sheet title={`Swap ${SLOT_LABEL[slot]}`} onClose={onClose}>
-      <p className="mb-3 text-sm text-muted">
+      <p className="mb-3 text-pretty text-sm text-muted">
         Replacing {current.name}. {known ? "Meals you can make with food you bought come first." : "Favorites stay near the top."}
       </p>
       {sections.every(([, choices]) => !choices.length) && (

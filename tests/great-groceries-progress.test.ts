@@ -17,6 +17,7 @@ import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, noteAfter,
 import { groceryQtyLabel, groceryShareText } from "@/components/groceries/qty";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { AdherenceSummary, DAY_MARKS, LEGEND, daySheetRows, legendFor } from "@/components/progress/AdherenceSummary";
+import { BatchPill } from "@/components/meals/BatchPill";
 import { HydrationSummary, hydrationLine } from "@/components/progress/HydrationSummary";
 import { PaceSummary, paceDetail } from "@/components/progress/PaceSummary";
 import { movesTowardGoal, planPaceStatus, progressTiles, trendLine } from "@/components/progress/pace";
@@ -589,6 +590,16 @@ describe("the hydration and workout cards", () => {
     expect(water).toBe("Hydration Log a glass whenever you want. There is no catch-up. Log water on Today");
     const workouts = text(renderToStaticMarkup(createElement(WorkoutHistory, { logs: [], today: START })));
     expect(workouts).toBe("Workouts Bonus workouts are always optional. Open today’s bonus workout");
+  });
+});
+
+describe("the short notes", () => {
+  it("do not leave one word alone on their last line", () => {
+    const water = renderToStaticMarkup(createElement(HydrationSummary, { logs: {}, today: START, targetOz: 64, unit: "oz" }));
+    expect(water).toMatch(/<p class="[^"]*text-pretty[^"]*">Log a glass/);
+    expect(renderToStaticMarkup(createElement(WaterWeightCard))).toMatch(/<p class="[^"]*text-pretty[^"]*"><strong[^>]*>Scale jumped/);
+    expect(renderToStaticMarkup(createElement(BatchPill, { role: "cook" }))).toMatch(/class="[^"]*min-\[360px\]:text-pretty[^"]*">Refrigerate/);
+    expect(readFileSync("components/meals/SwapMealSheet.tsx", "utf8")).toMatch(/text-pretty[^>]*>\s*Replacing/);
   });
 });
 

@@ -136,6 +136,9 @@ describe("macro UI rounding", () => {
     expect(read("components/today/TodayMacros.tsx")).toContain("Today&apos;s totals");
     expect(read("components/today/TodayMacros.tsx")).toContain("Auto-calculated");
     expect(read("components/today/TodayMacros.tsx")).toContain("useState(false)");
+    // Every row in one form, "40 / 152 g": its label already says which figure it is.
+    expect(read("components/today/TodayMacros.tsx")).toContain("formatMacroPair(eaten[row.key], planned[row.key], row.unit)");
+    expect(read("components/today/TodayMacros.tsx")).not.toMatch(/unit: "g \w/);
     expect(read("components/meals/MealDetails.tsx")).toContain("scaleMealMacros");
     expect(read("components/meals/MealDetails.tsx")).toContain("formatMealMacroLine");
     expect(read("components/today/MealCard.tsx")).toContain("portion={size.portion}");

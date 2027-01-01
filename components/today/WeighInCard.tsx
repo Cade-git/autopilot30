@@ -115,7 +115,7 @@ export function WeighInCard({ weightKg, units, heightCm, lastKg, onSave, onRemov
         )}
         {saved && (
           <div className="text-sm text-muted">
-            <p>Logged. Daily jumps are normal: trust the 7-day trend.</p>
+            <p className="text-pretty">Logged. Daily jumps are normal: trust the 7-day trend.</p>
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <Link href="/progress" className="inline-flex min-h-11 items-center font-semibold text-action">See my trend</Link>
               <button type="button" onClick={() => { toTitle(); onRemove(); }} className="min-h-11 min-w-11 font-semibold">Remove</button>
