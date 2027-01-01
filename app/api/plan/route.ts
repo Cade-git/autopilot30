@@ -10,7 +10,7 @@ import { isFoodPrefList, normalizeFoodPrefList } from "@/lib/logic/foodPrefs";
 import { readRecipePlan } from "@/lib/logic/recipePlan";
 import { readPlanInput } from "@/lib/planRequest";
 import { checkAccess } from "@/lib/server/access";
-import { consentDenied } from "@/lib/server/consent";
+import { consentDenied, readConsent } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, fromOurSite, logFailure, readBody, tooFast } from "@/lib/server/request";
 import { db } from "@/lib/server/supabase";
@@ -42,11 +42,11 @@ function readFoodPrefs(json: unknown, key: "foodDislikes" | "foodLikes"): string
 /** Personal plans are built here for signed-in accounts. With the paywall on, that also needs a subscription. The app then saves them (app/api/sync). */
 export async function POST(req: Request) {
   if (!fromOurSite(req)) return fail(403, "wrong_site");
-  const access = await checkAccess();
+  const access = await checkAccess(readConsent);
   if (access === "unreachable") return fail(503, "try_again");
   const { account, paid } = access;
   if (!account || !paid) return fail(402, "not_paid");
-  const denied = await consentDenied(account.user_id);
+  const [denied] = await Promise.all([consentDenied(account.user_id), loadLibrary()]);
   if (denied) return denied;
   if (flooded(req, "plan", 10)) return fail(429, "slow_down");
 
@@ -60,7 +60,6 @@ export async function POST(req: Request) {
   }
   // An app from before the meal library can't show its meals. It asks again after it has updated.
   if (typeof (json as { library?: unknown } | null)?.library !== "string") return fail(409, "update_app");
-  await loadLibrary();
   const input = readPlanInput(json);
   if (!input) return fail(400, "bad_request");
   const favoriteMealIds = readFavoriteMealIds(json);

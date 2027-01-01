@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isCustomRecipe, isCustomRecipeId, normalizeCustomRecipes } from "@/lib/logic/customRecipes";
 import { checkAccess } from "@/lib/server/access";
-import { consentDenied } from "@/lib/server/consent";
+import { consentDenied, readConsent } from "@/lib/server/consent";
 import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
 import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, fromOurSite, logFailure, readFields, tooFast } from "@/lib/server/request";
@@ -10,7 +10,7 @@ import { asPerson } from "@/lib/server/supabase";
 export const runtime = "nodejs";
 
 async function person() {
-  const access = await checkAccess();
+  const access = await checkAccess(readConsent);
   if (access === "unreachable") return fail(503, "try_again");
   if (!access.account || !access.token) return fail(401, "signed_out");
   const denied = await consentDenied(access.account.user_id);
@@ -44,9 +44,11 @@ export async function POST(req: Request) {
   if (flooded(req, "recipes", 40)) return fail(429, "slow_down");
   const access = await person();
   if (access instanceof Response) return access;
-  if (tooFast("recipes", access.account!.user_id, 40) || (await tooManyShared("recipes", access.account!.user_id, 40))) return fail(429, "slow_down");
-  // Every save, edit and pin counts. Far above what cooking takes, and the only cap on rows per account.
-  if (await tooManyShared("recipes-day", access.account!.user_id, 400, 86_400)) return fail(429, "slow_down");
+  const id = access.account!.user_id;
+  if (tooFast("recipes", id, 40)) return fail(429, "slow_down");
+  // Every save, edit and pin counts for the day too. Far above what cooking takes, and the only cap on rows per account.
+  const over = await Promise.all([tooManyShared("recipes", id, 40), tooManyShared("recipes-day", id, 400, 86_400)]);
+  if (over.includes(true)) return fail(429, "slow_down");
   if (!access.paid) return fail(402, "not_paid");
   const body = await readFields(req, 40_000);
   if (body instanceof Response) return body;

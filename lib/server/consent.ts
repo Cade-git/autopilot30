@@ -42,58 +42,62 @@ export function consentCookieValid(value: string | undefined, now = Date.now()):
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** What one account has agreed to. `current` is for today's Terms and Privacy; older rows still count for the rest of the app. */
+interface Consent {
+  any: boolean;
+  current: boolean;
+}
 const CONSENT_CACHE_MS = 15_000;
-const consentedUntil = new Map<string, number>();
-const currentConsentedUntil = new Map<string, number>();
+const agreed = new Map<string, Consent & { until: number }>();
+const asking = new Map<string, Promise<Consent>>();
 
-async function alreadyRecorded(userId: string): Promise<boolean> {
-  const { data, error } = await asServer().from("consent_events").select("id").eq("user_id", userId).limit(1);
-  if (error) throw error;
-  return Array.isArray(data) && data.length > 0;
-}
-
-async function currentRecorded(userId: string): Promise<boolean> {
-  const { data, error } = await asServer()
-    .from("consent_events")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("terms_version", TERMS_VERSION)
-    .eq("privacy_version", PRIVACY_VERSION)
-    .limit(1);
-  if (error) throw error;
-  return Array.isArray(data) && data.length > 0;
-}
-
-function rememberConsent(userId: string) {
-  consentedUntil.set(userId, Date.now() + CONSENT_CACHE_MS);
-}
-
-function rememberCurrentConsent(userId: string) {
-  rememberConsent(userId);
-  currentConsentedUntil.set(userId, Date.now() + CONSENT_CACHE_MS);
+function remember(userId: string, consent: Consent) {
+  if (consent.any) agreed.set(userId, { ...consent, until: Date.now() + CONSENT_CACHE_MS });
+  else agreed.delete(userId);
 }
 
 export function forgetConsent(userId: string) {
-  consentedUntil.delete(userId);
-  currentConsentedUntil.delete(userId);
+  agreed.delete(userId);
+  asking.delete(userId);
+}
+
+/** Indexed lookup on consent_events.user_id. */
+async function recordedConsent(userId: string): Promise<Consent> {
+  const { data, error } = await asServer().from("consent_events").select("terms_version, privacy_version").eq("user_id", userId);
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : [];
+  return { any: rows.length > 0, current: rows.some((row) => row.terms_version === TERMS_VERSION && row.privacy_version === PRIVACY_VERSION) };
 }
 
 /**
- * Indexed lookup on consent_events.user_id. A query error is logged and treated as not consented
- * so app routes fail closed.
+ * Requests that need it at the same moment share one answer, and a yes is kept for a few seconds. A query error is logged
+ * and treated as not consented, so app routes fail closed.
  */
+export function readConsent(userId: string): Promise<Consent> {
+  const known = agreed.get(userId);
+  if (known?.current && known.until > Date.now()) return Promise.resolve(known);
+  const already = asking.get(userId);
+  if (already) return already;
+  const answer: Promise<Consent> = recordedConsent(userId).then(
+    (consent) => {
+      // Forgotten or replaced while it was being read: somebody has just agreed, or the account is gone.
+      if (asking.get(userId) === answer) remember(userId, consent);
+      return consent;
+    },
+    (error: unknown) => {
+      console.error(error instanceof Error ? error.message : "Could not read consent");
+      return { any: false, current: false };
+    },
+  ).finally(() => {
+    if (asking.get(userId) === answer) asking.delete(userId);
+  });
+  asking.set(userId, answer);
+  return answer;
+}
+
 export async function hasConsent(userId: string): Promise<boolean> {
-  const until = consentedUntil.get(userId);
-  if (until && until > Date.now()) return true;
-  try {
-    const recorded = await alreadyRecorded(userId);
-    if (recorded) rememberConsent(userId);
-    else forgetConsent(userId);
-    return recorded;
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : "Could not read consent");
-    return false;
-  }
+  const known = agreed.get(userId);
+  return (known && known.until > Date.now()) || (await readConsent(userId)).any;
 }
 
 /** 403 consent_required when this signed-in user has no consent row. */
@@ -115,23 +119,8 @@ export const consentProof = (req: Request): ConsentProof => ({
   ip_hash: hashIp(visitorIp(req)),
 });
 
-/**
- * True when a consent row stores the current server Terms and Privacy versions.
- * Older rows still count as consented for the rest of the app.
- */
-export async function hasCurrentConsent(userId: string): Promise<boolean> {
-  const until = currentConsentedUntil.get(userId);
-  if (until && until > Date.now()) return true;
-  try {
-    const recorded = await currentRecorded(userId);
-    if (recorded) rememberCurrentConsent(userId);
-    else currentConsentedUntil.delete(userId);
-    return recorded;
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : "Could not read consent");
-    return false;
-  }
-}
+/** True when a consent row stores the current server Terms and Privacy versions. */
+export const hasCurrentConsent = async (userId: string): Promise<boolean> => (await readConsent(userId)).current;
 
 /** 403 consent_required when this signed-in user has no row for the current Terms and Privacy versions. */
 export async function currentConsentDenied(userId: string): Promise<Response | null> {
@@ -148,13 +137,12 @@ async function writeConsent(
   proof: ConsentProof,
   options?: { skipIfPresent?: boolean; skipIfCurrent?: boolean },
 ): Promise<void> {
-  if (options?.skipIfCurrent && (await currentRecorded(userId))) {
-    rememberCurrentConsent(userId);
-    return;
-  }
-  if (options?.skipIfPresent && (await alreadyRecorded(userId))) {
-    rememberConsent(userId);
-    return;
+  if (options?.skipIfCurrent || options?.skipIfPresent) {
+    const had = await recordedConsent(userId);
+    if ((options.skipIfCurrent && had.current) || (options.skipIfPresent && had.any)) {
+      remember(userId, had);
+      return;
+    }
   }
   const row = { user_id: userId, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, method };
   let { error } = await asServer().from("consent_events").insert({ ...row, ...proof });
@@ -163,7 +151,8 @@ async function writeConsent(
     ({ error } = await asServer().from("consent_events").insert(row));
   }
   if (error) throw new Error(`Could not record consent: ${error.message}`);
-  rememberCurrentConsent(userId);
+  asking.delete(userId);
+  remember(userId, { any: true, current: true });
 }
 
 /**

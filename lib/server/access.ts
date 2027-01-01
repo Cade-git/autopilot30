@@ -80,9 +80,9 @@ export interface Access {
   token: string | null;
 }
 
-/** "unreachable" means the database is down, so nobody can tell. */
-export async function checkAccess(): Promise<Access | "unreachable"> {
-  const session = await currentSession();
+/** "unreachable" means the database is down, so nobody can tell. Routes that go on to need the agreement pass `readConsent`. */
+export async function checkAccess(also?: (user: string) => unknown): Promise<Access | "unreachable"> {
+  const session = await currentSession(also);
   if (session === "unreachable") return session;
   if (!session) return { account: null, paid: false, token: null };
   let { account } = session;

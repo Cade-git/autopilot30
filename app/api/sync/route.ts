@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkAccess } from "@/lib/server/access";
-import { consentDenied } from "@/lib/server/consent";
+import { consentDenied, readConsent } from "@/lib/server/consent";
 import { tooManyShared } from "@/lib/server/account";
 import { fail, flooded, readFields, tooFast } from "@/lib/server/request";
 import { asPerson } from "@/lib/server/supabase";
@@ -21,19 +21,23 @@ export async function POST(req: Request) {
   if (flooded(req, "sync", 120)) return fail(429, "slow_down");
   const body = await readFields(req, 300_000);
   if (body instanceof Response) return body;
-  const access = await checkAccess();
+  const access = await checkAccess(readConsent);
   if (access === "unreachable") return fail(503, "try_again");
   const { account, paid, token } = access;
   if (!account || !token) return fail(401, "signed_out");
-  const denied = await consentDenied(account.user_id);
+  const { since, changes } = body;
+  const mine = body.user === account.user_id;
+  const [denied, tooMany] = await Promise.all([
+    consentDenied(account.user_id),
+    mine && (tooFast("sync", account.user_id, 120) || tooManyShared("sync", account.user_id, 120)),
+    // Meal ids are checked against the library. Most syncs only ask what is new and bring none.
+    changes && typeof changes === "object" && Object.keys(changes).length ? loadLibrary() : null,
+  ]);
   if (denied) return denied;
   // Another tab may have switched accounts. One person's log must never land in another's.
-  if (body.user !== account.user_id) return fail(409, "other_account");
-  if (tooFast("sync", account.user_id, 120) || (await tooManyShared("sync", account.user_id, 120))) return fail(429, "slow_down");
+  if (!mine) return fail(409, "other_account");
+  if (tooMany) return fail(429, "slow_down");
 
-  // Meal ids are checked against the library.
-  await loadLibrary();
-  const { since, changes } = body;
   if (!Number.isSafeInteger(since) || (since as number) < 0) return fail(400, "bad_request");
   if (typeof changes !== "object" || changes === null || Array.isArray(changes)) return fail(400, "bad_request");
   const entries = Object.entries(changes);
