@@ -207,7 +207,7 @@ describe("what the page asks for before the app is there", () => {
       });
       return { headers: { ...(headers[0] as object) }, device: window.__early?.device, mine: await window.__early?.mine };
     };
-    const says = (user: string | null, status = 200) => async () => Response.json({ paid: true, user }, { status });
+    const says = (user: string | null, status = 200) => async () => Response.json({ paid: true, user }, { status, headers: user ? { "X-User": user } : {} });
     expect(await early(copy, says(A))).toEqual({ headers: { "X-Device-User": A }, device: A, mine: true });
     expect((await early(copy, says(null))).mine).toBe(false);
     expect((await early(copy, says("somebody else"))).mine).toBe(false);

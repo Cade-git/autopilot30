@@ -6,7 +6,8 @@ import { LIBRARY_KEY, STORAGE_KEY } from "../config";
  * Without a connection nothing is asked, and the saved plan opens at once.
  *
  * `device` is the account whose copy is here, read from the end of that copy without parsing all of it. `mine` tells the
- * photo script (./openingScript.ts) whether that is still the one who is signed in. When the server doesn't say, the app asks
+ * photo script (./openingScript.ts) whether that is still the one who is signed in, from a header: reading the body takes
+ * another turn of a page that is busy starting. When the server doesn't say, the app asks
  * once more, and the photo waits for that like everything else.
  */
 export type Early = "library" | "access";
@@ -19,7 +20,7 @@ export const EARLY_SCRIPT =
   `if(!localStorage.getItem("${LIBRARY_KEY}"))e.library=g("/api/library");` +
   `var s=localStorage.getItem("${STORAGE_KEY}")||"",i=s.lastIndexOf('"sync":{"user":"'),w=i<0?"":s.slice(i+16,s.indexOf('"',i+16));` +
   `if(navigator.onLine!==false){e.device=w;e.access=g("/api/access",{cache:"no-store",headers:w?{"X-Device-User":w}:{}});` +
-  `if(w)e.mine=e.access.then(function(r){return!!r&&r.ok&&r.clone().json().then(function(a){return a.user===w})}).catch(function(){return false})}` +
+  `if(w)e.mine=e.access.then(function(r){return!!r&&r.ok&&r.headers.get("X-User")===w})}` +
   `window.__early=e}}catch(e){}`;
 
 /**

@@ -21,6 +21,6 @@ export async function GET(req: Request) {
   const deleted = !user && USER_ID.test(device) && !limited(req, "access-device", 240) && (await accountIsGone(device));
   return NextResponse.json(
     { paid: access.paid, user, email: access.account?.email ?? null, consented, currentConsent, ...(deleted ? { deleted } : {}) },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": "no-store", ...(user ? { "X-User": user } : {}) } },
   );
 }
