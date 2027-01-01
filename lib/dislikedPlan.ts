@@ -34,7 +34,6 @@ export function swapOutDisliked(state: AppState, today: string): AppState {
   if (!fresh.length) return state;
   return settlePlan({
     ...state,
-    groceryChecks: {},
     plan: markBatches(state.plan.map((day, i) => {
       if (day.date < today || !day.meals.some(stuck)) return day;
       const used = new Set(day.meals.filter((m) => !stuck(m)).map((m) => m.mealId));

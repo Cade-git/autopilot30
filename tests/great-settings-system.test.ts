@@ -111,13 +111,13 @@ describe("Save plan in Settings: what it leaves alone", () => {
     expect(withStepGoal(state, 999_999)!.profile!.dailyStepTarget).toBe(withStepGoal(state, 999_999)!.targets!.stepTarget);
   });
 
-  it("a changed plan input rebuilds the coming meals and clears the grocery ticks, and still keeps everything logged", () => {
+  it("a changed plan input rebuilds the coming meals and leaves the grocery ticks to be gone through, and still keeps everything logged", () => {
     const { state, profile, today } = midPlan();
     const patch = { mealsPerDay: (profile.mealsPerDay === 2 ? 3 : 2) as 2 | 3 };
     expect(planSettingsChange(profile, state.targets!.stepTarget, patch)).toBe("plan");
     const made = rebuildUpcomingPlan(state, today, { ...profile, ...patch });
     if (typeof made === "string") throw new Error(made);
-    expect(made.groceryChecks).toEqual({});
+    expect(made.groceryChecks).toEqual(state.groceryChecks); // keepTicks decides, see tests/grocery-ticks.test.ts
     expect(made.profile!.mealsPerDay).toBe(patch.mealsPerDay);
     // Weights, water, steps, workouts and what was eaten are all in the logs.
     expect(made.logs).toEqual(state.logs);

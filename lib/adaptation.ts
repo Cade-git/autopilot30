@@ -3,6 +3,7 @@ import { PLAN_DAYS } from "./config";
 import { addDays, daysBetween } from "./dates";
 import { buildPersonalizedPlan, recipePlanOf } from "./demoPlan";
 import { cycleNumberOf, cycleStartDateOf } from "./cycle";
+import { withoutLines } from "./kitchen";
 import { dayChecklist, daysFollowed, streakToCarry } from "./progress";
 import type { AppState, DailyLog, Targets, UserProfile } from "./types";
 import { kgToLb } from "./units";
@@ -251,7 +252,9 @@ export function applyCycleAdaptation(state: AppState, today: string, preview = p
     profile: preview.nextProfile,
     targets: preview.after,
     plan,
+    // Week 1 is another week now: a tick from the last month would say that food is bought.
     groceryChecks: {},
+    ...(state.stock && { stock: withoutLines(state.stock) }),
     adjustments: [],
     settings: { ...state.settings, streak: streakToCarry(state) },
     followedBefore: daysFollowed(state),

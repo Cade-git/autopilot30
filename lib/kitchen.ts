@@ -4,7 +4,7 @@ import { targetsOn } from "./checkin";
 import { addDays, daysBetween } from "./dates";
 import { getFastFood } from "./data/library";
 import { FREEZE_AFTER_DAYS, shelfLife } from "./freshness";
-import { buildGroceryList, checkKey, foodsAhead, isMoreKey, WEEK_COUNT, weekIndexFor } from "./groceries";
+import { buildGroceryList, checkKey, foodsAhead, isMoreKey, moreKey, WEEK_COUNT, weekIndexFor } from "./groceries";
 import { addStock, bestBy, freezeFood, mealFoods, missingFoods, onHand, returnFoods, setLine, takeBack, tidyStock, takeFoods, type Stock } from "./logic/inventory";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { isStapleName, type FoodAmount } from "./logic/storeFoods";
@@ -253,9 +253,9 @@ export function planNewRecipe(s: AppState, id: string, today: string): { state: 
   return { state: { ...added.state, plan: markBatches(plan, s.cooked) }, date: added.date };
 }
 
-/** Puts a day back exactly as it was, with the food that belonged to it. */
-export function restoreDay(s: AppState, day: DailyPlan, stock: AppState["stock"], offPlan = s.offPlan): AppState {
-  return { ...withDay(s, day), stock, offPlan };
+/** Puts a day back exactly as it was, with the food that belonged to it and the grocery ticks that stood for it. */
+export function restoreDay(s: AppState, day: DailyPlan, stock: AppState["stock"], offPlan = s.offPlan, groceryChecks = s.groceryChecks): AppState {
+  return { ...withDay(s, day), stock, offPlan, groceryChecks };
 }
 
 /* Groceries */
@@ -263,6 +263,58 @@ export function restoreDay(s: AppState, day: DailyPlan, stock: AppState["stock"]
 export function groceryItems(s: AppState, week: number, today: string): GroceryItem[] {
   return ready(s) ? buildGroceryList(s.plan, week, s.groceryChecks, kcalOn(s), { stock: stockOf(s), today }) : [];
 }
+
+/**
+ * After the plan changed: which grocery ticks still stand. A food the list now asks more of loses its tick, so it is on
+ * the list again for what is missing. Everything that was bought stays in the kitchen. Call it once for a whole action,
+ * with the state before it and the state it ends in: judged step by step, a need that goes up and down again would cost
+ * a tick. `rebuilt`: the meals were made again, so foods no meal uses any more lose their tick too. After a change to one
+ * day they keep it, for that change may be taken back.
+ */
+export function keepTicks(before: AppState, after: AppState, today: string, { rebuilt = false } = {}): AppState {
+  const sameNeeds = before.plan === after.plan && before.targets === after.targets && before.adjustments === after.adjustments;
+  if (sameNeeds || !ready(before) || !ready(after)) return after;
+  const now = after.plan.find((d) => d.date >= today);
+  const cleared = new Set<string>();
+  const kitchen = stockOf(after);
+  let stock = kitchen;
+  for (let week = now ? weekIndexFor(now.dayNumber) : WEEK_COUNT; week < WEEK_COUNT; week++) {
+    const start = checkKey(week, "");
+    const ticked = Object.keys(after.groceryChecks).filter((key) => after.groceryChecks[key] && key.startsWith(start)).map((key) => key.slice(start.length));
+    if (!ticked.length) continue;
+    // Every week is held against all the ticks there were. One week's cleared tick must not make another's look covered.
+    const [was, is] = [before, after].map((s) => new Map(groceryItems(s, week, today).map((item) => [item.key, item])));
+    for (const key of ticked) {
+      const row = is.get(key);
+      const old = was.get(key);
+      const need = row?.covers ?? 0;
+      const inKitchen = !!row && !isStapleName(row.food.name) && kitchen[key]?.unit === row.food.unit;
+      const more = (rows: typeof is) => rows.get(moreKey(key))?.food.qty ?? 0;
+      const rose = !old || need > (old.covers ?? 0) + 0.01;
+      // What is at home may cover it. Without a record of that there is only the line itself: it takes a bigger package.
+      const short = inKitchen ? more(is) > more(was) + 0.01 : old && row ? row.food.qty > old.food.qty + 0.01 : rebuilt;
+      if (row ? rose && short : rebuilt) {
+        cleared.add(checkKey(week, key));
+        // Only the note on what the line stood for goes. The food itself was really bought.
+        stock = setLine(stock, key, week, null);
+        continue;
+      }
+      // Needed less now: the line stands for no more than that. What is over may be eaten before the need goes up again.
+      const line = stock[key]?.lists?.[week];
+      if (line && line.covers > need + 0.01) stock = setLine(stock, key, week, { ...line, covers: need });
+    }
+  }
+  if (!cleared.size && stock === kitchen) return after;
+  return {
+    ...after,
+    groceryChecks: cleared.size ? Object.fromEntries(Object.entries(after.groceryChecks).filter(([key]) => !cleared.has(key))) : after.groceryChecks,
+    ...(after.stock && { stock: { ...stock } }),
+  };
+}
+
+/** For a new 30 days: the food stays, what it was bought for does not. Those weeks are over, and the new ones have the same numbers. */
+export const withoutLines = (stock: AppState["stock"]): AppState["stock"] =>
+  stock && Object.fromEntries(Object.entries(stock).map(([key, { lists: _lists, ...item }]) => [key, item]));
 
 const buyId = (week: number, key: string) => `buy:${week}:${key}`;
 

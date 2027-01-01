@@ -71,6 +71,10 @@ export function applyLocalQuiz(
     plan: keep ? keepLivedDays(state.plan, plan, today, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }, state.cooked) : plan,
     logs: keep ? state.logs : {},
     ...(keep && state.cooked && { cooked: state.cooked }),
+    // What the ticks stand for, and the days that can still be put back.
+    ...(keep && state.stock && { stock: state.stock }),
+    ...(keep && state.offPlan && { offPlan: state.offPlan }),
+    ...(keep && state.followedBefore !== undefined && { followedBefore: state.followedBefore }),
     groceryChecks: keep ? state.groceryChecks : {},
     adjustments: keep && state.targets?.calorieTarget === targets.calorieTarget ? state.adjustments : [],
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? [])],
@@ -146,7 +150,7 @@ export function enterDemoApp(state: AppState): AppState {
   return { ...state, access: "paid" };
 }
 
-/** Recalculate targets and rebuild today + upcoming days, keeping meals already lived. */
+/** Recalculate targets and rebuild today + upcoming days, keeping meals already lived. The grocery ticks are for keepTicks to go through. */
 export function rebuildUpcomingPlan(state: AppState, today: string, profile: UserProfile, prefs?: PlanBuildPrefs): AppState | PlanProblem {
   if (!isHealthyPlan(profile)) return "unhealthy";
   const nextPrefs = prefsOf(state, prefs, today);
@@ -160,7 +164,6 @@ export function rebuildUpcomingPlan(state: AppState, today: string, profile: Use
     profile,
     targets,
     plan: keepLivedDays(state.plan, plan, today, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }, state.cooked),
-    groceryChecks: {},
     adjustments: state.targets?.calorieTarget === targets.calorieTarget ? state.adjustments : [],
     favoriteMealIds: [...(nextPrefs.favoriteMealIds ?? state.favoriteMealIds)],
     foodDislikes: [...(nextPrefs.foodDislikes ?? state.foodDislikes)],

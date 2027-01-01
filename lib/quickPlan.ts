@@ -72,5 +72,5 @@ export function swapOutSlow(s: AppState, today: string): AppState {
   const planChanged = plan.some((day, i) => day !== s.plan[i]);
   const savedChanged = Object.entries(offPlan).some(([date, saved]) => saved !== s.offPlan![date]);
   if (!planChanged && !savedChanged) return settlePlan(s, today);
-  return settlePlan({ ...s, ...(planChanged ? { plan: markBatches(plan, s.cooked), groceryChecks: {} } : {}), ...(savedChanged ? { offPlan } : {}) }, today);
+  return settlePlan({ ...s, ...(planChanged ? { plan: markBatches(plan, s.cooked) } : {}), ...(savedChanged ? { offPlan } : {}) }, today);
 }

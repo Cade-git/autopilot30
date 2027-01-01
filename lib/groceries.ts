@@ -161,6 +161,7 @@ function otherWeeks(plan: DailyPlan[], weekIndex: number, checks: Record<string,
 
 /** Ends the key of a second line for a food already bought, when a swap needs more of it. */
 const MORE = "+more";
+export const moreKey = (key: string) => key + MORE;
 export const isMoreKey = (key: string) => key.endsWith(MORE);
 
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -212,12 +213,12 @@ export function buildGroceryList(
     // Ticked: only what a swap has asked for since. Whatever happened to the food in between, the line stands for it.
     if (!line) {
       // Ticked before the app wrote down what a line stands for. Later weeks have rows of their own.
-      items.push(row(need.key + MORE, need.ahead - have, false));
+      items.push(row(moreKey(need.key), need.ahead - have, false));
       continue;
     }
     // Held against the meals to come, not the whole week: late in a week a small part of it can be all of a meal.
     const short = need.qty - line.covers;
-    if (!enough(need.ahead - short, need.ahead)) items.push(row(need.key + MORE, Math.min(short, need.ahead - have), false));
+    if (!enough(need.ahead - short, need.ahead)) items.push(row(moreKey(need.key), Math.min(short, need.ahead - have), false));
   }
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }
