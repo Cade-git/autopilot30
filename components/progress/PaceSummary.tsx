@@ -4,7 +4,6 @@ import { Card } from "@/components/ui/Card";
 import { PaceNote } from "@/components/progress/PaceNote";
 import { completedDays, isFreshStartDay, planPaceStatus, trendLine, weekTrend } from "@/components/progress/pace";
 import { currentDayNumber } from "@/lib/plan";
-import { adherence } from "@/lib/progress";
 import type { DailyLog, DailyPlan, UnitSystem } from "@/lib/types";
 
 interface Props {
@@ -19,22 +18,21 @@ interface Props {
 
 /**
  * The line under "Day N of 30". Day 1 says what to do; after that it counts what is done. A count of nothing is
- * left out: "0 days complete · 0% adherence" reads as a failing grade and tells nobody anything. The line above
+ * left out: "0 days complete" reads as a failing grade and tells nobody anything. The line above
  * already says which day it is, so this one does not say it again.
  */
-export function paceDetail(fresh: boolean, done: number, rate: number): string | null {
+export function paceDetail(fresh: boolean, done: number): string | null {
   if (fresh) return "Tick off your meals and steps";
   if (done <= 0) return null;
-  return `${done} ${done === 1 ? "day" : "days"} complete · ${rate}% adherence`;
+  return `${done} ${done === 1 ? "day" : "days"} complete`;
 }
 
 export function PaceSummary({ plan, logs, startDate, today, units, sinceStart }: Props) {
   const day = currentDayNumber(startDate, today);
   const done = completedDays(plan, logs, today);
-  const rate = adherence(plan, logs, today);
   const status = planPaceStatus(plan, logs, today);
   const trend = trendLine(weekTrend(logs, today), units, sinceStart);
-  const detail = paceDetail(isFreshStartDay(plan, today), done, rate);
+  const detail = paceDetail(isFreshStartDay(plan, today), done);
   // Until there is a trend the chart card below says what to do next. Saying it here as well asked three times.
   const weight = trend;
 
