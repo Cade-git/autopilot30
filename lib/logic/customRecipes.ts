@@ -1,4 +1,5 @@
 import { readCreatorHandle, readSiteName, readSourceUrl } from "../recipeLink";
+import { isRecord } from "../guards";
 import { formatQty } from "../units";
 import { canonicalRecipeUnit, guessAisle, isVagueFood, splitIngredientList, toIngredient } from "./ingredientLine";
 import type { Aisle, Ingredient, Meal, MealSlot } from "../types";
@@ -82,7 +83,6 @@ export interface ParseRecipeResult {
   note?: string;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown, fallback: number, min: number, max: number) => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   if (!Number.isFinite(n)) return fallback;

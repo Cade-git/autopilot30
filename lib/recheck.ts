@@ -6,6 +6,7 @@ import { addDays, daysBetween } from "./dates";
 import { isDemo, isFilming } from "./demo";
 import { isPlanFinished } from "./plan";
 import type { AppState, NewTargets, NewTargetsWhy, Targets, UserProfile } from "./types";
+import { num } from "./wording";
 
 /**
  * Targets follow the scale by themselves: every 14 days, and when a new 30 days starts. The weigh-ins are already in the
@@ -104,7 +105,6 @@ export function recheckTargets(state: AppState, today: string): AppState {
 }
 
 const lb = (kg: number, units: UserProfile["units"]) => (units === "metric" ? `${(Math.round(kg * 10) / 10).toFixed(1)} kg` : `${Math.round(kg * 2.20462)} lb`);
-const num = (n: number) => n.toLocaleString("en-US");
 
 /** What the card says: one or two sentences on why. */
 export function whyNewTargets(t: NewTargets, units: UserProfile["units"]): string {

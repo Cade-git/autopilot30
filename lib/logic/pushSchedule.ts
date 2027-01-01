@@ -1,6 +1,7 @@
 import { addDays, isDateKey, parseDateKey } from "../dates";
 import { SLOT_LABEL } from "../plan";
 import type { MealSlot } from "../types";
+import { listed } from "../wording";
 
 export const PUSH_SLOTS = [
   "morning_summary",
@@ -353,8 +354,6 @@ export interface TonightKitchen {
   missing: string[];
   thaw?: { foods: string[]; meal: string };
 }
-
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /** Tonight's dinner in one line. `early`: the morning chance, only for what has to cook for hours. */
 export function tonightMessage(day: PushDay | null, kitchen: TonightKitchen | null = null, early = false): PushMessage | null {

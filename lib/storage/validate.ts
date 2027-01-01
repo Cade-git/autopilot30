@@ -4,6 +4,7 @@ import { getFastFood, libraryMeal } from "../data/library";
 import { STAPLES } from "../data/staples";
 import { isDateKey } from "../dates";
 import { isEatingStyle } from "../eatingStyle";
+import { isNumber, isRecord } from "../guards";
 import { isStockItem, STOCK_KEY_MAX } from "../logic/inventory";
 import { isEstimateId } from "../offPlan";
 import { readPlanInput } from "../planRequest";
@@ -14,13 +15,12 @@ import { isLoggedFoods } from "../logic/loggedFood";
 import { isWaterAdds, isWaterUnit, WATER_OZ_MAX, WATER_TARGET_MAX_OZ, WATER_TARGET_MIN_OZ } from "../logic/water";
 import { isWorkoutLogList, isWorkoutMode } from "../logic/workouts";
 import { normalizeReviewDismissCount, normalizeReviewTimestamp } from "../review/prompt";
+import { MEAL_SLOTS } from "../slots";
 import { LOG_FIELDS } from "../sync";
 import type { AppState } from "../types";
 
 /** Saved data can be damaged, outdated, or edited by hand. Anything the screens could trip over fails here. */
 type Rec = Record<string, unknown>;
-const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
-const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const within = (v: unknown, min: number, max: number) => isNumber(v) && v >= min && v <= max;
 const optional = (v: unknown, check: (v: unknown) => boolean) => v === undefined || check(v);
 const isUnsentIds = (v: unknown) => Array.isArray(v) && v.length <= 200 && v.every((id) => typeof id === "string" && id.length <= 120);
@@ -38,7 +38,7 @@ const isOrderId = (id: unknown) =>
   typeof id === "string" && (isEstimateId(id) || !!getFastFood(id) || isLegacyOrderId(id) || (!onServer && LIBRARY_ID.test(id)));
 const isPortion = (n: unknown) => within(n, 0.25, 6);
 const MAX_FAVORITES = 1000;
-const SLOTS = ["breakfast", "lunch", "dinner", "snack"];
+const SLOTS: readonly string[] = MEAL_SLOTS;
 const knownMealId = (id: unknown, extra: ReadonlySet<string>) => typeof id === "string" && (isMealId(id) || extra.has(id) || isCustomRecipeId(id));
 
 const isMealValue = (m: unknown, extra: ReadonlySet<string> = new Set()) =>

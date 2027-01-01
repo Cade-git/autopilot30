@@ -1,3 +1,5 @@
+import { isNumber } from "../guards";
+
 export interface LoggedFood {
   id: string;
   name: string;
@@ -14,8 +16,6 @@ export interface LoggedFood {
 
 export const SERVING_MULTIPLIERS = [0.5, 1, 1.5, 2] as const;
 export type ServingMultiplier = (typeof SERVING_MULTIPLIERS)[number];
-
-const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 export function isLoggedFood(v: unknown): v is LoggedFood {
   if (typeof v !== "object" || v === null) return false;

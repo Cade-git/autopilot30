@@ -1,6 +1,7 @@
 import { MAX_PLAUSIBLE_AGE } from "./config";
 import { isDateKey } from "./dates";
 import { fromSavedDiet, isEatingStyle, isOldDiet } from "./eatingStyle";
+import { isNumber } from "./guards";
 import type { Pace, UserProfile } from "./types";
 import { STEP_TARGET_MAX, STEP_TARGET_MIN } from "./calc";
 import { isPlausibleWeightKg } from "./units";
@@ -9,7 +10,6 @@ import { isPlausibleWeightKg } from "./units";
 export type PlanInput = Omit<UserProfile, "id" | "createdAt" | "units">;
 
 const oneOf = <T,>(v: unknown, options: readonly T[]): v is T => options.includes(v as T);
-const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /** Returns a clean copy with only the known fields, or null when anything is off. */
 export function readPlanInput(v: unknown): PlanInput | null {

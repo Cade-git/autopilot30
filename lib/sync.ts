@@ -12,6 +12,7 @@ import { clampWaterTargetOz, normalizeWaterAdds, normalizeWaterUnit, ozToBottles
 import { normalizeWorkoutLogs, normalizeWorkoutMode } from "./logic/workouts";
 import { readPlanInput } from "./planRequest";
 import { reviewPromptFieldsOf } from "./review/prompt";
+import { MEAL_SLOTS } from "./slots";
 import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal, StockItem, UserProfile } from "./types";
 
 /**
@@ -39,7 +40,6 @@ import type { AppState, DailyLog, DailyPlan, MealSlot, PlannedMeal, StockItem, U
  */
 export type Entries = Record<string, unknown>;
 
-const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
 export const LOG_FIELDS = ["steps", "stepsDone", "weightKg", "forgiven", "water", "waterOz", "waterAdds", "workout", "extraFoods"] as const;
 
 /** Values the `sync_my_data` function does not know. Our server saves them through `sync_my_data_v2`. */
@@ -139,7 +139,7 @@ export function fromEntries(received: Entries, device: AppState): AppState {
   const synced: DailyPlan[] = [...days].sort(([x], [y]) => x - y).map(([dayNumber, meals]) => ({
     dayNumber,
     date: addDays(core!.profile!.startDate, dayNumber - 1),
-    meals: meals.sort((x, y) => SLOTS.indexOf(x.slot) - SLOTS.indexOf(y.slot)),
+    meals: meals.sort((x, y) => MEAL_SLOTS.indexOf(x.slot) - MEAL_SLOTS.indexOf(y.slot)),
   }));
   const cooked = rememberCooked(synced, device.cooked);
   const plan = markBatches(synced, cooked);

@@ -12,19 +12,14 @@ import { finishSetupShownThisOpen, shouldShowFinishSetup } from "@/lib/profile/f
 import { dayChecklist } from "@/lib/progress";
 import { readInstallDismissed } from "@/lib/pwa";
 import { reviewContextFromApp, shouldShowReviewPrompt } from "@/lib/review/prompt";
-import { guidedWorkoutActive, subscribeGuidedWorkout } from "@/lib/review/workoutGate";
 import { useApp } from "@/lib/store";
+import { useGuidedWorkoutActive } from "@/lib/ui/useGuidedWorkoutActive";
 
 /** Whether the review question is due. The rules are lib/review's own; this only gathers what they ask for. */
 export function useReviewDue() {
   const app = useApp();
   const pathname = usePathname() ?? "";
-  const [workoutActive, setWorkoutActive] = useState(false);
-  useEffect(() => {
-    const sync = () => setWorkoutActive(guidedWorkoutActive());
-    sync();
-    return subscribeGuidedWorkout(sync);
-  }, []);
+  const workoutActive = useGuidedWorkoutActive();
 
   const finishSetup =
     (typeof window !== "undefined" && finishSetupShownThisOpen()) ||

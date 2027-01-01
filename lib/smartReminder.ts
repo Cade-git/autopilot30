@@ -7,10 +7,10 @@ import { targetsOn } from "./checkin";
 import { getMeal, SLOT_LABEL } from "./plan";
 import { dayPortions } from "./portions";
 import type { AppState, MealSlot } from "./types";
+import { listed } from "./wording";
 
 export interface SmartReminder { title: string; body: string; url: string }
 
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const boughtWhen = (date: string, today: string) =>
   date === today ? "today" : daysBetween(date, today) < 7
     ? parseDateKey(date).toLocaleDateString("en-US", { weekday: "long" })

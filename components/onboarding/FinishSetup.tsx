@@ -8,6 +8,7 @@ import { EATING_STYLE_ICON } from "@/components/onboarding/eatingStyleIcons";
 import { FillList } from "@/components/onboarding/FillList";
 import { FieldError, NumberField } from "@/components/onboarding/NumberField";
 import { OptionCard } from "@/components/onboarding/OptionCard";
+import { ACTIVITIES, heightText } from "@/components/onboarding/quizAnswers";
 import { PacePicker } from "@/components/plan/PacePicker";
 import { bringIntoView, FILL_STEP, foodsStartOpen, useToastAboveFoot } from "@/components/onboarding/quizLayout";
 import { QuizSkeleton, QuizStep } from "@/components/onboarding/QuizStep";
@@ -27,51 +28,24 @@ import { heightAllowed, missingAnswer, paceToSave, readHeightCm, readWeightKg, t
 import { goalOf } from "@/lib/calc";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
+import type { OnboardingDraftAnswers } from "@/lib/onboardingDraft";
 import { missingRequiredQuizFields, type RequiredQuizField } from "@/lib/profile/required";
 import { FINISH_SETUP_PATH, markFinishSetupThisOpen, shouldShowFinishSetup } from "@/lib/profile/finishSetup";
 import { useApp } from "@/lib/store";
 import { EATING_STYLES } from "@/lib/eatingStyle";
-import type { ActivityLevel, DietPreference, Pace, Sex, UnitSystem, UserProfile } from "@/lib/types";
+import type { UnitSystem, UserProfile } from "@/lib/types";
 import {
-  cmToIn,
   parseNumber,
   toDisplayWeight,
   weightUnit,
 } from "@/lib/units";
 
-const ACTIVITIES: { id: ActivityLevel; label: string; description: string }[] = [
-  { id: "sedentary", label: "Mostly sitting", description: "Desk job, little walking" },
-  { id: "light", label: "Lightly active", description: "Walks some days, light activity 1–3 days/week" },
-  { id: "moderate", label: "Moderately active", description: "Active most days, exercise 3–5 days/week" },
-  { id: "very", label: "Very active", description: "Physical job or hard exercise 6–7 days/week" },
-];
-
 const STATS_FIELDS: RequiredQuizField[] = ["sex", "age", "heightCm", "startWeightKg"];
 
-interface Draft {
-  units: UnitSystem;
-  sex: Sex | null;
-  age: string;
-  feet: string;
-  inches: string;
-  cm: string;
-  weight: string;
-  goal: string;
-  activity: ActivityLevel | null;
-  diet: DietPreference | null;
-  meals: 2 | 3 | null;
-  pace: Pace;
-  foodDislikes: string[];
-  foodLikes: string[];
-}
+type Draft = OnboardingDraftAnswers;
 
 const weightText = (kg: number, units: UnitSystem) =>
   String(Number(toDisplayWeight(kg, units).toFixed(units === "metric" ? 2 : 1)));
-
-function heightText(cm: number) {
-  const total = Math.round(cmToIn(cm));
-  return { feet: String(Math.floor(total / 12)), inches: String(total % 12), cm: String(Math.round(cm)) };
-}
 
 function draftFrom(profile: Partial<UserProfile> | null, foodDislikes: string[], foodLikes: string[]): Draft {
   const units = profile?.units === "metric" ? "metric" : "imperial";

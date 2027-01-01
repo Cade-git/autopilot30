@@ -49,6 +49,7 @@ import { dayChecklist, daysFollowed } from "@/lib/progress";
 import { openShareToday } from "@/lib/shareEvent";
 import { useApp } from "@/lib/store";
 import type { DailyLog, MealSlot } from "@/lib/types";
+import { listed } from "@/lib/wording";
 
 const NextStepCard = dynamic(() => import("@/components/today/NextStepCard").then((mod) => mod.NextStepCard), { ssr: false });
 const WeekSheet = dynamic(() => import("@/components/today/WeekSheet").then((mod) => mod.WeekSheet), { ssr: false });
@@ -291,7 +292,7 @@ function Today({ state }: { state: ReadyState }) {
               </div>
             ))}
             {dayNote && <p className={`${CARD_INSET} text-sm text-muted`}>{dayNote}</p>}
-            {thaw && <p className={`${CARD_INSET} text-sm text-muted`}>Move the {listNames(thaw.foods)} from the freezer to the fridge today, for tomorrow&apos;s {thaw.meal}.</p>}
+            {thaw && <p className={`${CARD_INSET} text-sm text-muted`}>Move the {listed(thaw.foods)} from the freezer to the fridge today, for tomorrow&apos;s {thaw.meal}.</p>}
           </section>
 
           <DailyChecklist rows={checklistRows(checklist, log, targets, profile.units)} footer={past ? undefined : paceLine(checklist, logs, app.today, profile.units)} />
@@ -350,10 +351,8 @@ function Today({ state }: { state: ReadyState }) {
 const lastWeightKg = (logs: Record<string, DailyLog>, date: string): number | undefined =>
   Object.values(logs).filter((l) => l.date < date && l.weightKg !== undefined).sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg;
 
-const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-
 /** Only when it matters: food in this meal that is best used by tomorrow. */
 function UseSoonNote({ foods }: { foods: string[] }) {
   if (!foods.length) return null;
-  return <span className="mt-0.5 block text-caption text-streak-dark">Use soon: {listNames(foods)}. {DATES_NOTE}</span>;
+  return <span className="mt-0.5 block text-caption text-streak-dark">Use soon: {listed(foods)}. {DATES_NOTE}</span>;
 }

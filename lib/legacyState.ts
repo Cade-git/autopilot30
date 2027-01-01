@@ -1,5 +1,6 @@
 import { currentMealId, currentOrderId, isLegacyMealId, isLegacyOrderId } from "./data/legacyMeals";
 import { fromSavedDiet, isEatingStyle } from "./eatingStyle";
+import { isRecord } from "./guards";
 import type { Entries } from "./sync";
 
 /**
@@ -8,7 +9,6 @@ import type { Entries } from "./sync";
  * Running it twice changes nothing.
  */
 type Rec = Record<string, unknown>;
-const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const mealId = (id: unknown) => (typeof id === "string" ? currentMealId(id) : id);
 
 export function upgradeMeal<T>(meal: T): T {

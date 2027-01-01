@@ -1,4 +1,5 @@
 import { libraryVersion, setLibrary, type Library } from "../data/library";
+import { MEAL_SLOTS } from "../slots";
 import type { FastFoodOrder, Ingredient, Meal, MealProtein, MealSlot, MealTag } from "../types";
 import seed from "./librarySeed.json";
 import { asServer } from "./supabase";
@@ -9,7 +10,6 @@ const FRESH_MS = 5 * 60_000;
 const RETRY_MS = 30_000;
 
 type Row = Record<string, unknown>;
-const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
 const PROTEINS: MealProtein[] = ["beef", "chicken", "seafood", "pork", "vegetarian"];
 const AISLES = ["meat_deli", "dairy_eggs", "produce", "pantry_frozen"];
 const text = (v: unknown): v is string => typeof v === "string" && v.length > 0;
@@ -30,12 +30,12 @@ const servingsOf = (row: Row): number => {
 export function mealFromRow(row: Row): Meal | null {
   const { ingredients, steps, tags } = row;
   if (
-    !text(row.id) || !text(row.name) || !SLOTS.includes(row.slot as MealSlot) || !PROTEINS.includes(row.protein as MealProtein) ||
+    !text(row.id) || !text(row.name) || !MEAL_SLOTS.includes(row.slot as MealSlot) || !PROTEINS.includes(row.protein as MealProtein) ||
     ![row.prep_minutes, row.calories, row.protein_g, row.carbs_g, row.fat_g, row.fiber_g].every(amount) || !row.calories ||
     !Array.isArray(ingredients) || !ingredients.length || !ingredients.every(isIngredient) || !Array.isArray(steps) || !steps.every(text) || !Array.isArray(tags)
   ) return null;
   const vegetarian = row.protein === "vegetarian";
-  const fits = Array.isArray(row.also_fits) ? (row.also_fits as MealSlot[]).filter((slot) => SLOTS.includes(slot)) : [];
+  const fits = Array.isArray(row.also_fits) ? (row.also_fits as MealSlot[]).filter((slot) => MEAL_SLOTS.includes(slot)) : [];
   return {
     id: row.id,
     name: row.name,
@@ -111,7 +111,7 @@ async function rows(table: "meals" | "fast_food_orders"): Promise<Row[]> {
 /** Enough of every kind to fill a week. Anything less means a half-finished edit, and the old copy is better. */
 const isUsable = (library: Omit<Library, "version">) => {
   const live = library.meals.filter((meal) => !meal.retired);
-  return SLOTS.every((slot) => live.filter((meal) => meal.slot === slot).length >= 5) && library.fastFood.some((order) => !order.retired);
+  return MEAL_SLOTS.every((slot) => live.filter((meal) => meal.slot === slot).length >= 5) && library.fastFood.some((order) => !order.retired);
 };
 
 let cached: { library: Library; until: number } | null = null;
