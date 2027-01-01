@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { motion, useReducedMotion } from "@/components/ui/motion";
 import { softSpring } from "@/components/ui/springs";
 import { DATES_NOTE } from "@/lib/freshness";
+import { ROW_LEAVE } from "./GroceryRow";
 
 /** How long the tip stays if nobody touches it. */
 export const FREEZE_TIP_MS = 14_000;
@@ -67,7 +68,7 @@ export function FreezeTip({ tip, onFroze, onDismiss }: { tip: FreezeTipState; on
     <motion.li
       initial={reduce ? false : { opacity: 0, height: 0 }}
       // The same spring as the rows closing the gap. Any faster, and the rows below are pushed too far and slide back.
-      animate={{ opacity: 1, height: "auto", transition: reduce ? { duration: 0 } : { ...softSpring, delay: 0.24 } }}
+      animate={{ opacity: 1, height: "auto", transition: reduce ? { duration: 0 } : { ...softSpring, delay: ROW_LEAVE.delay + ROW_LEAVE.duration } }}
       exit={{ opacity: 0, height: 0, transition: { duration: reduce ? 0 : 0.18 } }}
       className="overflow-hidden"
     >

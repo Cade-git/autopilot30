@@ -9,7 +9,7 @@ vi.mock("@/components/ui/motion", async (original) => ({ ...(await original<type
 import { LIST_MEMORY_KEY } from "@/lib/config";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { FREEZE_TIP_MS, FREEZE_TIP_REST_MS, FreezeTip, freezeTipFood, freezeTipLeft, freezeTipText } from "@/components/groceries/FreezeTip";
-import { GroceryRows, groceryRowLabel } from "@/components/groceries/GroceryRow";
+import { GroceryRows, groceryRowLabel, ROW_LEAVE } from "@/components/groceries/GroceryRow";
 import {
   readListMemory, rememberScroll, rememberWeek, saveListMemory, scrollToRestore, weekToOpen,
 } from "@/components/groceries/listMemory";
@@ -256,7 +256,9 @@ describe("the freezer tip", () => {
     engine.here = true;
     renderToStaticMarkup(createElement(Probe));
     engine.here = false;
-    expect(drawn!.props.animate.transition).toEqual({ ...softSpring, delay: 0.24 });
+    expect(drawn!.props.animate.transition).toEqual({ ...softSpring, delay: ROW_LEAVE.delay + ROW_LEAVE.duration });
+    // A tap on a row that is leaving is lost, so it is gone soon.
+    expect(ROW_LEAVE.delay + ROW_LEAVE.duration).toBeLessThanOrEqual(0.16);
   });
 
   it("keeps its buttons on the right, away from where the next row's box had been", () => {
@@ -607,6 +609,17 @@ describe("card titles on Groceries and Progress", () => {
     const titles = [...drawn.matchAll(/<h2 class="([^"]*)"/g)].map((m) => m[1].split(" ").filter((cls) => /^(?:card-title|font-(?:sans|serif)|text-)/.test(cls) && !/^text-(?:balance|left|center)$/.test(cls)).filter((cls) => !cls.startsWith("[@media")).join(" "));
     expect(titles).toHaveLength(8);
     expect(new Set(titles)).toEqual(new Set(["card-title"]));
+  });
+});
+
+describe("a long grocery list", () => {
+  it("leaves an aisle that is off screen undrawn, and keeps about its height free", () => {
+    const list = buildGroceryList(freshPlan().plan, 0, {}, () => freshPlan().targets!).slice(0, 5);
+    const card = (props: object) => /<div class="([^"]*)" style="([^"]*)"/.exec(renderToStaticMarkup(createElement(AisleGroup, { label: "Produce", items: list, onToggle: () => {}, ...props })))!;
+    expect(card({})[1]).toContain("aisle-card");
+    expect(card({})[2]).toBe("contain-intrinsic-size:auto 309px");
+    expect(card({ collapsible: true })[2]).toBe("contain-intrinsic-size:auto 44px");
+    expect(readFileSync("app/globals.css", "utf8")).toMatch(/\.aisle-card \{ content-visibility: auto; \}/);
   });
 });
 
