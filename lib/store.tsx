@@ -108,6 +108,8 @@ function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState
 const LIBRARY_EVERY_MS = 6 * 3_600_000;
 /** How long the outline stays up before it offers to open the saved plan without an answer from the server. */
 const SLOW_MS = 4000;
+/** Away from the app for less than this is no reason to ask the account again. */
+const AWAY_MS = 30_000;
 
 /** Whether the app was used in this browser, so there is something to open. */
 export const usedHere = () => storage.load() !== null || demoSessionActive() || filmingSessionActive() || demoQueryOpen() || filmingQueryOpen();
@@ -165,8 +167,10 @@ function useAppStore(unused: boolean) {
   const retryTimer = useRef(0);
   const syncRetries = useRef(0);
   const rateLimitRetries = useRef(0);
-  /** The account whose data has been read since the app was opened. */
+  /** The account whose data has been read since the app was opened, or since they came back to it. */
   const readFrom = useRef<string | null>(null);
+  /** When the account was last asked what is new. */
+  const readAt = useRef(0);
 
   /** The sample user as it was loaded. */
   const sample = useRef<AppState | null>(null);
@@ -331,6 +335,7 @@ function useAppStore(unused: boolean) {
             m = mark.current = { ...m, saved: markSent(m.saved, changes) };
             store();
           }
+          readAt.current = Date.now();
           const answer = await postSync(m.user, m.rev, changes, opts);
           if (answer && typeof answer === "object" && "badKey" in answer) {
             console.error(`sync skipped invalid entry ${answer.badKey}`);
@@ -601,6 +606,8 @@ function useAppStore(unused: boolean) {
           setChecked(true);
           return;
         }
+        // Back after a while, online again, or a new day: take in what other devices changed, even with nothing to send.
+        if (user && Date.now() - readAt.current > AWAY_MS) readFrom.current = null;
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
@@ -611,6 +618,7 @@ function useAppStore(unused: boolean) {
           const local = isPlaceholderProfile(ref.current) ? { ...emptyState(), settings: ref.current.settings } : ref.current;
           const previousMark = mark.current;
           mark.current = { user, rev: 0, saved: {} };
+          readAt.current = Date.now();
           const pulled = await postSync(user, 0, {});
           if (pulled === "consent") {
             // Leave the marker unset so a later start() pulls the account after /agree.
@@ -744,7 +752,7 @@ function useAppStore(unused: boolean) {
     const onPageHide = () => flushForHide();
     // Coming back to a window that was never hidden. Not on every click into it.
     const onFocus = () => {
-      if (document.visibilityState === "visible" && Date.now() - asked > 30_000) refresh();
+      if (document.visibilityState === "visible" && Date.now() - asked > AWAY_MS) refresh();
     };
     const stopWatching = storage.watch((other) => {
       if (filming.current || demoSession.current) return;

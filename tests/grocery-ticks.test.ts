@@ -323,6 +323,9 @@ describe("in the app", () => {
   let app: ReturnType<typeof useApp>;
   let root: Root | null = null;
   const USER = "11111111-1111-4111-8111-111111111111";
+  /** What was sent with each sync, and what another phone changed that the next one brings. */
+  let sent: object[] = [];
+  let news: object = {};
   function Probe() {
     app = useApp();
     return null;
@@ -332,7 +335,13 @@ describe("in the app", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const path = String(url);
       if (path.includes("/api/access")) return Response.json(paid ? { paid: true, user: USER, email: "a@example.com", consented: true, currentConsent: true } : { paid: false, user: null, email: null, consented: false, currentConsent: false });
-      if (path.includes("/api/sync")) return Response.json({ rev: 5, entries: (JSON.parse(String(init?.body)) as { changes: object }).changes });
+      if (path.includes("/api/sync")) {
+        const { changes } = JSON.parse(String(init?.body)) as { changes: object };
+        const entries = { ...news, ...changes };
+        sent.push(changes);
+        news = {};
+        return Response.json({ rev: 5, entries });
+      }
       if (path.includes("/api/plan")) return Response.json(buildPersonalizedPlan(state.profile!));
       if (path.includes("/api/library")) return new Response(null, { status: 204 });
       return Response.json({});
@@ -354,6 +363,8 @@ describe("in the app", () => {
     vi.setSystemTime(new Date(`${START}T12:00:00`));
     window.localStorage.clear();
     window.sessionStorage.clear();
+    sent = [];
+    news = {};
   });
   afterEach(async () => {
     await act(async () => root?.unmount());
@@ -427,5 +438,33 @@ describe("in the app", () => {
     expect(app.state!.plan[0]).toEqual(s.plan[0]);
     expect(ticks(app.state!)).toEqual([checkKey(0, key)]);
     expect(amounts(app.state!)).toEqual(bought);
+  });
+
+  it("brings what another phone ticked when they come back after a while, in one request", async () => {
+    const s = person();
+    await open(s, true);
+    expect(sent).toEqual([{}]);
+    const [theirs, mine, later] = rows(s).map((row) => checkKey(0, row.key));
+    const comeBack = () => document.dispatchEvent(new Event("visibilitychange"));
+    const away = () => act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    news = { [`grocery:${s.planId}:${theirs}`]: true };
+    // A glance at another app is no reason to ask.
+    await run(comeBack);
+    expect(sent).toHaveLength(1);
+    await away();
+    expect(sent).toHaveLength(1);
+    await run(comeBack);
+    expect(sent).toEqual([{}, {}]);
+    expect(ticks(app.state!)).toEqual([theirs]);
+    await run(comeBack);
+    expect(sent).toHaveLength(2);
+    // What they tap right after coming back stays.
+    await away();
+    news = { [`grocery:${s.planId}:${later}`]: true };
+    await run(() => {
+      comeBack();
+      app.toggleGrocery(0, mine.slice(2));
+    });
+    expect(ticks(app.state!).sort()).toEqual([theirs, mine, later].sort());
   });
 });
