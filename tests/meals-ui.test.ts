@@ -22,16 +22,19 @@ describe("meal photos", () => {
   afterEach(() => setLibrary(bundledLibrary()));
 
   it("shows our photo when there is one and a quiet placeholder when there isn't", () => {
-    expect(MEAL_PHOTO_IDS.size).toBe(238);
+    expect(MEAL_PHOTO_IDS.size).toBe(255);
     for (const id of MEAL_PHOTO_IDS) {
       expect(existsSync(path.join(root, "public/meals", `${id}.webp`)), id).toBe(true);
       expect(existsSync(path.join(root, "public/meals/thumbs", `${id}.webp`)), id).toBe(true);
     }
     // Every library meal has its photo or is on the list of photos we still want. Those never ask for a file.
     expect(MEALS.filter((meal) => !MEAL_PHOTO_IDS.has(meal.id)).map((meal) => meal.id)).toEqual([...MEAL_PHOTO_WANTED]);
-    for (const id of MEAL_PHOTO_WANTED) {
+    // Every library meal has a photo now, so a meal the photo list does not know stands in for one without a photo.
+    const standIn = { ...MEALS[0], id: "no-photo-stand-in" };
+    for (const meal of [standIn, ...[...MEAL_PHOTO_WANTED].map((id) => libraryMeal(id)!)]) {
+      const id = meal.id;
       expect([mealPhotoSrc(id), mealPhotoSrc(id, "full")], id).toEqual([null, null]);
-      const html = renderToStaticMarkup(createElement(Dish, { meal: libraryMeal(id)! }));
+      const html = renderToStaticMarkup(createElement(Dish, { meal }));
       // No file is asked for, so nothing can show as a broken image: a drawn icon stands in, and it is not read out.
       expect(html, id).not.toContain("<img");
       expect(html, id).toMatch(/<span[^>]*aria-hidden="true"[^>]*><svg/);
@@ -85,7 +88,7 @@ describe("meal photos", () => {
     // Inside a button that already says the meal's name, the photo is not read a second time.
     expect(attr(draw({ decorative: true }), "alt")).toBe("");
     // A recipe's large photo is left out when there is none, in place of an empty box.
-    const noPhoto = libraryMeal([...MEAL_PHOTO_WANTED][0])!;
+    const noPhoto = { ...MEALS[0], id: "no-photo-stand-in" };
     expect(renderToStaticMarkup(createElement(Dish, { meal: noPhoto, photoOnly: true }))).toBe("");
     expect(renderToStaticMarkup(createElement(Dish, { meal, photoOnly: true }))).toContain("<img");
     // Today's own card is covered in tests/great-today.test.ts ("loads its photo first").

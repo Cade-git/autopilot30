@@ -251,7 +251,9 @@ describe("the day's meals on a wide screen", () => {
 
 describe("a meal without a photo", () => {
   it("gets a picture for its meal of the day, so a list of them is not one tile repeated", () => {
-    const noPhoto = MEALS.filter((m) => MEAL_PHOTO_WANTED.has(m.id));
+    // Every library meal has a photo now, so meals the photo list does not know stand in for ones without a photo.
+    const listed = MEALS.filter((m) => MEAL_PHOTO_WANTED.has(m.id));
+    const noPhoto = listed.length ? listed : MEALS.map((m) => ({ ...m, id: "no-photo-stand-in" }));
     const tile = (slot: string) => {
       const found = noPhoto.find((m) => m.slot === slot) ?? { ...noPhoto[0], slot };
       return /data-slot-icon="([^"]+)"/.exec(draw(createElement(Dish, { meal: found as never })))?.[1];
@@ -331,7 +333,7 @@ describe("a recipe, wherever it is read", () => {
   it("shows the large photo only where it is asked for, and never an empty box", () => {
     expect(draw(createElement(MealDetails, { meal }))).not.toContain("<img");
     expect(draw(createElement(MealDetails, { meal, hero: true }))).toContain(`src="/meals/${meal.id}.webp"`);
-    const noPhoto = libraryMeal([...MEAL_PHOTO_WANTED][0])!;
+    const noPhoto = { ...meal, id: "no-photo-stand-in" };
     const html = draw(createElement(MealDetails, { meal: noPhoto, hero: true }));
     expect(html).not.toContain("<img");
     expect(html).not.toContain("photo-well");
