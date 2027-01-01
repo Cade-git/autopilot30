@@ -49,41 +49,18 @@
   padding: 8px 16px 0;
 }
 
+/* Pulled down to close the sheet, so it does not scroll it. */
+.share-today-head {
+  margin-bottom: 12px;
+  touch-action: none;
+}
+
 .share-today-grabber {
   margin: 4px auto 10px;
   height: 4px;
   width: 40px;
   border-radius: 999px;
   background: #dedee3;
-}
-
-.share-today-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.share-today-sheet-title {
-  margin: 0;
-  font-family: var(--font-fraunces), Georgia, serif;
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: -0.03em;
-}
-
-.share-today-close {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-right: -4px;
-  flex-shrink: 0;
-  border: 1px solid #dedee3;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #606066;
 }
 
 .share-today-preview {
@@ -144,10 +121,19 @@
   }
 }
 
-@media (min-width: 640px) {
+/* A dialog in the middle from a tablet up, like the other sheets. There is nothing to pull there. */
+@media (min-width: 768px) {
   .share-today-overlay {
     align-items: center;
     padding: 24px;
+  }
+
+  .share-today-head {
+    touch-action: auto;
+  }
+
+  .share-today-grabber {
+    display: none;
   }
 
   .share-today-sheet {

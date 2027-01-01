@@ -1,15 +1,10 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { movePull, pullCloses, startPull } from "@/lib/ui/sheetDrag";
-import type { Pull } from "@/lib/ui/sheetDrag";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useModalDialog } from "./useModalDialog";
-
-/** Pulling a sheet down is for phones, where it sits at the bottom, and for people who have not asked for less motion. */
-const canPull = () =>
-  typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { canSlide, slideOut, usePullDown } from "./usePullDown";
 
 /**
  * Bottom sheet (a centered dialog on a tablet and on desktop) on the native <dialog>, which handles focus trapping and Escape.
@@ -21,38 +16,30 @@ const canPull = () =>
  */
 export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useModalDialog();
-  const pull = useRef<Pull | null>(null);
   /** Once the body has moved under the title, a line shows where it goes. */
   const [scrolled, setScrolled] = useState(false);
 
-  const place = (offset: number, animate: boolean) => {
+  /** The sheet on its way out. */
+  const leaving = useRef<Animation | null>(null);
+  useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
-    dialog.style.transition = animate ? "transform var(--dur-fast) var(--ease-out)" : "none";
-    dialog.style.transform = offset ? `translateY(${offset}px)` : "";
-  };
+    return () => {
+      // Put away with its tab on its way out, it is closed by the time the tab comes back. Gone already: a choice inside closed it.
+      if (dialog?.isConnected) leaving.current?.finish();
+      else leaving.current?.cancel();
+    };
+  }, [ref]);
 
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "mouse" || !canPull() || (e.target as HTMLElement).closest("button, a, input")) return;
-    pull.current = startPull(e.clientY, e.timeStamp);
+  /** For Close, the shade, Escape and a pull: on a phone the sheet slides out first. A choice inside it closes it at once. */
+  const leave = () => {
+    const dialog = ref.current;
+    if (leaving.current) return;
+    if (!dialog || !canSlide()) return onClose();
+    dialog.dataset.leaving = "";
+    leaving.current = slideOut(dialog);
+    leaving.current.onfinish = () => onClose();
   };
-  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!pull.current) return;
-    const next = movePull(pull.current, e.clientY, e.timeStamp);
-    if (next.pull.pulling && !pull.current.pulling) e.currentTarget.setPointerCapture?.(e.pointerId);
-    pull.current = next.pull;
-    place(next.offset, false);
-  };
-  const onPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const ended = pull.current;
-    pull.current = null;
-    if (!ended?.pulling) return;
-    if (e.type === "pointerup" && pullCloses(ended)) {
-      // Out of view first, so closing never shows the sheet jumping back up.
-      place(ref.current?.offsetHeight ?? 600, true);
-      window.setTimeout(onClose, 160);
-    } else place(0, true);
-  };
+  const pullDown = usePullDown(ref, leave);
 
   return (
     <dialog
@@ -62,26 +49,23 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
         // A file picker inside the sheet sends its own "cancel" up here.
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        leave();
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) leave();
       }}
       onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
       className="sheet-dialog mx-auto !mb-0 !mt-auto max-h-[88dvh] w-full max-w-none scroll-pt-20 overflow-y-auto overscroll-contain rounded-t-sheet bg-surface p-0 text-ink shadow-sheet backdrop:bg-ink/40 sm:max-w-md md:!mb-auto md:rounded-sheet md:shadow-card"
     >
       <div
         data-sheet-head=""
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
+        {...pullDown}
         className={`sticky top-0 z-10 touch-none border-b bg-surface px-4 pb-2 pt-2 md:touch-auto ${scrolled ? "border-line" : "border-transparent"}`}
       >
         <div className="mx-auto h-1 w-10 rounded-full bg-line md:hidden" aria-hidden />
         <div className="flex items-center justify-between gap-2">
           <h2 tabIndex={-1} data-dialog-title="" className="font-serif text-lg font-medium tracking-[-0.03em] outline-none">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="btn-sheen -mr-1 grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted">
+          <button type="button" onClick={leave} aria-label="Close" className="btn-sheen -mr-1 grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted">
             <X size={22} aria-hidden />
           </button>
         </div>

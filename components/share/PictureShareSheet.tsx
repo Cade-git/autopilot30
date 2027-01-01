@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 
 import { Button } from "@/components/ui/Button";
 import { spring } from "@/components/ui/springs";
 import { useModalDialog } from "@/components/ui/useModalDialog";
+import { slideOut, usePullDown } from "@/components/ui/usePullDown";
 import {
   PictureLibraryError,
   SHARE_CARD_HEIGHT,
@@ -31,8 +32,15 @@ function statusCopy(result: ShareStatus | null): string | null {
 
 function ShareDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useModalDialog();
+  const sheet = useRef<HTMLDivElement>(null);
+  const pullDown = usePullDown(sheet, () => {
+    if (sheet.current) slideOut(sheet.current);
+    onClose();
+  });
   const reduce = useReducedMotion();
   const transition = reduce ? { duration: 0 } : spring;
+  // The page takes no taps until the sheet has gone, so it goes faster than it came: a spring takes half a second to rest.
+  const exit = { opacity: 0, transition: { duration: 0.14, ease: "easeOut" as const } };
   return (
     <motion.dialog
       ref={ref}
@@ -40,7 +48,7 @@ function ShareDialog({ title, onClose, children }: { title: string; onClose: () 
       className="share-today-overlay"
       initial={reduce ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={reduce ? undefined : { opacity: 0 }}
+      exit={reduce ? undefined : exit}
       transition={transition}
       onCancel={(event) => {
         event.preventDefault();
@@ -49,13 +57,23 @@ function ShareDialog({ title, onClose, children }: { title: string; onClose: () 
       onClick={onClose}
     >
       <motion.div
+        ref={sheet}
         className="share-today-sheet"
         initial={reduce ? false : { opacity: 0, transform: "translateY(28px)" }}
         animate={{ opacity: 1, transform: "translateY(0px)" }}
-        exit={reduce ? undefined : { opacity: 0, transform: "translateY(28px)" }}
+        exit={reduce ? undefined : { ...exit, transform: "translateY(28px)" }}
         transition={transition}
         onClick={(event) => event.stopPropagation()}
       >
+        <div className="share-today-head" {...pullDown}>
+          <div className="share-today-grabber" aria-hidden />
+          <div className="flex items-center justify-between gap-2">
+            <h2 tabIndex={-1} data-dialog-title="" className="font-serif text-lg font-medium tracking-[-0.03em] outline-none">{title}</h2>
+            <button type="button" onClick={onClose} aria-label="Close" className="btn-sheen -mr-1 grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted">
+              <X size={22} aria-hidden />
+            </button>
+          </div>
+        </div>
         {children}
       </motion.div>
     </motion.dialog>
@@ -195,13 +213,6 @@ export function PictureShareSheet<T>({ title, data, Card, prepare, text, filenam
         </div>
       )}
       <ShareDialog title={title} onClose={onClose}>
-        <div className="share-today-grabber" />
-        <div className="share-today-sheet-head">
-          <h2 className="share-today-sheet-title">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="share-today-close">
-            <X size={22} aria-hidden />
-          </button>
-        </div>
         <div ref={previewRef} className="share-today-preview">
           <div
             style={{
