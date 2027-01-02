@@ -392,6 +392,12 @@ describe("the recipe on screen", () => {
     expect(text(createElement(MealDetails, { meal: { ...chili, recipeServings: 2 } }))).not.toContain("Full batch");
     expect(text(createElement(MealDetails, { meal: { ...chili, recipeServings: 1 } }))).not.toContain("2 (save 1)");
   });
+  it("gives each choice the room its words need under 360px, where a third is narrower than Full batch", () => {
+    const html = renderToStaticMarkup(createElement(MealDetails, { meal: chili }));
+    const choices = html.match(/<button[^>]*role="radio"[^>]*>/g)!;
+    expect(choices).toHaveLength(3);
+    for (const choice of choices) expect(choice).toContain("max-[359px]:!flex-auto");
+  });
   it("shows Legal's wording for the saved plate", () => {
     expect(text(createElement(BatchPill, { role: "cook" })).trim()).toBe("Cook 2 · save 1 for tomorrow Refrigerate the extra portion within 2 hours of cooking.");
     expect(text(createElement(BatchPill, { role: "leftover" })).trim()).toBe("Leftover from last night · reheat until steaming hot (165°F)");

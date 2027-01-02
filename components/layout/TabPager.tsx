@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { askForView } from "@/components/meals/mealsView";
-import { Activity, Component, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Activity, Component, startTransition, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import ErrorScreen from "@/app/error";
@@ -23,6 +23,7 @@ import {
   tabHeading,
 } from "@/lib/ui/tabSwipe";
 import type { TabPath } from "@/lib/ui/tabSwipe";
+import { ScreenSkeleton } from "./ScreenSkeleton";
 import { TabPaneContext } from "./tabPane";
 import { TAB_SCREENS } from "./tabScreens";
 
@@ -48,7 +49,9 @@ const PANES = Object.fromEntries(TAB_PATHS.map((tab) => {
   return [tab, (
     <TabPaneContext.Provider key={tab} value={tab}>
       <PaneBoundary>
-        <Screen />
+        <Suspense fallback={<ScreenSkeleton pathname={tab} />}>
+          <Screen />
+        </Suspense>
       </PaneBoundary>
     </TabPaneContext.Provider>
   )];

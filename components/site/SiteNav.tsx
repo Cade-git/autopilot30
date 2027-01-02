@@ -9,6 +9,7 @@ import { GET_STARTED_PATH, SIGN_IN_PATH } from "@/lib/clickwrap";
 import { APP_NAME } from "@/lib/config";
 import { activeSection, colorBehind, stripEnd } from "./navSpy";
 import { useSignedIn } from "./SignedIn";
+import { StartLink } from "./StartLink";
 
 const LINKS = [
   { id: "how", href: "#how", label: "How it works" },
@@ -120,12 +121,12 @@ export function SiteNav() {
               >
                 Log in
               </Link>
-              <Link
+              <StartLink
                 href={GET_STARTED_PATH}
                 className="btn-action inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-caption font-bold transition-transform duration-press active:scale-[0.978] min-[375px]:text-body-sm sm:px-5"
               >
                 Get Started
-              </Link>
+              </StartLink>
             </>
           )}
         </nav>

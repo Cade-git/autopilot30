@@ -139,12 +139,18 @@ export async function fetchPlan(
   }
 }
 
-export async function fetchCustomRecipes(): Promise<{ recipes: CustomRecipe[]; planMode?: RecipePlanMode | null } | null> {
+export interface AccountRecipes {
+  recipes: CustomRecipe[];
+  /** Left out when the account could not say. */
+  planMode?: RecipePlanMode | null;
+}
+/** The signed-in person's own recipes. null when they could not be read. */
+export async function fetchCustomRecipes(): Promise<AccountRecipes | null> {
   try {
     const res = await fetch("/api/recipes", { cache: "no-store" });
     if (await consentRequired(res)) return null;
     if (!res.ok) return null;
-    const json = (await res.json()) as { recipes?: CustomRecipe[]; planMode?: RecipePlanMode | null };
+    const json = (await res.json()) as Partial<AccountRecipes>;
     return { recipes: json.recipes ?? [], planMode: json.planMode };
   } catch {
     return null;

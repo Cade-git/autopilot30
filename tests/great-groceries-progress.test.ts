@@ -9,7 +9,7 @@ vi.mock("@/components/ui/motion", async (original) => ({ ...(await original<type
 import { LIST_MEMORY_KEY } from "@/lib/config";
 import { AisleGroup } from "@/components/groceries/AisleGroup";
 import { FREEZE_TIP_MS, FREEZE_TIP_REST_MS, FreezeTip, freezeTipFood, freezeTipLeft, freezeTipText } from "@/components/groceries/FreezeTip";
-import { GroceryRows, groceryRowLabel } from "@/components/groceries/GroceryRow";
+import { GroceryRows, groceryRowLabel, ROW_LEAVE } from "@/components/groceries/GroceryRow";
 import {
   readListMemory, rememberScroll, rememberWeek, saveListMemory, scrollToRestore, weekToOpen,
 } from "@/components/groceries/listMemory";
@@ -17,6 +17,7 @@ import { canUndoTick, doneShoppingPlace, doneShoppingText, listState, noteAfter,
 import { groceryQtyLabel, groceryShareText } from "@/components/groceries/qty";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { AdherenceSummary, DAY_MARKS, LEGEND, daySheetRows, legendFor } from "@/components/progress/AdherenceSummary";
+import { BatchPill } from "@/components/meals/BatchPill";
 import { HydrationSummary, hydrationLine } from "@/components/progress/HydrationSummary";
 import { PaceSummary, paceDetail } from "@/components/progress/PaceSummary";
 import { movesTowardGoal, planPaceStatus, progressTiles, trendLine } from "@/components/progress/pace";
@@ -256,7 +257,13 @@ describe("the freezer tip", () => {
     engine.here = true;
     renderToStaticMarkup(createElement(Probe));
     engine.here = false;
-    expect(drawn!.props.animate.transition).toEqual({ ...softSpring, delay: 0.24 });
+    expect(drawn!.props.animate.transition).toEqual({ ...softSpring, delay: ROW_LEAVE.delay + ROW_LEAVE.duration });
+    // A tap on a row that is leaving is lost, so it is gone soon.
+    expect(ROW_LEAVE.delay + ROW_LEAVE.duration).toBeLessThanOrEqual(0.16);
+  });
+
+  it("keeps its buttons on the right, away from where the next row's box had been", () => {
+    for (const frozen of [false, true]) expect(/<(?:div|p) class="([^"]*)"[^>]*>(?=<button|<svg)/.exec(draw(true, frozen))![1]).toContain("justify-end");
   });
 
   it("calls a food by its short name, in the middle of a sentence", () => {
@@ -586,6 +593,16 @@ describe("the hydration and workout cards", () => {
   });
 });
 
+describe("the short notes", () => {
+  it("do not leave one word alone on their last line", () => {
+    const water = renderToStaticMarkup(createElement(HydrationSummary, { logs: {}, today: START, targetOz: 64, unit: "oz" }));
+    expect(water).toMatch(/<p class="[^"]*text-pretty[^"]*">Log a glass/);
+    expect(renderToStaticMarkup(createElement(WaterWeightCard))).toMatch(/<p class="[^"]*text-pretty[^"]*"><strong[^>]*>Scale jumped/);
+    expect(renderToStaticMarkup(createElement(BatchPill, { role: "cook" }))).toMatch(/class="[^"]*min-\[360px\]:text-pretty[^"]*">Refrigerate/);
+    expect(readFileSync("components/meals/SwapMealSheet.tsx", "utf8")).toMatch(/text-pretty[^>]*>\s*Replacing/);
+  });
+});
+
 describe("card titles on Groceries and Progress", () => {
   it("are all drawn the same way", () => {
     const state = freshPlan();
@@ -603,6 +620,17 @@ describe("card titles on Groceries and Progress", () => {
     const titles = [...drawn.matchAll(/<h2 class="([^"]*)"/g)].map((m) => m[1].split(" ").filter((cls) => /^(?:card-title|font-(?:sans|serif)|text-)/.test(cls) && !/^text-(?:balance|left|center)$/.test(cls)).filter((cls) => !cls.startsWith("[@media")).join(" "));
     expect(titles).toHaveLength(8);
     expect(new Set(titles)).toEqual(new Set(["card-title"]));
+  });
+});
+
+describe("a long grocery list", () => {
+  it("leaves an aisle that is off screen undrawn, and keeps about its height free", () => {
+    const list = buildGroceryList(freshPlan().plan, 0, {}, () => freshPlan().targets!).slice(0, 5);
+    const card = (props: object) => /<div class="([^"]*)" style="([^"]*)"/.exec(renderToStaticMarkup(createElement(AisleGroup, { label: "Produce", items: list, onToggle: () => {}, ...props })))!;
+    expect(card({})[1]).toContain("aisle-card");
+    expect(card({})[2]).toBe("contain-intrinsic-size:auto 309px");
+    expect(card({ collapsible: true })[2]).toBe("contain-intrinsic-size:auto 44px");
+    expect(readFileSync("app/globals.css", "utf8")).toMatch(/\.aisle-card \{ content-visibility: auto; \}/);
   });
 });
 

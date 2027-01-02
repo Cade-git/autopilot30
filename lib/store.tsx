@@ -6,7 +6,7 @@ import { claimDevice, clearPersonalKeysForGood, hasKeptCopies, ownerKnown, relea
 import { stopRemindersHere, thisDeviceEndpoint } from "./pushDevice";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes } from "./recipeOutbox";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
-import type { Failure } from "./api";
+import type { AccountRecipes, Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
 import { isDemo, isFilming } from "./demo";
@@ -42,7 +42,7 @@ import {
 import { settlePlan, addToThisWeek, ateSomethingElse, clearGroceries, doneShopping, froze, keepTicks, planEatingOut, planNewRecipe, putMeal, setEaten, tidyKitchen, toggleGroceryItem, undoChange, undoOffPlan, withoutLines } from "./kitchen";
 import { openSavedLibrary, refreshLibrary } from "./libraryClient";
 import { askServerNext, forgetShared } from "./savedPages";
-import { normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
+import { isCustomRecipeId, normalizeCustomRecipes, type CustomRecipe } from "./logic/customRecipes";
 import { toggleFavoriteMealIds } from "./logic/favorites";
 import { keepLivedDays } from "./livedPlan";
 import { getMeal, setCustomMeals, targetSlot } from "./plan";
@@ -108,6 +108,42 @@ function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState
 const LIBRARY_EVERY_MS = 6 * 3_600_000;
 /** How long the outline stays up before it offers to open the saved plan without an answer from the server. */
 const SLOW_MS = 4000;
+/** How long the first plan on a new phone waits for the person's own recipes that are on it. */
+const RECIPES_WAIT_MS = 1000;
+
+const lacksOwnRecipe = (s: AppState) => {
+  const here = new Set((s.customRecipes ?? []).map((recipe) => recipe.id));
+  return s.plan.some((day) => day.meals.some((meal) => isCustomRecipeId(meal.mealId) && !here.has(meal.mealId)));
+};
+
+/** Whether their own recipes, or the choice to use them, were changed on this device in between. */
+const recipesChangedHere = (a: AppState, b: AppState) =>
+  a.customRecipes !== b.customRecipes || a.recipeDeletesUnsent !== b.recipeDeletesUnsent ||
+  a.recipePlanMode !== b.recipePlanMode || a.recipePlanUnsent !== b.recipePlanUnsent;
+
+/** What is on this device, with the account's own recipes taken in. */
+function withAccountRecipes(s: AppState, account: AccountRecipes): AppState {
+  // A recipe deleted here that the account hasn't let go of yet must not come back.
+  const deleting = new Set(s.recipeDeletesUnsent ?? []);
+  const remote = account.recipes.filter((recipe) => !deleting.has(recipe.id));
+  const local = s.customRecipes ?? [];
+  const localById = new Map(local.map((recipe) => [recipe.id, recipe]));
+  const recipes = normalizeCustomRecipes([
+    // A change made here while offline is newer than the account's copy.
+    ...remote.map((recipe) => {
+      const mine = localById.get(recipe.id);
+      if (!mine || Date.parse(mine.updatedAt) <= Date.parse(recipe.updatedAt)) return recipe;
+      void saveCustomRecipeRemote({ ...mine, pinned: !!mine.pinned });
+      return mine;
+    }),
+    ...local.filter((recipe) => !remote.some((row) => row.id === recipe.id)),
+  ]);
+  return {
+    ...s,
+    customRecipes: s.targets ? fitRecipes(recipes, s.targets) : recipes,
+    ...(account.planMode !== undefined && !s.recipePlanUnsent && { recipePlanMode: account.planMode }),
+  };
+}
 
 /** Whether the app was used in this browser, so there is something to open. */
 export const usedHere = () => storage.load() !== null || demoSessionActive() || filmingSessionActive() || demoQueryOpen() || filmingQueryOpen();
@@ -611,7 +647,12 @@ function useAppStore(unused: boolean) {
         // Subscribers may look at the sample user too, but it must not greet somebody who just subscribed.
         const demoIsOver = paid && isDemo(ref.current) && (first || ref.current.access !== "paid");
         first = false;
+        refused.current = false;
         const before = ref.current;
+        /** Their own recipes, when they were asked for together with the plan `opened`, and whether they are in already. */
+        let early: Promise<AccountRecipes | null> | null = null;
+        let opened = before;
+        let recipesIn = false;
         if (user && (mark.current?.user !== user || demoIsOver)) {
           // Sign-in must never wipe quiz answers already on this device.
           // Pull the account first so a complete saved plan is not overwritten by an empty local copy.
@@ -619,7 +660,10 @@ function useAppStore(unused: boolean) {
           const previousMark = mark.current;
           mark.current = { user, rev: 0, saved: {} };
           readAt.current = Date.now();
+          const recipes = paid ? fetchCustomRecipes() : null;
           const pulled = await postSync(user, 0, {});
+          // They signed out, or somebody else signed in, while this was on its way.
+          if (left.current || mark.current?.user !== user) return;
           if (pulled === "consent") {
             // Leave the marker unset so a later start() pulls the account after /agree.
             mark.current = previousMark;
@@ -633,6 +677,17 @@ function useAppStore(unused: boolean) {
               mark.current = { user, rev: pulled.rev, saved: pulled.entries };
               readFrom.current = user;
               ref.current = merged;
+              early = recipes;
+              opened = merged;
+              // A meal they made up themselves would show under a stand-in name, with made-up calories.
+              if (early && lacksOwnRecipe(merged)) {
+                const account = await Promise.race([early, new Promise<null>((done) => window.setTimeout(done, RECIPES_WAIT_MS, null))]);
+                if (left.current || mark.current?.user !== user) return;
+                if (account) {
+                  ref.current = withAccountRecipes(ref.current, account);
+                  recipesIn = true;
+                }
+              }
             } else {
               // Never on a screen, and never in place of the good copy here. The next start asks again.
               console.error("The account's saved plan could not be read");
@@ -657,37 +712,23 @@ function useAppStore(unused: boolean) {
             if (user) await syncNow();
           }
         }
-        if (user && paid) {
+        // Refused: another tab may have signed somebody else in by now, and recipes don't say whose they are.
+        if (user && paid && !refused.current) {
           if (ref.current.recipePlanUnsent && ref.current.recipePlanMode) {
             const mode = ref.current.recipePlanMode;
             if (await saveRecipePlanMode(mode)) show({ ...ref.current, recipePlanUnsent: ref.current.recipePlanMode !== mode });
           }
           // First what the account is still missing from this device, so the list it answers with is complete.
           await sendRecipes();
-          const account = await fetchCustomRecipes();
-          if (account) {
-            // A recipe deleted here that the account hasn't let go of yet must not come back.
-            const deleting = new Set(ref.current.recipeDeletesUnsent ?? []);
-            const remote = account.recipes.filter((recipe) => !deleting.has(recipe.id));
-            if (account.planMode !== undefined && !ref.current.recipePlanUnsent && account.planMode !== ref.current.recipePlanMode) {
-              show({ ...ref.current, recipePlanMode: account.planMode });
+          if (!recipesIn) {
+            let account = await early;
+            // An answer from before a change made here would undo it.
+            if (!account || recipesChangedHere(opened, ref.current)) account = await fetchCustomRecipes();
+            if (account && !left.current && mark.current?.user === user) {
+              const next = withAccountRecipes(ref.current, account);
+              if (next.recipePlanMode !== ref.current.recipePlanMode || JSON.stringify(next.customRecipes) !== JSON.stringify(ref.current.customRecipes ?? [])) show(next);
+              else setCustomMeals(next.customRecipes, next.pastRecipes);
             }
-            const local = ref.current.customRecipes ?? [];
-            const localById = new Map(local.map((recipe) => [recipe.id, recipe]));
-            const recipes = normalizeCustomRecipes([
-              // A change made here while offline is newer than the account's copy.
-              ...remote.map((recipe) => {
-                const mine = localById.get(recipe.id);
-                if (!mine || Date.parse(mine.updatedAt) <= Date.parse(recipe.updatedAt)) return recipe;
-                void saveCustomRecipeRemote({ ...mine, pinned: !!mine.pinned });
-                return mine;
-              }),
-              ...local.filter((recipe) => !remote.some((row) => row.id === recipe.id)),
-            ]);
-            const merged = ref.current.targets ? fitRecipes(recipes, ref.current.targets) : recipes;
-            if (JSON.stringify(merged) !== JSON.stringify(ref.current.customRecipes ?? [])) {
-              show({ ...ref.current, customRecipes: merged });
-            } else setCustomMeals(merged, ref.current.pastRecipes);
           }
         }
         refused.current = false;

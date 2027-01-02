@@ -8,7 +8,8 @@ export function BatchPill({ role }: { role: PlannedMeal["batchRole"] }) {
       <span className="inline-block rounded-control bg-brand-tint px-2.5 py-1 text-xs font-medium text-link">
         {role === "cook" ? "Cook 2 · save 1 for tomorrow" : "Leftover from last night · reheat until steaming hot (165°F)"}
       </span>
-      {role === "cook" && <span className="mt-1 block text-xs text-muted">Refrigerate the extra portion within 2 hours of cooking.</span>}
+      {/* Under 360px Safari would take a third line for it. */}
+      {role === "cook" && <span className="mt-1 block text-xs text-muted min-[360px]:text-pretty">Refrigerate the extra portion within 2 hours of cooking.</span>}
     </span>
   );
 }

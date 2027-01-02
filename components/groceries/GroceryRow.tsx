@@ -9,6 +9,9 @@ import { getMeal } from "@/lib/plan";
 import type { GroceryItem } from "@/lib/types";
 import { groceryQtyParts } from "./qty";
 
+/** A ticked row shows its check, then goes, in seconds. Short, because a tap on it while it goes is lost. */
+export const ROW_LEAVE = { delay: 0.08, duration: 0.08 };
+
 /** A note that takes a place in the list: after the row with this key, or first when there is none. */
 export interface RowNote {
   after: string | null;
@@ -54,7 +57,7 @@ function GroceryRow({ item, onToggle }: { item: GroceryItem; onToggle: () => voi
     <motion.li
       layout={reduce ? false : "position"}
       transition={softSpring}
-      exit={{ opacity: 0, transition: reduce ? { duration: 0 } : { delay: 0.14, duration: 0.1 } }}
+      exit={{ opacity: 0, transition: reduce ? { duration: 0 } : ROW_LEAVE }}
       inert={!present}
     >
       <div className="-mx-2 flex items-stretch max-[399px]:-ml-1.5 max-[399px]:-mr-3">

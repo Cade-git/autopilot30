@@ -7,8 +7,14 @@ import type { WarmLink } from "@/components/layout/WarmLink";
 import { createFilmingState } from "@/lib/demoSeed";
 import type { AppState } from "@/lib/types";
 
-const world = vi.hoisted(() => ({ pathname: "/today", state: null as AppState | null, links: [] as ComponentProps<typeof WarmLink>[] }));
-vi.mock("next/navigation", () => ({ usePathname: () => world.pathname, useRouter: () => ({ push() {}, replace() {} }) }));
+const world = vi.hoisted(() => ({ pathname: "/today", state: null as AppState | null, links: [] as ComponentProps<typeof WarmLink>[], push: vi.fn() }));
+// Drawn on the server, React would not read which tab is ahead of the address, or let a tap move the highlight.
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
+  useOptimistic: (value: unknown) => [value, () => {}],
+}));
+vi.mock("next/navigation", () => ({ usePathname: () => world.pathname, useRouter: () => ({ push: world.push, replace() {} }) }));
 vi.mock("@/lib/store", () => ({ useApp: () => ({ state: world.state, today: "2027-01-12" }) }));
 vi.mock("@/components/layout/WarmLink", () => ({
   WarmLink: (props: ComponentProps<typeof WarmLink>) => {
@@ -18,6 +24,7 @@ vi.mock("@/components/layout/WarmLink", () => ({
 }));
 
 import { BottomNav } from "@/components/layout/BottomNav";
+import { tabAhead, tabHeading } from "@/lib/ui/tabSwipe";
 import {
   isKeyboardFieldLike,
   KEYBOARD_VIEWPORT_GAP,
@@ -91,6 +98,68 @@ describe("the four tabs", () => {
     tap("/meals");
     expect(preventDefault).toHaveBeenCalledTimes(1);
     expect(assign.mock.calls).toEqual([["/meals"]]);
+  });
+
+  describe("tapped while it is open", () => {
+    const assign = vi.fn();
+    const scrollTo = vi.fn();
+    const tap = (href: string, { onLine = true, reduced = false } = {}) => {
+      vi.stubGlobal("window", { location: { assign }, scrollTo, matchMedia: () => ({ matches: reduced }) });
+      vi.stubGlobal("navigator", { onLine });
+      const link = world.links.find((l) => l.href === href)!;
+      let stopped = false;
+      const event = { preventDefault: () => { stopped = true; } };
+      link.onClick!(event as never);
+      if (!stopped) link.onNavigate!(event as never);
+    };
+    afterEach(() => {
+      tabAhead.set(null);
+      tabHeading.set(null);
+      vi.unstubAllEnvs();
+      for (const spy of [world.push, assign, scrollTo]) spy.mockClear();
+    });
+
+    it("goes back to its top and opens nothing, with or without a connection", () => {
+      draw("/meals");
+      tap("/meals");
+      tap("/meals", { onLine: false });
+      expect(scrollTo.mock.calls).toEqual([[{ top: 0, behavior: "smooth" }], [{ top: 0, behavior: "smooth" }]]);
+      expect(world.push).not.toHaveBeenCalled();
+      expect(assign).not.toHaveBeenCalled();
+    });
+
+    it("jumps there when less motion is asked for", () => {
+      draw("/groceries");
+      tap("/groceries", { reduced: true });
+      expect(scrollTo.mock.calls).toEqual([[{ top: 0, behavior: "auto" }]]);
+    });
+
+    it("goes by the tab in front while the address is still on its way, and a tap on the one just left goes back to it", () => {
+      tabAhead.set("/meals");
+      draw("/today");
+      tap("/meals");
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(world.push).not.toHaveBeenCalled();
+      tap("/today");
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(world.push.mock.calls).toEqual([["/today", { scroll: false }]]);
+      expect(tabAhead.get()).toBe("/today");
+    });
+
+    it("leaves the page alone while a swipe is changing the tab, from Settings, and with the pager switched off", () => {
+      tabHeading.set("/meals");
+      draw("/today");
+      tap("/today");
+      tap("/meals");
+      tabHeading.set(null);
+      draw("/settings");
+      tap("/meals");
+      vi.stubEnv("NEXT_PUBLIC_TAB_PAGER", "false");
+      draw("/meals");
+      tap("/meals");
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(world.push).toHaveBeenCalledTimes(4);
+    });
   });
 });
 

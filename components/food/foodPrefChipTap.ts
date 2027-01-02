@@ -11,9 +11,7 @@ function isHTMLElement(node: Element | null): node is HTMLElement {
 }
 
 function isSearchInput(node: Element | null): node is HTMLInputElement {
-  if (!node || node.nodeName !== "INPUT") return false;
-  const label = node.getAttribute("aria-label");
-  return label === "Add a favorite" || label === "Add a dislike";
+  return !!node?.hasAttribute("data-food-search");
 }
 
 function overflowScrolls(node: HTMLElement): boolean {

@@ -15,8 +15,9 @@ import { RecipeDislikeNote } from "./DislikeNotes";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { heldReview, keepEditing, type HeldReview } from "./heldReview";
 import { ImportConsentPrompt } from "./ImportConsentPrompt";
-import { canImportRecipes, RecipeImportPanel, useImportStatus } from "./RecipeImport";
-import { RecipeCredit, RecipeReview } from "./RecipeImportReview";
+import { canImportRecipes, useImportStatus } from "./importStatus";
+import { RecipeCredit } from "./RecipeCredit";
+import { RecipeImportPanel, RecipeReview, useImportPanel } from "./recipeParts";
 import { RecipePlanControl, useRebuildOnTop } from "./RecipePlanControl";
 import { dayName, useAddToWeek } from "./useAddToWeek";
 import {
@@ -63,6 +64,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
   /** Where the saved recipe landed. Said in the import sheet, which would cover a toast. */
   const [landed, setLanded] = useState("");
   const [importing, setImporting] = useState(false);
+  const importHere = useImportPanel(importing, () => setImporting(false));
   /** Null until one is picked. Until then the card shows only its buttons, so the recipes come next. */
   const [chosen, setChosen] = useState<"paste" | "manual" | null>(null);
   const pasteField = useRef<HTMLTextAreaElement>(null);
@@ -299,7 +301,7 @@ export function MyRecipes({ state }: { state: ReadyState }) {
         />
       )}
 
-      {importing && status && (
+      {importHere && status && (
         <Sheet title="Import recipe" onClose={() => setImporting(false)}>
           {justSaved && landed && <p role="alert" className="mb-3 text-body-sm font-semibold text-link">{landed}</p>}
           <RecipeImportPanel

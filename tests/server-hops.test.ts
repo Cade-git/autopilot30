@@ -11,8 +11,11 @@ vi.mock("next/headers", () => ({
 
 import { GET as access } from "@/app/api/access/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
+import { GET as importStatus } from "@/app/api/recipes/ai-status/route";
 import { POST as sync } from "@/app/api/sync/route";
+import { MEALS } from "@/lib/data/library";
 import { forgetConsent } from "@/lib/server/consent";
+import { forgetLibrary } from "@/lib/server/library";
 import { AGREED } from "./agreed";
 import { FakeSupabase, SUPABASE } from "./fakeSupabase";
 
@@ -73,6 +76,38 @@ describe("waiting on the database", () => {
     forgetConsent(user);
     const seen = await rounds(async () => expect((await sync(post("/api/sync", { user, since: 0, changes: {}, v: 2 }))).status).toBe(200));
     expect(seen.length, JSON.stringify(seen)).toBeLessThanOrEqual(3);
+  });
+
+  it("reads the meal library only for a save that names a meal", async () => {
+    const { user } = await join("three@example.com");
+    const reads = async (changes: object) => {
+      forgetLibrary();
+      supabase.sent = [];
+      expect((await sync(post("/api/sync", { user, since: 0, changes, v: 2 }))).status).toBe(200);
+      return supabase.sent.filter((x) => x.path === "/rest/v1/meals").length;
+    };
+    const mealId = MEALS.find((meal) => meal.slot === "dinner")!.id;
+    expect(await reads({ "log:2027-01-01:waterOz": 8, "stock:rice": null, "portion:p:1:dinner": 1.5 })).toBe(0);
+    expect(await reads({ "meal:p:1:dinner": { mealId, originalMealId: mealId, swapCount: 0, eaten: true } })).toBe(1);
+    expect(await reads({ favorites: [mealId] })).toBe(1);
+  });
+
+  it("says in one round whether recipes can be imported", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    const { user } = await join("four@example.com");
+    forgetConsent(user);
+    const seen = await rounds(async () => expect((await importStatus()).status).toBe(200));
+    expect(seen, JSON.stringify(seen)).toHaveLength(1);
+    expect(seen[0]).toEqual(expect.arrayContaining(["/auth/v1/user", "/rest/v1/rpc/get_subscription", "/rest/v1/consent_events", "/rest/v1/rpc/recipe_ai_usage_today"]));
+  });
+
+  it("says in one round whether recipes can be imported when there is no photo key", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const { user } = await join("four-nokey@example.com");
+    forgetConsent(user);
+    const seen = await rounds(async () => expect((await importStatus()).status).toBe(200));
+    expect(seen, JSON.stringify(seen)).toHaveLength(1);
+    expect(seen[0]).not.toContain("/rest/v1/rpc/recipe_ai_usage_today");
   });
 
   it("never uses what was read for a sign-in that Supabase says belongs to somebody else", async () => {

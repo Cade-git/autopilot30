@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { AllergenNote } from "@/components/legal/AllergenNote";
@@ -33,22 +33,9 @@ import { splitSummary } from "@/lib/portionCues";
 import { recipeWarnings } from "@/lib/logic/recipeFit";
 import { SLOT_LABEL } from "@/lib/plan";
 import type { Aisle, MealSlot } from "@/lib/types";
+import { RecipeCredit } from "./RecipeCredit";
 
 const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-base text-ink";
-
-/** Where an imported recipe came from. The link has already been checked: https only, and nothing hidden in it. */
-export function RecipeCredit({ sourceUrl, creatorHandle, siteName }: { sourceUrl?: string; creatorHandle?: string; siteName?: string }) {
-  const from = creatorHandle || siteName;
-  if (!sourceUrl && !from) return null;
-  const text = `Recipe from ${from ?? "this link"}`;
-  if (!sourceUrl) return <p className="text-sm text-muted">{text}</p>;
-  return (
-    <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 max-w-full items-center gap-1.5 text-sm font-semibold text-link">
-      <span className="truncate">{text}</span>
-      <ExternalLink size={14} className="shrink-0" aria-hidden />
-    </a>
-  );
-}
 
 interface Row { key: number; name: string; qty: string; unit: string; aisle: Aisle }
 

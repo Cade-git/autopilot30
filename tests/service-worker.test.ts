@@ -51,6 +51,8 @@ function worker(server: (path: string) => Answer, boxes = new Map<string, Copies
       asked.push({ path: pathOf(r), redirect: init?.redirect });
       return server(pathOf(r))();
     },
+    Date,
+    navigator: { onLine: true },
     Response,
     URL,
     setTimeout,
@@ -59,7 +61,7 @@ function worker(server: (path: string) => Answer, boxes = new Map<string, Copies
   const send = (name: string, request: object = {}) => {
     const work: Promise<unknown>[] = [];
     let answer: Promise<Response> | undefined;
-    listeners.get(name)!({ request, data: (request as { data?: unknown }).data, resultingClientId: "page", waitUntil: (p: Promise<unknown>) => work.push(p), respondWith: (p: Promise<Response>) => (answer = p) });
+    listeners.get(name)!({ request, data: (request as { data?: unknown }).data, resultingClientId: "page", clientId: (request as { from?: string }).from ?? "", waitUntil: (p: Promise<unknown>) => work.push(p), respondWith: (p: Promise<Response>) => (answer = p) });
     const settled = async () => {
       await answer;
       for (let i = 0; i < work.length; i++) await work[i];
@@ -314,6 +316,64 @@ describe("app pages open from the device", () => {
     const release = async (path: string) => (await respond({ url: HOST + path, nextConfig })).headers.get("X-Release");
     for (const path of APP_PAGES) expect(await release(path)).toBeTruthy();
     for (const path of ["/", "/signin", "/meals/import", "/api/access"]) expect(await release(path)).toBeNull();
+  });
+});
+
+describe("who is signed in", () => {
+  const ME = { paid: true, user: "me" };
+  const access = (from: string) => ({ method: "GET", mode: "cors", url: `${HOST}/api/access`, from });
+  /** A device with Today saved. `who` answers each question about who is signed in, in turn. */
+  const device = async (who: Answer[]) => {
+    let n = 0;
+    const sw = worker((path) => (path === "/api/access" ? who[Math.min(n++, who.length - 1)] : page(path)));
+    await sw.visit("/today").settled();
+    sw.asked.length = 0;
+    return { sw, asked: () => sw.asked.filter((r) => r.path === "/api/access").length };
+  };
+  const says = (body: { user?: string | null; paid?: boolean; deleted?: boolean }, status = 200): Answer =>
+    () => Response.json(body, { status, headers: body.user ? { "X-User": body.user } : {} });
+
+  it("is asked as the page starts to open, once, and the page that opened gets that answer", async () => {
+    const { sw, asked } = await device([says(ME), says({ paid: true, user: "somebody else" })]);
+    await sw.visit("/today").answer;
+    expect(asked()).toBe(1); // before the page asked anything
+    expect(await (await sw.send("fetch", access("page")).answer!).json()).toEqual(ME);
+    expect(asked()).toBe(1);
+    expect([...sw.boxes.values()].some((box) => box.has("/api/access"))).toBe(false);
+  });
+
+  it("is never told to another tab, nor twice to the same one", async () => {
+    const { sw } = await device([says(ME)]);
+    await sw.visit("/today").answer;
+    expect(sw.send("fetch", access("another tab")).answer).toBeUndefined(); // goes to the server itself
+    await sw.send("fetch", access("page")).answer;
+    expect(sw.send("fetch", access("page")).answer).toBeUndefined();
+  });
+
+  it("is asked again by the page when nobody is signed in, or the server could not say", async () => {
+    for (const first of [says({ paid: false, user: null }), says({}, 503), offline]) {
+      const { sw, asked } = await device([first, says({ paid: false, user: null, deleted: true })]);
+      await sw.visit("/today").answer;
+      expect(await (await sw.send("fetch", access("page")).answer!).json()).toMatchObject({ deleted: true });
+      expect(asked()).toBe(2);
+    }
+  });
+
+  it("is not kept for a page that asks much later", async () => {
+    const { sw, asked } = await device([says(ME), says({ paid: false, user: null })]);
+    await sw.visit("/today").answer;
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6000);
+    expect(await (await sw.send("fetch", access("page")).answer!).json()).toMatchObject({ user: null });
+    now.mockRestore();
+    expect(asked()).toBe(2);
+  });
+
+  it("is not asked for pages that come from the server, such as after signing out", async () => {
+    const { sw, asked } = await device([says(ME)]);
+    sw.boxes.delete(RELEASE_CACHE);
+    await sw.visit("/today").answer;
+    await sw.visit("/signin").answer;
+    expect(asked()).toBe(0);
   });
 });
 

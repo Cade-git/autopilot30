@@ -4,7 +4,7 @@ import { Link2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { offerRecipeLink, recipeLinkIn } from "@/lib/recipeImport";
+import { offerRecipeLink, recipeLinkIn } from "@/lib/recipeOffer";
 
 const HIDDEN_KEY = "autopilot30:hide_link_offer";
 

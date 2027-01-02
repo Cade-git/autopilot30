@@ -443,9 +443,9 @@ describe("account forms", () => {
   });
 
   it("answers a too-short password itself on sign-up, in the hint's own words, instead of the browser's bubble", () => {
-    // The browser's check is off on sign-up only; the form reads the same two rules itself.
+    // The browser's check is off on every form here; the form reads the rules itself.
     expect(form("signup")).toMatch(/<form[^>]*novalidate=""/i);
-    expect(form("signin")).not.toMatch(/<form[^>]*novalidate/i);
+    expect(form("signin")).toMatch(/<form[^>]*novalidate=""/i);
     expect(MIN_PASSWORD).toBe(8);
     expect(signUpProblem(true, "abc")).toBe("password");
     expect(signUpProblem(true, "abcdefg")).toBe("password");

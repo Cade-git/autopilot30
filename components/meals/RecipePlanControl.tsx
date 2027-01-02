@@ -6,10 +6,8 @@ import type { ReadyState } from "@/components/layout/AppScreen";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Pill } from "@/components/ui/Pill";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { failureText, useToast } from "@/components/ui/Toast";
-import { isCustomRecipeId } from "@/lib/logic/customRecipes";
 import { recipeGapText, recipePlanMode, recipesForPlan, type RecipePlanMode } from "@/lib/logic/recipePlan";
 import { slotsFor } from "@/lib/plan";
 import { useApp } from "@/lib/store";
@@ -20,11 +18,6 @@ const WHAT: Record<RecipePlanMode, string> = {
   mix: "Some of your recipes every week, with EasyLean meals around them.",
   only: "Your recipes wherever they fit, up to twice a week each.",
 };
-
-/** Marks a planned meal that is the person's own. */
-export function YourRecipeBadge({ mealId }: { mealId: string }) {
-  return isCustomRecipeId(mealId) ? <Pill tone="brand">Your recipe</Pill> : null;
-}
 
 /** The control has something to ask for: recipes changed since the week was made, and the plan uses them. */
 export function recipeRebuildPending(state: Pick<ReadyState, "customRecipes" | "recipePlanMode" | "recipesChanged">): boolean {

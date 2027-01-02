@@ -24,6 +24,7 @@ import { TextField } from "./TextField";
 
 const PROBLEMS: Record<string, string> = {
   bad_email: "Check your email address.",
+  no_password: "Enter your password.",
   bad_password: "That password is too short or too easy to guess. Use at least 8 characters.",
   email_taken: "You have an account. Sign in instead.",
   wrong_login: "That email and password don't match. Used Google before? Continue with Google.",
@@ -95,6 +96,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
   const [error, setError] = useState<string | null>(() => (googleFailed && google ? null : linkProblemText(problem)));
   const problemId = useId();
   const badEmail = error === PROBLEMS.bad_email;
+  const noPassword = error === PROBLEMS.no_password;
   const [googleError, setGoogleError] = useState(() => (googleFailed && google ? linkProblemText("google") : null));
   /** True until the device is read, because most people sign up right after the quiz. */
   const [quizDone, setQuizDone] = useState(true);
@@ -121,14 +123,14 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
 
   async function submit(form: HTMLFormElement) {
     if (busy || !ready) return;
-    if (mode === "signup") {
-      // The browser's own check is off on this form (noValidate), so the same two rules are read here.
-      const emailBox = form.elements.namedItem("email") as HTMLInputElement | null;
-      const wrong = signUpProblem(!emailBox || emailBox.checkValidity(), password);
-      setShortPassword(wrong === "password");
-      setError(wrong === "email" ? problemText("bad_email") : null);
-      if (wrong) return (form.elements.namedItem(wrong) as HTMLInputElement | null)?.focus();
-    }
+    // The browser's own check is off on this form (noValidate), so its rules are read here.
+    const box = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
+    const ok = (name: string) => box(name)?.checkValidity() ?? true;
+    // An older password may be short, so signing in only asks for one.
+    const wrong = mode === "signup" ? signUpProblem(ok("email"), password) : !ok("email") ? "email" : ok("password") ? null : "password";
+    setShortPassword(mode === "signup" && wrong === "password");
+    setError(wrong === "email" ? PROBLEMS.bad_email : wrong && mode === "signin" ? PROBLEMS.no_password : null);
+    if (wrong) return box(wrong)?.focus();
     setBusy(true);
     setError(null);
     setGoogleError(null);
@@ -210,15 +212,16 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
           <span className="min-w-0 [overflow-wrap:anywhere]">If {email} has an account, a link is on its way. Check your spam folder too.</span>
         </p>
       ) : (
-        <form method="post" noValidate={mode === "signup"} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
-          <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={badEmail || undefined} aria-describedby={badEmail ? problemId : undefined} />
+        <form method="post" noValidate className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
+          <TextField label="Email" type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => { setEmail(e.target.value); if (badEmail) setError(null); }} aria-invalid={badEmail || undefined} aria-describedby={badEmail ? problemId : undefined} />
           {mode !== "forgot" && (
             <TextField
               label="Password" type="password" name="password" value={password}
-              onChange={(e) => { setPassword(e.target.value); if (e.target.value.length >= MIN_PASSWORD) setShortPassword(false); }}
+              onChange={(e) => { setPassword(e.target.value); if (noPassword) setError(null); if (e.target.value.length >= MIN_PASSWORD) setShortPassword(false); }}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
               minLength={mode === "signup" ? MIN_PASSWORD : undefined} hint={mode === "signup" ? "At least 8 characters." : undefined}
               hintIsProblem={mode === "signup" && shortPassword}
+              {...(noPassword && { "aria-invalid": true, "aria-describedby": problemId })}
             />
           )}
           {/* Room for the message, so the button does not move when one shows: two lines, and one on sign-up, the long screen. The forgot form is short, so on a narrow phone it keeps a third. */}

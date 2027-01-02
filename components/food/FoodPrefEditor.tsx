@@ -194,6 +194,7 @@ function FoodSection({
       <div className="relative">
         <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <input
+          data-food-search=""
           aria-label={placeholder}
           placeholder={placeholder}
           value={query}

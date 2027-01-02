@@ -95,6 +95,8 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
         <span className="sled nav-sled" aria-hidden />
         {TABS.map(({ href, label, Icon }) => {
           const active = shown === href || (href === "/meals" && shown.startsWith("/meals/"));
+          /** The kept screen in front, with no swipe about to change it. A tap then only goes back to its top. */
+          const inFront = pager && isTabPath(pathname) && !heading && href === (ahead ?? pathname);
           return (
             <WarmLink
               key={href}
@@ -103,17 +105,21 @@ function Bar({ pathname, alertOnToday, keyboardOpen }: { pathname: string; alert
               draggable={false}
               aria-current={active ? "page" : undefined}
               onClick={(event) => {
-                if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                if (!inFront && typeof navigator !== "undefined" && navigator.onLine === false) {
                   event.preventDefault();
                   window.location.assign(href);
                 }
               }}
               onNavigate={(event) => {
                 event.preventDefault();
+                if (inFront) {
+                  window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+                  return;
+                }
                 askForView(null);
                 if (pager && isTabPath(pathname) && isTabPath(href)) {
                   // The kept screen shows now; the address follows. The pager puts the page where that tab was left.
-                  if (href !== pathname || ahead) tabAhead.set(href);
+                  tabAhead.set(href);
                   startTransition(() => router.push(href, { scroll: false }));
                   return;
                 }

@@ -27,12 +27,12 @@ import { DislikedMealNote } from "./DislikeNotes";
 import { BatchPill } from "./BatchPill";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { formatKcal, roundMacro } from "./macroFormat";
-import { MealDetails } from "./MealDetails";
+import { MealDetails, SwapMealSheet, useMealDetails, warmMealDetails } from "./mealParts";
 import { dayPillText } from "./mealsView";
 import { PillFade } from "./PillFade";
-import { RecipePlanControl, useRebuildOnTop, YourRecipeBadge } from "./RecipePlanControl";
-import { SwapMealSheet } from "./SwapMealSheet";
+import { RecipePlanControl, useRebuildOnTop } from "./RecipePlanControl";
 import { WholeWords } from "./WholeWords";
+import { YourRecipeBadge } from "./YourRecipeBadge";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const app = useApp();
@@ -178,6 +178,7 @@ function PlanMealCard({
   onSwap: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const recipeHere = useMealDetails(open, () => setOpen(false));
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   const scaled = scaleMealMacros(meal, portion);
@@ -217,6 +218,7 @@ function PlanMealCard({
             <button
               type="button"
               aria-expanded={open}
+              onPointerDown={warmMealDetails}
               onClick={() => setOpen(!open)}
               className="mr-auto flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action"
             >
@@ -230,7 +232,7 @@ function PlanMealCard({
             )}
             <span className="-mr-2 shrink-0"><FavoriteMealButton mealId={meal.id} name={meal.name} /></span>
           </div>
-          <Collapse open={open}>
+          <Collapse open={recipeHere}>
             <MealDetails key={`${meal.id}-${planned.batchRole}`} meal={meal} portion={portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} />
           </Collapse>
         </>

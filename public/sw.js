@@ -301,11 +301,36 @@ async function readyCopy(request, path) {
   return copy && release && releaseOf(copy) === release ? copy : null;
 }
 
+/**
+ * Nothing personal is on screen until the server says who is signed in, so that is asked the moment an app page starts to
+ * open and not when the page's first script runs. The answer is for that one page, once, and is never saved.
+ */
+const WHO = "/api/access";
+const WHO_FRESH_MS = 5000;
+const who = new Map(); // the page that is opening -> when it was asked, and the answer
+function askWho(page) {
+  for (const [id, { at }] of who) if (Date.now() - at > WHO_FRESH_MS) who.delete(id);
+  if (!page || navigator.onLine === false) return null;
+  const answer = fetch(WHO, { cache: "no-store" }).catch(() => null);
+  who.set(page, { at: Date.now(), answer });
+  return answer;
+}
+
+/** The page's own question. It is asked again when nobody is signed in: only the page can say whose copy this device has. */
+async function answerWho(request, page) {
+  const { at, answer } = who.get(page);
+  who.delete(page);
+  const early = Date.now() - at <= WHO_FRESH_MS ? await answer : null;
+  return early?.ok && early.headers.get("X-User") ? early : fetch(request);
+}
+
 /** App pages open from this device and are refreshed behind it. The update banner offers a newer release. */
 async function openPage(event, path) {
   const copy = await readyCopy(event.request, path).catch(() => null);
   if (!copy) return askServer(event, path);
-  event.waitUntil(refreshPage(event, path).catch(() => {})); // no connection: the copy stays
+  const asked = askWho(event.resultingClientId);
+  // After that answer, so the two don't share the connection. No connection: the copy stays.
+  event.waitUntil(Promise.resolve(asked).then(() => refreshPage(event, path)).catch(() => {}));
   return copy;
 }
 
@@ -357,6 +382,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method === "POST" && url.origin === location.origin && url.pathname === "/meals/import/share") {
     event.respondWith(keepShared(request));
+    return;
+  }
+  if (request.method === "GET" && url.origin === location.origin && url.pathname === WHO && who.has(event.clientId)) {
+    event.respondWith(answerWho(request, event.clientId));
     return;
   }
   if (request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname === "/version") return;

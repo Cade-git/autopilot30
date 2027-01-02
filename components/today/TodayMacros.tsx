@@ -11,10 +11,10 @@ import { CARD_INSET } from "./todayLayout";
 
 const ROWS = [
   { key: "calories", label: "Calories", unit: "kcal" },
-  { key: "proteinG", label: "Protein", unit: "g protein" },
-  { key: "carbs", label: "Carbs", unit: "g carbs" },
-  { key: "fat", label: "Fat", unit: "g fat" },
-  { key: "fiber", label: "Fiber", unit: "g fiber" },
+  { key: "proteinG", label: "Protein", unit: "g" },
+  { key: "carbs", label: "Carbs", unit: "g" },
+  { key: "fat", label: "Fat", unit: "g" },
+  { key: "fiber", label: "Fiber", unit: "g" },
 ] as const;
 
 /** Low-noise daily totals. Collapsed by default so Today stays calm. */
@@ -59,11 +59,7 @@ export function TodayMacros({ dayName, day, calorieTarget, proteinFloorG = 0, ex
               {ROWS.map((row) => (
                 <div key={row.key} className="flex items-baseline justify-between gap-3">
                   <dt className="text-muted">{row.label}</dt>
-                  <dd className="tabular-nums font-medium">
-                    {row.key === "calories"
-                      ? formatMacroPair(eaten.calories, planned.calories, "kcal")
-                      : `${roundMacro(eaten[row.key]).toLocaleString("en-US")} g / ${roundMacro(planned[row.key]).toLocaleString("en-US")} g ${row.label.toLowerCase()}`}
-                  </dd>
+                  <dd className="tabular-nums font-medium">{formatMacroPair(eaten[row.key], planned[row.key], row.unit)}</dd>
                 </div>
               ))}
             </dl>

@@ -227,11 +227,17 @@
       }
     }
   }
-  /* The Meal Library is long: cards that are off screen are not drawn. */
-  .library-card {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 124px;
+  /* On its way out: the shade fades with it, and a second tap finds nothing. Only set where the sheet slides. */
+  .sheet-dialog[data-leaving] {
+    pointer-events: none;
   }
+  .sheet-dialog[data-leaving]::backdrop {
+    opacity: 0;
+    transition: opacity 140ms ease-out;
+  }
+  /* The Meal Library and the grocery list are long: cards that are off screen are not drawn. */
+  .library-card, .aisle-card { content-visibility: auto; }
+  .library-card { contain-intrinsic-size: auto 124px; }
   .btn-action {
     background-color: rgb(var(--action));
     background-image: linear-gradient(145deg, #ffffff38, transparent 58%);

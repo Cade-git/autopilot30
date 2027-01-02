@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { onDemand } from "@/lib/ui/onDemand";
 import { createSameSpotGuard } from "@/lib/ui/sameSpotGuard";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
@@ -11,10 +12,9 @@ import { MealsViewLink } from "@/components/meals/MealsViewLink";
 import { checklistRows, DailyChecklist, paceLine } from "@/components/today/DailyChecklist";
 import { DayDoneBanner } from "@/components/today/DayDoneBanner";
 import { DinnerPreview, UndoLine } from "@/components/today/DinnerPreview";
-import { SwapMealSheet } from "@/components/meals/SwapMealSheet";
+import { SwapMealSheet, warmMealParts } from "@/components/meals/mealParts";
 import { CheckInCard } from "@/components/today/CheckInCard";
 import { NewTargetsCard } from "@/components/today/NewTargetsCard";
-import { OffPlanSheet } from "@/components/today/OffPlanSheet";
 import { MEAL_HEADING_ID, MealCard, MealRow } from "@/components/today/MealCard";
 import { OptionalExtras } from "@/components/today/OptionalExtras";
 import { TodayMacros } from "@/components/today/TodayMacros";
@@ -38,6 +38,7 @@ import { demoSessionActive } from "@/lib/demoSession";
 import { dislikesOnPlate } from "@/lib/dislikedPlan";
 import { cycleStartDateOf } from "@/lib/cycle";
 import { DATES_NOTE } from "@/lib/freshness";
+import { afterIdle } from "@/lib/idle";
 import { toThaw, bestSoon } from "@/lib/kitchen";
 import { mealNow, slotAt } from "@/lib/mealNow";
 import { WEEK_CARD_DAYS, writeWeekCard } from "@/lib/ui/weekCard";
@@ -51,6 +52,7 @@ import { useApp } from "@/lib/store";
 import type { DailyLog, MealSlot } from "@/lib/types";
 import { listed } from "@/lib/wording";
 
+const { OnDemand: OffPlanSheet, warm: warmOffPlanSheet } = onDemand(() => import("@/components/today/OffPlanSheet").then((mod) => mod.OffPlanSheet));
 const NextStepCard = dynamic(() => import("@/components/today/NextStepCard").then((mod) => mod.NextStepCard), { ssr: false });
 const WeekSheet = dynamic(() => import("@/components/today/WeekSheet").then((mod) => mod.WeekSheet), { ssr: false });
 
@@ -112,6 +114,8 @@ function Today({ state }: { state: ReadyState }) {
   const hasCompletedDay = plan.some((d) => d.date <= app.today && dayChecklist(d, logs[d.date]).complete);
 
   const done = dayDone(state, day, app.today);
+
+  useEffect(() => afterIdle(() => { warmMealParts(); warmOffPlanSheet(); }), []);
 
   // A reminder about food to use opens the swap it suggests, once, unless that meal is eaten by now.
   useEffect(() => {

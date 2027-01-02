@@ -4,7 +4,6 @@ import { ChevronLeft, ChevronRight, Leaf } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { formatWeekday } from "@/lib/dates";
-import { weekRange, weekIndexFor } from "@/lib/groceries";
 import type { DailyPlan } from "@/lib/types";
 import { DAY_PILLS_FIT_CLASS, showDayPills } from "./todayLayout";
 
@@ -23,8 +22,9 @@ export function StreakHeader({ day, currentDay, finished, followed, onChangeDay,
   const isCurrent = day.dayNumber === currentDay;
   /** The count fades in only when it arrives while the screen is open, not each time the screen opens. */
   const [hadCount] = useState(followed > 0);
-  const { from, to } = weekRange(weekIndexFor(currentDay));
-  const days = Array.from({ length: to - from + 1 }, (_, i) => {
+  // The last seven days, today at the right. Looking further back, the row starts at the day on screen.
+  const from = Math.max(1, Math.min(day.dayNumber, currentDay - 6));
+  const days = Array.from({ length: 7 }, (_, i) => {
     const n = from + i;
     return { id: String(n), label: String(n), disabled: n > currentDay };
   });
@@ -62,7 +62,8 @@ export function StreakHeader({ day, currentDay, finished, followed, onChangeDay,
           items={days}
           value={String(day.dayNumber)}
           onChange={(id) => onChangeDay(Number(id))}
-          layoutId="today-day-switch"
+          // After midnight the row moves on under a day that stays chosen, and the highlight goes with it.
+          layoutId={`today-day-switch-${from}`}
           ariaLabel="Plan day"
           role="group"
           scroll

@@ -1,57 +1,20 @@
 "use client";
 
 import { Camera, ChevronLeft, ClipboardPaste, Link2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { MAX_CUSTOM_RECIPES, type RecipeDraft, type RecipeSource } from "@/lib/logic/customRecipes";
-import { fetchImportStatus, ImportError, importPage, importPhotos, type ImportStatus, type SharedRecipe } from "@/lib/recipeImport";
+import { ImportError, importPage, importPhotos, type ImportStatus, type SharedRecipe } from "@/lib/recipeImport";
 import { isVideoSite, linkInText, readPageLink, readRecipeLink } from "@/lib/recipeLink";
-import { useApp } from "@/lib/store";
+
+export { canImportRecipes, rememberedStatus, useImportStatus, type KnownStatus } from "./importStatus";
 
 const field = "min-h-11 w-full rounded-control border border-line bg-surface px-3 text-base text-ink placeholder:text-muted";
 const MAX_PHOTOS = 4;
 
-/** The last answer, and whose it was. Kept only while the app stays open, and never shown to anybody else. */
-export type KnownStatus = { who: string | null; status: ImportStatus | null };
-let known: KnownStatus | null = null;
-
-/** The answer to show before the server has replied again: the last one, if it was this person's. `undefined` when there is none. */
-export function rememberedStatus(last: KnownStatus | null, who: string | null): ImportStatus | null | undefined {
-  return last && last.who === who ? last.status : undefined;
-}
-
-/**
- * What the server says this person may import. `status` stays null while it is unknown, and then nothing is offered.
- * The server is asked every time. Until it answers, the last answer of this visit is shown, so coming back to
- * My Recipes does not flash a placeholder. The server still decides each import when it is tried.
- */
-export function useImportStatus(): { status: ImportStatus | null; checked: boolean; refresh: () => void } {
-  const who = useApp().accountUser ?? null;
-  const remembered = rememberedStatus(known, who);
-  const [status, setStatus] = useState<ImportStatus | null>(remembered ?? null);
-  const [checked, setChecked] = useState(remembered !== undefined);
-  const live = useRef(true);
-  const refresh = useCallback(() => {
-    void fetchImportStatus().then((next) => {
-      known = { who, status: next };
-      if (!live.current) return;
-      setStatus(next);
-      setChecked(true);
-    });
-  }, [who]);
-  useEffect(() => {
-    live.current = true;
-    refresh();
-    return () => { live.current = false; };
-  }, [refresh]);
-  return { status, checked, refresh };
-}
-
 type Step = "choose" | "link";
 type Work = "photo" | "website";
-
-export const canImportRecipes = (status: ImportStatus | null) => !!status && (status.link.enabled || status.photo.enabled);
 
 /** A link is the only way in, so there is nothing to choose between. */
 export const onlyLinks = (status: ImportStatus) => status.link.enabled && !status.photo.enabled;
@@ -104,6 +67,8 @@ export function RecipeImportPanel({
   const last = useRef<(() => void) | null>(null);
   /** The link came from the clipboard, so ask before using it. */
   const [offered, setOffered] = useState(false);
+  /** Paste link was tapped and there was nothing to paste, so the tap gets an answer. */
+  const [nothingToPaste, setNothingToPaste] = useState(false);
   useEffect(() => () => running.current?.abort(), []);
 
   const full = savedCount >= MAX_CUSTOM_RECIPES;
@@ -157,22 +122,25 @@ export function RecipeImportPanel({
   };
 
   /** Phones only let an app read the clipboard right after a tap, and may ask first. */
-  async function pasteLink() {
+  async function pasteLink(tapped: boolean) {
+    let usable = false;
     try {
       const copied = linkInText(await navigator.clipboard.readText());
-      const usable = !!copied && !!(readRecipeLink(copied) || readPageLink(copied));
-      if (usable) { setLink(copied); setProblem(null); }
-      else linkField.current?.focus();
+      usable = !!copied && !!(readRecipeLink(copied) || readPageLink(copied));
+      if (usable) { setLink(copied!); setProblem(null); }
       setOffered(usable);
     } catch {
-      linkField.current?.focus(); // no permission: they can paste by hand
+      // no permission: they can paste by hand
     }
+    if (!usable) linkField.current?.focus();
+    // The phone may ask first, so they can have typed or left by now.
+    setNothingToPaste(tapped && !usable && linkField.current?.value === link);
   }
 
   if (work) return <Working work={work} onCancel={cancel} />;
 
   const back = linkOnly ? null : (
-    <button type="button" onClick={() => { setStep("choose"); setProblem(null); }} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-sm font-semibold text-link">
+    <button type="button" onClick={() => { setStep("choose"); setProblem(null); setNothingToPaste(false); }} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-sm font-semibold text-link">
       <ChevronLeft size={18} aria-hidden />
       All options
     </button>
@@ -216,7 +184,7 @@ export function RecipeImportPanel({
               title="Paste a link"
               detail="Any recipe website"
               disabled={full}
-              onClick={() => { setStep("link"); if (!link) void pasteLink(); }}
+              onClick={() => { setStep("link"); if (!link) void pasteLink(false); }}
             />
           )}
           {status.photo.enabled && (
@@ -252,6 +220,7 @@ export function RecipeImportPanel({
             e.preventDefault();
             const url = link.trim();
             if (!linkReady) return;
+            setNothingToPaste(false);
             const wrong = linkProblem(url);
             if (wrong) {
               setProblem(wrong);
@@ -262,14 +231,15 @@ export function RecipeImportPanel({
           {back}
           <div>
           <label className="block text-sm font-medium">Link to the recipe
-            <input ref={linkField} className={`${field} mt-1 ${wrongLink ? "!border-streak" : ""}`} type="url" aria-invalid={wrongLink ? true : undefined} aria-describedby={wrongLink ? "recipe-link-problem" : undefined} inputMode="url" autoComplete="off" autoCapitalize="none" maxLength={1000} placeholder="https://" value={link} onChange={(e) => { setLink(e.target.value); setOffered(false); if (wrongLink) setProblem(null); }} />
+            <input ref={linkField} className={`${field} mt-1 ${wrongLink ? "!border-streak" : ""}`} type="url" aria-invalid={wrongLink ? true : undefined} aria-describedby={wrongLink ? "recipe-link-problem" : undefined} inputMode="url" autoComplete="off" autoCapitalize="none" maxLength={1000} placeholder="https://" value={link} onChange={(e) => { setLink(e.target.value); setOffered(false); setNothingToPaste(false); if (wrongLink) setProblem(null); }} />
           </label>
           {wrongLink && <p id="recipe-link-problem" role="alert" className="mt-1.5 text-sm text-streak-dark">{wrongLink}</p>}
           </div>
-          <Button size="md" variant="neutral" onClick={() => void pasteLink()}>
+          <Button size="md" variant="neutral" onClick={() => void pasteLink(true)}>
             <ClipboardPaste size={16} aria-hidden />
             Paste link
           </Button>
+          {nothingToPaste && <p role="status" className="text-sm text-muted">No recipe link found. Copy one, or touch and hold the box to paste.</p>}
           {offered && link && <p role="status" className="card-title">Import this recipe?</p>}
           {isVideo && <p className="text-sm text-muted">Paste a link from a recipe site or food blog.</p>}
           {!!link.trim() && !isVideo && !status.link.enabled && <p className="text-sm text-muted">Website links are off right now. You can still paste or type a recipe.</p>}

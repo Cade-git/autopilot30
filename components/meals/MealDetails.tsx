@@ -82,7 +82,7 @@ function Recipe({ meal, portion = 1, batchRole, leftoverLabel, slotBudgetKcal, p
           ariaLabel="How much to cook"
           role="radiogroup"
           className="w-full"
-          itemClassName="min-w-0 px-1.5 text-caption max-[359px]:px-1"
+          itemClassName="min-w-0 px-1.5 text-caption max-[359px]:!flex-auto max-[359px]:px-1"
         />
       )}
       <div>

@@ -8,6 +8,7 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { fetchPlan, postSync } from "@/lib/api";
 import { calcTargets } from "@/lib/calc";
 import { STORAGE_KEY } from "@/lib/config";
+import { setLibrary } from "@/lib/data/library";
 import { MEALS } from "@/lib/data/meals";
 import { STAPLES } from "@/lib/data/staples";
 import { rebuildUpcomingPlan } from "@/lib/demoPlan";
@@ -34,17 +35,22 @@ import {
 } from "@/lib/logic/foodPicker";
 import {
   applyFoodPrefAdd,
+  canonicalFoodTerm,
+  CURATED_FOOD_STAPLES,
+  foodPrefCatalog,
   mealAllowedByPrefs,
   mealLikeScore,
   mealMatchesDislike,
   mealMatchesLike,
   mealMatchesNormalizedTerm,
+  normalizedMealSearchText,
   normalizeFoodTerm,
   parseFoodEntries,
 } from "@/lib/logic/foodPrefs";
 import { generatePlan, getMeal, listSwapOptions } from "@/lib/plan";
 import { emptyState } from "@/lib/state";
 import { localStorageAdapter } from "@/lib/storage/localStorageAdapter";
+import { bundledLibrary } from "@/lib/server/library";
 import { isAppState } from "@/lib/storage/validate";
 import { fromEntries, toEntries } from "@/lib/sync";
 import { lbToKg } from "@/lib/units";
@@ -267,7 +273,7 @@ describe("ConnecTable food preference UI", () => {
     const frames: FrameRequestCallback[] = [];
     const search = {
       nodeName: "INPUT",
-      getAttribute: (name: string) => (name === "aria-label" ? "Add a favorite" : null),
+      hasAttribute: (name: string) => name === "data-food-search",
       blur: vi.fn(),
       focus: vi.fn(),
       parentElement: null as HTMLElement | null,
@@ -314,7 +320,7 @@ describe("ConnecTable food preference UI", () => {
   it("leaves a chip click unchanged when search is not focused", () => {
     const search = {
       nodeName: "INPUT",
-      getAttribute: (name: string) => (name === "aria-label" ? "Add a favorite" : null),
+      hasAttribute: (name: string) => name === "data-food-search",
       blur: vi.fn(),
       focus: vi.fn(),
     };
@@ -323,7 +329,7 @@ describe("ConnecTable food preference UI", () => {
     const scrollTo = vi.fn();
     const raf = vi.fn();
 
-    vi.stubGlobal("document", { activeElement: { nodeName: "BUTTON" }, querySelector: () => editor });
+    vi.stubGlobal("document", { activeElement: { nodeName: "BUTTON", hasAttribute: () => false }, querySelector: () => editor });
     vi.stubGlobal("window", { scrollX: 0, scrollY: 480, scrollTo });
     vi.stubGlobal("requestAnimationFrame", raf);
 
@@ -767,6 +773,37 @@ describe("settings food preference autosave", () => {
     expect(rebuildPlan).toHaveBeenCalledWith({ likes: ["Chicken"], dislikes: [] });
     expect(readFoodPrefPlanMarker()).toBeNull();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("the list of foods the meals use", () => {
+  /** The slow way: every food is asked of every meal, and worked out again each time. */
+  const words = () => [...CURATED_FOOD_STAPLES, ...MEALS.flatMap((meal) => [...meal.tags, ...meal.ingredients.map((i) => i.name)]), ...MEALS.map((meal) => meal.name)];
+  const bySlowRule = () => {
+    const first = new Map<string, string>();
+    for (const word of words().reverse()) {
+      const key = word && word.length <= 64 ? normalizeFoodTerm(word) : "";
+      if (key && !first.has(key)) first.set(key, word);
+    }
+    return [...first.values()].reverse().filter((food) => MEALS.some((meal) => mealMatchesNormalizedTerm(meal, food)));
+  };
+
+  it("is the same list in the same order, for every food and every meal in the library", () => {
+    const slow = bySlowRule();
+    expect(slow.length).toBeGreaterThan(300);
+    expect(foodPrefCatalog()).toEqual(slow);
+    for (const word of new Set(words())) expect(canonicalFoodTerm(word), word).toBe(canonicalFoodTerm(word, slow));
+  });
+
+  it("works each word out once, not once per meal, so the first tap on a food is quick", () => {
+    setLibrary(bundledLibrary());
+    MEALS.forEach(normalizedMealSearchText);
+    const normalize = vi.spyOn(String.prototype, "normalize");
+    foodPrefCatalog();
+    const calls = normalize.mock.calls.length;
+    normalize.mockRestore();
+    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBeLessThanOrEqual(words().length);
   });
 });
 

@@ -46,7 +46,11 @@ export function AisleGroup({ label, items, onToggle, note, collapsible, startOpe
 
   return (
     <motion.section layout={reduce ? false : "position"} transition={softSpring} aria-label={label} className="scroll-mt-12">
-      <Card className={collapsible ? "!py-2" : "has-[li]:!pb-1"}>
+      <Card
+        className={`aisle-card ${collapsible ? "!py-2" : "has-[li]:!pb-1"}`}
+        // About how tall the title and rows are, for the scrollbar and for going back to the same place, until they are drawn.
+        style={{ containIntrinsicSize: `auto ${(collapsible ? 44 : 24) + (expanded ? items.length * 57 : 0)}px` }}
+      >
         <h2 className={`card-title ${collapsible ? "grid min-h-11" : ""}`}>
           {collapsible && !complete ? (
             <button
