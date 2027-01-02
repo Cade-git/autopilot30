@@ -93,10 +93,21 @@ describe("waiting on the database", () => {
   });
 
   it("says in one round whether recipes can be imported", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
     const { user } = await join("four@example.com");
     forgetConsent(user);
     const seen = await rounds(async () => expect((await importStatus()).status).toBe(200));
     expect(seen, JSON.stringify(seen)).toHaveLength(1);
+    expect(seen[0]).toEqual(expect.arrayContaining(["/auth/v1/user", "/rest/v1/rpc/get_subscription", "/rest/v1/consent_events", "/rest/v1/rpc/recipe_ai_usage_today"]));
+  });
+
+  it("says in one round whether recipes can be imported when there is no photo key", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const { user } = await join("four-nokey@example.com");
+    forgetConsent(user);
+    const seen = await rounds(async () => expect((await importStatus()).status).toBe(200));
+    expect(seen, JSON.stringify(seen)).toHaveLength(1);
+    expect(seen[0]).not.toContain("/rest/v1/rpc/recipe_ai_usage_today");
   });
 
   it("never uses what was read for a sign-in that Supabase says belongs to somebody else", async () => {

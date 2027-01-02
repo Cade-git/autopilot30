@@ -21,14 +21,30 @@ export function capMessage(kind: RecipeAiKind, reason: "user" | "global" | "trie
   return `${KIND_LABEL[kind]} import isn't working for you today. Try again tomorrow, or paste the recipe.`;
 }
 
+type UsageToday = { photo: number; photo_all: number };
+/** Counts started while the sign-in is still being checked, so the import screen can wait on them in that same round. */
+const startedUsage = new Map<string, Promise<UsageToday>>();
+
+const readUsageToday = (userId: string) => db<UsageToday>("recipe_ai_usage_today", { p_user: userId });
+
 export async function takePlace(userId: string, kind: RecipeAiKind): Promise<Place> {
+  startedUsage.delete(userId);
   const { perUser, global } = recipeAiLimits(kind);
   return db<Place>("consume_recipe_ai_quota", { p_user: userId, p_kind: kind, p_user_limit: perUser, p_global_limit: global });
 }
 
+/** Starts the daily count as soon as the claimed user id is known. Only a read: the token is not checked yet. */
+export function startUsageToday(userId: string): void {
+  const answer = readUsageToday(userId);
+  startedUsage.set(userId, answer);
+  void answer.then(() => {}, () => {});
+}
+
 /** How many imports are left today, for the import screen. */
 export async function placesLeft(userId: string): Promise<Record<RecipeAiKind, number>> {
-  const used = await db<{ photo: number; photo_all: number }>("recipe_ai_usage_today", { p_user: userId });
+  const started = startedUsage.get(userId);
+  startedUsage.delete(userId);
+  const used = await (started ?? readUsageToday(userId));
   const { perUser, global } = recipeAiLimits("photo");
   return { photo: used.photo_all >= global ? 0 : Math.max(0, perUser - used.photo) };
 }
