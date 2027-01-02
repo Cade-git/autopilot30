@@ -274,6 +274,16 @@ export const CLOSE_ENOUGH = 0.06;
 const up = (total: number, size: number) => Math.max(1, Math.ceil(total / size - CLOSE_ENOUGH));
 const stepUp = (total: number, size: number) => Math.max(size, Math.ceil(total / size - 1e-6) * size);
 
+/** Other seasonings and oils are bought whole too, however little a week needs. Dry spices have their own jar, see isJar. */
+function packOf(key: string, called = ""): { unit: "bottle" | "jar" | "can"; ml: number } | null {
+  if (/\bfresh\b(?!ly)/i.test(called)) return null;
+  const name = key.replace(/\|(?:ml|tsp|tbsp|cup|count)$/, "");
+  if (/\bspray$/.test(name)) return { unit: "can", ml: 150 };
+  if (/\b(?:oil|extract)$/.test(name)) return { unit: "bottle", ml: /extract$/.test(name) ? 59 : 473 };
+  if (/\bbaking (?:powder|soda)$/.test(name)) return { unit: "can", ml: 240 };
+  return isStapleName(name) || /^(?:dried|ground) (?:thyme|basil|parsley|rosemary|dill|sage|mint|marjoram|ginger|coriander|nutmeg|clove|cardamom|allspice|mustard)$/.test(name) ? { unit: "jar", ml: 60 } : null;
+}
+
 export interface StoreAmount {
   /** As the list shows it. A package carries its size: "tub (32 oz)". */
   qty: number;
@@ -310,6 +320,11 @@ export function storeAmount(food: Pick<FoodAmount, "key" | "qty" | "unit"> & { n
     if (isJar(food.key, food.name)) {
       const n = up(food.qty, JAR_ML);
       return { qty: n, unit: "jar", base: n * JAR_ML };
+    }
+    const pack = packOf(food.key, food.name);
+    if (pack) {
+      const n = up(food.qty, pack.ml);
+      return { qty: n, unit: pack.unit, base: n * pack.ml };
     }
     if (metric) {
       const ml = food.qty >= 1000 ? stepUp(food.qty, 250) : stepUp(food.qty, 25);

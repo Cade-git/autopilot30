@@ -31,6 +31,8 @@ export interface OnboardingDraftAnswers {
   gym?: boolean | null;
   diet: DietPreference | null;
   meals: 2 | 3 | null;
+  /** How many eat dinner. Missing in older drafts: 1. */
+  household?: number;
   pace: Pace;
   foodDislikes: string[];
   foodLikes: string[];
@@ -78,6 +80,7 @@ function isAnswers(v: unknown): v is OnboardingDraftAnswers {
   if (a.gym != null && typeof a.gym !== "boolean") return false;
   if (a.diet !== null && !DIETS.includes(a.diet as DietPreference) && !isOldDiet(a.diet)) return false;
   if (a.meals !== null && a.meals !== 2 && a.meals !== 3) return false;
+  if (a.household !== undefined && ![1, 2, 3, 4].includes(a.household)) return false;
   if (a.pace !== undefined && !PACES.includes(a.pace as Pace)) return false;
   return isStringArray(a.foodDislikes) && isStringArray(a.foodLikes);
 }

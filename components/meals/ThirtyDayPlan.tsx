@@ -27,15 +27,20 @@ import { DislikedMealNote } from "./DislikeNotes";
 import { BatchPill } from "./BatchPill";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { formatKcal, roundMacro } from "./macroFormat";
+import { Plates } from "@/components/household/Plates";
+import { tableOn } from "@/components/household/tableOn";
+import type { MealTable } from "@/lib/household";
 import { MealDetails } from "./MealDetails";
 import { dayPillText } from "./mealsView";
 import { PillFade } from "./PillFade";
 import { RecipePlanControl, useRebuildOnTop, YourRecipeBadge } from "./RecipePlanControl";
+import { TasteButtons } from "./TasteButtons";
 import { SwapMealSheet } from "./SwapMealSheet";
 import { WholeWords } from "./WholeWords";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const app = useApp();
+  const { household } = app;
   const currentDay = currentDayNumber(cycleStartDateOf(state) || state.profile.startDate, app.today);
   const [dayNumber, setDayNumber] = useState(() => defaultPlanDay(currentDay));
   const [swapping, setSwapping] = useState<MealSlot | null>(null);
@@ -46,6 +51,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const macros = computeDayMacros(day, targets.calorieTarget, targets.proteinFloorG);
   const canSwap = canSwapPlanDay(dayNumber, currentDay);
+  const pairOn = (slot: MealSlot) => pairSplit(state.plan, day, slot, (date) => targetsOn(state, date), CALORIE_FLOOR[state.profile.sex]);
   const rebuildPending = useRebuildOnTop(state);
 
   function selectWeek(nextWeek: number) {
@@ -136,7 +142,8 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
                   note={canSwap ? <DislikedMealNote planned={planned} state={state} /> : undefined}
                   portion={portions[planned.slot].portion}
                   slotBudgetKcal={slotBudget(day, planned.slot, targets.calorieTarget)}
-                  pair={pairSplit(state.plan, day, planned.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[state.profile.sex])}
+                  pair={pairOn(planned.slot)}
+                  table={tableOn(state, household, day, planned, portions[planned.slot].portion, pairOn(planned.slot)?.savedPortion)}
                   eater={{ dislikes: state.foodDislikes, diet: state.profile.dietPreference }}
                   canSwap={canSwap && !planned.fastFoodOrderId}
                   onSwap={() => swap(planned.slot)}
@@ -165,6 +172,7 @@ function PlanMealCard({
   slotBudgetKcal,
   pair,
   eater,
+  table,
   canSwap,
   onSwap,
 }: {
@@ -174,11 +182,14 @@ function PlanMealCard({
   slotBudgetKcal: number;
   pair?: PairSplit;
   eater: Eater;
+  table: MealTable | null;
   canSwap: boolean;
   onSwap: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const meal = getMeal(planned.mealId);
+  /** Their own recipes have none, so Swap fits in the row beside the heart. */
+  const thumbs = !isCustomRecipeId(meal.id);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   const scaled = scaleMealMacros(meal, portion);
   // One picture size for every card, photo or not, so titles share a left edge and the list keeps one rhythm.
@@ -196,7 +207,7 @@ function PlanMealCard({
           <div className="min-w-0 flex-1 pt-0.5">
             <p className="text-micro text-muted">
               {SLOT_LABEL[planned.slot]}
-              {!order && " · 1 plate"}
+              {!order && (table ? ` · for ${table.count}` : " · 1 plate")}
             </p>
             {!order && isCustomRecipeId(meal.id) && <p className="mb-1 mt-0.5"><YourRecipeBadge mealId={meal.id} /></p>}
             <h3 className="card-title mt-0.5 break-words">{order ? order.chain : <WholeWords>{meal.name}</WholeWords>}</h3>
@@ -205,33 +216,40 @@ function PlanMealCard({
                 ? `${order.calories} kcal · ${order.proteinG} g protein`
                 : `${roundMacro(scaled.calories)} kcal · ${roundMacro(scaled.proteinG)} g protein`}
             </p>
-            {!order && planned.batchRole && <p className="mt-2"><BatchPill role={planned.batchRole} /></p>}
+            {!order && planned.batchRole && <p className="mt-2"><BatchPill role={planned.batchRole} table={table} /></p>}
           </div>
         </div>
       </div>
       {note}
       {!order && (
         <>
-          {/* One row of controls where it fits. On the narrowest phones Swap takes the row under it, still above the recipe. */}
-          <div className={`mt-1 flex flex-wrap items-center gap-x-1 ${open ? "pb-3" : ""}`}>
+          {/* One row of controls where it fits. Where the thumbs need the room, Swap takes the row under it, still above the recipe. */}
+          <div className={`mt-1 flex flex-wrap items-center min-[360px]:gap-x-1 ${open ? "pb-3" : ""}`}>
             <button
               type="button"
               aria-expanded={open}
               onClick={() => setOpen(!open)}
-              className="mr-auto flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action"
+              className="mr-auto flex min-h-11 items-center gap-0.5 text-body-sm font-semibold text-action min-[360px]:gap-1"
             >
               {open ? "Hide recipe" : "How to make it"}
               <ChevronDown size={18} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
             </button>
             {canSwap && (
-              <Button variant="neutral" size="md" className="order-last mt-1 w-full shrink-0 min-[375px]:order-none min-[375px]:mt-0 min-[375px]:w-auto min-[375px]:px-3 min-[390px]:px-3.5 md:px-3 xl:px-3.5" onClick={onSwap}>
+              <Button variant="neutral" size="md" className={`order-last mt-1 w-full shrink-0 ${thumbs
+                ? "sm:order-none sm:mt-0 sm:w-auto md:order-last md:mt-1 md:w-full xl:order-none xl:mt-0 xl:w-auto xl:px-3.5"
+                : "min-[375px]:order-none min-[375px]:mt-0 min-[375px]:w-auto min-[375px]:px-3 min-[390px]:px-3.5 md:px-3 xl:px-3.5"}`} onClick={onSwap}>
                 <RefreshCw size={16} aria-hidden /> Swap Meal
               </Button>
             )}
-            <span className="-mr-2 shrink-0"><FavoriteMealButton mealId={meal.id} name={meal.name} /></span>
+            <span className="-mr-2 flex shrink-0">
+              {thumbs && !open && <TasteButtons mealId={meal.id} name={meal.name} onSwap={canSwap ? onSwap : undefined} />}
+              <FavoriteMealButton mealId={meal.id} name={meal.name} />
+            </span>
           </div>
           <Collapse open={open}>
-            <MealDetails key={`${meal.id}-${planned.batchRole}`} meal={meal} portion={portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} />
+            {table && <div className="mb-4"><Plates table={table} portion={portion} /></div>}
+            <MealDetails key={`${meal.id}-${planned.batchRole}-${table?.count ?? 1}`} table={table} meal={meal} portion={portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} />
+            <div className="mt-4"><TasteButtons words mealId={meal.id} name={meal.name} /></div>
           </Collapse>
         </>
       )}

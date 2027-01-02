@@ -9,6 +9,7 @@ import type { Eater } from "@/lib/portionCues";
 import type { Meal } from "@/lib/types";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { MealDetails } from "./MealDetails";
+import { TasteButtons } from "./TasteButtons";
 
 /**
  * A library meal, whole: photo, portions, ingredients and steps, with "Use for today" always in reach under them.
@@ -37,6 +38,7 @@ export function MealSheet({ meal, fitsDiet, eater, onUse, onClose }: { meal: Mea
         </div>
       )}
       <MealDetails meal={meal} eater={eater} hero heading="h3" />
+      <div className="mt-4"><TasteButtons words inSheet mealId={meal.id} name={meal.name} /></div>
     </Sheet>
   );
 }

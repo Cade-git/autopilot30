@@ -3,6 +3,7 @@ import { CALORIE_FLOOR, PROTEIN_BAND_MIN, PROTEIN_G_PER_LB } from "./calc";
 import { MEALS } from "./data/library";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { mealLikeScore } from "./logic/foodPrefs";
+import { voteOf, type Taste } from "./logic/taste";
 import { isTreat, mealsForSlot, proteinOf, treatsPerWeek, type PoolProfile } from "./mealPool";
 import { getMeal } from "./plan";
 import { MAX_PER_WEEK } from "./planner";
@@ -24,7 +25,7 @@ const kcalOff = (day: DailyPlan, calorieTarget: number): number => {
  * With only three plates of about the same size, now and then no set of quarter servings lands within 75 calories of
  * the target. That day gets another snack, or another breakfast, with which it does.
  */
-export function fitCalories(plan: DailyPlan[], profile: PoolProfile, targets: Targets, favoriteMealIds: readonly string[] = [], foodDislikes: readonly string[] = [], foodLikes: readonly string[] = []): DailyPlan[] {
+export function fitCalories(plan: DailyPlan[], profile: PoolProfile, targets: Targets, favoriteMealIds: readonly string[] = [], foodDislikes: readonly string[] = [], foodLikes: readonly string[] = [], taste?: Taste): DailyPlan[] {
   const next = [...plan];
   next.forEach((day, index) => {
     if (kcalOff(day, targets.calorieTarget) <= SWAP_DAY_KCAL_TOLERANCE) return;
@@ -33,7 +34,7 @@ export function fitCalories(plan: DailyPlan[], profile: PoolProfile, targets: Ta
     const protein = Math.min(targets.proteinFloorG, dayProteinG(day, targets.calorieTarget));
     const options = day.meals.filter((m) => (m.slot === "snack" || m.slot === "breakfast") && !isCustomRecipeId(m.mealId) && !favoriteMealIds.includes(m.mealId)).flatMap((m) =>
       mealsForSlot(m.slot, profile, foodDislikes, MEALS)
-        .filter((meal) => !near.has(meal.id) && !isTreat(meal) && week.filter((id) => id === meal.id).length < MAX_PER_WEEK)
+        .filter((meal) => !near.has(meal.id) && !isTreat(meal) && voteOf(taste, meal.id) >= 0 && week.filter((id) => id === meal.id).length < MAX_PER_WEEK)
         .map((meal) => ({ meal, day: { ...day, meals: day.meals.map((x) => (x === m ? { ...x, mealId: meal.id, originalMealId: meal.id } : x)) } })))
       .filter((option) => kcalOff(option.day, targets.calorieTarget) <= SWAP_DAY_KCAL_TOLERANCE)
       .map((option) => ({ ...option, short: Math.max(0, protein - dayProteinG(option.day, targets.calorieTarget)), liked: mealLikeScore(option.meal, foodLikes) }))
@@ -58,6 +59,7 @@ export function raiseProtein(
   favoriteMealIds: readonly string[] = [],
   foodDislikes: readonly string[] = [],
   foodLikes: readonly string[] = [],
+  taste?: Taste,
 ): DailyPlan[] {
   const favorites = new Set(favoriteMealIds);
   // Also after a check-in that trims 100 calories.
@@ -65,7 +67,7 @@ export function raiseProtein(
   const lowest = (day: DailyPlan) => Math.min(...levels.map((kcal) => dayProteinG(day, kcal)));
   const treats = treatsPerWeek(profile);
   const next = [...plan];
-  const pools = new Map((["breakfast", "lunch", "dinner", "snack"] as const).map((slot) => [slot, mealsForSlot(slot, profile, foodDislikes, MEALS)]));
+  const pools = new Map((["breakfast", "lunch", "dinner", "snack"] as const).map((slot) => [slot, mealsForSlot(slot, profile, foodDislikes, MEALS).filter((meal) => voteOf(taste, meal.id) >= 0)]));
 
   next.forEach((_, index) => {
     for (let tries = 0; tries < 4; tries++) {
@@ -98,7 +100,7 @@ export function raiseProtein(
             const changed = put(day, planned.slot, meal.id);
             const now = lowest(changed);
             const alsoChanged = other && otherIndex !== null ? { index: otherIndex, day: put(other, otherSlot, meal.id) } : null;
-            return { changed, alsoChanged, now, id: meal.id, rank: 3 * Number(favorites.has(meal.id)) + mealLikeScore(meal, foodLikes) - 2 * (month.get(meal.id) ?? 0) };
+            return { changed, alsoChanged, now, id: meal.id, rank: 3 * Number(favorites.has(meal.id)) + 2 * voteOf(taste, meal.id) + mealLikeScore(meal, foodLikes) - 2 * (month.get(meal.id) ?? 0) };
           });
       }).filter((option) => option.now > protein && (!option.alsoChanged || lowest(option.alsoChanged.day) >= Math.min(targets.proteinFloorG, lowest(next[option.alsoChanged.index]))));
       let options = optionsFor(false);

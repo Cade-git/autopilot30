@@ -1,3 +1,4 @@
+import { voteOf, type Taste } from "./logic/taste";
 import { clamp } from "./calc";
 import { PLAN_DAYS } from "./config";
 import { fromLibrary, libraryMeal } from "./data/library";
@@ -94,6 +95,7 @@ interface SwapContext {
   favoriteMealIds?: readonly string[];
   foodDislikes?: readonly string[];
   foodLikes?: readonly string[];
+  taste?: Taste;
   /** What the slot is meant to supply. With it, a lighter or bigger meal fits too, at its own portion. */
   budgetKcal?: number;
 }
@@ -144,12 +146,14 @@ function swapCandidates(
 function rankSwapOptions(
   options: Meal[],
   current: Meal,
-  { recentMealIds, favoriteMealIds, foodLikes }: SwapContext,
+  { recentMealIds, favoriteMealIds, foodLikes, taste }: SwapContext,
 ): Meal[] {
   const favorites = new Set(favoriteMealIds);
   return [...options].sort(
     (a, b) =>
+      Number(voteOf(taste, a.id) < 0) - Number(voteOf(taste, b.id) < 0) ||
       Number(favorites.has(b.id)) - Number(favorites.has(a.id)) ||
+      voteOf(taste, b.id) - voteOf(taste, a.id) ||
       LIKE_MATCH_BOOST * mealLikeScore(b, foodLikes) - LIKE_MATCH_BOOST * mealLikeScore(a, foodLikes) ||
       Number(recentMealIds?.has(a.id) ?? false) - Number(recentMealIds?.has(b.id) ?? false) ||
       Number(isMuchSlower(a, current)) - Number(isMuchSlower(b, current)) ||

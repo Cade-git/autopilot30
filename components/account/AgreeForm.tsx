@@ -10,6 +10,7 @@ import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { ELIGIBILITY_NOTE } from "@/lib/config";
 import { agreeDestination } from "@/lib/consentGate";
 import { hasCompletedQuiz, hasPendingQuiz } from "@/lib/onboardingGate";
+import { dropInvite } from "@/lib/householdApi";
 import { askServerNext } from "@/lib/savedPages";
 import { useApp } from "@/lib/store";
 import { AUTH_TITLE, AuthBrand, CLICKWRAP_FLOW, CLICKWRAP_ROOMY, Problem } from "./authFrame";
@@ -44,6 +45,7 @@ export function AgreeForm({ next }: { next: string | null }) {
 
   async function leave() {
     await postJson("/api/auth/signout");
+    dropInvite();
     await askServerNext();
     window.location.assign("/signin");
   }

@@ -184,3 +184,13 @@ export function dayPortions(day: DailyPlan, calorieTarget: number, proteinFloorG
     }),
   ) as Record<MealSlot, SlotPortion>;
 }
+
+/** A plate in words: "1½ servings". */
+export function formatPortion(planned: number): string {
+  if (Math.abs(planned - 2) < 1e-6) return "2×";
+  const portion = Math.max(0.25, Math.round(planned * 4) / 4);
+  const about = Math.abs(portion - planned) > 0.01 ? "about " : "";
+  const whole = Math.floor(portion);
+  const frac = { 0: "", 0.25: "¼", 0.5: "½", 0.75: "¾" }[portion - whole] ?? "";
+  return `${about}${whole || ""}${frac} ${portion <= 1 ? "serving" : "servings"}`;
+}

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { usePrefersReducedMotion } from "@/components/ui/motion";
 import { useEffect, useId, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
+import { SizePicker } from "@/components/household/SizePicker";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
@@ -41,6 +42,7 @@ import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { isPaywallEnabled } from "@/lib/flags";
+import { householdSize } from "@/lib/household";
 import {
   clearOnboardingDraft,
   draftIsSignedOut,
@@ -249,7 +251,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
         activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals, pace: paceToSave(d.pace, weightKg, goalKg),
       },
       !!existing,
-      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, ...(d.gym ? { workoutMode: "gym" as const } : {}) },
+      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, householdSize: state?.sharedDinners ? undefined : d.household ?? householdSize(state ?? {}), ...(d.gym ? { workoutMode: "gym" as const } : {}) },
     );
     // Once the plan is saved the button stays busy until the next page is there.
     if (failure) setBusy(false);
@@ -418,6 +420,14 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
         </div>
       )}
       {step === 4 && (<>
+        {!state?.sharedDinners && (
+          <section aria-labelledby="quiz-household" className="mb-8 md:mb-6">
+            <h2 id="quiz-household" className="card-title mb-1">How many do you cook dinner for?</h2>
+            <p className="mb-3 text-sm text-muted">You included. Dinners and groceries are sized for everyone, and your calories stay yours.</p>
+            <SizePicker value={d.household ?? householdSize(state ?? {})} onChange={(household) => set({ household })} id="quiz-household-size" />
+          </section>
+        )}
+        <h2 className="card-title mb-3">What do you like?</h2>
         <div role="radiogroup" aria-label={TITLES[3]} className="grid gap-3 md:grid-cols-2">
           {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => { set({ diet: o.id }); if (!d.meals) requestAnimationFrame(() => bringIntoView(mealsBlock.current, !!reduce)); }} />)}
         </div>

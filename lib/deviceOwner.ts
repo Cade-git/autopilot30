@@ -23,6 +23,7 @@ export const DEVICE_KEYS: readonly string[] = [
   "easylean:onboarding-draft", // has an owner of its own: lib/onboardingDraft.ts
   "easylean:ref", // the link this visitor came from
   "easylean:utm_source",
+  "easylean:join", // the invitation this visitor opened, for after the sign-in. Sign-out and its 7 days end it.
   "easylean:prompt-slot", // one question a day on one phone, whoever holds it
   "easylean:prompt-session",
   "easylean:prompt-install-day",

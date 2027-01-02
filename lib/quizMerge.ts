@@ -30,6 +30,8 @@ export function mergeQuizOnSignIn(local: AppState, remote: AppState | null): App
     return {
       ...remoteReal,
       settings: device.settings,
+      taste: remoteReal.taste ?? device.taste,
+      household: remoteReal.household ?? device.household,
       foodLikes: keepLocalPrefs ? device.foodLikes : remoteReal.foodLikes,
       foodDislikes: keepLocalPrefs ? device.foodDislikes : remoteReal.foodDislikes,
     };

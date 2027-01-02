@@ -14,6 +14,7 @@ import { SIGN_UP_PATH } from "@/lib/clickwrap";
 import { isPaywallEnabled } from "@/lib/flags";
 import { planPreviewCta } from "@/lib/onboardingGate";
 import { WhyThisNumber } from "@/components/ui/WhyThisNumber";
+import { householdSize } from "@/lib/household";
 import { FirstWeek, PlanMealRow } from "./FirstWeek";
 import { footRoomOf, scrollToShow, useToastAboveFoot } from "./quizLayout";
 import { ReminderPicks } from "./ReminderPicks";
@@ -46,7 +47,8 @@ interface Props {
 
 export function PlanReveal({ profile, targets, plan, today, demo = false, preview = false, signedIn = false }: Props) {
   const router = useRouter();
-  const { commitOnboarding } = useApp();
+  const { commitOnboarding, state } = useApp();
+  const size = demo ? 1 : householdSize(state ?? {});
   const toast = useToast();
   const reduce = usePrefersReducedMotion();
   const quizId = typeof window === "undefined" ? "session" : currentPlanRevealQuizId();
@@ -171,15 +173,20 @@ export function PlanReveal({ profile, targets, plan, today, demo = false, previe
       </motion.div>
       {/* Food first: the week's meals sit right under the numbers, and the estimate follows them. On a wide screen the meals take the left column. */}
       <div className="md:col-start-1 md:row-span-2 md:row-start-2">
-      {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} animate={!instant} /> : (<>
+      {dayNumber === 1 ? <FirstWeek plan={plan} targets={targets} animate={!instant} size={size} /> : (<>
       <h2 className="card-title mb-3 mt-6">Day {dayNumber} meals</h2>
       <div className="space-y-2">
-        {day.meals.map((pm, i) => <PlanMealRow key={pm.slot} planned={pm} rise={instant ? null : i} />)}
+        {day.meals.map((pm, i) => <PlanMealRow key={pm.slot} planned={pm} rise={instant ? null : i} size={size} />)}
       </div>
       </>)}
       </div>
       {/* On a phone this wrapper is not a box at all, so the main button below can ride the bottom of the whole page. On a wide screen it is the right column. */}
       <div className="contents md:col-start-2 md:row-start-3 md:block">
+      {size > 1 && (
+        <p className="mt-4 rounded-inner bg-pale px-4 py-3 text-body-sm">
+          <span className="font-semibold text-link">Dinner is for {size}.</span> One recipe, one grocery list, and a plate sized for each of you. Next, you can add names and foods anyone avoids.
+        </p>
+      )}
       <ProjectedCurve startKg={profile.startWeightKg} goalKg={profile.goalWeightKg} units={profile.units} targets={targets} animate={!instant} />
       <p className="mt-4">No counting needed. Your meals are already picked to fit, and you can swap any of them. Walks are the daily movement; a gym session is optional.</p>
       {targets.floorApplied && (

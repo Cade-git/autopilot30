@@ -15,7 +15,7 @@ const FRESH_MS = 20_000;
 
 export const EARLY_SCRIPT =
   `try{var g=function(u,o){return fetch(u,o).catch(function(){return null})},e={};` +
-  `if(/^\\/(today|meals|meals\\/import|groceries|progress|settings)$/.test(location.pathname)&&!/[?&](demo|film)=/.test(location.search)&&!sessionStorage.getItem("autopilot30:demo")&&!sessionStorage.getItem("autopilot30:filming")){` +
+  `if(/^\\/(today|meals|meals\\/import|groceries|progress|settings|household)$/.test(location.pathname)&&!/[?&](demo|film)=/.test(location.search)&&!sessionStorage.getItem("autopilot30:demo")&&!sessionStorage.getItem("autopilot30:filming")){` +
   `if(!localStorage.getItem("${LIBRARY_KEY}"))e.library=g("/api/library");` +
   `var s=localStorage.getItem("${STORAGE_KEY}")||"",i=s.lastIndexOf('"sync":{"user":"'),w=i<0?"":s.slice(i+16,s.indexOf('"',i+16));` +
   `if(navigator.onLine!==false){e.device=w;e.access=g("/api/access",{cache:"no-store",headers:w?{"X-Device-User":w}:{}});` +

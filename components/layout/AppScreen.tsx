@@ -76,7 +76,8 @@ export function AppScreen({ children }: { children: (state: ReadyState) => React
         hasCompletedQuiz(state) || hasIncompleteQuizPlan(state) ? (isPaywallEnabled() ? "/paywall" : SIGN_UP_PATH) : "/signin",
       );
     }
-    else if (needsProfile) router.replace("/onboarding");
+    // Somebody who joined a household without a plan of their own.
+    else if (needsProfile) router.replace(state?.sharedDinners ? "/household" : "/onboarding");
   }, [checked, commitOnboarding, demo, filming, finishSetup, holdForQuiz, locked, needsProfile, pathname, router, sessionKnown, signedIn, state]);
 
   const waiting = holdingOwner || !state || !today || (sessionKnown && !signedIn && !localPreview) || finishSetup || (locked && !holdForQuiz) || (localPreview ? !isReady(state) : !hasCompletedQuiz(state)) || !isReady(state);
