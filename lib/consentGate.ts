@@ -10,11 +10,12 @@ const OPEN_WITHOUT_CONSENT = new Set([
   "/login",
   "/reset",
   "/agree",
+  "/join",
 ]);
 
-/** After a successful agree, a finished or pending plan opens the original path or Today. */
+/** After a successful agree, a finished or pending plan opens the original path or Today. An invitation needs no plan. */
 export function agreeDestination(input: { hasPlan: boolean; next: string | null }): string {
-  if (input.hasPlan) return input.next ?? "/today";
+  if (input.hasPlan || input.next === "/join") return input.next ?? "/today";
   return "/onboarding";
 }
 

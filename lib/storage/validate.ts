@@ -5,6 +5,8 @@ import { STAPLES } from "../data/staples";
 import { isDateKey } from "../dates";
 import { isEatingStyle } from "../eatingStyle";
 import { isNumber, isRecord } from "../guards";
+import { isHousehold } from "../household";
+import { isTaste } from "../logic/taste";
 import { isStockItem, STOCK_KEY_MAX } from "../logic/inventory";
 import { isEstimateId } from "../offPlan";
 import { readPlanInput } from "../planRequest";
@@ -16,7 +18,7 @@ import { isWaterAdds, isWaterUnit, WATER_OZ_MAX, WATER_TARGET_MAX_OZ, WATER_TARG
 import { isWorkoutLogList, isWorkoutMode } from "../logic/workouts";
 import { normalizeReviewDismissCount, normalizeReviewTimestamp } from "../review/prompt";
 import { MEAL_SLOTS } from "../slots";
-import { LOG_FIELDS } from "../sync";
+import { isSharedDinners, LOG_FIELDS } from "../sync";
 import type { AppState } from "../types";
 
 /** Saved data can be damaged, outdated, or edited by hand. Anything the screens could trip over fails here. */
@@ -120,6 +122,9 @@ export function isAppState(v: unknown): v is AppState {
     optional(v.workoutLogs, isWorkoutLogList) &&
     optional(v.stock, (s) => isRecord(s) && Object.entries(s).every(([key, item]) => key.length <= STOCK_KEY_MAX && isStockItem(item))) &&
     optional(v.followedBefore, (n) => Number.isInteger(n) && within(n, 0, 20_000)) &&
+    optional(v.household, isHousehold) &&
+    optional(v.sharedDinners, isSharedDinners) &&
+    optional(v.taste, isTaste) &&
     optional(v.reviewPromptShownAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
     optional(v.reviewPromptDismissCount, (n) => n === normalizeReviewDismissCount(n) && typeof n === "number") &&
     optional(v.reviewPromptLastDismissedAt, (t) => t === null || normalizeReviewTimestamp(t) === t) &&
@@ -145,6 +150,9 @@ export function isEntry(key: string, value: unknown): boolean {
   }
   if (key === "eatingStyle") return value === null || isEatingStyle(value);
   if (key === "quickMeals") return value === null || value === true;
+  if (key === "household") return value === null || isHousehold(value);
+  if (key === "taste") return value === null || isTaste(value);
+  if (key === "sharedDinners") return value === null || isSharedDinners(value);
   if (key === "followedBefore") return value === null || (Number.isInteger(value) && within(value, 0, 20_000));
   if (kind === "stock") {
     const name = key.slice("stock:".length);

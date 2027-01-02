@@ -6,6 +6,8 @@ import { claimDevice, clearPersonalKeysForGood, hasKeptCopies, ownerKnown, relea
 import { stopRemindersHere, thisDeviceEndpoint } from "./pushDevice";
 import { hasUnsentRecipes, recipeToDelete, recipeToSend, sendUnsentRecipes, settleRecipes } from "./recipeOutbox";
 import { deleteCustomRecipeRemote, fetchAccess, fetchCustomRecipes, fetchDemo, fetchPlan, postJson, postSync, saveCustomRecipeRemote, saveRecipePlanMode } from "./api";
+import { countStep } from "./insights/count";
+import { forgetInsights } from "./insights/forget";
 import type { Failure } from "./api";
 import { decide, getCheckIn, targetsOn } from "./checkin";
 import { todayKey } from "./dates";
@@ -86,8 +88,14 @@ import {
   type WorkoutLog,
   type WorkoutMode,
 } from "./logic/workouts";
-import type { AppState, DailyLog, Meal, MealSlot, UserProfile } from "./types";
+import type { AppState, DailyLog, Household, Meal, MealSlot, UserProfile } from "./types";
 import { swapOutDisliked } from "./dislikedPlan";
+import { swappedAway, vote, type TastePrefs, type Vote } from "./logic/taste";
+import { nextOpenWeek, replanForTaste } from "./tastePlan";
+import { keepPermitted, withSize } from "./household";
+import { dinnersToAdopt, setTable, takeView } from "./householdPlan";
+import { changeHousehold, dropInvite, fetchHousehold } from "./householdApi";
+import type { HouseholdView } from "./householdView";
 import { swapOutSlow } from "./quickPlan";
 import { saveOpening } from "./ui/openingPhoto";
 import { mustWipe, wipeDevice } from "./wipeDevice";
@@ -98,6 +106,12 @@ const storage = localStorageAdapter;
 export type QuizAnswers = Omit<UserProfile, "id" | "startDate" | "createdAt">;
 
 const newPlanId = () => crypto.randomUUID();
+
+const tasteOf = (s: AppState): TastePrefs => ({ taste: s.taste, away: swappedAway(s.plan) });
+
+/** The household size answered in the quiz. */
+const householdFrom = (s: AppState, prefs?: PlanBuildPrefs) =>
+  prefs?.householdSize ? { household: withSize(s.household, prefs.householdSize), settings: { ...s.settings, householdAsked: true } } : {};
 
 function patchLog(s: AppState, date: string, patch: Partial<DailyLog>): AppState {
   const prev = s.logs[date] ?? { date, stepsDone: false };
@@ -145,9 +159,23 @@ function useAppStore(unused: boolean) {
   const [consented, setConsented] = useState<boolean | null>(null);
   /** false when the stored consent row is for older Terms or Privacy versions. Import asks again. */
   const [currentConsent, setCurrentConsent] = useState<boolean | null>(null);
+  const [importConsent, setImportConsent] = useState<boolean | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncPending, setSyncPending] = useState(false);
   const ref = useRef<AppState>(emptyState());
+  /** What the server last said about the household. "not_ready": invitations can't be used yet. */
+  const [household, setHouseholdView] = useState<HouseholdView | "not_ready" | null>(null);
+  const table = useRef<HouseholdView | null>(null);
+  const tasteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const learnTaste = useRef(() => {});
+  const lookedAt = useRef({ user: "", at: 0, turn: 0 });
+  const lookAtHousehold = useRef<(always?: boolean) => Promise<HouseholdView | "not_ready" | null>>(async () => null);
+  /** What others at the table share is for one account. It goes as soon as this page is somebody else's, or nobody's. */
+  const forgetTable = useCallback(() => {
+    table.current = null;
+    lookedAt.current = { user: "", at: 0, turn: lookedAt.current.turn + 1 };
+    setHouseholdView(null);
+  }, []);
 
   /** What the account can't store yet (its table isn't there). Kept on this device and offered again next time. */
   const held = useRef(new Set<string>());
@@ -234,8 +262,11 @@ function useAppStore(unused: boolean) {
     window.clearTimeout(timer.current);
     window.clearTimeout(retryTimer.current);
     foodPrefPlanRef.current?.cancel();
+    dropInvite();
+    forgetTable();
+    forgetInsights();
     await wipeDevice();
-  }, []);
+  }, [forgetTable]);
   const show = useCallback((next: AppState) => {
     // Each recipe is sized for this person's targets, whichever device or import it came from.
     const fitted = next.targets ? fitRecipes(next.customRecipes, next.targets) : next.customRecipes;
@@ -566,6 +597,7 @@ function useAppStore(unused: boolean) {
         awaitingConsent.current = !!user && access.consented === false;
         setConsented(user ? access.consented === true : null);
         setCurrentConsent(user ? access.currentConsent === true : null);
+        setImportConsent(user ? access.importConsent === true : null);
         // A leftover quiz draft must never greet the next person on a shared phone.
         if (!filming.current && !demoSession.current) reconcileOnboardingDraftOwner(user ?? null);
         // The copy on this device is somebody else's: their session ended here without a sign-out. It leaves
@@ -583,6 +615,7 @@ function useAppStore(unused: boolean) {
           mark.current = mine?.sync?.user === user ? mine.sync : null;
           ref.current = mine?.sync?.user === user ? mine.state : emptyState();
           readFrom.current = null;
+          forgetTable();
           held.current.clear();
           sample.current = null;
           stored.current = toEntries(ref.current);
@@ -598,6 +631,7 @@ function useAppStore(unused: boolean) {
         const over = !user && !!mark.current && !filming.current && !demoSession.current;
         settle(over); // Whoever this is, what is here now is theirs.
         if (over) {
+          forgetTable();
           setChecked(true); // Their copy stays as it is. Nothing may change or send it until they are back.
           return;
         }
@@ -691,6 +725,9 @@ function useAppStore(unused: boolean) {
           }
         }
         refused.current = false;
+        // A thumb just before the app was closed.
+        learnTaste.current();
+        if (upToDate) void lookAtHousehold.current();
       }
       if (holding && !access && asking > 1) return; // It is being asked again already, and that answer decides.
       if (holding === "who" && !access) {
@@ -809,7 +846,7 @@ function useAppStore(unused: boolean) {
       window.removeEventListener("pageshow", revive);
       stopWatching();
     };
-  }, [forgetEverything, libraryReady, paint, sendRecipes, show, showMark, store, syncNow]);
+  }, [forgetEverything, forgetTable, libraryReady, paint, sendRecipes, show, showMark, store, syncNow]);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
     show(fn(ref.current));
@@ -824,6 +861,10 @@ function useAppStore(unused: boolean) {
   const replan = useCallback((fn: (s: AppState) => AppState, rebuilt = false) =>
     update((s) => keepTicks(s, fn(s), todayKey(), { rebuilt })), [update]);
 
+  /** The same when meals were planned afresh, or for other people: the table is set again too (see setTable). */
+  const rebuild = useCallback((fn: (s: AppState) => AppState) =>
+    replan((s) => setTable(fn(s), table.current ? dinnersToAdopt(table.current) : [], todayKey()), true), [replan]);
+
   /** Signed in with a real account, so changes belong on the server too. */
   const ownAccount = useCallback(() => ref.current.access === "paid" && !demoSession.current && !filming.current, []);
   /** Asks for a plan. One that arrives after the phone went to another account is not theirs, and is dropped. */
@@ -832,6 +873,37 @@ function useAppStore(unused: boolean) {
     const made = await fetchPlan(...about);
     return mark.current?.user === owner ? made : "offline";
   }, []);
+  /** Plans the coming weeks again after a thumb. What is ticked stays ticked, like after every change to the meals. */
+  learnTaste.current = () => {
+    // Nothing may change a copy that is hidden or on its way out. A waiting thumb counts the next time the app opens.
+    if (ref.current.tasteWaiting && !veil.current && !left.current && !isDemo(ref.current)) replan((s) => replanForTaste(s, todayKey()));
+  };
+  lookAtHousehold.current = async (always = false) => {
+    const user = mark.current?.user;
+    const s = ref.current;
+    if (!user || veil.current || !ownAccount() || isDemo(s) || isFilming(s) || (!always && !s.household?.invited && !s.sharedDinners)) return null;
+    // What is remembered here is for one account.
+    if (lookedAt.current.user !== user) {
+      table.current = null;
+      lookedAt.current = { user, at: 0, turn: lookedAt.current.turn };
+    }
+    if (!always && Date.now() - lookedAt.current.at < 5_000) return table.current;
+    const turn = (lookedAt.current = { user, at: Date.now(), turn: lookedAt.current.turn + 1 }).turn;
+    const view = await fetchHousehold(user);
+    // Nothing came back: the next look may be right away.
+    if (!view && lookedAt.current.turn === turn) lookedAt.current.at = 0;
+    if (!view || mark.current?.user !== user || left.current) return view;
+    // A newer look or a tap came in between, so this answer is older than what is on screen.
+    if (lookedAt.current.turn !== turn) return table.current;
+    setHouseholdView(view);
+    if (view === "not_ready") return view;
+    table.current = view;
+    const { state: next, done } = takeView(ref.current, view, todayKey());
+    if (next !== ref.current) update(() => next);
+    // Only once the account has them: until then others keep seeing their own checks.
+    if (done.length && (await syncNow(true))) await changeHousehold(user, "checks_done", { seqs: done });
+    return view;
+  };
   /** How often "Rebuild week" was tapped since the app was opened. */
   const turns = useRef(0);
   const remake = useCallback(async (turn: number): Promise<Failure | null> => {
@@ -841,21 +913,21 @@ function useAppStore(unused: boolean) {
     if (!ownAccount() || isFilming(s) || isDemo(s)) {
       const made = rebuildUpcomingPlan(s, todayKey(), s.profile, { recipePlan });
       if (typeof made === "string") return made;
-      replan(() => made, true);
+      rebuild(() => made);
       return null;
     }
-    const made = await askPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlan);
+    const made = await askPlan(s.profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlan, tasteOf(s));
     if (typeof made === "string") return made;
     const now = todayKey();
-    replan((cur) => settlePlan({
+    rebuild((cur) => settlePlan({
       // The answers are the same, so the calories a check-in or a new cycle has set stay.
       ...cur,
       plan: keepLivedDays(cur.plan, made.plan, now, { diet: s.profile!.dietPreference }, cur.cooked),
       recipesChanged: false,
-    }, now), true);
+    }, now));
     void syncNow(true); // the new week is on screen and saved here; sending it may take its time
     return null;
-  }, [askPlan, ownAccount, replan, syncNow]);
+  }, [askPlan, ownAccount, rebuild, syncNow]);
 
   const actions = useMemo(
     () => ({
@@ -881,6 +953,100 @@ function useAppStore(unused: boolean) {
         return true;
       },
 
+      /**
+       * Thumbs up or down. The coming weeks are planned again a moment later, off the tap, so it never lags.
+       * False when this month has no week left to change: it counts for the next one.
+       */
+      voteMeal: (mealId: string, value: Vote): boolean => {
+        update((s) => ({ ...s, taste: vote(s.taste, mealId, value), tasteWaiting: true }));
+        clearTimeout(tasteTimer.current);
+        tasteTimer.current = setTimeout(() => learnTaste.current(), 900);
+        return nextOpenWeek(ref.current, todayKey()) !== null;
+      },
+
+      /** Who eats this person's dinners. Shared meals still to come follow at once. */
+      setHousehold: (next: Household | undefined) =>
+        rebuild((s) => ({ ...s, household: keepPermitted(next), settings: { ...s.settings, householdAsked: true } })),
+
+      /** 1 to 4 people. False when that would drop somebody who joined with their own account. */
+      setHouseholdSize: (size: number): boolean => {
+        const s = ref.current;
+        const joined = new Set(Object.keys(s.linked ?? {}));
+        const people = [...(s.household?.people ?? [])].sort((a, b) => Number(joined.has(b.id)) - Number(joined.has(a.id)));
+        if (size - 1 < people.filter((p) => joined.has(p.id)).length) return false;
+        const next = withSize({ ...s.household, people }, size);
+        // An open invitation for a plate that is gone stops working.
+        const user = mark.current?.user;
+        if (user && s.household?.invited) for (const p of people.slice(size - 1)) void changeHousehold(user, "remove", { person: p.id });
+        rebuild((cur) => ({ ...cur, household: next, settings: { ...cur.settings, householdAsked: true } }));
+        return true;
+      },
+
+      /** Ends it for everybody, and forgets who was added. This person's account and plan stay. */
+      endHousehold: async (): Promise<boolean> => {
+        const user = mark.current?.user;
+        const s = ref.current;
+        if (user && (s.household?.invited || Object.keys(s.linked ?? {}).length)) {
+          const { status } = await changeHousehold(user, "end");
+          if (status !== 200) return false;
+        }
+        lookedAt.current.turn += 1;
+        table.current = null;
+        setHouseholdView((view) => (view === "not_ready" ? view : null));
+        rebuild((cur) => ({ ...cur, household: undefined, linked: undefined, settings: { ...cur.settings, householdAsked: true } }));
+        await lookAtHousehold.current(true);
+        return true;
+      },
+
+      /** Takes somebody off who was added by hand. Everything about them goes. */
+      removePerson: async (person: string): Promise<boolean> => {
+        const user = mark.current?.user;
+        // A link that is still open for this plate has to stop working first.
+        if (user && ref.current.household?.invited && (await changeHousehold(user, "remove", { person })).status !== 200) return false;
+        rebuild((s) => {
+          const people = (s.household?.people ?? []).filter((p) => p.id !== person);
+          return { ...s, household: people.length ? { ...s.household, people } : undefined };
+        });
+        return true;
+      },
+
+      /** Asks the server about the household now. */
+      refreshHousehold: () => lookAtHousehold.current(true),
+      /** The same, only when there is a household to ask about. */
+      watchHousehold: () => lookAtHousehold.current(),
+
+      /** Anything else about a household: invite, remove, join, leave, share_own, check. */
+      changeHousehold: async (action: string, more: object = {}): Promise<{ ok: boolean; data: Record<string, unknown> }> => {
+        const user = mark.current?.user;
+        if (!user) return { ok: false, data: {} };
+        // The others read what the account holds, so it has to be there first.
+        if (action === "invite" && !(await syncNow(true))) return { ok: false, data: {} };
+        const { status, data } = await changeHousehold(user, action, more);
+        if (status !== 200) return { ok: false, data };
+        if (action === "invite") update((s) => ({ ...s, household: { ...s.household, people: s.household?.people ?? [], invited: true } }));
+        await lookAtHousehold.current(true);
+        return { ok: true, data };
+      },
+
+      /** Checks something off somebody else's list. On screen at once, taken back when it can't be sent. */
+      checkShared: async (who: string, week: number, key: string, checked: boolean): Promise<boolean> => {
+        const user = mark.current?.user;
+        const view = table.current;
+        const list = view?.lists.find((l) => l.who === who);
+        if (!user || !view || !list) return false;
+        lookedAt.current.turn += 1; // an answer still on its way doesn't know about this tap
+        const paint = (on: boolean) => {
+          const now = table.current;
+          if (!now) return;
+          table.current = { ...now, lists: now.lists.map((l) => (l.who !== who ? l : { ...l, weeks: l.weeks.map((w) => (w.week !== week ? w : { ...w, items: w.items.map((i) => (i.key === key ? { ...i, checked: on } : i)) })) })) };
+          setHouseholdView(table.current);
+        };
+        paint(checked);
+        const { status } = await changeHousehold(user, "check", { who, plan: list.planId, week, key, checked });
+        if (status !== 200) paint(!checked);
+        return status === 200;
+      },
+
       /** Records the answer to the current check-in. An approved change starts tomorrow. */
       answerCheckIn: (approved: boolean) =>
         replan((s) => {
@@ -897,7 +1063,7 @@ function useAppStore(unused: boolean) {
         if (demoSession.current) {
           const made = applyDemoQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, prefs);
           if (typeof made === "string") return made;
-          replan(() => made, true);
+          rebuild(() => made);
           return null;
         }
         // Not signed in, on a phone that still holds the copy of an account whose sign-in ended: this quiz is nobody's
@@ -905,6 +1071,7 @@ function useAppStore(unused: boolean) {
         if (veil.current === "over" && releaseDevice()) {
           mark.current = null;
           readFrom.current = null;
+          forgetTable();
           ref.current = emptyState();
           stored.current = toEntries(ref.current);
           setCustomMeals([], []);
@@ -915,9 +1082,11 @@ function useAppStore(unused: boolean) {
         }
         // Cold visitors can build a Day-1 preview before paying. The paid API still owns account plans.
         if (ref.current.access !== "paid") {
+          const first = !ref.current.profile && !demoSession.current && !filming.current;
           const made = applyLocalQuiz(ref.current, answers, todayKey(), edit && !!ref.current.profile, undefined, prefs);
           if (typeof made === "string") return made;
-          replan(() => made, true);
+          rebuild(() => made);
+          if (first) void countStep("First Plan");
           return null;
         }
         // A new device must first learn whether the account already has a plan, or this one would replace it.
@@ -946,9 +1115,10 @@ function useAppStore(unused: boolean) {
           prefs?.foodLikes ? [...prefs.foodLikes] : ref.current.foodLikes,
           ref.current.customRecipes,
           recipePlanOf(ref.current, keep ? now : undefined),
+          tasteOf(ref.current),
         );
         if (typeof made === "string") return made;
-        replan((s) => settlePlan({
+        rebuild((s) => settlePlan({
           ...s,
           access: "paid",
           planId: newPlanId(),
@@ -965,7 +1135,9 @@ function useAppStore(unused: boolean) {
           workoutMode: prefs?.workoutMode ? normalizeWorkoutMode(prefs.workoutMode) : s.workoutMode,
           // Approved changes still hold unless the new answers lead to a new target.
           adjustments: keep && s.targets?.calorieTarget === made.targets.calorieTarget ? s.adjustments : [],
-        }, now), true);
+          ...householdFrom(s, prefs),
+        }, now));
+        if (!keep) void countStep("First Plan");
         return null;
       },
 
@@ -987,7 +1159,7 @@ function useAppStore(unused: boolean) {
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = applyFinishSetup(s, profile, now, prefs);
           if (typeof made === "string") return made;
-          replan(() => made, true);
+          rebuild(() => made);
           return null;
         }
         const made = await askPlan(
@@ -997,9 +1169,10 @@ function useAppStore(unused: boolean) {
           prefs?.foodLikes ? [...prefs.foodLikes] : s.foodLikes,
           s.customRecipes,
           recipePlanOf(s, now),
+          tasteOf(s),
         );
         if (typeof made === "string") return made;
-        replan((cur) => {
+        rebuild((cur) => {
           const next = applyFinishSetup(
             { ...cur, profile, targets: made.targets, plan: made.plan },
             profile,
@@ -1012,7 +1185,7 @@ function useAppStore(unused: boolean) {
             targets: made.targets,
             plan: keepLivedDays(cur.plan, made.plan, now, { diet: profile.dietPreference, foodDislikes: prefs?.foodDislikes }, cur.cooked),
           }, now);
-        }, true);
+        });
         await syncNow(true);
         return null;
       },
@@ -1184,6 +1357,7 @@ function useAppStore(unused: boolean) {
         awaitingConsent.current = false;
         setConsented(true);
         setCurrentConsent(true);
+        setImportConsent(true);
       },
 
       /** Push pending local changes now, used after Settings saves. */
@@ -1241,7 +1415,10 @@ function useAppStore(unused: boolean) {
         foodPrefPlanRef.current?.cancel();
         storage.clear();
         clearOnboardingDraft();
+        dropInvite();
         clearPersonalKeysForGood();
+        forgetInsights();
+        forgetTable();
         return "done";
       },
 
@@ -1320,14 +1497,14 @@ function useAppStore(unused: boolean) {
         if (demoSession.current || filming.current || isFilming(s) || isDemo(s) || s.access !== "paid") {
           const made = rebuildUpcomingPlan(s, todayKey(), profile);
           if (typeof made === "string") return made;
-          replan(() => (quickTurnedOn ? swapOutSlow(made, todayKey()) : made), true);
+          rebuild(() => (quickTurnedOn ? swapOutSlow(made, todayKey()) : made));
           void syncNow(true);
           return null;
         }
-        const made = await askPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
+        const made = await askPlan(profile, s.favoriteMealIds, s.foodDislikes, s.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()), tasteOf(s));
         if (typeof made === "string") return made;
         const now = todayKey();
-        replan((cur) => {
+        rebuild((cur) => {
           const targets = targetsAfter(s.profile!, profile, cur.targets, made.targets);
           const next = {
             ...cur,
@@ -1337,7 +1514,7 @@ function useAppStore(unused: boolean) {
             adjustments: cur.targets?.calorieTarget === targets.calorieTarget ? cur.adjustments : [],
           };
           return quickTurnedOn ? swapOutSlow(next, now) : settlePlan(next, now);
-        }, true);
+        });
         void syncNow(true);
         return null;
       },
@@ -1487,7 +1664,7 @@ function useAppStore(unused: boolean) {
         setChecked(true);
       },
     }),
-    [askPlan, forgetEverything, ownAccount, remake, replan, show, syncNow, update],
+    [askPlan, forgetEverything, forgetTable, ownAccount, rebuild, remake, replan, show, syncNow, update],
   );
   runFoodPrefPlanRef.current = async (next) => {
     const pending = {
@@ -1513,7 +1690,7 @@ function useAppStore(unused: boolean) {
     update((cur) => ({ ...cur, foodDislikes: nextDislikes, foodLikes: nextLikes }));
     show({ ...ref.current, foodDislikes: pending.foodDislikes, foodLikes: pending.foodLikes });
     const owner = mark.current?.user;
-    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()));
+    const made = await fetchPlan(s.profile, s.favoriteMealIds, pending.foodDislikes, pending.foodLikes, s.customRecipes, recipePlanOf(s, todayKey()), tasteOf(s));
     if (mark.current?.user !== owner) return null; // The phone went to another account meanwhile.
     if (typeof made === "string") {
       // No new plan. The meals they just ruled out still have to go.
@@ -1531,12 +1708,12 @@ function useAppStore(unused: boolean) {
     }
     rateLimitRetries.current = 0;
     const now = todayKey();
-    show(keepTicks(ref.current, settlePlan({
+    rebuild(() => settlePlan({
       ...ref.current,
       foodDislikes: pending.foodDislikes,
       foodLikes: pending.foodLikes,
       plan: keepLivedDays(ref.current.plan, made.plan, now, { diet: s.profile!.dietPreference, foodDislikes: pending.foodDislikes }, ref.current.cooked),
-    }, now), now, { rebuilt: true }));
+    }, now));
     await syncNow(true);
     return null;
   };
@@ -1546,7 +1723,7 @@ function useAppStore(unused: boolean) {
     return (await resumeFoodPrefPlanRunRef.current?.()) ?? null;
   };
 
-  const app = useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, holdingOwner, ownerCheckFailed, ownerCheckSlow, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, holdingOwner, ownerCheckFailed, ownerCheckSlow, actions]);
+  const app = useMemo(() => ({ state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, importConsent, household, holdingOwner, ownerCheckFailed, ownerCheckSlow, ...actions }), [state, today, checked, sessionKnown, accountEmail, accountUser, consented, currentConsent, importConsent, household, holdingOwner, ownerCheckFailed, ownerCheckSlow, actions]);
   const syncStatus = useMemo(() => ({ lastSyncedAt, syncPending }), [lastSyncedAt, syncPending]);
   return { app, syncStatus };
 }

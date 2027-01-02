@@ -10,6 +10,7 @@ import { postJson } from "@/lib/api";
 import { hideUntilKnown } from "@/lib/deviceOwner";
 import { handOverDevice } from "@/lib/signedInHere";
 import { useApp } from "@/lib/store";
+import { countStep } from "@/lib/insights/count";
 import { clickwrapReady } from "@/lib/clickwrap";
 import { CONSENT_VERSION } from "@/lib/consentVersion";
 import { ELIGIBILITY_NOTE, type BillingPlan } from "@/lib/config";
@@ -140,6 +141,7 @@ export function SignInForm({ next, returnTo = null, google, googleFailed, proble
     );
     if (status === 200 && mode !== "forgot") {
       await handOverDevice(stopSaving);
+      if (mode === "signup") await countStep("Sign Up", { leaving: true });
       // Quiz-first sign-up: keep the local plan and open Today after this reload syncs it.
       if (hasPendingQuiz()) return window.location.assign(signedInDestination(false, true));
       if (returnTo) return window.location.assign(returnTo);

@@ -3,6 +3,7 @@ import { DM_Sans, Fraunces } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { Insights } from "@/components/insights/lazy";
 import { RouteProviders } from "@/components/layout/RouteProviders";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { SignedInProvider } from "@/components/site/SignedIn";
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <SignedInProvider value={signedIn}>
           <RouteProviders>{children}</RouteProviders>
+          <Insights />
         </SignedInProvider>
         <ServiceWorkerRegister />
       </body>

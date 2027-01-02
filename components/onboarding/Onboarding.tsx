@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { usePrefersReducedMotion } from "@/components/ui/motion";
 import { useEffect, useId, useRef, useState } from "react";
 import { Skeleton } from "@/components/layout/AppScreen";
+import { SizePicker } from "@/components/household/SizePicker";
 import { FoodPrefEditor } from "@/components/food/FoodPrefEditor";
 import { AllergenNote } from "@/components/legal/AllergenNote";
 import { DoctorCheckNote } from "@/components/legal/DoctorCheckNote";
@@ -32,6 +33,7 @@ import {
   showCommittedError,
 } from "@/lib/logic/quizFieldErrors";
 import { furthestQuizStep, heightAllowed, missingAnswer, paceToSave, QUIZ_TOPICS, readHeightCm, readWeightKg } from "@/lib/logic/quizSteps";
+import { countStep } from "@/lib/insights/count";
 import { leaveQuizHistory, leavingQuiz, openQuizAt, pushQuizStep, quizEntryStep } from "@/lib/ui/quizHistory";
 import { goalOf } from "@/lib/calc";
 import { startNewPlanRevealQuiz } from "@/lib/ui/planRevealSeen";
@@ -41,6 +43,7 @@ import { isDemo, isFilming } from "@/lib/demo";
 import { demoSessionActive } from "@/lib/demoSession";
 import { filmingSessionActive } from "@/lib/filming";
 import { isPaywallEnabled } from "@/lib/flags";
+import { householdSize } from "@/lib/household";
 import {
   clearOnboardingDraft,
   draftIsSignedOut,
@@ -68,6 +71,8 @@ const TITLES = [
   "How do you like to eat?",
   "Foods you like or avoid",
 ];
+
+const QUIZ_STEPS = ["Quiz Step 1", "Quiz Step 2", "Quiz Step 3", "Quiz Step 4", "Quiz Step 5"] as const;
 
 /** Text fields stay as typed text until they are read. */
 type Draft = OnboardingDraftAnswers;
@@ -192,6 +197,12 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     if (progressed) setResumed(true);
   }, [accountUser, checked, persistDraft, sessionKnown]);
 
+  // Somebody new, not a person changing their answers and not the team's demo.
+  const counts = !existing && !demo && !changing;
+  useEffect(() => {
+    if (counts) void countStep("Quiz Start");
+  }, [counts]);
+
   const show = useRef(showStep);
   show.current = showStep;
   useEffect(() => {
@@ -232,6 +243,7 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
 
   async function next() {
     if (step < TITLES.length) {
+      if (counts) void countStep(QUIZ_STEPS[step - 1]);
       pushQuizStep(step + 1);
       return showStep(step + 1);
     }
@@ -243,13 +255,14 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
     if (!canBuild) return setWaiting(true);
     setBusy(true);
     onLeaving?.(true);
+    if (counts) void countStep(QUIZ_STEPS[TITLES.length - 1]);
     const failure = await completeQuiz(
       {
         units: d.units, sex: d.sex, age, heightCm, startWeightKg: weightKg, goalWeightKg: goalKg,
         activityLevel: d.activity, dietPreference: d.diet, mealsPerDay: d.meals, pace: paceToSave(d.pace, weightKg, goalKg),
       },
       !!existing,
-      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, ...(d.gym ? { workoutMode: "gym" as const } : {}) },
+      { foodDislikes: d.foodDislikes, foodLikes: d.foodLikes, householdSize: state?.sharedDinners ? undefined : d.household ?? householdSize(state ?? {}), ...(d.gym ? { workoutMode: "gym" as const } : {}) },
     );
     // Once the plan is saved the button stays busy until the next page is there.
     if (failure) setBusy(false);
@@ -418,6 +431,14 @@ function Quiz({ existing, demo = false, changing = false, persistDraft = false, 
         </div>
       )}
       {step === 4 && (<>
+        {!state?.sharedDinners && (
+          <section aria-labelledby="quiz-household" className="mb-8 md:mb-6">
+            <h2 id="quiz-household" className="card-title mb-1">How many do you cook dinner for?</h2>
+            <p className="mb-3 text-sm text-muted">You included. Dinners and groceries are sized for everyone, and your calories stay yours.</p>
+            <SizePicker value={d.household ?? householdSize(state ?? {})} onChange={(household) => set({ household })} id="quiz-household-size" />
+          </section>
+        )}
+        <h2 className="card-title mb-3">What do you like?</h2>
         <div role="radiogroup" aria-label={TITLES[3]} className="grid gap-3 md:grid-cols-2">
           {EATING_STYLES.map((o) => <OptionCard key={o.id} label={o.label} icon={EATING_STYLE_ICON[o.id]} description={o.hint} selected={d.diet === o.id} onSelect={() => { set({ diet: o.id }); if (!d.meals) requestAnimationFrame(() => bringIntoView(mealsBlock.current, !!reduce)); }} />)}
         </div>

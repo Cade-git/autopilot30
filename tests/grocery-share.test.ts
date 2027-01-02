@@ -50,7 +50,7 @@ describe("the list once the 30 days are over", () => {
 
   async function openWeeks(today: string) {
     window.history.replaceState(null, "", "/groceries");
-    shown.app = { state: person(), today };
+    shown.app = { state: person(), today, watchHousehold: async () => null };
     root = createRoot(document.body.appendChild(document.createElement("div")));
     await act(async () => root.render(createElement(Groceries)));
     const pills = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Grocery week"] button')];
@@ -82,7 +82,7 @@ describe("the Share button", () => {
   async function tapShare(groceryChecks: AppState["groceryChecks"], hide = false) {
     window.history.replaceState(null, "", "/groceries");
     if (hide) saveSessionListMemory({ today: START, week: 0, scroll: {}, hide: true });
-    shown.app = { state: { ...person(), groceryChecks }, today: START };
+    shown.app = { state: { ...person(), groceryChecks }, today: START, watchHousehold: async () => null };
     root = createRoot(document.body.appendChild(document.createElement("div")));
     await act(async () => root.render(createElement(Groceries)));
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Copy / Share list"]')!.click());

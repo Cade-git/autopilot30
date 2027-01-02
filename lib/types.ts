@@ -1,4 +1,5 @@
 import type { CustomRecipe } from "./logic/customRecipes";
+import type { Taste } from "./logic/taste";
 import type { RecipePlanMode } from "./logic/recipePlan";
 import type { LoggedFood } from "./logic/loggedFood";
 import type { WaterUnit } from "./logic/water";
@@ -207,6 +208,44 @@ export interface Adjustment {
   stepTarget: number;
 }
 
+export type PlateSize = "small" | "regular" | "large";
+
+/** Somebody else who eats this person's dinners. */
+export interface HouseholdPerson {
+  id: string;
+  /** What to call them. Empty until somebody types one. */
+  name: string;
+  plate: PlateSize;
+  /** The same words and ids as foodDislikes. */
+  avoid: string[];
+  vegetarian?: boolean;
+  /** The cook said they may add this person's name and food preferences. Without it neither is kept. */
+  permitted?: boolean;
+  /** Uses the app with their own account. When they leave, they go from here too. */
+  joined?: boolean;
+}
+
+/** Who this person cooks for. Missing: only themselves. Three others at most. */
+export interface Household {
+  people: HouseholdPerson[];
+  /** Dinner is always for everyone. These are extra. */
+  breakfast?: boolean;
+  lunch?: boolean;
+  /** Their own first name, for the people they invite. */
+  me?: string;
+  /** Somebody was invited, so there is something to ask the server about. */
+  invited?: boolean;
+}
+
+/** What the server says about a person who joined with their own account. */
+export interface LinkedPerson {
+  name: string;
+  avoid: string[];
+  vegetarian?: boolean;
+  /** What they have for dinner, by date: the meal and how many servings, from their own plan. */
+  dinners: Record<string, [mealId: string, portion: number]>;
+}
+
 export interface AppState {
   version: number;
   access: "none" | "demo" | "paid"; // a copy of the server's answer, for offline use
@@ -219,6 +258,10 @@ export interface AppState {
   adjustments: Adjustment[]; // oldest first
   favoriteMealIds: string[]; // hearted library meals; default []
   foodDislikes: string[]; // saved dislike terms and legacy category ids; default []
+  /** Thumbs up and down on meals. */
+  taste?: Taste;
+  /** A thumb since the coming weeks were last planned. On this device only. */
+  tasteWaiting?: boolean;
   foodLikes: string[]; // saved like terms and legacy preference ids; default []
   customRecipes: CustomRecipe[]; // user recipes; default []
   recipePlanMode: RecipePlanMode | null; // null = not chosen yet, see recipePlanMode()
@@ -241,12 +284,19 @@ export interface AppState {
   stock?: Record<string, StockItem>;
   /** Days followed in the months before this plan, see daysFollowed in lib/progress.ts. */
   followedBefore?: number;
+  household?: Household;
+  /** People who joined, by HouseholdPerson.id. Only on this device: the server knows it. */
+  linked?: Record<string, LinkedPerson>;
+  /** For a person who joined somebody's household: the shared dinners on their plan, by date. */
+  sharedDinners?: Record<string, string>;
   /** Days with "I ate something else" on them, as they were before. Stays on this device, see lib/undoOffPlan.ts. */
   offPlan?: Record<string, OffPlanDay>;
   /** Dinners that were ticked, by date: the dish, and the plates it was cooked for. Stays on this device, see lib/batch.ts. */
   cooked?: Record<string, { mealId: string; plates: 1 | 2 }>;
   settings: {
     installBannerDismissed: boolean;
+    /** They have said how many they cook for. */
+    householdAsked?: boolean;
     demoPillDismissed: boolean;
     /** The latest automatic change of targets, shown on Today until they tap "Got it". */
     newTargets?: NewTargets | null;

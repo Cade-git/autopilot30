@@ -6,6 +6,7 @@ import { getFastFood } from "./data/library";
 import { FREEZE_AFTER_DAYS, shelfLife } from "./freshness";
 import { anyBoughtFor, boughtFor, buildGroceryList, checkKey, foodsAhead, isMoreKey, moreKey, WEEK_COUNT, weekAmounts, weekIndexFor } from "./groceries";
 import { addStock, bestBy, freezeFood, mealFoods, missingFoods, onHand, returnFoods, setLine, takeBack, tidyStock, takeFoods, type Stock } from "./logic/inventory";
+import { cookedFor, dislikesAt, householdSize, isCookedForMe, isSharedSlot } from "./household";
 import { isCustomRecipeId } from "./logic/customRecipes";
 import { isStapleName, type FoodAmount } from "./logic/storeFoods";
 import { getMeal, listSwapOptions, mealsForPlan, recentMealIds, targetSlot } from "./plan";
@@ -33,13 +34,23 @@ function withDay(s: AppState, day: DailyPlan): AppState {
   return cooked === s.cooked ? { ...s, plan } : { ...s, plan, cooked };
 }
 const extraKcal = (s: AppState, date: string) => (s.logs[date]?.extraFoods ?? []).reduce((sum, food) => sum + food.calories, 0);
-const kcalOn = (s: Ready) => (date: string) => targetsOn(s, date);
+/** What a date asks for: this person's targets, and who else is at the table. */
+const kcalOn = (s: Ready) => {
+  const table = s.household || s.linked || s.sharedDinners ? JSON.stringify([s.household, s.linked, s.sharedDinners]) : undefined;
+  return (date: string) => ({ ...targetsOn(s, date), others: cookedFor(s), skip: (on: string, planned: PlannedMeal) => isCookedForMe(s, on, planned), table });
+};
 
+/** All the food one meal takes from this kitchen, everybody's plates together. */
 function foodsOf(s: Ready, day: DailyPlan, slot: MealSlot): FoodAmount[] {
   const planned = day.meals.find((m) => m.slot === slot)!;
-  if (planned.fastFoodOrderId) return [];
+  if (planned.fastFoodOrderId || isCookedForMe(s, day.date, planned)) return [];
   const { calorieTarget, proteinFloorG } = targetsOn(s, day.date);
-  return mealFoods(getMeal(planned.mealId), dayPortions(day, calorieTarget, proteinFloorG)[slot].portion);
+  const foods = new Map<string, FoodAmount>();
+  const plates = [{ mealId: planned.mealId, portion: dayPortions(day, calorieTarget, proteinFloorG)[slot].portion }, ...cookedFor(s)(day, slot)];
+  for (const { mealId, portion } of plates) {
+    for (const food of mealFoods(getMeal(mealId), portion)) foods.set(food.key, { ...food, qty: food.qty + (foods.get(food.key)?.qty ?? 0) });
+  }
+  return [...foods.values()];
 }
 
 /** Marks a meal eaten or not. Eating it uses its food up, taking that back returns it. */
@@ -297,7 +308,8 @@ export function groceryItems(s: AppState, week: number, today: string): GroceryI
  * be taken back.
  */
 export function keepTicks(before: AppState, after: AppState, today: string, { rebuilt = false } = {}): AppState {
-  const sameNeeds = before.plan === after.plan && before.targets === after.targets && before.adjustments === after.adjustments;
+  const sameTable = before.household === after.household && before.linked === after.linked && before.sharedDinners === after.sharedDinners;
+  const sameNeeds = sameTable && before.plan === after.plan && before.targets === after.targets && before.adjustments === after.adjustments;
   if (sameNeeds || !ready(before) || !ready(after)) return after;
   const now = after.plan.find((d) => d.date >= today);
   const cleared = new Set<string>();
@@ -471,9 +483,11 @@ export function swapGroups(s: AppState, date: string, slot: MealSlot, today: str
   const day = dayOn(s, date);
   if (!day || !ready(s)) return none;
   const budget = slotBudget(day, slot, targetsOn(s, date).calorieTarget);
-  const options = listSwapOptions(day, slot, s.profile, mealsForPlan(s.customRecipes), {
-    recentMealIds: recentMealIds(s.plan, day.dayNumber), favoriteMealIds: s.favoriteMealIds, foodDislikes: s.foodDislikes, foodLikes: s.foodLikes, budgetKcal: budget,
+  const optionsFor = (foodDislikes: string[]) => listSwapOptions(day, slot, s.profile, mealsForPlan(s.customRecipes), {
+    recentMealIds: recentMealIds(s.plan, day.dayNumber), favoriteMealIds: s.favoriteMealIds, foodDislikes, foodLikes: s.foodLikes, taste: s.taste, budgetKcal: budget,
   });
+  const forAll = optionsFor(dislikesAt(s, slot));
+  const options = forAll.length ? forAll : optionsFor(s.foodDislikes);
   const stock = stockOf(s);
   const stocked = Object.values(stock).some((item) => item.qty > 0);
   // Food for the week's other meals is spoken for. The food of the meal being replaced is free.
@@ -484,7 +498,7 @@ export function swapGroups(s: AppState, date: string, slot: MealSlot, today: str
   for (const meal of options) {
     if (using && !mealFoods(meal).some((food) => food.key === using)) continue;
     const portion = portionFor(meal, budget);
-    const missing = stocked ? missingFoods(meal, portion, stock, today, reserved).map((food) => food.name) : [];
+    const missing = stocked ? missingFoods(meal, portion * (isSharedSlot(s.household, slot) ? householdSize(s) : 1), stock, today, reserved).map((food) => food.name) : [];
     const group = !stocked ? groups.rest : missing.length === 0 ? groups.have : missing.length === 1 ? groups.one : groups.rest;
     if (group.length < SHOWN) group.push({ meal, portion, missing });
   }

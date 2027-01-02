@@ -1,4 +1,5 @@
 import { STORAGE_KEY } from "./config";
+import { visitorsKeys } from "./insights/forget";
 import { hasPendingQuiz } from "./onboardingGate";
 import { readSaved } from "./storage/localStorageAdapter";
 import { changesSince, toEntries } from "./sync";
@@ -23,6 +24,7 @@ export const DEVICE_KEYS: readonly string[] = [
   "easylean:onboarding-draft", // has an owner of its own: lib/onboardingDraft.ts
   "easylean:ref", // the link this visitor came from
   "easylean:utm_source",
+  "easylean:join", // the invitation this visitor opened, for after the sign-in. Sign-out and its 7 days end it.
   "easylean:prompt-slot", // one question a day on one phone, whoever holds it
   "easylean:prompt-session",
   "easylean:prompt-install-day",
@@ -118,19 +120,19 @@ function keptCopies(box: Box): { key: string; at: number }[] {
   return found.sort((a, b) => b.at - a.at);
 }
 
-function sweep(box: Box | null): void {
+function sweep(box: Box | null, except: readonly string[] = []): void {
   try {
     if (!box) return;
     const keys = Array.from({ length: box.length }, (_, i) => box.key(i));
-    for (const key of keys) if (key && isPersonal(key)) box.removeItem(key);
+    for (const key of keys) if (key && isPersonal(key) && !except.includes(key)) box.removeItem(key);
   } catch {
     // Blocked storage holds nothing of ours.
   }
 }
 
 /** Forgets every small thing one person left on this device, such as their place in the grocery list. */
-export function clearPersonalKeys(box: Box | null = browserBox()): void {
-  sweep(box);
+export function clearPersonalKeys(box: Box | null = browserBox(), except?: readonly string[]): void {
+  sweep(box, except);
   try {
     sweep(window.sessionStorage);
   } catch {
@@ -191,7 +193,7 @@ function park(box: Box, owner: string, now: number) {
   const raw = box.getItem(STORAGE_KEY);
   // First out of view, so a full disk can never leave the other person's copy on screen.
   box.removeItem(STORAGE_KEY);
-  clearPersonalKeys(box);
+  clearPersonalKeys(box, visitorsKeys(box));
   if (!raw || !hasUnsaved(raw)) return;
   try {
     box.setItem(KEPT_PREFIX + owner, JSON.stringify({ at: now, saved: raw }));

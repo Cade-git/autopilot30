@@ -1,5 +1,6 @@
 import { addDays, daysBetween, parseDateKey } from "./dates";
 import { DATES_NOTE, shelfLife } from "./freshness";
+import { cookedFor, isCookedForMe } from "./household";
 import { swapGroups, toThaw } from "./kitchen";
 import { bestBy, mealFoods, missingFoods, onHand } from "./logic/inventory";
 import type { TonightKitchen } from "./logic/pushSchedule";
@@ -63,7 +64,7 @@ export function smartReminder(s: AppState, today: string): SmartReminder | null 
 export function tonightKitchen(s: AppState, today: string, withThaw: boolean): TonightKitchen | null {
   const day = s.plan.find((d) => d.date === today);
   const dinner = day?.meals.find((m) => m.slot === "dinner");
-  if (!day || !dinner || dinner.fastFoodOrderId || !s.targets) return null;
+  if (!day || !dinner || dinner.fastFoodOrderId || !s.targets || isCookedForMe(s, today, dinner)) return null;
   const portionOn = (d: typeof day, slot: MealSlot) => {
     const { calorieTarget, proteinFloorG } = targetsOn({ ...s, targets: s.targets! }, d.date);
     return dayPortions(d, calorieTarget, proteinFloorG)[slot].portion;
@@ -71,5 +72,9 @@ export function tonightKitchen(s: AppState, today: string, withThaw: boolean): T
   const tomorrow = dinner.batchRole === "cook" ? s.plan.find((d) => d.dayNumber === day.dayNumber + 1) : undefined;
   const portion = portionOn(day, "dinner") + (tomorrow?.meals.some((m) => m.slot === "lunch" && m.batchRole === "leftover") ? portionOn(tomorrow, "lunch") : 0);
   const thaw = withThaw ? toThaw(s, today) : null;
-  return { missing: missingFoods(getMeal(dinner.mealId), portion, s.stock ?? {}, today).map((food) => food.name), ...(thaw ? { thaw } : {}) };
+  const plates = [{ mealId: dinner.mealId, portion }, ...cookedFor(s)(day, "dinner")];
+  const same = plates.filter(({ mealId }) => mealId === dinner.mealId).reduce((sum, plate) => sum + plate.portion, 0);
+  const missing = [{ mealId: dinner.mealId, portion: same }, ...plates.filter(({ mealId }) => mealId !== dinner.mealId)]
+    .flatMap((plate) => missingFoods(getMeal(plate.mealId), plate.portion, s.stock ?? {}, today).map((food) => food.name));
+  return { missing: [...new Set(missing)], ...(thaw ? { thaw } : {}) };
 }

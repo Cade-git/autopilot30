@@ -45,8 +45,8 @@ describe("goal from the two weights", () => {
 describe("eating something else", () => {
   it("keeps the day within its calories whenever there is room", () => {
     for (const style of ["everything", "beef_lover", "chicken_lover", "vegetarian"] as DietPreference[]) {
+      const s = person({ style });
       for (const order of [...ESTIMATES, ...FAST_FOOD.filter((o) => style !== "vegetarian" || o.vegetarian)]) {
-        const s = person({ style });
         const next = ateSomethingElse(s, START, "lunch", { orderId: order.id });
         const day = next.plan[0];
         const lunch = day.meals.find((m) => m.slot === "lunch")!;
