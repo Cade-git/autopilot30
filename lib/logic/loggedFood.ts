@@ -1,0 +1,49 @@
+import { isNumber } from "../guards";
+
+export interface LoggedFood {
+  id: string;
+  name: string;
+  brand?: string;
+  servingSize: string;
+  multiplier: number;
+  calories: number;
+  proteinG: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  source: string;
+}
+
+export const SERVING_MULTIPLIERS = [0.5, 1, 1.5, 2] as const;
+export type ServingMultiplier = (typeof SERVING_MULTIPLIERS)[number];
+
+export function isLoggedFood(v: unknown): v is LoggedFood {
+  if (typeof v !== "object" || v === null) return false;
+  const f = v as Record<string, unknown>;
+  return (
+    typeof f.id === "string" && f.id.length > 0 && f.id.length <= 80 &&
+    typeof f.name === "string" && f.name.length > 0 && f.name.length <= 120 &&
+    (f.brand === undefined || (typeof f.brand === "string" && f.brand.length <= 80)) &&
+    typeof f.servingSize === "string" && f.servingSize.length <= 80 &&
+    isNumber(f.multiplier) && f.multiplier > 0 && f.multiplier <= 8 &&
+    ["calories", "proteinG", "carbs", "fat", "fiber"].every((k) => isNumber(f[k]) && (f[k] as number) >= 0 && (f[k] as number) <= 5000) &&
+    typeof f.source === "string" && f.source.length <= 40
+  );
+}
+
+export function isLoggedFoods(v: unknown): boolean {
+  return v === undefined || (Array.isArray(v) && v.length <= 30 && v.every(isLoggedFood));
+}
+
+export function sumLoggedFoods(foods: readonly LoggedFood[] | undefined) {
+  return (foods ?? []).reduce(
+    (sum, food) => ({
+      calories: sum.calories + food.calories,
+      proteinG: sum.proteinG + food.proteinG,
+      carbs: sum.carbs + food.carbs,
+      fat: sum.fat + food.fat,
+      fiber: sum.fiber + food.fiber,
+    }),
+    { calories: 0, proteinG: 0, carbs: 0, fat: 0, fiber: 0 },
+  );
+}

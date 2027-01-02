@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { applyBillingEvent } from "@/lib/server/billing";
+import { webhookSecret } from "@/lib/server/env";
+import { fail, readBody } from "@/lib/server/request";
+import { validSignature } from "@/lib/server/stripe";
+
+/**
+ * Accepts only events signed by Stripe: checkout.session.completed, customer.subscription.updated,
+ * customer.subscription.deleted and invoice.payment_failed. Each one brings an account up to date.
+ */
+export async function POST(req: Request) {
+  const secret = webhookSecret();
+  if (!secret) return fail(503, "not_open");
+  const body = await readBody(req, 256_000);
+  if (body === null) return fail(413, "too_large");
+  if (!validSignature(body, req.headers.get("stripe-signature"), secret)) return fail(400, "bad_signature");
+  let event: unknown;
+  try {
+    event = JSON.parse(body);
+  } catch {
+    return fail(400, "bad_request");
+  }
+  // Any other answer than success makes Stripe send the event again later.
+  if (!(await applyBillingEvent(event))) return fail(503, "try_again");
+  return NextResponse.json({ received: true });
+}

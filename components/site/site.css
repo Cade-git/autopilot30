@@ -1,0 +1,214 @@
+/*
+ * Stand-ins for Fraunces while it loads, one per system serif: Times (Apple, Windows; Liberation Serif and Tinos are its twins), Georgia, Noto Serif (Android).
+ * Each is sized to set our headings exactly as wide as Fraunces does, so nothing jumps when the real font arrives.
+ * Fraunces gets narrower as it gets bigger, so the large desktop headline has its own set.
+ */
+@font-face {
+  font-family: "Landing Times";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif"), local("Tinos"), local("Tinos Regular");
+  size-adjust: 114.5%;
+  ascent-override: 85.4%;
+  descent-override: 22.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Georgia";
+  src: local("Georgia");
+  size-adjust: 104.3%;
+  ascent-override: 93.8%;
+  descent-override: 24.4%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Noto";
+  src: local("Noto Serif"), local("NotoSerif"), local("Noto Serif Regular"), local("NotoSerif-Regular");
+  size-adjust: 96.9%;
+  ascent-override: 100.9%;
+  descent-override: 26.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Times XL";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif"), local("Tinos"), local("Tinos Regular");
+  size-adjust: 105.5%;
+  ascent-override: 92.7%;
+  descent-override: 24.2%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Georgia XL";
+  src: local("Georgia");
+  size-adjust: 96%;
+  ascent-override: 101.9%;
+  descent-override: 26.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Noto XL";
+  src: local("Noto Serif"), local("NotoSerif"), local("Noto Serif Regular"), local("NotoSerif-Regular");
+  size-adjust: 89.2%;
+  ascent-override: 109.6%;
+  descent-override: 28.6%;
+  line-gap-override: 0%;
+}
+
+/*
+ * The same for DM Sans: Arial (Apple, Windows), its same-width twins
+ * Liberation Sans and Arimo (Linux, ChromeOS), then Roboto (Android). One size can't cover every weight, because
+ * DM Sans grows wider as it gets bolder and the stand-ins don't grow by the same amount.
+ */
+@font-face {
+  font-family: "Landing Arial";
+  font-weight: 100 500;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Arimo"), local("Arimo Regular");
+  size-adjust: 103.6%;
+  ascent-override: 95.8%;
+  descent-override: 29.9%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Arial";
+  font-weight: 600;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold");
+  size-adjust: 99.2%;
+  ascent-override: 100.0%;
+  descent-override: 31.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Arial";
+  font-weight: 700 900;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold");
+  size-adjust: 104%;
+  ascent-override: 95.4%;
+  descent-override: 29.8%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Roboto";
+  font-weight: 100 500;
+  src: local("Roboto"), local("Roboto-Regular"), local("Roboto Regular");
+  size-adjust: 104.2%;
+  ascent-override: 95.2%;
+  descent-override: 29.8%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Roboto";
+  font-weight: 600;
+  src: local("Roboto"), local("Roboto-Regular"), local("Roboto Regular");
+  size-adjust: 108.3%;
+  ascent-override: 91.6%;
+  descent-override: 28.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Landing Roboto";
+  font-weight: 700 900;
+  src: local("Roboto"), local("Roboto-Regular"), local("Roboto Regular");
+  size-adjust: 112%;
+  ascent-override: 88.6%;
+  descent-override: 27.7%;
+  line-gap-override: 0%;
+}
+
+.landing {
+  --font-fraunces: "Fraunces", "Landing Times", "Landing Georgia", "Landing Noto";
+  --font-dm: "DM Sans", "Landing Arial", "Landing Roboto";
+  font-family: var(--font-dm), Arial, sans-serif;
+  min-height: 100svh;
+  overflow-x: clip;
+  background: rgb(var(--page));
+}
+
+@media (min-width: 1024px) {
+  .landing h1 {
+    --font-fraunces: "Fraunces", "Landing Times XL", "Landing Georgia XL", "Landing Noto XL";
+  }
+}
+
+/* The colour of the band behind the bar (--cap, set as the page scrolls), from the top edge to the middle of the bar, then gone by its bottom edge. */
+.landing-nav-cap {
+  background-color: var(--cap, rgb(var(--page)));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(40px + env(safe-area-inset-top, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(40px + env(safe-area-inset-top, 0px)), transparent 100%);
+  transition: background-color var(--dur-fast, 180ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-nav-cap {
+    transition: none;
+  }
+}
+
+.landing-nav {
+  background: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.landing-h2 {
+  text-wrap: balance;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: clamp(2rem, 8.4vw, 2.5rem);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.042em;
+}
+@media (min-width: 1024px) {
+  .landing-h2 {
+    font-size: clamp(2.8rem, 4.2vw, 3.6rem);
+  }
+}
+
+/* The frosted bar only where a live blur is cheap. Touch screens keep the solid bar (iOS repaint fix). */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
+  .landing-nav {
+    background: rgb(255 255 255 / 0.86);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  }
+}
+
+.tracked-task {
+  position: relative;
+  display: inline-block;
+}
+
+/* Each tracking chore is crossed off as it scrolls up the screen. Browsers without scroll timelines show plain text. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .tracked-task::after {
+      content: "";
+      position: absolute;
+      inset: 54% 0 auto;
+      height: 2px;
+      background: rgb(var(--action));
+      transform: scaleX(0);
+      transform-origin: left;
+      animation: cross-off linear both;
+      animation-timeline: view();
+      animation-range: cover 42% cover 56%;
+    }
+  }
+}
+@keyframes cross-off {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing * {
+    scroll-behavior: auto;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .landing-nav {
+    background: rgb(255 255 255 / 0.98);
+  }
+}

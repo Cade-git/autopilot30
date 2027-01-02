@@ -1,0 +1,280 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  customRecipeToMeal, emptyRecipeDraft, isCustomRecipeList, normalizeCustomRecipes, normalizeDraft, normalizeRecipeDraft,
+  recommendPortionMultiplier, RECIPE_JSON_SCHEMA,
+} from "@/lib/logic/customRecipes";
+import { recipeWarnings } from "@/lib/logic/recipeFit";
+import { importSources } from "@/lib/recipeImport";
+import { isRecipePhotoPublicEnabled } from "@/lib/recipePhoto";
+import { linkInText, readCreatorHandle, readRecipeLink } from "@/lib/recipeLink";
+import { extractRecipe, FIX_PROMPT } from "@/lib/server/recipeAi/extract";
+import { claudeExtractor } from "@/lib/server/recipeAi/claude";
+import { claudeModel, estimateCostUsd, recipeAiAllowed, recipeAiEnabled, recipeAiLimits, recipeProvider } from "@/lib/server/recipeAiConfig";
+import { recipeFromRow, recipeToRow } from "@/lib/server/recipes";
+
+const read = (file: string) => readFileSync(file, "utf8");
+const ANSWER = {
+  isRecipe: true, title: "Chicken rice bowl", slot: "lunch", servings: 2,
+  ingredients: [
+    { name: "chicken breast", quantity: 400, unit: "g", note: "diced", aisle: "meat_deli" },
+    { name: "olive oil", quantity: null, unit: "tbsp", note: null, aisle: "pantry_frozen" },
+  ],
+  steps: ["Cook the rice.", "Sear the chicken for 6 minutes."], prepMinutes: 10, cookMinutes: 15,
+  macrosPerServing: { calories: 420, protein_g: 45, carbs_g: 40, fat_g: 9, fiber_g: 3 },
+  tags: ["high protein"], creatorHandle: "@cook", confidence: 0.8, missingInfo: [],
+};
+const NAMES = [
+  "RECIPE_PHOTO_ENABLED", "RECIPE_AI_KILL_SWITCH", "RECIPE_AI_ALLOWLIST", "RECIPE_PHOTO_PROVIDER",
+  "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "CLAUDE_RECIPE_MODEL", "RECIPE_PHOTO_DAILY_LIMIT_PER_USER", "RECIPE_PHOTO_GLOBAL_DAILY_LIMIT",
+];
+const env = (values: Record<string, string> = {}) => { for (const name of NAMES) vi.stubEnv(name, values[name] ?? ""); };
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("recipe import settings", () => {
+  it("keeps photo on with the documented defaults when nothing is set", () => {
+    env();
+    expect(recipeAiEnabled("photo")).toBe(true);
+    expect(recipeAiLimits("photo")).toEqual({ perUser: 10, global: 3000 });
+    expect(claudeModel()).toBe("claude-haiku-5-5");
+  });
+
+  it('turns photo off only for exactly "false"', () => {
+    env({ RECIPE_PHOTO_ENABLED: "no" });
+    expect(recipeAiEnabled("photo")).toBe(true);
+    env({ RECIPE_PHOTO_ENABLED: "false" });
+    expect(recipeAiEnabled("photo")).toBe(false);
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "");
+    expect(isRecipePhotoPublicEnabled()).toBe(true);
+    vi.stubEnv("NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "false");
+    expect(isRecipePhotoPublicEnabled()).toBe(false);
+  });
+
+  it("only names the ways in that are on", () => {
+    const on = (link: boolean, photo: boolean) => importSources({ link: { enabled: link }, photo: { enabled: photo, remainingToday: 1, dailyLimit: 1 } });
+    expect([on(true, true), on(true, false), on(false, true)]).toEqual(["a website or a photo", "a website", "a photo"]);
+  });
+
+  it("lets the kill switch override everything", () => {
+    env({ RECIPE_AI_KILL_SWITCH: "true", RECIPE_PHOTO_ENABLED: "true" });
+    expect(recipeAiEnabled("photo")).toBe(false);
+  });
+
+  it("lets everyone in without an allowlist and only listed people with one", () => {
+    env();
+    expect(recipeAiAllowed("a@example.com")).toBe(true);
+    env({ RECIPE_AI_ALLOWLIST: " A@Example.com , b@example.com," });
+    expect(["a@example.com", "B@example.com", "c@example.com", null].map(recipeAiAllowed)).toEqual([true, true, false, false]);
+  });
+
+  it("keeps the caps when a limit is mistyped, and allows 0", () => {
+    env({ RECIPE_PHOTO_DAILY_LIMIT_PER_USER: "lots", RECIPE_PHOTO_GLOBAL_DAILY_LIMIT: "-1" });
+    expect(recipeAiLimits("photo")).toEqual({ perUser: 10, global: 3000 });
+    env({ RECIPE_PHOTO_DAILY_LIMIT_PER_USER: "0" });
+    expect(recipeAiLimits("photo").perUser).toBe(0);
+  });
+
+  it("uses Claude for photo import when Anthropic has a key, and never routes to Gemini", () => {
+    env({ ANTHROPIC_API_KEY: "a", GEMINI_API_KEY: "g" });
+    expect(recipeProvider("photo")).toBe("claude");
+    env({ GEMINI_API_KEY: "g" });
+    expect(recipeProvider("photo")).toBeNull();
+    env({ ANTHROPIC_API_KEY: "a", RECIPE_PHOTO_PROVIDER: "gemini" });
+    expect(recipeProvider("photo")).toBe("claude");
+    env({ GEMINI_API_KEY: "g", RECIPE_PHOTO_PROVIDER: "gemini" });
+    expect(recipeProvider("photo")).toBeNull();
+    env();
+    expect(recipeProvider("photo")).toBeNull();
+  });
+
+  it("keeps photo on Claude or none even when GEMINI_API_KEY and RECIPE_PHOTO_PROVIDER=gemini are set", () => {
+    env({ ANTHROPIC_API_KEY: "a", GEMINI_API_KEY: "g", RECIPE_PHOTO_PROVIDER: "gemini" });
+    expect(["claude", null]).toContain(recipeProvider("photo"));
+    expect(recipeProvider("photo")).toBe("claude");
+    env({ GEMINI_API_KEY: "g", RECIPE_PHOTO_PROVIDER: "gemini" });
+    expect(recipeProvider("photo")).toBeNull();
+  });
+
+  it("estimates cost from the price list and never calls an unknown model free", () => {
+    expect(estimateCostUsd("claude-haiku-5-5", 1_000_000, 1_000_000)).toBeCloseTo(0.6);
+    expect(estimateCostUsd("gemini-3.5-flash-lite", 10_000, 1_000)).toBeNull();
+    expect(estimateCostUsd("some-new-model", 1, 1)).toBeNull();
+  });
+
+  it("lists every setting in .env.example", () => {
+    const example = read(".env.example");
+    for (const name of [...NAMES.filter((n) => !["GEMINI_API_KEY", "RECIPE_PHOTO_PROVIDER"].includes(n)), "NEXT_PUBLIC_RECIPE_PHOTO_ENABLED", "CRON_SECRET"]) expect(example).toMatch(new RegExp(`^#.*\\n${name}=`, "m"));
+  });
+});
+
+describe("recipe links", () => {
+  it("still knows the video links of older recipes", () => {
+    const id = "dQw4w9WgXcQ";
+    for (const url of [`https://www.youtube.com/watch?v=${id}&t=5`, `https://youtu.be/${id}?si=x`, `https://m.youtube.com/shorts/${id}`, `youtube.com/shorts/${id}`]) {
+      expect(readRecipeLink(url)).toEqual({ site: "youtube", url: `https://www.youtube.com/watch?v=${id}` });
+    }
+    expect(readRecipeLink("https://www.tiktok.com/@cook/video/123?x=1")).toEqual({ site: "tiktok", url: "https://www.tiktok.com/@cook/video/123" });
+    expect(readRecipeLink("https://vm.tiktok.com/ZM123/")?.url).toBe("https://vm.tiktok.com/ZM123/");
+    expect(readRecipeLink("https://www.instagram.com/reel/abc/")?.site).toBe("instagram");
+  });
+
+  it("refuses every other address", () => {
+    for (const url of [
+      "http://169.254.169.254/latest", "https://localhost/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ",
+      "https://evil.example/?u=youtube.com", "https://youtube.com@evil.example/watch?v=dQw4w9WgXcQ", "https://youtube.com:8443/watch?v=dQw4w9WgXcQ",
+      "http://youtube.com/watch?v=dQw4w9WgXcQ", "file:///etc/passwd", "javascript:alert(1)", "https://youtube.com/@channel", "https://www.youtube.com/redirect?q=https://evil.example",
+      "https://tiktok.com/", "https://constructor/", "", null, 5, "x".repeat(600),
+    ]) expect(readRecipeLink(url)).toBeNull();
+  });
+
+  it("finds a link in shared text and only accepts plain handles", () => {
+    expect(linkInText("Look at this! https://youtu.be/dQw4w9WgXcQ so good")).toBe("https://youtu.be/dQw4w9WgXcQ");
+    expect([readCreatorHandle("cook.name"), readCreatorHandle("@cook"), readCreatorHandle("a <b>"), readCreatorHandle(null)]).toEqual(["@cook.name", "@cook", undefined, undefined]);
+  });
+});
+
+describe("reading an answer", () => {
+  it("turns a good answer into a draft and flags amounts nobody stated", async () => {
+    const draft = await extractRecipe(async () => JSON.stringify(ANSWER), { sourceType: "website", sourceUrl: "https://example.com/bowl" });
+    expect(draft).toMatchObject({
+      isRecipe: true, title: "Chicken rice bowl", slot: "lunch", servings: 2, prepMinutes: 25, calories: 420, proteinG: 45, carbs: 40, fat: 9, fiber: 3,
+      sourceType: "website", sourceUrl: "https://example.com/bowl", creatorHandle: "@cook", confidence: 0.8, tags: ["high protein"], missingInfo: ["amount of olive oil not stated"],
+    });
+    expect(draft.ingredients[0]).toEqual({ name: "chicken breast", qty: 400, unit: "g", aisle: "meat_deli" });
+  });
+
+  it("asks once more when the answer does not fit, then uses the fixed one", async () => {
+    const ask = vi.fn().mockResolvedValueOnce('{"title":"half').mockResolvedValueOnce(JSON.stringify(ANSWER));
+    expect((await extractRecipe(ask, { sourceType: "photo" })).title).toBe("Chicken rice bowl");
+    expect(ask.mock.calls).toEqual([[null], ['{"title":"half']]);
+  });
+
+  it("gives up with a clean error after two bad answers", async () => {
+    const ask = vi.fn().mockResolvedValue(JSON.stringify({ ...ANSWER, servings: "two" }));
+    await expect(extractRecipe(ask, { sourceType: "photo" })).rejects.toMatchObject({ code: "bad_output" });
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats no food, no ingredients, or a declined answer as not a recipe", async () => {
+    const said = async (raw: string | null) => (await extractRecipe(async () => raw, { sourceType: "photo" })).isRecipe;
+    expect(await said(JSON.stringify({ ...ANSWER, isRecipe: false, ingredients: [], steps: [] }))).toBe(false);
+    expect(await said(JSON.stringify({ ...ANSWER, ingredients: [] }))).toBe(false);
+    expect(await said(null)).toBe(false);
+  });
+
+  it("uses our own estimate when the model gives no calories", () => {
+    const draft = normalizeRecipeDraft({ ...ANSWER, macrosPerServing: { calories: 0 } }, { sourceType: "photo" });
+    expect(draft.calories).toBeGreaterThan(100);
+  });
+
+  it("asks every provider for the same strict shape", () => {
+    const check = (node: Record<string, unknown>) => {
+      if (node.type === "object") {
+        expect(node.additionalProperties).toBe(false);
+        expect([...(node.required as string[])].sort()).toEqual(Object.keys(node.properties as object).sort());
+        Object.values(node.properties as Record<string, Record<string, unknown>>).forEach(check);
+      }
+      if (node.items) check(node.items as Record<string, unknown>);
+    };
+    check(RECIPE_JSON_SCHEMA as unknown as Record<string, unknown>);
+  });
+
+  it("sends photos to Claude as pictures, and the fix request after a bad answer", async () => {
+    env({ ANTHROPIC_API_KEY: "test-key" });
+    const sent: { model: string; messages: { role: string; content: unknown }[]; output_config: { format: { type: string } } }[] = [];
+    const said = ["not json", JSON.stringify(ANSWER)];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(init.body as string));
+      return Response.json({ id: "m", type: "message", role: "assistant", model: "x", stop_reason: "end_turn", content: [{ type: "text", text: said.shift() }], usage: { input_tokens: 1000, output_tokens: 200 } });
+    }));
+    const usage = { provider: "claude" as const, model: "claude-haiku-5-5", inputTokens: 0, outputTokens: 0 };
+    const draft = await claudeExtractor.fromImage({ images: [{ base64: "QUJD", mimeType: "image/jpeg" }], signal: AbortSignal.timeout(5000), usage });
+    expect(draft).toMatchObject({ title: "Chicken rice bowl", sourceType: "photo" });
+    expect(sent[0]).toMatchObject({ model: "claude-haiku-5-5", output_config: { format: { type: "json_schema" } } });
+    expect(sent[0].messages[0].content).toMatchObject([{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: "QUJD" } }, { type: "text" }]);
+    expect(sent[1].messages.at(-1)).toEqual({ role: "user", content: FIX_PROMPT });
+    expect(usage).toMatchObject({ inputTokens: 2000, outputTokens: 400 });
+  });
+});
+
+describe("drafts and saved recipes", () => {
+  it("still reads the older flat draft", () => {
+    expect(normalizeDraft({ title: "Bowl", slot: "lunch", servings: 1, prepMinutes: 12, calories: 300, proteinG: 30, carbs: 20, fat: 8, fiber: 4, ingredients: [{ name: "Rice", qty: 1, unit: "cup" }], steps: ["Mix"] }))
+      .toMatchObject({ prepMinutes: 12, calories: 300, proteinG: 30, carbs: 20, fat: 8, fiber: 4, ingredients: [{ name: "Rice", qty: 1, unit: "cup" }] });
+    expect(normalizeDraft({})).toEqual(emptyRecipeDraft());
+  });
+
+  const saved = {
+    id: "cr-12345678-abc", ...normalizeDraft({ ...ANSWER, servings: 4 }), source: "link", portionMultiplier: 1, createdAt: "2026-12-28T00:00:00.000Z", updatedAt: "2026-12-28T00:00:00.000Z",
+    sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", creatorHandle: "@cook",
+  };
+
+  it("keeps the video link and creator through the database, and drops an unsafe link", () => {
+    const [recipe] = normalizeCustomRecipes([saved]);
+    expect(recipe).toMatchObject({ source: "link", sourceUrl: saved.sourceUrl, creatorHandle: "@cook" });
+    const row = recipeToRow("00000000-0000-0000-0000-000000000000", recipe);
+    expect(row).toMatchObject({ source_url: saved.sourceUrl, creator_handle: "@cook" });
+    expect(recipeFromRow({ ...row, created_at: saved.createdAt })).toMatchObject({ sourceUrl: saved.sourceUrl, creatorHandle: "@cook" });
+    expect(normalizeCustomRecipes([{ ...saved, sourceUrl: "javascript:alert(1)" }])[0].sourceUrl).toBeUndefined();
+    // Recipes without a link must save before the new columns exist.
+    expect(Object.keys(recipeToRow("u", normalizeCustomRecipes([{ ...saved, sourceUrl: undefined, creatorHandle: undefined }])[0]))).not.toContain("source_url");
+  });
+
+  it.each(["video", "link"])("still loads a recipe saved from a %s", (source) => {
+    const list = normalizeCustomRecipes([{ ...saved, source }]);
+    expect(list.map((r) => r.source)).toEqual([source]);
+    // One recipe this refuses would make everything saved on the device unreadable.
+    expect(isCustomRecipeList(list)).toBe(true);
+  });
+
+  it("puts one person's share on the plan and grocery list, not the whole dish", () => {
+    const [recipe] = normalizeCustomRecipes([saved]);
+    expect(customRecipeToMeal(recipe).ingredients[0].qty).toBe(100); // 400 g for 4
+    expect(customRecipeToMeal({ ...recipe, portionMultiplier: 1.5 }).ingredients[0].qty).toBe(150);
+    expect(customRecipeToMeal({ ...recipe, servings: 1 }).ingredients[0].qty).toBe(400);
+  });
+});
+
+describe("fit to plan", () => {
+  const recipe = (names: string[], steps = ["Mix"]) => ({ title: "Dinner", slot: "dinner" as const, steps, ingredients: names.map((name) => ({ name, qty: 1, unit: "count", aisle: "produce" as const })) });
+
+  it("says which portion fits the meal", () => {
+    expect(recommendPortionMultiplier({ slot: "lunch", calories: 480, proteinG: 40 }, 2000, 130)).toBe(1.25);
+  });
+
+  it("warns about dislikes and offers a swap the person does eat", () => {
+    expect(recipeWarnings(recipe(["Mushrooms", "Rice"]), ["mushrooms"], "everything")).toEqual([{ text: "Contains mushrooms (in your foods to avoid)", swap: "Try zucchini instead." }]);
+    expect(recipeWarnings(recipe(["Mushrooms"]), ["mushrooms", "zucchini"], "everything")[0].swap).toBe("Try eggplant instead.");
+    expect(recipeWarnings(recipe(["Salmon fillet"]), ["fish_seafood"], "everything")[0].text).toMatch(/^Contains salmon fillet \(.*in your foods to avoid\)$/);
+    expect(recipeWarnings(recipe(["Rice"]), ["mushrooms"], "everything")).toEqual([]);
+  });
+
+  it("warns about the diet once per food", () => {
+    expect(recipeWarnings(recipe(["Chicken breast", "Rice"]), ["chicken"], "vegetarian")).toEqual([{ text: "Contains chicken breast (you eat vegetarian)", swap: "Try tofu instead." }]);
+    expect(recipeWarnings(recipe(["Vegan sausage", "Turkey bacon"]), ["pork"], "everything")).toEqual([]);
+    expect(recipeWarnings(recipe(["Bacon"]), ["pork"], "everything")[0].text).toMatch(/^Contains bacon \(.*in your foods to avoid\)$/);
+  });
+});
+
+describe("browser side", () => {
+  it("offers EasyLean in the phone's share menu and never caches the import page", () => {
+    const { share_target } = JSON.parse(read("public/manifest.json"));
+    expect(share_target).toMatchObject({ action: "/meals/import/share", method: "POST", enctype: "multipart/form-data" });
+    expect(share_target.params.files[0].accept).toEqual(["image/*"]); // a video can't be read
+    const pattern = /if \(url\.pathname\.startsWith\("\/_next\/static\/"\).*?\/(\^.*?\$)\/\.test/.exec(read("public/sw.js"))![1];
+    expect(new RegExp(pattern).test("/meals/m38.webp")).toBe(true);
+    expect(new RegExp(pattern).test("/meals/import")).toBe(false);
+  });
+
+  it("shows the estimate note, the rights note, and what is sent", () => {
+    expect(read("components/meals/RecipeImportReview.tsx")).toContain("{ESTIMATED_MACROS_NOTE}");
+    expect(read("components/meals/RecipeImport.tsx")).toContain("Only import recipes you're allowed to use.");
+    expect(read("components/meals/MyRecipes.tsx")).toContain("Bring it from ${importSources(status)}, or type it in.");
+    expect(read("components/meals/RecipeImport.tsx")).toContain("Any recipe website");
+    expect(read("app/privacy/privacy.md")).toContain("Anthropic Claude");
+  });
+});

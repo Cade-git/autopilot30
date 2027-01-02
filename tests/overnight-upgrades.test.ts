@@ -1,0 +1,182 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { MEALS_VIEWS } from "@/components/meals/mealsView";
+import { calcTargets } from "@/lib/calc";
+import { mealProteinFamilies } from "@/lib/coreProteins";
+import { FAST_FOOD } from "@/lib/data/fastFood";
+import { MEALS } from "@/lib/data/meals";
+import { isDemo } from "@/lib/demo";
+import { createQuickDemoState } from "@/lib/demoSeed";
+import { DEMO_STORAGE_KEY } from "@/lib/demoSession";
+import { rankEatingOutOrders } from "@/lib/eatingOut";
+import { buildGroceryList } from "@/lib/groceries";
+import { hasCompletedQuiz, isPlaceholderProfile } from "@/lib/onboardingGate";
+import { generatePlan, getMeal } from "@/lib/plan";
+import { raiseProtein } from "@/lib/protein";
+import {
+  captureRefFromSearch,
+  readRefFromSearch,
+  readStoredRef,
+  sanitizeRefCode,
+} from "@/lib/sharePlan";
+import { emptyState } from "@/lib/state";
+import { sundayPrepTips } from "@/lib/sundayPrep";
+import { STORAGE_KEY } from "@/lib/config";
+import { inToCm, lbToKg } from "@/lib/units";
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
+const PROFILE = { dietPreference: "everything" as const, mealsPerDay: 3 as const, startDate: "2027-01-01" };
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const data = { ...initial };
+  return {
+    data,
+    getItem: (key: string) => data[key] ?? null,
+    setItem: (key: string, value: string) => {
+      data[key] = value;
+    },
+  };
+}
+
+describe("a week's shopping", () => {
+  it("keeps the meat counter short", () => {
+    const targets = calcTargets({ sex: "female", age: 35, heightCm: inToCm(65), startWeightKg: lbToKg(180), goalWeightKg: lbToKg(155), activityLevel: "light" });
+    const plan = raiseProtein(generatePlan(PROFILE), { ...PROFILE, sex: "female" }, targets);
+    for (let week = 0; week < 4; week++) {
+      const meats = buildGroceryList(plan, week, {}, () => targets.calorieTarget).filter((item) => item.aisle === "meat_deli");
+      expect(meats.length, `week ${week + 1}`).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it("still respects diet, likes, dislikes, and breakfast/lunch/dinner variety", () => {
+    const vegetarian = generatePlan({ ...PROFILE, dietPreference: "vegetarian" });
+    for (const day of vegetarian.slice(0, 7)) {
+      for (const planned of day.meals) {
+        expect(getMeal(planned.mealId).tags).toContain("vegetarian");
+      }
+    }
+
+    const noSeafood = generatePlan(PROFILE, MEALS, [], { foodDislikes: ["fish_seafood"] });
+    const weekFamilies = new Set(
+      noSeafood.slice(0, 7).flatMap((day) => day.meals.flatMap((meal) => mealProteinFamilies(getMeal(meal.mealId)))),
+    );
+    expect([...weekFamilies].some((family) => ["salmon", "tuna", "cod", "shrimp"].includes(family))).toBe(false);
+
+    const slots = new Set(generatePlan(PROFILE).slice(0, 7).flatMap((day) => day.meals.map((meal) => meal.slot)));
+    expect(slots.has("breakfast") && slots.has("lunch") && slots.has("dinner")).toBe(true);
+  });
+
+  it("builds compact Sunday prep tips from the week's proteins", () => {
+    const tips = sundayPrepTips(generatePlan(PROFILE), 0);
+    expect(tips.length).toBeGreaterThanOrEqual(3);
+    expect(tips.length).toBeLessThanOrEqual(4);
+    expect(tips.every((tip) => tip.length < 140)).toBe(true);
+    expect(read("components/screens/Groceries.tsx")).toContain("Copy / Share list");
+    expect(read("components/screens/Groceries.tsx")).toContain("Hide checked");
+    expect(read("components/groceries/SundayPrepTips.tsx")).toContain("Sunday Prep Tips");
+  });
+});
+
+describe("Eating-Out Rescue filters", () => {
+  it("filters by remaining calories, diet, and foodDislikes", () => {
+    const wholeDay = { remainingCalories: 1800, remainingProteinG: 120 };
+    const ranked = rankEatingOutOrders("everything", [], { remainingCalories: 430, remainingProteinG: 50 });
+    expect(ranked.some((row) => row.fitsBudget)).toBe(true);
+    expect(ranked.filter((row) => row.fitsBudget).every((row) => row.order.calories <= 430)).toBe(true);
+    expect(ranked[0].fitsBudget).toBe(true);
+
+    const vegetarian = rankEatingOutOrders("vegetarian", [], wholeDay);
+    expect(vegetarian.length).toBeGreaterThan(0);
+    expect(vegetarian.every((row) => row.order.vegetarian)).toBe(true);
+
+    const noPork = rankEatingOutOrders("everything", ["pork"], wholeDay);
+    expect(noPork.every((row) => !row.order.containsPork)).toBe(true);
+
+    const noChicken = rankEatingOutOrders("everything", ["chicken"], wholeDay);
+    expect(noChicken.every((row) => !/chicken/i.test(`${row.order.order} ${row.order.tip ?? ""}`))).toBe(true);
+
+    expect(FAST_FOOD.filter((order) => order.tip).length).toBeGreaterThan(40);
+  });
+
+  it("keeps Eating-Out Rescue optional on Meals and Today", () => {
+    expect(MEALS_VIEWS.at(-1)).toEqual({ id: "out", label: "Eating-Out Rescue" });
+    expect(read("components/meals/EatingOutRescue.tsx")).toContain("I ate this");
+    expect(read("components/meals/EatingOutRescue.tsx")).toContain("Plan it for");
+    expect(read("components/screens/Today.tsx")).toContain("Eating out?");
+  });
+});
+
+describe("share text and referral capture", () => {
+  it("captures ?ref= into localStorage and ignores junk codes", () => {
+    expect(readRefFromSearch("?ref=friend_01")).toBe("friend_01");
+    expect(sanitizeRefCode("bad code")).toBeNull();
+    expect(sanitizeRefCode("<script>")).toBeNull();
+    const storage = memoryStorage();
+    expect(captureRefFromSearch("?utm=1&ref=launch-week", storage)).toBe("launch-week");
+    expect(readStoredRef(storage)).toBe("launch-week");
+    expect(storage.data["easylean:ref"]).toBe("launch-week");
+    expect(captureRefFromSearch("?utm_source=tiktok&utm_medium=paid", storage)).toBeNull();
+    expect(readStoredRef(storage)).toBe("launch-week");
+    expect(captureRefFromSearch("?utm_source=tiktok&ref=friend_01", storage)).toBe("friend_01");
+    expect(storage.data["easylean:ref"]).toBe("friend_01");
+    expect(read("components/share/RefCapture.tsx")).toContain("captureRefFromSearch");
+    expect(read("components/layout/SiteShell.tsx")).toContain("<RefCapture />");
+    expect(read("components/layout/IdleSiteChrome.tsx")).not.toContain("RefCapture");
+    expect(read("components/layout/IdleSiteChrome.tsx")).toContain("LandingAppChrome");
+    expect(read("components/account/SignInForm.tsx")).toContain("readStoredRef");
+  });
+
+  it("validates head-script ref and utm_source with the RefCapture allowlist", async () => {
+    const { REF_HEAD_CAPTURE_SCRIPT, sanitizeHeadParam, UTM_SOURCE_STORAGE_KEY } = await import("@/lib/refHeadCapture");
+    expect(sanitizeHeadParam("tiktok")).toBe("tiktok");
+    expect(sanitizeHeadParam(" friend_01 ")).toBe("friend_01");
+    expect(sanitizeHeadParam("bad code")).toBeNull();
+    expect(sanitizeHeadParam("<script>")).toBeNull();
+    expect(sanitizeHeadParam("a".repeat(64))).toBe("a".repeat(64));
+    expect(sanitizeHeadParam("a".repeat(65))).toBeNull();
+    const storage = memoryStorage();
+    const runHeadScript = (search: string) => new Function("location", "localStorage", REF_HEAD_CAPTURE_SCRIPT)({ search }, storage);
+    runHeadScript("?ref=friend_01&utm_source=tiktok");
+    expect(storage.data["easylean:ref"]).toBe("friend_01");
+    expect(storage.data[UTM_SOURCE_STORAGE_KEY]).toBe("tiktok");
+    runHeadScript("?ref=bad code&utm_source=<x>");
+    runHeadScript("");
+    expect(storage.data["easylean:ref"]).toBe("friend_01");
+    expect(storage.data[UTM_SOURCE_STORAGE_KEY]).toBe("tiktok");
+    expect(REF_HEAD_CAPTURE_SCRIPT.length).toBeLessThan(400);
+    expect(REF_HEAD_CAPTURE_SCRIPT).toContain("easylean:ref");
+    expect(REF_HEAD_CAPTURE_SCRIPT).toContain("easylean:utm_source");
+    expect(REF_HEAD_CAPTURE_SCRIPT).toContain("^[a-zA-Z0-9_-]{1,64}$");
+    expect(read("app/layout.tsx")).toContain("REF_HEAD_CAPTURE_SCRIPT");
+    expect(read("app/layout.tsx")).toContain("x-nonce");
+    expect(read("components/share/RefCapture.tsx")).toContain("captureRefFromSearch");
+    expect(read("components/site/Ctas.tsx")).toContain("href={GET_STARTED_PATH}");
+  });
+});
+
+describe("/demo quick-entry and isolation", () => {
+  it("opens a pre-populated demo app without touching a real account plan", () => {
+    const demo = createQuickDemoState("2027-01-12");
+    expect(demo.access).toBe("paid");
+    expect(demo.profile?.id.startsWith("demo-user-")).toBe(true);
+    expect(isDemo(demo)).toBe(false);
+    expect(isPlaceholderProfile(demo)).toBe(true);
+    expect(hasCompletedQuiz(demo)).toBe(false);
+    expect(demo.plan).toHaveLength(30);
+    expect(DEMO_STORAGE_KEY).toBe("autopilot30:demo-state");
+    expect(STORAGE_KEY).toBe("autopilot30:v1");
+    expect(DEMO_STORAGE_KEY).not.toBe(STORAGE_KEY);
+
+    const jump = read("lib/store.tsx");
+    expect(jump).toContain("jumpToDemoApp");
+    expect(jump).toContain("createQuickDemoState");
+    expect(jump).toContain("saveDemoState(next)");
+    expect(read("app/demo/page.tsx")).toContain("DemoQuickEntry");
+    expect(read("components/demo/DemoQuickEntry.tsx")).toContain("Jump straight to Demo App →");
+    expect(read("components/demo/DemoPaywall.tsx")).toContain("Skip paywall → Enter Demo App");
+    expect(read("components/demo/DemoQuiz.tsx")).toContain("resetDemoSession");
+    expect(emptyState().plan).toEqual([]);
+  });
+});

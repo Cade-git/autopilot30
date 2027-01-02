@@ -1,0 +1,143 @@
+.share-today-entry {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  border: 1px solid #dedee3;
+  background: #ffffff;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.share-today-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  background: rgb(29 29 31 / 0.4);
+}
+
+.share-today-overlay::backdrop {
+  background: transparent;
+}
+
+.share-today-sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 430px;
+  max-height: 92dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 28px 28px 0 0;
+  background: #ffffff;
+  color: #1d1d1f;
+  padding: 8px 16px 0;
+}
+
+/* Pulled down to close the sheet, so it does not scroll it. */
+.share-today-head {
+  margin-bottom: 12px;
+  touch-action: none;
+}
+
+.share-today-grabber {
+  margin: 4px auto 10px;
+  height: 4px;
+  width: 40px;
+  border-radius: 999px;
+  background: #dedee3;
+}
+
+.share-today-preview {
+  margin: 0 auto 18px;
+  /* The whole 9:16 picture fits over the button: 212px is the sheet's heading and foot. */
+  width: clamp(96px, calc((92dvh - 206px - env(safe-area-inset-bottom)) * 9 / 16), 272px);
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #f5f5f7;
+  box-shadow: 0 8px 20px -10px rgb(29 29 31 / 0.28), 0 2px 8px rgb(29 29 31 / 0.08);
+}
+
+/* Stays in view if the sheet ever has to scroll (a phone on its side, very large text). */
+.share-today-foot {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -16px;
+  padding: 2px 16px calc(20px + env(safe-area-inset-bottom));
+  background: #ffffff;
+}
+
+.share-today-status {
+  min-height: 20px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.share-today-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.share-today-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #dedee3;
+  border-top-color: #606066;
+  border-radius: 999px;
+  animation: share-today-spin 0.7s linear infinite;
+}
+
+@keyframes share-today-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-today-spinner {
+    animation: none;
+    border-top-color: #dedee3;
+    opacity: 0.85;
+  }
+}
+
+/* A dialog in the middle from a tablet up, like the other sheets. There is nothing to pull there. */
+@media (min-width: 768px) {
+  .share-today-overlay {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .share-today-head {
+    touch-action: auto;
+  }
+
+  .share-today-grabber {
+    display: none;
+  }
+
+  .share-today-sheet {
+    border-radius: 28px;
+    max-height: min(92dvh, 860px);
+  }
+}

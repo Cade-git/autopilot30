@@ -1,0 +1,19 @@
+-- Optional 15-minute notification runner for EasyLean.
+-- Vercel Hobby rejects sub-daily crons, so vercel.json uses a daily job at 13:00 UTC.
+-- Enable pg_cron and pg_net, then schedule a POST to the production cron route.
+-- Never hardcode CRON_SECRET here; read it from a database setting or vault.
+
+-- select cron.schedule(
+--   'easylean-notifications',
+--   '*/15 * * * *',
+--   $$
+--   select net.http_post(
+--     url := 'https://easylean.app/api/cron/notifications',
+--     headers := jsonb_build_object(
+--       'Content-Type', 'application/json',
+--       'Authorization', 'Bearer ' || current_setting('app.cron_secret', true)
+--     ),
+--     body := '{}'::jsonb
+--   );
+--   $$
+-- );

@@ -1,0 +1,366 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  ConnecTable Apple Liquid Glass tokens.
+  Glass is reserved for floating chrome. Content cards stay solid --surface.
+*/
+:root {
+  --page: 245 245 247;
+  --surface: 255 255 255;
+  --ink: 29 29 31;
+  --muted: 96 96 102;
+  --detail: 170 170 170;
+  --line: 222 222 227;
+  --inset: 237 237 241;
+  --accent: 0 122 255;
+  --action: 0 107 224;
+  --link: 0 89 188;
+  --pale: 230 241 255;
+  --tab-ink: 56 56 60;
+
+  --dot: var(--detail);
+  --disabled: 201 201 208;
+  --brand: var(--accent);
+  --brand-tint: var(--pale);
+  --brand-bright: 90 176 255;
+  --streak: 245 158 11;
+  --streak-dark: 180 83 9;
+  --streak-tint: 255 251 235;
+
+  --card-shadow: 0 8px 24px -12px #1d1d1f1a, 0 2px 5px #1d1d1f04;
+  --pill-fill: #007aff20;
+  --pill-tint: #ffffff44;
+  --pill-line: #007aff30;
+  --pill-light: #ffffffd1;
+  --glass-bg: rgb(255 255 255 / 0.78);
+  --glass-blur: 16px;
+  --glass-sat: 160%;
+  --glass-border: rgb(255 255 255 / 0.65);
+  --glass-rim-top: inset 0 1px 0 rgb(255 255 255 / 0.90);
+  --glass-rim-bottom: inset 0 -1px 0 rgb(15 23 42 / 0.06);
+  --glass-lift: 0 8px 24px rgb(15 23 42 / 0.10);
+
+  /*
+    Layout of the floating chrome, measured once. Everything fixed to the bottom of a tab screen takes its place
+    from these, so content can reserve exactly the room it needs and nothing covers a button.
+  */
+  --tabbar-h: 66px; /* 54px tab + 5px padding twice + 1px border twice */
+  --tabbar-gap: 10px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --chrome-bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + var(--safe-bottom)); /* top edge of the tab bar */
+  --content-bottom: calc(var(--chrome-bottom) + 28px); /* what a tab screen leaves free under its last card */
+  --toast-lane: calc(var(--chrome-bottom) + 12px); /* where a toast sits: above the bar, never on it */
+  --banner-h: 60px; /* the update banner and its gap */
+
+  /* One scale each. */
+  --radius-xs: 10px;
+  --radius-control: 14px;
+  --radius-inner: 18px;
+  --radius-card: 24px;
+  --radius-sheet: 28px;
+  --elev-control: inset 0 1px 1px #ffffffae, inset 0 -1px 2px #1d1d1f0a, 0 3px 10px #1d1d1f08;
+  --elev-float: 0 9px 30px rgb(29 29 31 / 0.11), 0 2px 6px rgb(0 0 0 / 0.07), var(--glass-rim-top), var(--glass-rim-bottom);
+  --elev-sheet: 0 -12px 40px -8px rgb(29 29 31 / 0.18), 0 -1px 0 rgb(29 29 31 / 0.04);
+  --dur-press: 120ms;
+  --dur-fast: 180ms;
+  --dur-sheet: 320ms;
+  --ease-out: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --z-nav: 30;
+  --z-toast: 40;
+}
+@media (min-width: 1024px) {
+  :root {
+    /* The tab bar is a side rail. */
+    --chrome-bottom: var(--safe-bottom);
+    --content-bottom: 64px;
+    --toast-lane: calc(24px + var(--safe-bottom));
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+    scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: var(--content-bottom);
+  }
+  body {
+    @apply font-sans text-base text-ink antialiased;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+    min-height: 100svh;
+    background: rgb(var(--page));
+    font-optical-sizing: auto;
+    font-variant-numeric: tabular-nums;
+  }
+  h1, h2, h3, .screen-title {
+    font-family: var(--font-fraunces), Georgia, serif;
+    letter-spacing: -0.04em;
+  }
+  button, summary, label { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; }
+  summary::-webkit-details-marker { display: none; }
+}
+
+@layer components {
+  /* The one title of a tab screen. */
+  .screen-title { @apply text-2xl font-medium leading-[30px] tracking-[-0.04em]; }
+  .card-title { @apply text-[18px] font-semibold leading-snug tracking-[-0.02em]; }
+  .screen-title { @apply lg:text-[34px] lg:leading-[42px]; }
+  /* The title of a screen that stands alone: sign-in, the plan reveal. */
+  .title-large { @apply font-serif text-[32px] font-medium leading-9 tracking-[-0.04em]; }
+  /* What a tab screen leaves free at its end, so its last control clears the tab bar. */
+  .tab-screen-end { padding-bottom: var(--content-bottom); }
+  /* A toast or other notice above the tab bar. It moves up while the update banner is showing. */
+  .toast-lane {
+    position: fixed;
+    inset-inline: 0;
+    bottom: var(--toast-lane);
+    z-index: var(--z-toast);
+    pointer-events: none;
+  }
+  body:has(.update-banner) .toast-lane { bottom: calc(var(--toast-lane) + var(--banner-h)); }
+  /* Beside the desktop rail a notice centres on the content, not on the window. */
+  @media (min-width: 1024px) {
+    body:has([data-bottom-nav]) .toast-lane { padding-left: 15rem; }
+  }
+  /*
+   * The floor under the floating tab bar. Content fades out as it reaches the bar and nothing shows beside or below it.
+   * Full width, so on a tablet the fade has no edges.
+   */
+  .tabbar-floor {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: calc(var(--z-nav) - 1);
+    height: calc(var(--chrome-bottom) + 2rem);
+    pointer-events: none;
+    background: linear-gradient(to top, rgb(var(--page)) calc(var(--chrome-bottom) - 1.25rem), rgb(var(--page) / 0));
+  }
+  @media (min-width: 1024px) {
+    .tabbar-floor { display: none; }
+  }
+  /* Floating chrome that sits over content: solid enough that nothing behind it can be read through it. */
+  .float-surface {
+    background: rgb(var(--surface) / 0.94);
+    border: 1px solid rgb(var(--line));
+    box-shadow: var(--elev-float);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  }
+  /* The fade under a sticky button, so the content behind it never shows through the gap. */
+  .sticky-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    pointer-events: none;
+    background: linear-gradient(to top, rgb(var(--page)) 72%, rgb(var(--page) / 0));
+    padding-top: 24px;
+    padding-bottom: calc(16px + var(--safe-bottom));
+  }
+  .sticky-foot > * { pointer-events: auto; }
+  /* A photo that has not arrived yet, or a meal with none. */
+  .photo-well {
+    background: linear-gradient(145deg, rgb(var(--inset)), rgb(var(--pale)));
+  }
+
+  .surface-card {
+    background: rgb(var(--surface));
+    border: 1px solid rgb(var(--line));
+    box-shadow: var(--card-shadow);
+  }
+
+  .glass,
+  .glass-nav {
+    position: relative;
+    isolation: isolate;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-lift), var(--glass-rim-top), var(--glass-rim-bottom);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  }
+  .glass-nav {
+    border-radius: 999px;
+  }
+  .pill-track {
+    position: relative;
+    isolation: isolate;
+    border-radius: 999px;
+    background: rgb(var(--inset));
+    border: 1px solid rgb(var(--line));
+    touch-action: pan-x pan-y;
+  }
+
+  .app-topbar {
+    background: color-mix(in srgb, rgb(var(--surface)) 90%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+    transform: translate3d(0, 0, 0);
+  }
+  .nav-sled-pill {
+    border-radius: 999px;
+    background: linear-gradient(156deg, var(--pill-tint), transparent 80%), var(--pill-fill);
+    box-shadow: inset 0 0 0 1px var(--pill-line), inset 0 1px 1px var(--pill-light);
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
+  }
+  .btn-sheen {
+    background-color: rgb(var(--surface));
+    background-image: linear-gradient(145deg, #ffffff87, #ffffff04);
+    box-shadow: inset 0 1px 1px #ffffffae, inset 0 -1px 2px #1d1d1f0a, 0 3px 10px #1d1d1f08;
+  }
+  /* The backdrop needs its own rule for reduced motion: "*" does not reach it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .sheet-dialog {
+      animation: sheet-up var(--dur-sheet) var(--ease-out);
+    }
+    .sheet-dialog::backdrop {
+      animation: sheet-dim 240ms ease-out;
+    }
+    @media (min-width: 768px) {
+      .sheet-dialog {
+        animation-name: sheet-in;
+      }
+    }
+  }
+  /* On its way out: the shade fades with it, and a second tap finds nothing. Only set where the sheet slides. */
+  .sheet-dialog[data-leaving] {
+    pointer-events: none;
+  }
+  .sheet-dialog[data-leaving]::backdrop {
+    opacity: 0;
+    transition: opacity 140ms ease-out;
+  }
+  /* The Meal Library and the grocery list are long: cards that are off screen are not drawn. */
+  .library-card, .aisle-card { content-visibility: auto; }
+  .library-card { contain-intrinsic-size: auto 124px; }
+  .btn-action {
+    background-color: rgb(var(--action));
+    background-image: linear-gradient(145deg, #ffffff38, transparent 58%);
+    box-shadow: inset 0 1px 1px #ffffffae, 0 8px 18px rgb(var(--action) / 0.28);
+    color: white;
+  }
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+}
+@keyframes sheet-in {
+  from { transform: scale(0.96); opacity: 0; }
+}
+@keyframes sheet-dim {
+  from { opacity: 0; }
+}
+
+@keyframes plan-build {
+  from { stroke-dashoffset: 264; }
+  to { stroke-dashoffset: 0; }
+}
+.plan-build-ring {
+  stroke-dashoffset: 264;
+  animation: plan-build 1.2s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-nav, .float-surface, .landing-nav, .app-topbar {
+    background: rgb(255 255 255 / 0.98);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* iOS Safari repaints backdrop-filter on every momentum-scroll frame. Keep the glass fill, drop the live blur. */
+@media (hover: none) and (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  /* No blur means no glass: without it a see-through bar shows the text behind it. Solid, with the rims kept. */
+  .glass,
+  .glass-nav,
+  .float-surface {
+    background: rgb(255 255 255);
+  }
+  .app-topbar {
+    background: rgb(var(--surface));
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass, .glass-nav, .float-surface {
+    background: #fff;
+    border-color: #1d1d1f;
+  }
+}
+
+/* Keyboard open: drop the tab-bar reserve, keep the focused card above the keys, lift sheets. */
+@media (max-width: 1023px) {
+  html[data-keyboard-open="true"] {
+    scroll-padding-bottom: calc(16px + var(--keyboard-inset, 0px));
+  }
+  html[data-keyboard-open="true"] .app-main {
+    /* Keep the tab-bar reserve so focusing a field does not shrink the page and clamp scroll. */
+    padding-bottom: calc(var(--content-bottom) + var(--keyboard-inset, 0px)) !important;
+  }
+  html[data-keyboard-open="true"] input,
+  html[data-keyboard-open="true"] textarea,
+  html[data-keyboard-open="true"] select {
+    scroll-margin-top: calc(80px + env(safe-area-inset-top, 0px));
+    scroll-margin-bottom: calc(24px + var(--keyboard-inset, 0px));
+  }
+  html[data-keyboard-open="true"] dialog[open] {
+    max-height: min(88dvh, calc(var(--vv-height, 88dvh) - 8px));
+    margin-bottom: var(--keyboard-inset, 0px) !important;
+  }
+  [data-keyboard-sticky="true"] {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    box-shadow:
+      0 -10px 0 10px rgb(var(--surface)),
+      0 12px 0 12px rgb(var(--surface));
+  }
+  html[data-keyboard-open="true"] .review-prompt-scrim {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
+    align-items: flex-end;
+  }
+  html[data-keyboard-open="true"] .review-prompt-card {
+    max-height: calc(var(--vv-height, 100dvh) - 24px);
+    overflow-y: auto;
+  }
+}
+
+/* --- The four tab screens, kept alive side by side (components/layout/TabPager.tsx) --- */
+@media (max-width: 1023px) {
+  /* Up and down belongs to the page. Sideways comes to the pager, which moves between tabs. */
+  .tab-pager {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+/* A sideways drag that starts on a photo is a move between tabs, not the browser picking the photo up. */
+.tab-pager img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+/* The neighbouring tab while a finger drags: a still copy of how it will look, beside the one in use. */
+.tab-pane-beside {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: rgb(var(--page));
+}

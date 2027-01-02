@@ -1,0 +1,172 @@
+-- Hearted meals live on the existing profile row as JSON, so older saved state
+-- keeps working and no new table is required. Apply after 001.
+
+alter table public.profiles
+  add column if not exists favorites jsonb not null default '[]'::jsonb
+  check (pg_column_size(favorites) < 4000);
+
+grant update (favorites) on public.profiles to authenticated;
+
+create or replace function public.sync_my_data(p_since bigint, p_changes jsonb) returns jsonb
+language plpgsql security invoker set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  my public.profiles;
+  core jsonb := p_changes -> 'core';
+  v_rev bigint;
+  r record;
+  v_out jsonb := '{}';
+  v_part jsonb;
+begin
+  -- The lock makes one person's devices take turns.
+  select * into my from public.profiles where user_id = me for update;
+  if not found then return null; end if;
+  v_rev := my.rev;
+
+  if p_changes <> '{}'::jsonb then
+    v_rev := v_rev + 1;
+
+    if core is not null then
+      -- Meals and grocery checks belong to one plan. A new plan starts without the old one's.
+      if my.plan_id is distinct from core ->> 'planId' then
+        update public.daily_logs set day_index = null, meals_eaten = '{}', meal_swaps = '{}', rev = v_rev
+          where user_id = me and day_index is not null;
+        delete from public.grocery_checks where user_id = me;
+        my.plan := '{}';
+        my.adjustments := '[]';
+      end if;
+      my.plan_id := core ->> 'planId';
+      my.start_date := (core #>> '{profile,startDate}')::date;
+      update public.profiles set
+        app_id = core #>> '{profile,id}',
+        plan_id = my.plan_id,
+        plan_made_at = (core #>> '{profile,createdAt}')::timestamptz,
+        start_date = my.start_date,
+        units = core #>> '{profile,units}',
+        sex = core #>> '{profile,sex}',
+        age = (core #>> '{profile,age}')::integer,
+        height_cm = (core #>> '{profile,heightCm}')::numeric,
+        weight_kg = (core #>> '{profile,startWeightKg}')::numeric,
+        goal_weight_kg = (core #>> '{profile,goalWeightKg}')::numeric,
+        activity = core #>> '{profile,activityLevel}',
+        diet = core #>> '{profile,dietPreference}',
+        meals_per_day = (core #>> '{profile,mealsPerDay}')::integer,
+        calorie_target = (core #>> '{targets,calorieTarget}')::numeric,
+        protein_target = (core #>> '{targets,proteinFloorG}')::numeric,
+        step_target = (core #>> '{targets,stepTarget}')::numeric,
+        bmr = (core #>> '{targets,bmr}')::numeric,
+        tdee = (core #>> '{targets,tdee}')::numeric,
+        floor_applied = (core #>> '{targets,floorApplied}')::boolean,
+        plan_rev = v_rev
+      where user_id = me;
+    end if;
+
+    -- favorites: hearted meal IDs, kept across new 30-day plans
+    if p_changes ? 'favorites' then
+      my.favorites := coalesce(nullif(p_changes -> 'favorites', 'null'::jsonb), '[]'::jsonb);
+    end if;
+
+    -- log:<date>:<field>
+    for r in
+      select split_part(key, ':', 2)::date as day, jsonb_object_agg(split_part(key, ':', 3), value) as f
+      from jsonb_each(p_changes) where key like 'log:%' group by 1
+    loop
+      insert into public.daily_logs (user_id, log_date) values (me, r.day) on conflict do nothing;
+      update public.daily_logs set
+        steps = case when r.f ? 'steps' then (r.f ->> 'steps')::numeric else steps end,
+        steps_done = case when r.f ? 'stepsDone' then coalesce((r.f ->> 'stepsDone')::boolean, false) else steps_done end,
+        weight_lb = case when r.f ? 'weightKg' then round((r.f ->> 'weightKg')::numeric / 0.45359237, 8) else weight_lb end,
+        water_bottles = case when r.f ? 'water' then coalesce((r.f ->> 'water')::integer, 0) else water_bottles end,
+        bonus_workout = case when r.f ? 'workout' then coalesce((r.f ->> 'workout')::boolean, false) else bonus_workout end,
+        forgiven = case when r.f ? 'forgiven' then coalesce((r.f ->> 'forgiven')::boolean, false) else forgiven end,
+        rev = v_rev
+      where user_id = me and log_date = r.day;
+    end loop;
+
+    -- meal:<plan>:<day>:<slot>, by day
+    for r in
+      select split_part(key, ':', 3) as day,
+        jsonb_object_agg(slot, value -> 'originalMealId') as picked,
+        array_agg(slot) as slots,
+        coalesce(jsonb_object_agg(slot, true) filter (where (value ->> 'eaten')::boolean), '{}') as eaten,
+        coalesce(jsonb_object_agg(slot, value - 'eaten' - 'originalMealId') filter (
+          where value ->> 'mealId' <> value ->> 'originalMealId' or value ->> 'swapCount' <> '0' or value ? 'fastFoodOrderId'), '{}') as swaps
+      from (select key, value, split_part(key, ':', 4) as slot from jsonb_each(p_changes)
+            where split_part(key, ':', 1) = 'meal' and split_part(key, ':', 2) = my.plan_id) m
+      group by 1
+    loop
+      my.plan := jsonb_set(my.plan, array[r.day], coalesce(my.plan -> r.day, '{}') || r.picked);
+      insert into public.daily_logs as d (user_id, log_date, day_index, meals_eaten, meal_swaps, rev)
+      values (me, my.start_date + r.day::integer - 1, r.day::integer, r.eaten, r.swaps, v_rev)
+      on conflict (user_id, log_date) do update set
+        day_index = excluded.day_index,
+        meals_eaten = (d.meals_eaten - r.slots) || excluded.meals_eaten,
+        meal_swaps = (d.meal_swaps - r.slots) || excluded.meal_swaps,
+        rev = v_rev;
+    end loop;
+
+    -- grocery:<plan>:<week>:<item>
+    for r in
+      select split_part(key, ':', 3)::integer as week,
+        jsonb_object_agg(substr(key, length('grocery:' || my.plan_id) + 4), value = 'true'::jsonb) as items
+      from jsonb_each(p_changes)
+      where split_part(key, ':', 1) = 'grocery' and split_part(key, ':', 2) = my.plan_id group by 1
+    loop
+      insert into public.grocery_checks as g (user_id, week_index, checked_items, rev) values (me, r.week, r.items, v_rev)
+      on conflict (user_id, week_index) do update set checked_items = g.checked_items || excluded.checked_items, rev = v_rev;
+    end loop;
+
+    -- adjust:<plan>
+    if p_changes ? ('adjust:' || my.plan_id) then
+      my.adjustments := coalesce(nullif(p_changes -> ('adjust:' || my.plan_id), 'null'::jsonb), '[]');
+      my.plan_rev := v_rev;
+    end if;
+    update public.profiles set rev = v_rev, plan = my.plan, adjustments = my.adjustments, favorites = my.favorites, plan_rev = greatest(plan_rev, my.plan_rev)
+      where user_id = me;
+  end if;
+
+  select * into my from public.profiles where user_id = me;
+  if my.plan_id is not null and my.plan_rev > p_since then
+    v_out := jsonb_build_object(
+      'core', jsonb_build_object(
+        'planId', my.plan_id,
+        'profile', jsonb_build_object(
+          'id', my.app_id, 'units', my.units, 'sex', my.sex, 'age', my.age, 'heightCm', my.height_cm,
+          'startWeightKg', my.weight_kg, 'goalWeightKg', my.goal_weight_kg, 'activityLevel', my.activity,
+          'dietPreference', my.diet, 'mealsPerDay', my.meals_per_day, 'startDate', my.start_date,
+          'createdAt', to_char(my.plan_made_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),
+        'targets', jsonb_build_object(
+          'bmr', my.bmr, 'tdee', my.tdee, 'calorieTarget', my.calorie_target, 'proteinFloorG', my.protein_target,
+          'stepTarget', my.step_target, 'floorApplied', my.floor_applied)),
+      'adjust:' || my.plan_id, nullif(my.adjustments, '[]'::jsonb));
+  end if;
+
+  if my.rev > p_since then
+    v_out := v_out || jsonb_build_object('favorites', coalesce(my.favorites, '[]'::jsonb));
+  end if;
+
+  select jsonb_object_agg('log:' || d.log_date || ':' || f.name, f.value) into v_part
+  from public.daily_logs d, lateral (values
+    ('steps', to_jsonb(d.steps)),
+    ('stepsDone', to_jsonb(nullif(d.steps_done, false))),
+    ('weightKg', to_jsonb(round(d.weight_lb * 0.45359237, 6))),
+    ('water', to_jsonb(nullif(d.water_bottles, 0))),
+    ('workout', to_jsonb(nullif(d.bonus_workout, false))),
+    ('forgiven', to_jsonb(nullif(d.forgiven, false)))) as f (name, value)
+  where d.user_id = me and d.rev > p_since and (f.value is not null or p_since > 0);
+  v_out := v_out || coalesce(v_part, '{}');
+
+  select jsonb_object_agg('meal:' || my.plan_id || ':' || d.day_index || ':' || m.key,
+      jsonb_build_object('mealId', m.value, 'originalMealId', m.value, 'swapCount', 0, 'eaten', d.meals_eaten ? m.key)
+      || coalesce(d.meal_swaps -> m.key, '{}')) into v_part
+  from public.daily_logs d, lateral jsonb_each(my.plan -> d.day_index::text) m
+  where d.user_id = me and d.day_index is not null and d.rev > p_since;
+  v_out := v_out || coalesce(v_part, '{}');
+
+  select jsonb_object_agg('grocery:' || my.plan_id || ':' || g.week_index || ':' || i.key, nullif(i.value, 'false'::jsonb)) into v_part
+  from public.grocery_checks g, lateral jsonb_each(g.checked_items) i
+  where g.user_id = me and g.rev > p_since;
+
+  return jsonb_build_object('rev', v_rev, 'entries', v_out || coalesce(v_part, '{}'));
+end
+$$;

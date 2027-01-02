@@ -1,0 +1,128 @@
+.review-star {
+  color: rgb(var(--action));
+  touch-action: manipulation;
+}
+
+.review-star svg {
+  transition: filter 180ms ease, transform 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .review-star:hover svg {
+    filter: drop-shadow(0 0 8px rgb(var(--accent) / 0.28));
+  }
+}
+
+.review-star.is-selected svg {
+  filter: drop-shadow(0 1px 6px rgb(245 158 11 / 0.42));
+}
+
+.review-comment {
+  border: 1px solid rgb(var(--line));
+  background: rgb(var(--inset));
+  box-shadow: inset 0 1px 2px rgb(29 29 31 / 0.06);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+
+.review-comment::placeholder {
+  color: rgb(var(--muted));
+}
+
+.review-comment:focus,
+.review-comment:focus-visible {
+  border-color: rgb(var(--accent));
+  background: rgb(var(--surface));
+  box-shadow:
+    inset 0 1px 2px rgb(29 29 31 / 0.04),
+    0 0 0 3px rgb(var(--accent) / 0.2);
+}
+
+.review-feature-row {
+  position: relative;
+  display: flex;
+  min-height: 44px;
+  cursor: pointer;
+  align-items: flex-start;
+  gap: 12px;
+  border-radius: 16px;
+  background: rgb(var(--inset));
+  padding: 15px 16px;
+  touch-action: manipulation;
+}
+
+.review-feature-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+}
+
+.review-feature-box {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+  place-items: center;
+  margin-top: 1px;
+  border: 1.5px solid rgb(var(--muted)); /* the edge is the only thing that says this is a box to tick */
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: inset 0 1px 2px rgb(29 29 31 / 0.08);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.review-feature-box.is-checked {
+  border-color: #007aff;
+  background: #007aff;
+  box-shadow:
+    0 0 0 4px rgb(0 122 255 / 0.16),
+    0 6px 14px rgb(0 122 255 / 0.28);
+}
+
+.review-feature-input:focus-visible + .review-feature-box {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+.review-feature-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 1px;
+}
+
+.review-feature-label {
+  color: rgb(var(--ink));
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.review-feature-help {
+  text-wrap: pretty;
+  color: #606066;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-star svg,
+  .review-feature-box,
+  .review-comment {
+    transition: none;
+  }
+}
