@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useApp } from "@/lib/store";
 
 /** Where the saved plan opens. On the sign-in page there is nothing to open. */
-const OPENS_PLAN = /^\/(?:today|meals|groceries|progress|settings)(?:\/|$)/;
+const OPENS_PLAN = /^\/(?:today|meals|groceries|progress|settings|household)(?:\/|$)/;
 
 /**
  * While the saved plan waits for the server to say who is signed in: a way to ask again after a sign-in that got no

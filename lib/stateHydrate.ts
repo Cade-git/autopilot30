@@ -1,5 +1,6 @@
 import { cycleStartDateOf, normalizeCycleNumber } from "./cycle";
 import { isDateKey } from "./dates";
+import { isLinked } from "./household";
 import { normalizeCustomRecipes } from "./logic/customRecipes";
 import { normalizeFavoriteMealIds } from "./logic/favorites";
 import { normalizeFoodPrefList } from "./logic/foodPrefs";
@@ -32,6 +33,7 @@ export function hydrateState(state: AppState): AppState {
   const next = {
     ...merged,
     logs,
+    linked: isLinked(merged.linked) ? merged.linked : undefined,
     favoriteMealIds: normalizeFavoriteMealIds(merged.favoriteMealIds),
     foodDislikes: normalizeFoodPrefList(merged.foodDislikes),
     foodLikes: normalizeFoodPrefList(merged.foodLikes),

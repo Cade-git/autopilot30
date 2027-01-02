@@ -3,6 +3,7 @@
 import { Check, ChevronDown, RefreshCw } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "@/components/ui/motion";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { Plates } from "@/components/household/Plates";
 import { Dish } from "@/components/meals/Dish";
 import { BatchPill } from "@/components/meals/BatchPill";
 import { FavoriteMealButton } from "@/components/meals/FavoriteMealButton";
@@ -19,6 +20,7 @@ import { timeToMake } from "@/lib/mealTime";
 import { isEstimateId } from "@/lib/offPlan";
 import { getMeal, SLOT_LABEL } from "@/lib/plan";
 import type { PairSplit } from "@/lib/batch";
+import type { MealTable } from "@/lib/household";
 import type { Eater } from "@/lib/portionCues";
 import type { SlotPortion } from "@/lib/portions";
 import type { PlannedMeal } from "@/lib/types";
@@ -38,6 +40,8 @@ interface Props {
   onToggleEaten: () => void;
   onSomethingElse: () => void;
   onUsePlanned: () => void;
+  /** Everybody who eats this meal. */
+  table?: MealTable | null;
   /** Shown under the meal, above the buttons. */
   note?: ReactNode;
   /** The rest of the day was resized to fit what they ate, so a lighter meal leaves nothing to make up for. */
@@ -63,7 +67,7 @@ const BATCH_NOTE_PLACE = "mt-3 [@media(max-height:739px)_and_(max-width:1023px)]
 export const MEAL_HEADING_ID = "meal-now";
 
 /** The meal to act on now: one big action, two quiet ones. */
-export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note, dayAdjusted = false }: Props) {
+export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, onToggleEaten, onSomethingElse, onUsePlanned, note, dayAdjusted = false, table }: Props) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const meal = getMeal(planned.mealId);
@@ -90,7 +94,7 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
     <Card data-meal-card="" className="flex flex-col !p-4 !pb-1.5 min-[360px]:!p-5 min-[360px]:!pb-1.5">
       <div className="-mr-2 -mt-4 flex min-h-11 items-center justify-between gap-2 min-[360px]:-mt-1.5">
         <p className="text-sm font-semibold text-muted">
-          <span className="text-ink">{SLOT_LABEL[planned.slot]}</span>{!estimate && <> · {order ? "eating out" : "1 plate"}</>}
+          <span className="text-ink">{SLOT_LABEL[planned.slot]}</span>{!estimate && <> · {order ? "eating out" : table ? (table.cook ? `${table.cook} cooks for ${table.count}` : `cook for ${table.count}`) : "1 plate"}</>}
         </p>
         <span className="flex items-center gap-1">
           {!order && <YourRecipeBadge mealId={meal.id} />}
@@ -151,7 +155,8 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
       <Button className="mt-1.5 shrink-0 max-[359px]:!min-h-12 min-[360px]:mt-3" variant={planned.eaten ? "outline" : "primary"} aria-pressed={planned.eaten} onClick={onToggleEaten}>
         <Check size={20} strokeWidth={2.75} aria-hidden /> {planned.eaten ? "Eaten" : "Mark Eaten"}
       </Button>
-      {!order && planned.batchRole && <p className={`${BATCH_NOTE_PLACE} ${BATCH_PILL_FIT[planned.batchRole]}`}><BatchPill role={planned.batchRole} /></p>}
+      {!order && planned.batchRole && <p className={`${BATCH_NOTE_PLACE} ${BATCH_PILL_FIT[planned.batchRole]}`}><BatchPill role={planned.batchRole} table={table} /></p>}
+      {!order && table && <Plates table={table} portion={size.portion} />}
       {note && <div className="mt-2 empty:hidden">{note}</div>}
       {!order && (
         <>
@@ -160,7 +165,7 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
             <ChevronDown size={18} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} aria-hidden />
           </button>
           <Collapse open={open}>
-            <div><MealDetails key={planned.batchRole ?? "single"} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
+            <div><MealDetails key={`${planned.batchRole ?? "single"}-${table?.count ?? 1}`} table={table} meal={meal} portion={size.portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} /></div>
             {/* After cooking, the reader is at the end of the recipe: one tap puts it away and brings Mark Eaten back. */}
             <button type="button" data-recipe-end="" onClick={hideFromEnd} className="mb-1 mt-1 flex min-h-11 items-center gap-1 text-body-sm font-semibold text-action">
               Hide recipe
@@ -185,7 +190,7 @@ export function MealCard({ planned, size, slotBudgetKcal, pair, eater, onSwap, o
 }
 
 /** Every other meal of the day, one line each. */
-export function MealRow({ planned, onOpen, onToggleEaten, onUndo, note }: { planned: PlannedMeal; onOpen: () => void; onToggleEaten: () => void; /** For a meal that was not the planned one: puts the planned one back. Takes the heart's place. */ onUndo?: () => void; note?: ReactNode }) {
+export function MealRow({ planned, onOpen, onToggleEaten, onUndo, note, table }: { planned: PlannedMeal; table?: MealTable | null; onOpen: () => void; onToggleEaten: () => void; /** For a meal that was not the planned one: puts the planned one back. Takes the heart's place. */ onUndo?: () => void; note?: ReactNode }) {
   const meal = getMeal(planned.mealId);
   const order = planned.fastFoodOrderId ? getFastFood(planned.fastFoodOrderId) : undefined;
   const name = order ? order.chain : meal.name;
@@ -202,7 +207,7 @@ export function MealRow({ planned, onOpen, onToggleEaten, onUndo, note }: { plan
       </span>
       {/* The whole row opens the meal, the photo and the second line too: the button's own area is stretched over the row. */}
       <button type="button" onClick={onOpen} className={`min-h-11 min-w-0 text-left after:absolute after:inset-0 after:content-[''] ${planned.eaten ? "text-muted" : ""}`}>
-        <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}{!order && isCustomRecipeId(meal.id) && <> · <span className="font-medium text-link">Your recipe</span></>}</span>
+        <span className="block text-sm text-muted">{SLOT_LABEL[planned.slot]}{table && <> · {table.cook ? `${table.cook} cooks` : `for ${table.count}`}</>}{!order && isCustomRecipeId(meal.id) && <> · <span className="font-medium text-link">Your recipe</span></>}</span>
         <span className="block font-semibold leading-snug tracking-[-0.015em] max-[359px]:text-sm max-[359px]:leading-snug">{name}</span>
       </button>
       <span className="relative z-[1] flex items-center min-[360px]:gap-1">
@@ -219,7 +224,7 @@ export function MealRow({ planned, onOpen, onToggleEaten, onUndo, note }: { plan
           A note that has nothing to say draws nothing, and then this line takes no room. */}
       {(batch || note) && (
         <div data-row-notes="" className="col-span-2 col-start-2 pt-0.5 empty:hidden">
-          {batch && <span className={`block ${BATCH_PILL_FIT[batch]}`}><BatchPill role={batch} /></span>}
+          {batch && <span className={`block ${BATCH_PILL_FIT[batch]}`}><BatchPill role={batch} table={table} /></span>}
           {note}
         </div>
       )}

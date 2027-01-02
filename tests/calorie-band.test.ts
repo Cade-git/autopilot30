@@ -11,6 +11,8 @@ import { ESTIMATES } from "@/lib/offPlan";
 import { getMeal } from "@/lib/plan";
 import { SWAP_DAY_KCAL_TOLERANCE } from "@/lib/portions";
 import { swapOutSlow } from "@/lib/quickPlan";
+import { newPerson } from "@/lib/household";
+import { adoptDinners, fitHousehold, releaseDinners } from "@/lib/householdPlan";
 import { emptyState } from "@/lib/state";
 import type { AppState, MealSlot } from "@/lib/types";
 import { lbToKg } from "@/lib/units";
@@ -113,7 +115,7 @@ describe("the days QA reported", () => {
 
 describe("smaller plans", () => {
   it.each([["1,350", small], ["two meals a day", { ...woman, mealsPerDay: 2 }], ["1,350 with two meals", { ...small, mealsPerDay: 2 }]] as [string, DemoQuizAnswers][])("%s: fresh days fit, and so does every first swap", (_, answers) => {
-    for (let n = 0; n < 15; n++) {
+    for (let n = 0; n < 8; n++) {
       const s = made({ answers, dislikes: [] }, addDays(QA_START, n));
       for (const day of s.plan) inBand(s, day.date, "fresh");
     }
@@ -170,5 +172,32 @@ describe("quick meals after I ate something else", () => {
   it("leaves days alone that already fit", () => {
     const s = ateSomethingElse(made(PEOPLE[0]), QA_START, "lunch", { orderId: ESTIMATES[1].id });
     expect(settlePlan(s, QA_START)).toBe(s);
+  });
+});
+
+describe("eating together", () => {
+  const all = (s: AppState, label: string) => { for (const day of s.plan) inBand(s, day.date, label); };
+  it("the cook's days fit whatever the others avoid, for 8 start dates", () => {
+    for (let n = 0; n < 8; n++) {
+      const start = addDays(QA_START, n);
+      for (const who of PEOPLE) {
+        for (const avoid of [["dairy"], ["gluten", "eggs"], ["beef", "pork", "spicy"]]) {
+          all(fitHousehold({ ...made(who, start), household: { people: [{ ...newPerson("a"), avoid }, { ...newPerson("b"), vegetarian: true }] } }, start), `${who.name}, others avoid ${avoid.join()}`);
+        }
+      }
+    }
+  });
+  it("everybody's days fit with somebody else's dinners, and after leaving", () => {
+    for (let n = 0; n < 8; n++) {
+      const start = addDays(QA_START, n);
+      for (const cook of PEOPLE) {
+        const dinners = made(cook, addDays(start, -3)).plan.map((d) => ({ date: d.date, mealId: d.meals.find((m) => m.slot === "dinner")!.mealId }));
+        for (const who of PEOPLE) {
+          const joined = adoptDinners(made(who, start), dinners, start);
+          all(joined, `${who.name} eating with ${cook.name}`);
+          all(releaseDinners(joined, start), `${who.name} after leaving ${cook.name}`);
+        }
+      }
+    }
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, ChevronRight, Share, ShoppingCart, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Share, ShoppingCart, Users, type LucideIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 import { LayoutGroup, motion, useReducedMotion } from "@/components/ui/motion";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -13,6 +14,8 @@ import { PantryStaples } from "@/components/groceries/PantryStaples";
 import { weekShareText } from "@/components/groceries/qty";
 import { SundayPrepTips } from "@/components/groceries/SundayPrepTips";
 import { useTwoColumns } from "@/components/groceries/useTwoColumns";
+import { SharedWeek, weekFor } from "@/components/household/SharedLists";
+import { useHouseholdWatch } from "@/components/household/useHouseholdWatch";
 import { AppScreen } from "@/components/layout/AppScreen";
 import type { ReadyState } from "@/components/layout/AppScreen";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -20,8 +23,10 @@ import { Card } from "@/components/ui/Card";
 import { SlidingPills } from "@/components/ui/SlidingPills";
 import { softSpring } from "@/components/ui/springs";
 import { useToast } from "@/components/ui/Toast";
-import { targetsOn } from "@/lib/checkin";
-import { AISLES, buildGroceryList, isMoreKey, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekRange } from "@/lib/groceries";
+import { addDays } from "@/lib/dates";
+import { isDemo } from "@/lib/demo";
+import { AISLES, isMoreKey, recipesToCheck, splitPantryStaples, WEEK_COUNT, weekRange } from "@/lib/groceries";
+import { householdSize } from "@/lib/household";
 import { freezeTip, groceryItems } from "@/lib/kitchen";
 import { currentDayNumber, isPlanFinished } from "@/lib/plan";
 import { groceryWeekToOpen, nextShopWeek, weekFromParam } from "@/lib/planView";
@@ -30,6 +35,9 @@ import { sundayPrepTips } from "@/lib/sundayPrep";
 import { useApp } from "@/lib/store";
 import { useAwake } from "@/lib/ui/useAwake";
 
+/** Only for somebody who joined a household. */
+const MemberGroceries = dynamic(() => import("@/components/household/MemberGroceries").then((mod) => mod.MemberGroceries), { ssr: false });
+
 /** How long a tick on a "more to buy" row can be taken back. Every other tick can be taken back until the next one. */
 const UNDO_MS = 6000;
 
@@ -37,7 +45,7 @@ const UNDO_MS = 6000;
 const onThisScreen = () => window.location.pathname.startsWith("/groceries");
 
 export default function GroceriesPage() {
-  return <AppScreen>{(state) => <Groceries state={state} />}</AppScreen>;
+  return <AppScreen>{(state) => (state.sharedDinners ? <MemberGroceries own={<Groceries state={state} />} /> : <Groceries state={state} />)}</AppScreen>;
 }
 
 function Groceries({ state }: { state: ReadyState }) {
@@ -162,7 +170,11 @@ function Groceries({ state }: { state: ReadyState }) {
   const filterRef = useRef<HTMLButtonElement>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
 
-  const items = buildGroceryList(state.plan, week, state.groceryChecks, (date) => targetsOn(state, date), { stock: state.stock ?? {}, today: app.today });
+  useHouseholdWatch();
+  const size = householdSize(state);
+  const others = !state.sharedDinners && app.household && app.household !== "not_ready" ? app.household.lists : [];
+
+  const items = groceryItems(state, week, app.today);
   const { mains, staples } = splitPantryStaples(items);
   const collected = items.filter((i) => i.checked);
   const checked = collected.length;
@@ -289,6 +301,11 @@ function Groceries({ state }: { state: ReadyState }) {
   );
   const foot = (
     <div className="min-w-0 space-y-4 empty:hidden">
+      {others.map((list) => {
+        const start = state.plan[0].date;
+        const theirs = weekFor(list, addDays(start, from - 1), addDays(start, to - 1));
+        return theirs && theirs.items.length > 0 && <SharedWeek key={list.who} list={list} week={theirs} />;
+      })}
       {toCheck.map((recipe) => (
         <p key={recipe.id} className="text-sm text-muted">Check recipe: {recipe.title} doesn&apos;t say which {recipe.foods.join(" or ")} to buy.</p>
       ))}
@@ -339,6 +356,9 @@ function Groceries({ state }: { state: ReadyState }) {
               </button>
             )}
           </p>
+          {!state.sharedDinners && !isDemo(state) && (
+            <Link href="/household" className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-action"><Users size={16} aria-hidden /> {size > 1 ? `Dinners for ${size} · Change` : "Cooking for more than you?"}</Link>
+          )}
         </div>
         {items.length > 0 && share}
       </div>

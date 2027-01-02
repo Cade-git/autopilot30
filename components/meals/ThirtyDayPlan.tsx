@@ -27,6 +27,9 @@ import { DislikedMealNote } from "./DislikeNotes";
 import { BatchPill } from "./BatchPill";
 import { FavoriteMealButton } from "./FavoriteMealButton";
 import { formatKcal, roundMacro } from "./macroFormat";
+import { Plates } from "@/components/household/Plates";
+import { tableOn } from "@/components/household/tableOn";
+import type { MealTable } from "@/lib/household";
 import { MealDetails } from "./MealDetails";
 import { dayPillText } from "./mealsView";
 import { PillFade } from "./PillFade";
@@ -36,6 +39,7 @@ import { WholeWords } from "./WholeWords";
 
 export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const app = useApp();
+  const { household } = app;
   const currentDay = currentDayNumber(cycleStartDateOf(state) || state.profile.startDate, app.today);
   const [dayNumber, setDayNumber] = useState(() => defaultPlanDay(currentDay));
   const [swapping, setSwapping] = useState<MealSlot | null>(null);
@@ -46,6 +50,7 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
   const portions = dayPortions(day, targets.calorieTarget, targets.proteinFloorG);
   const macros = computeDayMacros(day, targets.calorieTarget, targets.proteinFloorG);
   const canSwap = canSwapPlanDay(dayNumber, currentDay);
+  const pairOn = (slot: MealSlot) => pairSplit(state.plan, day, slot, (date) => targetsOn(state, date), CALORIE_FLOOR[state.profile.sex]);
   const rebuildPending = useRebuildOnTop(state);
 
   function selectWeek(nextWeek: number) {
@@ -136,7 +141,8 @@ export function ThirtyDayPlan({ state }: { state: ReadyState }) {
                   note={canSwap ? <DislikedMealNote planned={planned} state={state} /> : undefined}
                   portion={portions[planned.slot].portion}
                   slotBudgetKcal={slotBudget(day, planned.slot, targets.calorieTarget)}
-                  pair={pairSplit(state.plan, day, planned.slot, (date) => targetsOn(state, date), CALORIE_FLOOR[state.profile.sex])}
+                  pair={pairOn(planned.slot)}
+                  table={tableOn(state, household, day, planned, portions[planned.slot].portion, pairOn(planned.slot)?.savedPortion)}
                   eater={{ dislikes: state.foodDislikes, diet: state.profile.dietPreference }}
                   canSwap={canSwap && !planned.fastFoodOrderId}
                   onSwap={() => swap(planned.slot)}
@@ -165,6 +171,7 @@ function PlanMealCard({
   slotBudgetKcal,
   pair,
   eater,
+  table,
   canSwap,
   onSwap,
 }: {
@@ -174,6 +181,7 @@ function PlanMealCard({
   slotBudgetKcal: number;
   pair?: PairSplit;
   eater: Eater;
+  table: MealTable | null;
   canSwap: boolean;
   onSwap: () => void;
 }) {
@@ -196,7 +204,7 @@ function PlanMealCard({
           <div className="min-w-0 flex-1 pt-0.5">
             <p className="text-micro text-muted">
               {SLOT_LABEL[planned.slot]}
-              {!order && " · 1 plate"}
+              {!order && (table ? ` · for ${table.count}` : " · 1 plate")}
             </p>
             {!order && isCustomRecipeId(meal.id) && <p className="mb-1 mt-0.5"><YourRecipeBadge mealId={meal.id} /></p>}
             <h3 className="card-title mt-0.5 break-words">{order ? order.chain : <WholeWords>{meal.name}</WholeWords>}</h3>
@@ -205,7 +213,7 @@ function PlanMealCard({
                 ? `${order.calories} kcal · ${order.proteinG} g protein`
                 : `${roundMacro(scaled.calories)} kcal · ${roundMacro(scaled.proteinG)} g protein`}
             </p>
-            {!order && planned.batchRole && <p className="mt-2"><BatchPill role={planned.batchRole} /></p>}
+            {!order && planned.batchRole && <p className="mt-2"><BatchPill role={planned.batchRole} table={table} /></p>}
           </div>
         </div>
       </div>
@@ -231,7 +239,8 @@ function PlanMealCard({
             <span className="-mr-2 shrink-0"><FavoriteMealButton mealId={meal.id} name={meal.name} /></span>
           </div>
           <Collapse open={open}>
-            <MealDetails key={`${meal.id}-${planned.batchRole}`} meal={meal} portion={portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} />
+            {table && <div className="mb-4"><Plates table={table} portion={portion} /></div>}
+            <MealDetails key={`${meal.id}-${planned.batchRole}-${table?.count ?? 1}`} table={table} meal={meal} portion={portion} batchRole={planned.batchRole} slotBudgetKcal={slotBudgetKcal} pair={pair} eater={eater} />
           </Collapse>
         </>
       )}
